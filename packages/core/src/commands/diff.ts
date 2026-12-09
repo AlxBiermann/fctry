@@ -23,8 +23,10 @@ export const diffCommands = commandGroup(
     description: "List the files a task changed against its merge base, with line counts.",
     input: z.strictObject({ id: taskIdSchema }),
     output: z.strictObject({
-      /** false when the task has no worktree yet. */
+      /** false when the task has no worktree on disk (never created, or removed). */
       worktree: z.boolean(),
+      /** true when the task had a worktree that is gone (removed after it finished or was cancelled). */
+      removed: z.boolean().optional(),
       mergeBase: z.string().nullable(),
       changeKey: z.string().nullable(),
       files: z.array(diffFileEntrySchema),

@@ -1,0 +1,46 @@
+.ticket {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.quiet {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  align-items: baseline;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.title {
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: var(--fs-meta);
+}
+
+.labels li {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  color: var(--text-quiet);
+}
+
+.facts {
+  max-width: 28rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}

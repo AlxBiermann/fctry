@@ -84,6 +84,73 @@ pre {
   outline-offset: 2px;
 }
 
+/* Checkboxes and radios are square like every other form: radius 0, no native rounding. */
+input[type="checkbox"],
+input[type="radio"] {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--control-line);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  vertical-align: -0.15em;
+  cursor: pointer;
+  appearance: none;
+}
+
+input[type="checkbox"]:checked {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* The check mark: two borders of a rotated box, in the ground colour. */
+input[type="checkbox"]:checked::after {
+  position: absolute;
+  top: 0.1rem;
+  left: 0.29rem;
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  content: "";
+  rotate: 45deg;
+}
+
+/* A checked radio is a square with an inner filled square. */
+input[type="radio"]:checked {
+  padding: 3px;
+  border-color: var(--text);
+  background: var(--text) content-box;
+}
+
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  border-style: dashed;
+  border-color: var(--text-faint);
+  background-color: var(--surface);
+  cursor: not-allowed;
+}
+
+input[type="checkbox"]:checked:disabled {
+  border-style: solid;
+  background: var(--text-faint);
+}
+
+input[type="radio"]:checked:disabled {
+  border-style: solid;
+  background: var(--text-faint) content-box;
+}
+
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline-color: var(--text);
+}
+
 /* Text levels. A view uses at most three: view title, object title, body; the rest is meta. */
 .t-view {
   font-size: var(--fs-view);

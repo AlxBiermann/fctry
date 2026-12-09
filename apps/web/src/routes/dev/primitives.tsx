@@ -414,6 +414,54 @@ function Primitives() {
         />
       </Section>
 
+      <Section title="Checkboxes and radios">
+        <Row>
+          {[
+            { label: "Post", checked: false, disabled: false },
+            { label: "Post, checked", checked: true, disabled: false },
+            { label: "Disabled", checked: false, disabled: true },
+            { label: "Disabled, checked", checked: true, disabled: true },
+          ].map((item) => (
+            <label
+              key={item.label}
+              className="t-card"
+              style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}
+            >
+              <input type="checkbox" defaultChecked={item.checked} disabled={item.disabled} />
+              {item.label}
+            </label>
+          ))}
+        </Row>
+        <Row>
+          {[
+            { label: "7 days", checked: false, disabled: false },
+            { label: "30 days", checked: true, disabled: false },
+            { label: "Disabled", checked: false, disabled: true },
+          ].map((item) => (
+            <label
+              key={item.label}
+              className="t-card"
+              style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}
+            >
+              <input
+                type="radio"
+                name="period"
+                defaultChecked={item.checked}
+                disabled={item.disabled}
+              />
+              {item.label}
+            </label>
+          ))}
+          <label
+            className="t-card"
+            style={{ display: "inline-flex", gap: "0.5rem", alignItems: "center" }}
+          >
+            <input type="radio" name="locked" defaultChecked disabled />
+            Disabled, checked
+          </label>
+        </Row>
+      </Section>
+
       <Section title="Fields">
         <div style={{ display: "grid", gap: "1.25rem", maxWidth: "32rem" }}>
           <Field label="Path" hint="The repository directory.">

@@ -1,0 +1,110 @@
+.page {
+  display: grid;
+  gap: 2.5rem;
+  max-width: 72rem;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem 2rem;
+}
+
+.heading {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.section {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.5rem 2rem;
+}
+
+.sectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.checkInput {
+  margin: 0;
+  cursor: pointer;
+}
+
+.checkInput:disabled {
+  cursor: not-allowed;
+}
+
+.checkLabel {
+  font-size: var(--fs-card);
+  cursor: pointer;
+}
+
+.checkInput:disabled + .checkLabel {
+  color: var(--text-quiet);
+  cursor: not-allowed;
+}
+
+.checkHint {
+  grid-column: 2;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.copy {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.copyHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.5rem 1rem;
+}
+
+.copyLabel {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.copyAction {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.error {
+  color: var(--hold-text);
+  font-size: var(--fs-card);
+  font-weight: 700;
+}

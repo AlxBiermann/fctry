@@ -1,0 +1,163 @@
+import { FctryError, INPUT_SCHEMAS, zodIssueLines } from "@fctry/core";
+import type { Actor, FactoryEvent, Project, TaskInput, Ticket } from "@fctry/core";
+import {
+  advance,
+  cancelTask,
+  defaultProcessRef,
+  getProject,
+  insertTask,
+  load,
+  resolveTask,
+} from "../../flow.ts";
+import type { Engine, Handler, TaskPatch } from "../../types.ts";
+import { handle } from "./handle.ts";
+import { taskDetail } from "./views.ts";
+
+interface NewTask {
+  process?: string | undefined;
+  kind?: string | undefined;
+  title: string;
+  ticket?: Ticket | undefined;
+  spec?: string | undefined;
+  input?: TaskInput | undefined;
+  priority?: number | undefined;
+}
+
+/** `input` checked against its process's schema; issues are prefixed with `path`. */
+function checkInput(processRef: string, input: TaskInput | undefined, path: string): void {
+  const schema = INPUT_SCHEMAS[processRef];
+  if (input === undefined || schema === undefined) return;
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) {
+    throw new FctryError(
+      "invalid_input",
+      zodIssueLines(parsed.error)
+        .map((line) => `${path}.${line}`)
+        .join("\n"),
+    );
+  }
+}
+
+/** Creates one task, or returns the one that already has its ticket. Inside a transaction. */
+function createOne(
+  engine: Engine,
+  project: Project,
+  fields: NewTask,
+  actor: Actor,
+  path: string,
+): { id: string; existed: boolean } {
+  const processRef = fields.process ?? defaultProcessRef(engine, project.id, fields.kind ?? "");
+  const process = engine.processes.effective(project.id, processRef);
+  if (fields.kind !== undefined && fields.kind !== process.kind) {
+    throw new FctryError(
+      "invalid_input",
+      `${path}kind: ${fields.kind} does not match process ${processRef} (${process.kind})`,
+    );
+  }
+  checkInput(processRef, fields.input, `${path}input`);
+  const externalId = fields.ticket?.externalId;
+  if (fields.ticket !== undefined && externalId !== undefined) {
+    const existing = engine.store.tasks.findByTicket(project.id, fields.ticket.source, externalId);
+    if (existing !== null) return { id: existing.id, existed: true };
+  }
+  const task = insertTask(
+    engine,
+    {
+      project,
+      processRef,
+      process,
+      title: fields.title,
+      ticket: fields.ticket ?? null,
+      spec: fields.spec ?? null,
+      input: fields.input ?? null,
+      priority: fields.priority ?? null,
+      parentTaskId: null,
+    },
+    actor,
+  );
+  return { id: task.id, existed: false };
+}
+
+/** Waits for events of a task after `since`; an empty list at the timeout. */
+function waitForEvents(
+  engine: Engine,
+  taskId: string,
+  since: number,
+  timeoutMs: number,
+): Promise<FactoryEvent[]> {
+  const ready = engine.store.events.listByTask(taskId, since);
+  if (ready.length > 0 || timeoutMs === 0) return Promise.resolve(ready);
+  const { promise, resolve } = Promise.withResolvers<FactoryEvent[]>();
+  const finish = () => {
+    clearTimeout(timer);
+    unsubscribe();
+    resolve(engine.store.events.listByTask(taskId, since));
+  };
+  const timer = setTimeout(finish, timeoutMs);
+  const unsubscribe = engine.subscribe((event) => {
+    if (event.taskId === taskId && event.id > since) finish();
+  });
+  return promise;
+}
+
+export const taskHandlers: [string, Handler][] = [
+  handle("task.create", ({ project, ...fields }, { engine, actor }) =>
+    engine.store.transaction(() =>
+      createOne(engine, getProject(engine, project), fields, actor, ""),
+    ),
+  ),
+  handle("task.import", ({ project, tasks }, { engine, actor }) =>
+    engine.store.transaction(() => {
+      const owner = getProject(engine, project);
+      return tasks.map((fields, index) =>
+        createOne(engine, owner, fields, actor, `tasks.${String(index)}.`),
+      );
+    }),
+  ),
+  handle("task.list", (input, { engine }) =>
+    engine.store.tasks.list({
+      ...(input.project === undefined ? {} : { projectId: input.project }),
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
+      ...(input.process === undefined ? {} : { processId: input.process }),
+      ...(input.stage === undefined ? {} : { stage: input.stage }),
+      ...(input.status === undefined ? {} : { status: input.status }),
+    }),
+  ),
+  handle("task.get", ({ id }, { engine }) => taskDetail(engine, id)),
+  handle("task.advance", ({ id, to }, { engine, actor }) => advance(engine, id, to, actor)),
+  handle("task.wait", async ({ id, sinceEvent, timeoutMs }, { engine }) => {
+    load(engine, id);
+    return { events: await waitForEvents(engine, id, sinceEvent, timeoutMs) };
+  }),
+  handle("task.update", (input, { engine }) =>
+    engine.store.transaction(() => {
+      const { task } = load(engine, input.id);
+      checkInput(task.process_id, input.input, "input");
+      const patch: TaskPatch = {};
+      if (input.title !== undefined) patch.title = input.title;
+      if (input.priority !== undefined) patch.priority = input.priority;
+      if (input.ticket !== undefined) patch.ticket = input.ticket;
+      if (input.input !== undefined) patch.input = input.input;
+      if (input.worktree?.path !== undefined) patch.worktree_path = input.worktree.path;
+      if (input.worktree?.branch !== undefined) patch.branch = input.worktree.branch;
+      if (input.worktree?.baseRef !== undefined) patch.base_ref = input.worktree.baseRef;
+      return Object.keys(patch).length === 0 ? task : engine.store.tasks.update(task.id, patch);
+    }),
+  ),
+  handle("task.note", ({ id, text }, { engine, actor }) => {
+    const { task } = load(engine, id);
+    return engine.emit({
+      projectId: task.project_id,
+      taskId: task.id,
+      type: "task.note",
+      actor,
+      data: { text },
+    });
+  }),
+  handle("task.resolve", ({ id, action, note }, { engine, actor }) =>
+    resolveTask(engine, id, action, note ?? null, actor),
+  ),
+  handle("task.cancel", ({ id, note }, { engine, actor }) =>
+    cancelTask(engine, id, note === undefined || note.trim() === "" ? null : note, actor),
+  ),
+];

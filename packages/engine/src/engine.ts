@@ -1,0 +1,263 @@
+import { readFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  CORE_PLUGIN_ID,
+  FctryError,
+  definitions,
+  invalidInput,
+  isCommandName,
+  isHuman,
+} from "@fctry/core";
+import type { Actor, AnyCommandDefinition, FactoryEvent, NewEvent } from "@fctry/core";
+import { z } from "zod";
+import { loadCoreProcesses } from "./process-loader.ts";
+import {
+  createCommandRegistry,
+  createGateCheckRegistry,
+  createGuardRegistry,
+  createProcessRegistry,
+} from "./registries.ts";
+import { createSkillsTree } from "./skills-tree.ts";
+import type { SkillSource } from "./skills-tree.ts";
+import { openStore } from "./store/index.ts";
+import type { CreateEngineOptions, Engine, EngineModule, Handler, Store } from "./types.ts";
+
+/** Directories of the home every part of the daemon expects. */
+const HOME_DIRS = ["artifacts", "transcripts", "plugins", "harness", "run", "logs"] as const;
+
+/** The materialised skill tree below the home. */
+export function skillsRoot(home: string): string {
+  return join(home, "run", "skills");
+}
+
+function packageVersion(): string {
+  const text = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  return z.object({ version: z.string() }).parse(JSON.parse(text)).version;
+}
+
+function errorDetail(error: unknown): string | null {
+  return error instanceof Error ? (error.stack ?? error.message) : null;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const dispatchQueues = new WeakMap<Engine, () => Promise<void>>();
+
+/**
+ * Resolves once every event emitted so far has been delivered to the modules' `onEvent` (and
+ * whatever those emitted in turn). Tests and the seed script use it to wait for side effects.
+ */
+export async function settled(engine: Engine): Promise<void> {
+  await dispatchQueues.get(engine)?.();
+}
+
+/**
+ * Writes an `errors` row and its `error.reported` event. A failure while reporting is only
+ * logged, so reporting can never loop.
+ */
+export function recordError(
+  engine: Engine,
+  source: string,
+  error: unknown,
+  where: { projectId?: string | null; taskId?: string | null } = {},
+): void {
+  try {
+    const row = engine.store.errors.insert({
+      projectId: where.projectId ?? null,
+      taskId: where.taskId ?? null,
+      source,
+      message: errorMessage(error),
+      detail: errorDetail(error),
+    });
+    engine.emit({
+      projectId: row.projectId,
+      taskId: row.taskId,
+      type: "error.reported",
+      actor: "system",
+      data: { errorId: row.id, source, message: row.message },
+    });
+  } catch (inner) {
+    console.error("fctry: could not record an error", error, inner);
+  }
+}
+
+export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
+  await mkdir(opts.home, { recursive: true });
+  for (const dir of HOME_DIRS) await mkdir(join(opts.home, dir), { recursive: true });
+  const raw = openStore(join(opts.home, "fctry.db"));
+
+  const handlers = new Map<string, { module: EngineModule; handler: Handler }>();
+  for (const module of opts.modules) {
+    for (const [name, handler] of Object.entries(module.handlers)) {
+      const existing = handlers.get(name);
+      if (existing !== undefined) {
+        raw.close();
+        throw new Error(`${name} is handled by both ${existing.module.name} and ${module.name}`);
+      }
+      handlers.set(name, { module, handler });
+    }
+  }
+
+  // Events appended inside a transaction are delivered only after its outermost commit.
+  let depth = 0;
+  const pending: FactoryEvent[] = [];
+  const subscribers = new Set<(event: FactoryEvent) => void>();
+  let dispatch: Promise<void> = Promise.resolve();
+  let closed = false;
+
+  function deliver(events: readonly FactoryEvent[]): void {
+    for (const event of events) {
+      for (const fn of subscribers) {
+        try {
+          fn(event);
+        } catch (error) {
+          if (event.type !== "error.reported") recordError(engine, "daemon", error, event);
+        }
+      }
+      for (const module of opts.modules) {
+        if (module.onEvent === undefined) continue;
+        const onEvent = module.onEvent.bind(module);
+        dispatch = dispatch.then(async () => {
+          if (closed) return;
+          try {
+            await onEvent(event, engine);
+          } catch (error) {
+            if (event.type === "error.reported") console.error(`fctry: ${module.name}`, error);
+            else recordError(engine, `module:${module.name}`, error, event);
+          }
+        });
+      }
+    }
+  }
+
+  const store: Store = {
+    ...raw,
+    transaction<T>(fn: () => T): T {
+      const mark = pending.length;
+      depth += 1;
+      let result: T;
+      try {
+        result = raw.transaction(fn);
+      } catch (error) {
+        depth -= 1;
+        pending.length = mark;
+        throw error;
+      }
+      depth -= 1;
+      if (depth === 0) deliver(pending.splice(0));
+      return result;
+    },
+  };
+
+  const guards = createGuardRegistry();
+  const processes = createProcessRegistry(store, guards);
+  const commands = createCommandRegistry();
+
+  const skillSources = (): SkillSource[] => [
+    { pluginId: CORE_PLUGIN_ID, dir: opts.corePluginDir },
+    ...store.plugins
+      .list()
+      .filter(
+        (plugin) => plugin.id !== CORE_PLUGIN_ID && plugin.enabled && plugin.state === "enabled",
+      )
+      .map((plugin) => ({ pluginId: plugin.id, dir: plugin.path })),
+  ];
+
+  const engine: Engine = {
+    home: opts.home,
+    corePluginDir: opts.corePluginDir,
+    version: opts.version ?? packageVersion(),
+    store,
+    processes,
+    guards,
+    gateChecks: createGateCheckRegistry(),
+    commands,
+    skills: createSkillsTree(skillsRoot(opts.home), skillSources, (error) => {
+      recordError(engine, "daemon", error);
+    }),
+    async invoke(name: string, input: unknown, actor: Actor): Promise<unknown> {
+      const plugin = isCommandName(name) ? null : commands.get(name);
+      const definition: AnyCommandDefinition | undefined = isCommandName(name)
+        ? definitions[name]
+        : plugin?.definition;
+      if (definition === undefined) {
+        throw new FctryError("not_found", `Unknown command ${name}`);
+      }
+      const parsed = definition.input.safeParse(input ?? {});
+      if (!parsed.success) throw invalidInput(parsed.error);
+      if (definition.human === true && !isHuman(actor)) {
+        throw new FctryError("forbidden_actor", `Only a human can run ${name}.`);
+      }
+      const handler = plugin?.handler ?? handlers.get(name)?.handler;
+      if (handler === undefined) {
+        throw new FctryError("not_found", `No handler is loaded for ${name}`);
+      }
+      try {
+        return await handler(parsed.data, { actor, engine });
+      } catch (error) {
+        if (error instanceof FctryError) throw error;
+        recordError(engine, plugin === null ? "daemon" : `plugin:${plugin.pluginId}`, error);
+        throw new FctryError("internal", `${name} failed: ${errorMessage(error)}`);
+      }
+    },
+    emit(event: NewEvent): FactoryEvent {
+      const appended = raw.events.append(event);
+      if (depth > 0) pending.push(appended);
+      else deliver([appended]);
+      return appended;
+    },
+    subscribe(fn) {
+      subscribers.add(fn);
+      return () => {
+        subscribers.delete(fn);
+      };
+    },
+    async close() {
+      await settled(engine);
+      closed = true;
+      for (const module of [...opts.modules].reverse()) {
+        try {
+          await module.stop?.();
+        } catch (error) {
+          console.error(`fctry: stopping ${module.name} failed`, error);
+        }
+      }
+      subscribers.clear();
+      raw.close();
+    },
+  };
+  dispatchQueues.set(engine, async () => {
+    // Delivery can queue more delivery; wait until the queue stops growing.
+    let seen: Promise<void> | null = null;
+    while (seen !== dispatch) {
+      seen = dispatch;
+      await seen;
+    }
+  });
+
+  try {
+    const manifest = await loadCoreProcesses(processes, opts.corePluginDir);
+    const existing = store.plugins.get(CORE_PLUGIN_ID);
+    store.plugins.upsert({
+      id: CORE_PLUGIN_ID,
+      scope: "builtin",
+      projectId: null,
+      path: opts.corePluginDir,
+      version: manifest.version,
+      enabled: true,
+      approved: true,
+      state: "enabled",
+      error: null,
+      loadedAt: existing?.loadedAt ?? new Date().toISOString(),
+    });
+    await engine.skills.rebuild();
+    for (const module of opts.modules) await module.start?.(engine);
+  } catch (error) {
+    raw.close();
+    throw error;
+  }
+  return engine;
+}

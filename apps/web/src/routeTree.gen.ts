@@ -10,11 +10,29 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as DevAdminRouteImport } from './routes/dev/admin'
+import { Route as DevBoardRouteImport } from './routes/dev/board'
+import { Route as DevDetailRouteImport } from './routes/dev/detail'
 import { Route as DevPrimitivesRouteImport } from './routes/dev/primitives'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevAdminRoute = DevAdminRouteImport.update({
+  id: '/dev/admin',
+  path: '/dev/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevBoardRoute = DevBoardRouteImport.update({
+  id: '/dev/board',
+  path: '/dev/board',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevDetailRoute = DevDetailRouteImport.update({
+  id: '/dev/detail',
+  path: '/dev/detail',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevPrimitivesRoute = DevPrimitivesRouteImport.update({
@@ -25,27 +43,46 @@ const DevPrimitivesRoute = DevPrimitivesRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/dev/admin': typeof DevAdminRoute
+  '/dev/board': typeof DevBoardRoute
+  '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/dev/admin': typeof DevAdminRoute
+  '/dev/board': typeof DevBoardRoute
+  '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/dev/admin': typeof DevAdminRoute
+  '/dev/board': typeof DevBoardRoute
+  '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dev/primitives'
+  fullPaths:
+    '/' | '/dev/admin' | '/dev/board' | '/dev/detail' | '/dev/primitives'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev/primitives'
-  id: '__root__' | '/' | '/dev/primitives'
+  to: '/' | '/dev/admin' | '/dev/board' | '/dev/detail' | '/dev/primitives'
+  id:
+    | '__root__'
+    | '/'
+    | '/dev/admin'
+    | '/dev/board'
+    | '/dev/detail'
+    | '/dev/primitives'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  DevAdminRoute: typeof DevAdminRoute
+  DevBoardRoute: typeof DevBoardRoute
+  DevDetailRoute: typeof DevDetailRoute
   DevPrimitivesRoute: typeof DevPrimitivesRoute
 }
 
@@ -56,6 +93,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/admin': {
+      id: '/dev/admin'
+      path: '/dev/admin'
+      fullPath: '/dev/admin'
+      preLoaderRoute: typeof DevAdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/board': {
+      id: '/dev/board'
+      path: '/dev/board'
+      fullPath: '/dev/board'
+      preLoaderRoute: typeof DevBoardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/detail': {
+      id: '/dev/detail'
+      path: '/dev/detail'
+      fullPath: '/dev/detail'
+      preLoaderRoute: typeof DevDetailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/primitives': {
@@ -70,6 +128,9 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  DevAdminRoute: DevAdminRoute,
+  DevBoardRoute: DevBoardRoute,
+  DevDetailRoute: DevDetailRoute,
   DevPrimitivesRoute: DevPrimitivesRoute,
 }
 export const routeTree = rootRouteImport

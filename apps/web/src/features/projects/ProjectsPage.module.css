@@ -1,0 +1,63 @@
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+  padding: 1.25rem;
+  background: var(--surface);
+}
+
+.formFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.project {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: 1.5rem 3rem;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .project {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.settings,
+.gate {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.subhead {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+}
+
+.invalid {
+  padding-left: 1rem;
+  border-left: 4px solid var(--hold);
+  font-size: var(--fs-card);
+}

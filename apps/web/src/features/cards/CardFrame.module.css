@@ -1,0 +1,15 @@
+.footerRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.footerRow button {
+  font-size: var(--fs-meta);
+}
+
+.launch {
+  margin-top: 0.25rem;
+}

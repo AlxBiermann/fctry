@@ -1,0 +1,314 @@
+import { DETAIL_TABS, type DetailTab, type TaskDetail as TaskDetailData } from "@fctry/core";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  Button,
+  Kv,
+  StageLine,
+  Tabs,
+  TextButton,
+  VerdictBar,
+  type TabItem,
+} from "../../components/index.ts";
+import { actionLabel, actionsOf, NOTE_PROMPTS, type DetailAction } from "./actions.ts";
+import { ActivityTab } from "./ActivityTab.tsx";
+import { ChangesTab } from "./ChangesTab.tsx";
+import { DecisionsTab } from "./DecisionsTab.tsx";
+import { ageOf, apiFileUrl, areaTitle } from "./format.ts";
+import { GatesTab } from "./GatesTab.tsx";
+import { NoteDialog } from "./NoteDialog.tsx";
+import { ProofsTab } from "./ProofsTab.tsx";
+import { ReviewTab } from "./ReviewTab.tsx";
+import { SpecTab } from "./SpecTab.tsx";
+import styles from "./TaskDetail.module.css";
+import { TicketTab } from "./TicketTab.tsx";
+import type { DetailTabData, FileAccess, TabRenderers } from "./types.ts";
+import { verdictOf } from "./verdict.ts";
+
+const TAB_LABELS: Readonly<Record<DetailTab, string>> = {
+  ticket: "Ticket",
+  decisions: "Decisions",
+  spec: "Spec",
+  changes: "Changes",
+  gates: "Gates",
+  proofs: "Proofs",
+  review: "Review",
+  activity: "Activity",
+};
+
+/** Files from the daemon: artifacts by URL, transcripts fetched as text. */
+export const DAEMON_FILES: FileAccess = {
+  artifactUrl: (taskId, path) => apiFileUrl("artifacts", taskId, path),
+  loadTranscript: async (taskId, path) => {
+    const response = await fetch(apiFileUrl("transcripts", taskId, path));
+    if (!response.ok) throw new Error(`transcript answered ${String(response.status)}`);
+    return response.text();
+  },
+};
+
+export interface TaskDetailProps {
+  /** The `task.get` result. */
+  task: TaskDetailData;
+  /** What the tabs show beyond the task; undefined keys are still loading. */
+  data: DetailTabData;
+  /** The selected tab (search param `tab`); an unknown or missing tab selects the first. */
+  tab?: string | undefined;
+  onTabChange: (tab: string) => void;
+  /** A header action; `note` is what the human wrote in its dialog, null when it has none. */
+  onAction: (action: DetailAction, note: string | null) => void;
+  /** Back to the task's board: the breadcrumb link and `Esc`. */
+  onBack: () => void;
+  /** The board this task belongs to, for the breadcrumb link. */
+  boardHref: string;
+  onSaveSpec?: (markdown: string, criteriaChanged: string | null) => void;
+  onSelectFile?: (path: string) => void;
+  onSelectRun?: (runId: string) => void;
+  onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
+  /** Launch controls (herdr launchers or the copy field), placed before the header actions. */
+  launch?: ReactNode;
+  /** Plugin tabs, and replacements of built-in ones, by tab id. */
+  tabRenderers?: TabRenderers;
+  /** An action is in flight: the header buttons are disabled. */
+  pending?: boolean;
+  /** The last action's error: what happened and the fix. */
+  error?: string | null;
+  /** The clock ages are measured against; defaults to now. */
+  now?: number;
+  files?: FileAccess;
+}
+
+function isBuiltinTab(id: string): id is DetailTab {
+  return (DETAIL_TABS as readonly string[]).includes(id);
+}
+
+function factItems(task: TaskDetailData, now: number) {
+  return [
+    { key: "project", value: task.project.name },
+    task.branch === null
+      ? { key: "branch", value: "none" }
+      : { key: "branch", value: task.branch, machine: true },
+    {
+      key: "agent",
+      value: task.stale
+        ? "No agent attached"
+        : task.agent === null
+          ? "none"
+          : `${task.agent.label}${task.agent.harness === task.agent.label ? "" : ` on ${task.agent.harness}`}${task.agent.state === undefined ? "" : `, ${task.agent.state}`}`,
+    },
+    {
+      key: "started",
+      value: task.started_at === null ? "not started" : `${ageOf(task.started_at, now)} ago`,
+    },
+    task.pr === null
+      ? { key: "PR", value: "none" }
+      : {
+          key: "PR",
+          value: (
+            <a href={task.pr.url}>
+              <span className="mono">#{task.pr.number}</span> {task.pr.state}
+            </a>
+          ),
+        },
+    ...(task.worktree_path === null
+      ? []
+      : [{ key: "worktree", value: task.worktree_path, machine: true }]),
+  ];
+}
+
+/** The current time, ticking every 30 s so ages such as `2 h ago` stay true on an open page. */
+function useClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 30_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return now;
+}
+
+/** The task detail page: header, verdict bar, tabs and the fact rail. */
+export function TaskDetail(props: TaskDetailProps) {
+  const { task, data, onTabChange, onAction, onBack, tabRenderers = {} } = props;
+  const clock = useClock();
+  const now = props.now ?? clock;
+  const files = props.files ?? DAEMON_FILES;
+  const [prompting, setPrompting] = useState<DetailAction | null>(null);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || prompting !== null) return;
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || target.closest("input, textarea, select, dialog") !== null)
+      ) {
+        return;
+      }
+      onBack();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onBack, prompting]);
+
+  const verdict = verdictOf(task, now);
+  const actions = actionsOf(task);
+  const crumb = task.area === null ? task.process.title : areaTitle(task.area);
+
+  const tabs: TabItem[] = task.process.detailTabs.map((id) => ({
+    id,
+    label: tabRenderers[id]?.label ?? TAB_LABELS[id],
+  }));
+  for (const [id, renderer] of Object.entries(tabRenderers)) {
+    if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
+  }
+  const selected = tabs.find((tab) => tab.id === props.tab)?.id ?? tabs[0]?.id ?? "activity";
+
+  function run(action: DetailAction) {
+    if (NOTE_PROMPTS[action] === undefined) onAction(action, null);
+    else setPrompting(action);
+  }
+
+  function panel(id: string): ReactNode {
+    const plugin = tabRenderers[id];
+    if (plugin !== undefined) return plugin.render(task);
+    if (!isBuiltinTab(id)) return null;
+    switch (id) {
+      case "ticket":
+        return <TicketTab task={task} />;
+      case "decisions":
+        return <DecisionsTab decisions={data.decisions} />;
+      case "spec":
+        return <SpecTab spec={data.spec} proofs={data.proofs} onSave={props.onSaveSpec} />;
+      case "changes":
+        return (
+          <ChangesTab
+            files={data.diffFiles}
+            finished={task.status === "done" || task.status === "cancelled"}
+            file={data.diffFile}
+            onSelectFile={props.onSelectFile}
+          />
+        );
+      case "gates":
+        return <GatesTab gate={data.gate} onSelectRun={props.onSelectRun} />;
+      case "proofs":
+        return <ProofsTab taskId={task.id} proofs={data.proofs} files={files} />;
+      case "review":
+        return (
+          <ReviewTab
+            review={data.review}
+            onSelectFindings={
+              task.process_id === "core/review" && task.stage === "triage"
+                ? props.onSelectFindings
+                : undefined
+            }
+          />
+        );
+      case "activity":
+        return <ActivityTab task={task} now={now} />;
+    }
+  }
+
+  const prompt = prompting === null ? undefined : NOTE_PROMPTS[prompting];
+  const disabled = props.pending === true;
+
+  return (
+    <article className={styles.page} aria-labelledby="task-title">
+      <header className={styles.header}>
+        <nav aria-label="Breadcrumb" className={styles.crumb}>
+          <a
+            href={props.boardHref}
+            onClick={(event) => {
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+              event.preventDefault();
+              onBack();
+            }}
+          >
+            {crumb}
+          </a>
+          <span aria-hidden="true"> / </span>
+          <span className="mono" aria-current="page">
+            {task.id}
+          </span>
+        </nav>
+        <div className={styles.titleRow}>
+          <h1 id="task-title" className={styles.title}>
+            {task.title}
+          </h1>
+          <div className={styles.actions}>
+            {props.launch}
+            {actions.others.map((action) => (
+              <TextButton
+                key={action}
+                disabled={disabled}
+                onClick={() => {
+                  run(action);
+                }}
+              >
+                {actionLabel(action, task)}
+              </TextButton>
+            ))}
+            {actions.primary === null ? null : (
+              <Button
+                disabled={disabled}
+                onClick={() => {
+                  if (actions.primary !== null) run(actions.primary);
+                }}
+              >
+                {actionLabel(actions.primary, task)}
+              </Button>
+            )}
+          </div>
+        </div>
+        {props.error === undefined || props.error === null ? null : (
+          <p className={styles.error} role="alert">
+            {props.error}
+          </p>
+        )}
+        <div className={styles.stages}>
+          <StageLine
+            stages={task.process.stages.map((stage) => ({ id: stage.id, title: stage.title }))}
+            current={task.stage}
+          />
+        </div>
+        <VerdictBar
+          fill={verdict.fill}
+          machine={verdict.machine}
+          verdict={`${verdict.text}${verdict.code ?? ""}`}
+          {...(verdict.aside === null ? {} : { aside: verdict.aside })}
+        >
+          {verdict.text}
+          {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
+        </VerdictBar>
+      </header>
+      <div className={styles.body}>
+        <div className={styles.main}>
+          <Tabs tabs={tabs} value={selected} onChange={onTabChange} label="Task">
+            {panel(selected)}
+          </Tabs>
+        </div>
+        <aside className={styles.rail} aria-label="Facts">
+          <Kv items={factItems(task, now)} />
+        </aside>
+      </div>
+      {prompting === null || prompt === undefined ? null : (
+        <NoteDialog
+          title={actionLabel(prompting, task)}
+          sentence={prompt.sentence}
+          label={prompt.label}
+          required={prompt.required}
+          onConfirm={(note) => {
+            setPrompting(null);
+            onAction(prompting, note);
+          }}
+          onClose={() => {
+            setPrompting(null);
+          }}
+        />
+      )}
+    </article>
+  );
+}

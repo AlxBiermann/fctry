@@ -1,0 +1,630 @@
+import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  FctryError,
+  NO_HANDOVER_NEXT,
+  boardSchema,
+  briefSchema,
+  dashboardSchema,
+  taskDetailSchema,
+} from "@fctry/core";
+import type { Brief, Project, Review, Task, TaskDetail } from "@fctry/core";
+import { settled } from "../../engine.ts";
+import { SPEC, fixture, gitIn } from "./test-helpers.ts";
+import type { Fixture } from "./test-helpers.ts";
+
+let f: Fixture;
+
+beforeEach(async () => {
+  f = await fixture();
+});
+
+afterEach(async () => {
+  await f.cleanup();
+});
+
+async function rejects(promise: Promise<unknown>, code: string, message?: string) {
+  const error = await promise.then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(FctryError);
+  expect((error as FctryError).code).toBe(code);
+  if (message !== undefined) expect((error as FctryError).message).toBe(message);
+  return error as FctryError;
+}
+
+async function addProject(): Promise<Project> {
+  return f.call<Project>("project.add", { path: f.repo });
+}
+
+async function buildTask(title = "Retry on timeout"): Promise<string> {
+  await addProject();
+  const created = await f.call<{ id: string }>("task.create", {
+    project: "demo",
+    kind: "build",
+    title,
+    spec: SPEC,
+  });
+  return created.id;
+}
+
+const handover = {
+  summary: "Half way through",
+  done: ["wrote the parser"],
+  next: ["write the tests"],
+  openQuestions: [],
+  files: ["src/parse.ts"],
+};
+
+const finding = { severity: "major", file: "src/a.ts", line: 3, summary: "Missing check" };
+
+function task(id: string): Task {
+  const row = f.engine.store.tasks.get(id);
+  if (row === null) throw new Error(`no task ${id}`);
+  return row;
+}
+
+/** Puts the task in `reviewing` and opens a reviewer session there. */
+async function reviewerSession(id: string): Promise<string> {
+  f.moveTo(id, "reviewing");
+  const brief = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+  return brief.sessionId;
+}
+
+describe("projects", () => {
+  it("adds a repository with a slug id and its branch, and refuses a second add", async () => {
+    const project = await addProject();
+    expect(project).toMatchObject({
+      id: "demo",
+      name: "demo",
+      repoPath: f.repo,
+      defaultBranch: "main",
+    });
+    expect(project.settings).toEqual({
+      worktrees: true,
+      autoLaunch: { reviewer: true, worker: false },
+    });
+    await rejects(f.call("project.add", { path: f.repo, id: "other" }), "conflict");
+    await rejects(f.call("project.add", { path: f.root }), "invalid_input");
+  });
+
+  it("refuses to remove a project with open tasks, then removes it once they are cancelled", async () => {
+    const id = await buildTask();
+    await rejects(
+      f.call("project.remove", { id: "demo" }),
+      "conflict",
+      "Project has 1 open tasks. Cancel them first.",
+    );
+    await f.call("task.cancel", { id });
+    await f.call("project.remove", { id: "demo" });
+    expect(f.engine.store.projects.get("demo")).toBeNull();
+    expect(existsSync(f.repo)).toBe(true);
+  });
+});
+
+describe("task create and import", () => {
+  it("numbers tasks per prefix and picks the process from the kind", async () => {
+    await addProject();
+    const a = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "A",
+    });
+    const b = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "B",
+    });
+    const r = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "C",
+    });
+    expect([a.id, b.id, r.id]).toEqual(["B-1", "B-2", "F-1"]);
+    expect(task("B-1")).toMatchObject({
+      process_id: "core/build",
+      stage: "ready",
+      status: "active",
+    });
+    expect(task("F-1")).toMatchObject({ process_id: "core/refine", stage: "inbox" });
+  });
+
+  it("is idempotent per ticket source and externalId", async () => {
+    await addProject();
+    const ticket = (externalId?: string) => ({
+      source: "github:o/r#12",
+      title: "Bug",
+      body: "It breaks",
+      ...(externalId === undefined ? {} : { externalId }),
+    });
+    const tasks = [
+      { kind: "refine", title: "Bug", ticket: ticket("12") },
+      { kind: "refine", title: "No id", ticket: ticket() },
+    ];
+    const first = await f.call("task.import", { project: "demo", tasks });
+    const second = await f.call("task.import", { project: "demo", tasks });
+    expect(first).toEqual([
+      { id: "F-1", existed: false },
+      { id: "F-2", existed: false },
+    ]);
+    expect(second).toEqual([
+      { id: "F-1", existed: true },
+      { id: "F-3", existed: false },
+    ]);
+  });
+
+  it("checks process input against its schema with the dotted path", async () => {
+    await addProject();
+    const error = await rejects(
+      f.call("task.create", {
+        project: "demo",
+        kind: "maintain",
+        title: "Bump",
+        input: { pr: {} },
+      }),
+      "invalid_input",
+    );
+    expect(error.message).toContain("input.pr.number:");
+  });
+});
+
+describe("task.start", () => {
+  it("freezes the spec, leaves Ready and creates the worktree at the stated path and branch", async () => {
+    const id = await buildTask();
+    const brief = await f.call<Brief>(
+      "task.start",
+      { id, agent: { label: "claude-1", harness: "claude" } },
+      "agent",
+    );
+    briefSchema.parse(brief);
+    const path = join(f.root, "demo-worktrees", "B-1");
+    expect(brief.task.stage).toBe("building");
+    expect(brief.task.worktree).toEqual({
+      path,
+      branch: "fctry/b-1-retry-on-timeout",
+      baseRef: "main",
+    });
+    expect(brief.skill).toEqual({ uri: "skill://core/build/SKILL.md", name: "build" });
+    expect(brief.role).toBe("worker");
+    expect(gitIn(path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("fctry/b-1-retry-on-timeout");
+    expect(task(id).spec_frozen_hash).not.toBeNull();
+    expect(task(id).agent).toEqual({ label: "claude-1", harness: "claude" });
+  });
+
+  it("refuses to leave Ready without a valid spec and creates no worktree", async () => {
+    await addProject();
+    await f.call("task.create", { project: "demo", kind: "build", title: "No spec" });
+    await rejects(f.call("task.start", { id: "B-1" }), "guard_failed");
+    expect(task("B-1").stage).toBe("ready");
+    expect(existsSync(join(f.root, "demo-worktrees", "B-1"))).toBe(false);
+  });
+
+  it("returns git's refusal as conflict when the worktree path is taken", async () => {
+    const id = await buildTask();
+    const path = join(f.root, "demo-worktrees", "B-1");
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "x"), "taken");
+    await rejects(f.call("task.start", { id }), "conflict");
+  });
+
+  it("replaces an open session of the same role", async () => {
+    const id = await buildTask();
+    const first = await f.call<Brief>("task.start", { id }, "agent");
+    const second = await f.call<Brief>("task.start", { id }, "agent");
+    expect(f.engine.store.sessions.get(first.sessionId)?.endReason).toBe("replaced");
+    expect(f.engine.store.sessions.get(second.sessionId)?.endedAt).toBeNull();
+  });
+});
+
+describe("pause and continue", () => {
+  it("pauses by a directory inside the worktree and continues with the handover", async () => {
+    const id = await buildTask();
+    const started = await f.call<Brief>(
+      "task.start",
+      { id, agent: { label: "claude-1", harness: "claude" } },
+      "agent",
+    );
+    const worktree = started.task.worktree?.path ?? "";
+    mkdirSync(join(worktree, "src"));
+    writeFileSync(join(worktree, "src", "parse.ts"), "export {};\n");
+    const paused = await f.call<{ id: string; status: string; handoverId: string }>(
+      "task.pause",
+      { cwd: join(worktree, "src"), handover },
+      "agent",
+    );
+    expect(paused).toMatchObject({ id, status: "paused" });
+    expect(f.engine.store.sessions.get(started.sessionId)?.endReason).toBe("paused");
+    await rejects(f.call("task.start", { id }), "conflict", "Task is paused. Use continue.");
+
+    const brief = await f.call<Brief>("task.continue", { id }, "agent");
+    expect(task(id).status).toBe("active");
+    expect(brief.handover?.id).toBe(paused.handoverId);
+    expect(brief.handover?.body).toEqual(handover);
+    expect(brief.handover?.by).toBe("claude-1");
+    expect(brief.handover?.git).toEqual({
+      branch: "fctry/b-1-retry-on-timeout",
+      head: gitIn(worktree, "rev-parse", "HEAD"),
+      dirty: true,
+    });
+    expect(f.engine.store.handovers.latest(id)?.consumedAt).not.toBeNull();
+    expect(brief.next.startsWith(NO_HANDOVER_NEXT)).toBe(false);
+  });
+
+  it("continues an active task without a handover", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    const brief = await f.call<Brief>("task.continue", { id }, "agent");
+    expect(brief.handover).toBeNull();
+    expect(brief.next.startsWith(`${NO_HANDOVER_NEXT} `)).toBe(true);
+  });
+
+  it("refuses an unknown directory and a task that is not active", async () => {
+    const id = await buildTask();
+    await rejects(
+      f.call("task.pause", { cwd: f.root, handover }),
+      "not_found",
+      "No task for this directory. Pass the task id.",
+    );
+    await f.call("task.pause", { id, handover });
+    await rejects(f.call("task.pause", { id, handover }), "conflict");
+  });
+
+  it("refuses continue and start for escalated, done and cancelled tasks", async () => {
+    const id = await buildTask();
+    f.engine.store.tasks.update(id, { status: "needs_human", needs_human_reason: "x" });
+    await rejects(f.call("task.continue", { id }), "conflict");
+    f.engine.store.tasks.update(id, { status: "done" });
+    await rejects(f.call("task.continue", { id }), "conflict");
+    await rejects(f.call("task.start", { id }), "conflict", "Task is done.");
+    f.engine.store.tasks.update(id, { status: "cancelled" });
+    await rejects(f.call("task.start", { id }), "conflict", "Task is cancelled.");
+    await rejects(f.call("task.cancel", { id }), "conflict");
+  });
+});
+
+describe("spec", () => {
+  it("refuses a change of frozen criteria unless a human gives the reason", async () => {
+    const id = await buildTask();
+    await f.call("spec.freeze", { id });
+    const changed = SPEC.replace("exits 0", "exits 1");
+    await rejects(
+      f.call("spec.set", { id, markdown: changed }),
+      "conflict",
+      "Proof criteria are frozen",
+    );
+    await rejects(
+      f.call("spec.set", { id, markdown: changed, criteriaChanged: "wrong exit" }, "agent"),
+      "forbidden_actor",
+    );
+    const before = task(id).spec_frozen_hash;
+    await f.call("spec.set", { id, markdown: changed, criteriaChanged: "wrong exit" });
+    expect(task(id).spec_frozen_hash).not.toBe(before);
+    expect(
+      f.engine.store.events.listByTask(id).some((e) => e.type === "spec.criteria_changed"),
+    ).toBe(true);
+    // Text outside the criteria may change freely.
+    await f.call("spec.set", { id, markdown: changed.replace("Demo", "Demo two") }, "agent");
+  });
+});
+
+describe("reviews", () => {
+  it("refuses a worker session and a reviewer session older than the stage", async () => {
+    const id = await buildTask();
+    const worker = await f.call<Brief>("task.start", { id }, "agent");
+    f.moveTo(id, "reviewing");
+    const submit = (sessionId: string) =>
+      f.call(
+        "review.submit",
+        { id, sessionId, verdict: "changes-requested", findings: [finding] },
+        "agent",
+      );
+    await rejects(
+      submit(worker.sessionId),
+      "forbidden_actor",
+      "The author does not review its own work",
+    );
+    const early = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+    f.moveTo(id, "building");
+    f.moveTo(id, "reviewing");
+    await rejects(
+      submit(early.sessionId),
+      "forbidden_actor",
+      "The author does not review its own work",
+    );
+  });
+
+  it("sends two changes-requested rounds back to building and escalates on the third", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    for (const round of [1, 2]) {
+      const sessionId = await reviewerSession(id);
+      const review = await f.call<Review>(
+        "review.submit",
+        { id, sessionId, verdict: "changes-requested", findings: [finding] },
+        "agent",
+      );
+      expect(review.round).toBe(round);
+      expect(review.findings[0]?.id).toBe(`R${String(round)}-F1`);
+      expect(task(id)).toMatchObject({ stage: "building", status: "active", fix_rounds: round });
+    }
+    const sessionId = await reviewerSession(id);
+    await f.call(
+      "review.submit",
+      { id, sessionId, verdict: "changes-requested", findings: [finding] },
+      "agent",
+    );
+    expect(task(id)).toMatchObject({
+      stage: "reviewing",
+      status: "needs_human",
+      needs_human_reason: "Review still requests changes after 2 fix rounds",
+    });
+    expect(taskDetailSchema.parse(await f.call("task.get", { id })).reviewRound).toBe(3);
+  });
+
+  it("advances an approval to pr once every major finding is resolved, then merges", async () => {
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    let sessionId = await reviewerSession(id);
+    await f.call(
+      "review.submit",
+      { id, sessionId, verdict: "changes-requested", findings: [finding] },
+      "agent",
+    );
+    sessionId = await reviewerSession(id);
+    await f.call("review.submit", { id, sessionId, verdict: "approve", findings: [] }, "agent");
+    expect(task(id).stage).toBe("reviewing");
+    const card = async () =>
+      boardSchema
+        .parse(await f.call("board.get", { area: "build" }))
+        .columns.flatMap((column) => column.cards)
+        .find((candidate) => candidate.id === id);
+    expect((await card())?.review?.round).toBe(2);
+    expect(taskDetailSchema.parse(await f.call("task.get", { id })).reviewRound).toBe(2);
+    // Answering the open major lets the standing approval through, without a second review.
+    await f.call("review.resolve", { id, finding: "R1-F1", resolution: "fixed" }, "agent");
+    expect(task(id).stage).toBe("pr");
+    const before = await f.call<{ worktree: boolean; removed?: boolean }>("diff.files", { id });
+    expect(before).toMatchObject({ worktree: true, removed: false });
+
+    await f.call("feedback.add", { id, items: [{ source: "github", body: "Rename x" }] }, "agent");
+    expect(task(id)).toMatchObject({ stage: "building", fix_rounds: 0, red_rounds: 0 });
+
+    f.moveTo(id, "pr");
+    const after = await f.call<Task>(
+      "pr.set",
+      { id, number: 4, url: "https://x/4", state: "merged" },
+      "agent",
+    );
+    expect(after).toMatchObject({ stage: "merged", status: "done" });
+    expect(after.finished_at).not.toBeNull();
+    expect(existsSync(worktree)).toBe(false);
+    expect(gitIn(f.repo, "branch", "--list", "fctry/b-1-retry-on-timeout")).not.toBe("");
+    expect(await f.call("diff.files", { id })).toMatchObject({ worktree: false, removed: true });
+    const dashboard = dashboardSchema.parse(await f.call("dashboard.get", {}));
+    expect(dashboard.lastDays.merged).toBe(1);
+  });
+});
+
+describe("task.resolve", () => {
+  async function escalated(): Promise<string> {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    f.moveTo(id, "reviewing");
+    f.engine.store.tasks.update(id, {
+      status: "needs_human",
+      needs_human_reason: "stuck",
+      red_rounds: 2,
+    });
+    return id;
+  }
+
+  it("retry returns to the agent stage with one fix round left and stores the note", async () => {
+    const id = await escalated();
+    await f.call("task.resolve", { id, action: "retry", note: "Use the cache" });
+    expect(task(id)).toMatchObject({
+      status: "active",
+      stage: "building",
+      red_rounds: 0,
+      fix_rounds: 1,
+      needs_human_reason: null,
+    });
+    expect(f.engine.store.feedback.listByTask(id)).toMatchObject([
+      { source: "human", body: "Use the cache" },
+    ]);
+  });
+
+  it("override advances past the guards", async () => {
+    const id = await escalated();
+    await f.call("task.resolve", { id, action: "override", note: "Reviewed by hand" });
+    expect(task(id)).toMatchObject({ status: "active", stage: "pr" });
+    const moved = f.engine.store.events
+      .listByTask(id)
+      .filter((e) => e.type === "task.stage_changed")
+      .at(-1);
+    expect(moved?.data).toEqual({ from: "reviewing", to: "pr", forced: true });
+  });
+
+  it("cancel cancels the task and removes its clean worktree", async () => {
+    const id = await escalated();
+    const path = task(id).worktree_path ?? "";
+    await f.call("task.resolve", { id, action: "cancel" });
+    expect(task(id).status).toBe("cancelled");
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it("keeps a dirty worktree on cancel and says so in a note", async () => {
+    const id = await buildTask();
+    const path = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    writeFileSync(join(path, "wip.txt"), "wip");
+    await f.call("task.cancel", { id });
+    expect(lstatSync(path).isDirectory()).toBe(true);
+    const note = f.engine.store.events.listByTask(id).find((e) => e.type === "task.note");
+    expect(note?.data).toMatchObject({
+      text: expect.stringContaining(`The worktree ${path} was kept`) as unknown,
+    });
+  });
+
+  it("is refused when the task does not need a human, and for an agent", async () => {
+    const id = await buildTask();
+    await rejects(
+      f.call("task.resolve", { id, action: "retry" }),
+      "conflict",
+      "Task does not need a human.",
+    );
+    await rejects(f.call("task.resolve", { id, action: "retry" }, "agent"), "forbidden_actor");
+  });
+});
+
+describe("refine", () => {
+  it("approving a spec creates the build task with the same spec", async () => {
+    await addProject();
+    const ticket = { source: "manual", title: "Retry", body: "Retry on timeout" };
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "Retry",
+      ticket,
+    });
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.task.stage).toBe("grilling");
+    expect(brief.task.worktree).toBeNull();
+    await f.call("spec.set", { id, markdown: SPEC }, "agent");
+    await f.call("task.advance", { id }, "agent");
+    expect(task(id).stage).toBe("spec");
+    await rejects(f.call("task.advance", { id, to: "approved" }, "agent"), "guard_failed");
+    await f.call("task.advance", { id }, "ui");
+    expect(task(id)).toMatchObject({ stage: "approved", status: "done" });
+    const [build] = f.engine.store.tasks.list({ parentTaskId: id });
+    expect(build).toMatchObject({
+      id: "B-1",
+      process_id: "core/build",
+      stage: "ready",
+      title: "Retry",
+      ticket,
+      spec_md: SPEC,
+    });
+    // An approved spec is finished but not merged.
+    const dashboard = dashboardSchema.parse(await f.call("dashboard.get", {}));
+    expect(dashboard.lastDays.merged).toBe(0);
+  });
+});
+
+describe("gate outcome", () => {
+  it("sends a red gate back with a red round and escalates when the report does not change", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    const red = async () => {
+      f.moveTo(id, "validating");
+      const run = f.engine.store.gateRuns.insert({
+        taskId: id,
+        trigger: "stage",
+        finishedAt: new Date().toISOString(),
+        changeKey: null,
+        head: null,
+        configSha: null,
+        green: false,
+        checks: [
+          {
+            id: "ok-file",
+            status: "fail",
+            lines: ["took 12 ms"],
+            fix: null,
+            reason: null,
+            durationMs: 12,
+          },
+        ],
+        report: "✖ ok-file\ntook 12 ms\ngate: RED (ok-file)",
+      });
+      f.engine.emit({
+        projectId: "demo",
+        taskId: id,
+        type: "gate.finished",
+        actor: "system",
+        data: { runId: run.id, green: false, failed: ["ok-file"] },
+      });
+      await settled(f.engine);
+    };
+    await red();
+    expect(task(id)).toMatchObject({ stage: "building", status: "active", red_rounds: 1 });
+    await red();
+    expect(task(id)).toMatchObject({
+      stage: "building",
+      status: "needs_human",
+      red_rounds: 2,
+      needs_human_reason: "Gate report did not change between rounds: ok-file",
+    });
+  });
+});
+
+describe("read models", () => {
+  it("shows a stage a project plugin inserted as a column on the all-projects board", async () => {
+    const id = await buildTask();
+    f.engine.processes.setPatches(
+      "audit",
+      [
+        {
+          process: "core/build",
+          insertStages: [
+            {
+              after: "validating",
+              stage: { id: "audit", title: "Audit", card: "gates", skill: null, driver: "system" },
+              guards: [],
+            },
+          ],
+        },
+      ],
+      "demo",
+    );
+    f.moveTo(id, "audit");
+    const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+    expect(board.columns.map((column) => column.stage.id)).toEqual([
+      "ready",
+      "building",
+      "validating",
+      "audit",
+      "reviewing",
+      "pr",
+      "merged",
+    ]);
+    expect(board.columns[3]?.cards.map((card) => card.id)).toEqual([id]);
+  });
+
+  it("lists needs-you rows in the spec's order and fits the view schemas", async () => {
+    const id = await buildTask("Escalated");
+    await f.call("task.create", { project: "demo", kind: "build", title: "Paused", spec: SPEC });
+    await f.call("task.pause", { id: "B-2", handover });
+    f.engine.store.tasks.update(id, { status: "needs_human", needs_human_reason: "Gate is red" });
+    const dashboard = dashboardSchema.parse(await f.call("dashboard.get", {}));
+    expect(dashboard.needsYou.map((row) => [row.taskId, row.source, row.reason])).toEqual([
+      ["B-1", "needs_human", "Gate is red"],
+      ["B-2", "paused", handover.summary],
+    ]);
+    expect(dashboard.areaCounts.build).toBe(2);
+    const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+    expect(board.columns.map((column) => column.stage.id)).toEqual([
+      "ready",
+      "building",
+      "validating",
+      "reviewing",
+      "pr",
+      "merged",
+    ]);
+    expect(board.columns[0]?.cards.map((card) => card.id)).toEqual(["B-1", "B-2"]);
+    expect(board.columns[0]?.cards[1]?.paused?.summary).toBe(handover.summary);
+    const maintain = boardSchema.parse(await f.call("board.get", { area: "maintain" }));
+    expect(maintain.processes.map((p) => p.ref)).toEqual(["core/maintain", "core/improve"]);
+    const detail: TaskDetail = taskDetailSchema.parse(await f.call("task.get", { id }));
+    expect(detail.process.id).toBe("build");
+  });
+
+  it("returns task events through task.wait as they happen", async () => {
+    const id = await buildTask();
+    const since = f.engine.store.events.latestId();
+    const waiting = f.engine.invoke("task.wait", { id, sinceEvent: since, timeoutMs: 5000 }, "cli");
+    await f.call("task.note", { id, text: "hello" });
+    const result = (await waiting) as { events: { type: string }[] };
+    expect(result.events.map((event) => event.type)).toEqual(["task.note"]);
+  });
+});

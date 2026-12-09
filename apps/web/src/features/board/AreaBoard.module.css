@@ -1,0 +1,63 @@
+.board {
+  display: grid;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.header {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: start;
+  justify-content: space-between;
+}
+
+.actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.region {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.columns {
+  display: grid;
+  gap: 0.625rem;
+  align-items: start;
+  /* `useFitViewport` caps the height to the first screen; long columns scroll inside under their
+     sticky headers. */
+  max-height: max(24rem, calc(100dvh - var(--board-top, 0px) - var(--pad)));
+  overflow: auto;
+  padding-bottom: 0.75rem;
+}
+
+.columns:focus-visible {
+  outline-offset: 4px;
+}
+
+@media (max-width: 899.98px) {
+  .columns {
+    /* One column per screen width, snapping; the inline template is replaced. */
+    grid-template-columns: none !important;
+    grid-auto-flow: column;
+    grid-auto-columns: min(85%, 22rem);
+    scroll-snap-type: x mandatory;
+  }
+}

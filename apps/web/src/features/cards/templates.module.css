@@ -1,0 +1,50 @@
+.line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quiet {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+.severities {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0 0.4em;
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lampLine {
+  display: inline-flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.lampBox {
+  display: inline-flex;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.25rem;
+}

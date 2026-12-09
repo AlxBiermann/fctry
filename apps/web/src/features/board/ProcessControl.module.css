@@ -1,0 +1,35 @@
+.control {
+  display: inline-flex;
+  justify-self: start;
+  border: 1px solid var(--control-line);
+}
+
+.segment {
+  min-height: var(--target);
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+  cursor: pointer;
+}
+
+.segment + .segment {
+  border-left: 1px solid var(--control-line);
+}
+
+.segment:hover {
+  background: var(--surface);
+}
+
+.segment[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 700;
+  cursor: default;
+}
+
+.segment:focus-visible {
+  outline-offset: -3px;
+}

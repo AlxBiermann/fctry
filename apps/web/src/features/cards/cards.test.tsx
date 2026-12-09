@@ -1,0 +1,244 @@
+import { cardSchema, type Card } from "@fctry/core";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CARD_FIXTURES, FIXTURE_NOW, makeCard } from "./fixtures.ts";
+import { formatDuration, truncate } from "./format.ts";
+import { rendererFor } from "./renderers.ts";
+import { GenericCard } from "./templates.tsx";
+import type { OnCardAction } from "./types.ts";
+
+afterEach(cleanup);
+
+const STAGE_TITLES: Readonly<Record<string, string>> = {
+  ready: "Ready",
+  building: "Building",
+  validating: "Validating",
+  reviewing: "Reviewing",
+  pr: "PR",
+  merged: "Merged",
+  inbox: "Inbox",
+  grilling: "Grilling",
+  spec: "Spec",
+};
+
+function show(card: Card, options: { showProject?: boolean; onAction?: OnCardAction } = {}) {
+  const Renderer = rendererFor(card.card);
+  return render(
+    <Renderer
+      card={card}
+      stage={{ id: card.stage, title: STAGE_TITLES[card.stage] ?? card.stage }}
+      area="build"
+      showProject={options.showProject ?? false}
+      now={FIXTURE_NOW}
+      onAction={options.onAction}
+    />,
+  );
+}
+
+function text(container: HTMLElement): string {
+  return container.textContent.replace(/\s+/g, " ");
+}
+
+describe("card fixtures", () => {
+  it.each(Object.entries(CARD_FIXTURES))("%s parses with cardSchema", (_name, card) => {
+    expect(cardSchema.parse(card)).toEqual(card);
+  });
+});
+
+describe("card templates", () => {
+  it("ready: criteria, scope globs and Start build", () => {
+    const onAction = vi.fn<OnCardAction>();
+    const { container } = show(CARD_FIXTURES.ready, { onAction });
+    expect(text(container)).toContain("3 proof criteria");
+    expect(text(container)).toContain("2 scope globs");
+    fireEvent.click(screen.getByRole("button", { name: "Start build" }));
+    expect(onAction).toHaveBeenCalledWith("B-21", { type: "start" });
+  });
+
+  it("ready: a single criterion is singular and an escalated task offers no start", () => {
+    const card = makeCard({
+      ...CARD_FIXTURES.ready,
+      status: "needs_human",
+      spec: { goal: null, criteria: 1, scopeGlobs: 1, valid: true, frozen: true },
+    });
+    const { container } = show(card);
+    expect(text(container)).toContain("1 proof criterion");
+    expect(text(container)).toContain("1 scope glob");
+    expect(screen.queryByRole("button", { name: "Start build" })).toBeNull();
+  });
+
+  it("working: agent, time in stage, diff and fix round", () => {
+    const { container } = show(CARD_FIXTURES.working);
+    const content = text(container);
+    expect(content).toContain("claude, claude-code");
+    expect(content).toContain("41 min in Building");
+    expect(content).toContain("+120 -14 in 6 files");
+    expect(content).toContain("Fix round 1 of 2");
+  });
+
+  it("working: no fix round line at round 0", () => {
+    const { container } = show({ ...CARD_FIXTURES.working, fixRound: 0 });
+    expect(text(container)).not.toContain("Fix round");
+  });
+
+  it("gates: lamp strip, proofs and the running check in mono", () => {
+    const { container } = show(CARD_FIXTURES.gates);
+    expect(screen.getByRole("list", { name: "Gate checks of B-15" }).children).toHaveLength(4);
+    expect(text(container)).toContain("2 of 3 proofs");
+    const running = screen.getByText("test", { selector: ".mono" });
+    expect(running.parentElement?.textContent).toBe("Running test");
+  });
+
+  it("gates: ok lamps turn green only on a green gate", () => {
+    const red = show(CARD_FIXTURES.gates);
+    expect(red.container.querySelector("[data-green]")).toBeNull();
+    cleanup();
+    const green = show(CARD_FIXTURES.gatesGreen);
+    expect(green.container.querySelectorAll("[data-green]")).toHaveLength(4);
+  });
+
+  it("findings: round, counts with zero counts faint, answered", () => {
+    const { container } = show(CARD_FIXTURES.findings);
+    const content = text(container);
+    expect(content).toContain("Review round 2 of 3");
+    expect(content).toContain("3 of 4 answered");
+    const zero = [...container.querySelectorAll("[data-zero]")].map((node) => node.textContent);
+    expect(zero).toEqual(["0 minor"]);
+    for (const label of ["1 blocker", "2 major", "1 nit"]) {
+      expect(screen.getByText(label).hasAttribute("data-zero")).toBe(false);
+    }
+  });
+
+  it("pr: number in mono, CI word, comments to address", () => {
+    const { container } = show(CARD_FIXTURES.pr);
+    expect(screen.getByText("#413").className).toContain("mono");
+    expect(text(container)).toContain("checks failing");
+    expect(text(container)).toContain("2 comments to address");
+    cleanup();
+    const passing = show(CARD_FIXTURES.prPassing);
+    expect(text(passing.container)).toContain("checks passing");
+    expect(text(passing.container)).not.toContain("to address");
+  });
+
+  it("done: a single row with the terminal verb and lead time", () => {
+    const { container } = show(CARD_FIXTURES.done);
+    expect(container.querySelector("h3")).toBeNull();
+    expect(text(container)).toContain("merged 3 h ago");
+    expect(text(container)).toContain("lead time 26 h");
+  });
+
+  it("ticket: source and the first 120 characters of the body", () => {
+    const { container } = show(CARD_FIXTURES.ticket);
+    const body = CARD_FIXTURES.ticket.ticket?.body ?? "";
+    expect(screen.getByText("github:acme/aletha#88").className).toContain("mono");
+    expect(text(container)).toContain(`${body.slice(0, 120).trimEnd()}…`);
+    expect(text(container)).not.toContain(body.slice(0, 121));
+  });
+
+  it("grill: decisions, terms and ADRs with the agent", () => {
+    const { container } = show(CARD_FIXTURES.grill);
+    expect(text(container)).toContain("7 decisions2 terms1 ADR");
+    expect(text(container)).toContain("claude");
+  });
+
+  it("spec: goal, criteria and Review spec", () => {
+    const onAction = vi.fn<OnCardAction>();
+    const { container } = show(CARD_FIXTURES.spec, { onAction });
+    expect(text(container)).toContain("3 proof criteria");
+    expect(text(container)).toContain("Show lead time, first-pass review rate");
+    fireEvent.click(screen.getByRole("button", { name: "Review spec" }));
+    expect(onAction).toHaveBeenCalledWith("F-2", { type: "review-spec" });
+  });
+
+  it("bump: package, versions, semver, CI, Start and the plugin action", () => {
+    const onAction = vi.fn<OnCardAction>();
+    const { container } = show(CARD_FIXTURES.bump, { onAction });
+    const content = text(container);
+    expect(screen.getByText("vitest").className).toContain("mono");
+    expect(content).toContain("5.1.0 to 5.2.0");
+    expect(content).toContain("minor");
+    expect(content).toContain("checks passing");
+    fireEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+    expect(onAction).toHaveBeenCalledWith("M-7", {
+      type: "plugin",
+      plugin: "core",
+      action: "approve-merge",
+      confirm: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(onAction).toHaveBeenLastCalledWith("M-7", { type: "start" });
+  });
+});
+
+describe("card footers and id line", () => {
+  it("paused: age and the first 80 characters of the summary", () => {
+    const { container } = show(CARD_FIXTURES.paused);
+    const summary = CARD_FIXTURES.paused.paused?.summary ?? "";
+    expect(text(container)).toContain("Paused 2 h ago");
+    expect(text(container)).toContain(`${summary.slice(0, 80).trimEnd()}…`);
+  });
+
+  it("blocked agent: waiting for input", () => {
+    show(CARD_FIXTURES.blocked);
+    expect(screen.getByText("Agent is waiting for input")).toBeTruthy();
+  });
+
+  it("stale: no agent attached and Continue task", () => {
+    const onAction = vi.fn<OnCardAction>();
+    show(CARD_FIXTURES.stale, { onAction });
+    expect(screen.getByText("No agent attached")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    expect(onAction).toHaveBeenCalledWith("B-20", { type: "continue" });
+  });
+
+  it("an active card has no footer", () => {
+    const { container } = show(CARD_FIXTURES.working);
+    expect(text(container)).not.toMatch(/Paused|waiting for input|No agent attached|Needs you/);
+  });
+
+  it("shows the project name only when all projects are selected", () => {
+    show(CARD_FIXTURES.gatesGreen);
+    expect(screen.queryByText("fctry")).toBeNull();
+    cleanup();
+    show(CARD_FIXTURES.gatesGreen, { showProject: true });
+    expect(screen.getByText("fctry")).toBeTruthy();
+  });
+
+  it("the title links to the detail page", () => {
+    show(CARD_FIXTURES.working);
+    expect(
+      screen.getByRole("link", { name: CARD_FIXTURES.working.title }).getAttribute("href"),
+    ).toBe("/build/B-17");
+  });
+});
+
+describe("generic fallback", () => {
+  it("renders an unknown (plugin) card id with the shared anatomy", () => {
+    const card = makeCard({
+      id: "I-2",
+      title: "Advisory for lodash",
+      process: "dependabot/security",
+      stage: "proposed",
+      card: "dependabot-advisory",
+    });
+    expect(rendererFor(card.card)).toBe(GenericCard);
+    show(card);
+    expect(screen.getByText("I-2")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Advisory for lodash" })).toBeTruthy();
+  });
+});
+
+describe("format", () => {
+  it("states durations in minutes, hours and days", () => {
+    expect(formatDuration(10_000)).toBe("1 min");
+    expect(formatDuration(59 * 60_000)).toBe("59 min");
+    expect(formatDuration(47 * 3_600_000)).toBe("47 h");
+    expect(formatDuration(49 * 3_600_000)).toBe("2 d");
+  });
+
+  it("truncates with an ellipsis only when cut", () => {
+    expect(truncate("short", 120)).toBe("short");
+    expect(truncate("a b\n c", 120)).toBe("a b c");
+    expect(truncate("abcdef", 3)).toBe("abc…");
+  });
+});

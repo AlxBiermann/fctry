@@ -127,6 +127,10 @@ export const cardSchema = z.strictObject({
   proofs: z.strictObject({ passing: countSchema, total: countSchema }),
   review: z
     .strictObject({
+      /**
+       * The review awaited or under way in this cycle: 1 + `changes-requested` reviews since the
+       * last `task.resolved` or `feedback.added` event, at most `maxRounds` (same as `reviewRound`).
+       */
       round: countSchema,
       maxRounds: countSchema,
       counts: z.strictObject({
@@ -229,6 +233,7 @@ export const dashboardSchema = z.strictObject({
   ),
   lastDays: z.strictObject({
     days: z.int().positive(),
+    /** Tasks that finished in a stage with id `merged` (build and maintain). */
     merged: countSchema,
     medianLeadTimeHours: z.number().nonnegative().nullable(),
     firstPassReviewRate: ratioSchema,
@@ -288,7 +293,10 @@ export const taskDetailSchema = taskSchema.extend({
   events: z.array(factoryEventSchema),
   /** The latest gate run; null when none ran. */
   gate: gateRunSchema.nullable(),
-  /** Number of review rounds so far. */
+  /**
+   * The review awaited or under way in this cycle: 1 + `changes-requested` reviews since the last
+   * `task.resolved` or `feedback.added` event, at most `maxFixRounds + 1` (`Review round <n> of <m>`).
+   */
   reviewRound: countSchema,
   /** When the task entered its current stage. */
   enteredStageAt: timestampSchema,

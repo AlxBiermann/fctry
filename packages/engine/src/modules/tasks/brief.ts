@@ -1,0 +1,144 @@
+import {
+  backTransition,
+  failedCheckIds,
+  nextSentence,
+  parseRef,
+  skillUri,
+  stageOf,
+} from "@fctry/core";
+import type {
+  Brief,
+  BriefFeedback,
+  GateRun,
+  Handover,
+  Process,
+  Review,
+  SessionRole,
+} from "@fctry/core";
+import { parsedSpec } from "../../flow.ts";
+import type { Loaded } from "../../flow.ts";
+import type { Engine } from "../../types.ts";
+
+/** Whether findings of this process are fixed by the worker: a review stage that can send back. */
+function findingsAreFixed(process: Process): boolean {
+  return process.stages.some(
+    (stage) => stage.role === "reviewer" && backTransition(process, stage.id) !== null,
+  );
+}
+
+/** Open feedback, then the unresolved findings of every round the worker must answer. */
+export function briefFeedback(
+  engine: Engine,
+  loaded: Loaded,
+  reviews: readonly Review[] = engine.store.reviews.listByTask(loaded.task.id),
+): BriefFeedback[] {
+  const feedback: BriefFeedback[] = engine.store.feedback
+    .listByTask(loaded.task.id, { open: true })
+    .map((item) => ({
+      type: "feedback",
+      id: item.id,
+      source: item.source,
+      body: item.body,
+      file: item.file,
+      line: item.line,
+    }));
+  if (!findingsAreFixed(loaded.process)) return feedback;
+  const findings: BriefFeedback[] = reviews.flatMap((review) =>
+    review.findings
+      .filter((finding) => finding.resolution === null)
+      .map((finding) => ({
+        type: "finding" as const,
+        id: finding.id,
+        round: review.round,
+        severity: finding.severity,
+        file: finding.file,
+        line: finding.line,
+        summary: finding.summary,
+      })),
+  );
+  return [...feedback, ...findings];
+}
+
+/** The latest finished gate run's failed check ids; empty when it is green or none finished. */
+function redChecks(gate: GateRun | null): string[] {
+  if (gate?.green !== false) return [];
+  return failedCheckIds(
+    gate.checks.flatMap((check) =>
+      check.status === "pass" || check.status === "fail" || check.status === "skip"
+        ? [{ id: check.id, status: check.status, lines: check.lines, fix: check.fix }]
+        : [],
+    ),
+  );
+}
+
+/** `brief.next` and `task.get`'s `next`. */
+export function nextFor(
+  engine: Engine,
+  loaded: Loaded,
+  role: SessionRole,
+  noHandover: boolean,
+  feedback: readonly BriefFeedback[] = briefFeedback(engine, loaded),
+): string {
+  const { task, process } = loaded;
+  return nextSentence({
+    process,
+    stage: task.stage,
+    status: task.status,
+    role,
+    fixRound: task.fix_rounds,
+    needsHumanReason: task.needs_human_reason,
+    failedChecks: redChecks(engine.store.gateRuns.latest(task.id)),
+    openFindings: feedback.filter((item) => item.type === "finding").length,
+    openFeedback: feedback.filter((item) => item.type === "feedback").length,
+    noHandover,
+  });
+}
+
+/** What `task.start` and `task.continue` return. */
+export function buildBrief(
+  engine: Engine,
+  loaded: Loaded,
+  role: SessionRole,
+  sessionId: string,
+  handover: Handover | null,
+  noHandover: boolean,
+): Brief {
+  const { task, project, process } = loaded;
+  const spec = parsedSpec(task);
+  const skillRef = stageOf(process, task.stage)?.skill ?? null;
+  const skill = skillRef === null ? null : parseRef(skillRef);
+  const gate = engine.store.gateRuns.latest(task.id);
+  const feedback = briefFeedback(engine, loaded);
+  return {
+    task: {
+      id: task.id,
+      kind: task.kind,
+      process: task.process_id,
+      stage: task.stage,
+      status: task.status,
+      title: task.title,
+      fixRound: task.fix_rounds,
+      redRound: task.red_rounds,
+      project: { id: project.id, repoPath: project.repoPath, defaultBranch: project.defaultBranch },
+      worktree:
+        task.worktree_path === null
+          ? null
+          : { path: task.worktree_path, branch: task.branch, baseRef: task.base_ref },
+      ticket: task.ticket,
+      spec: task.spec_md,
+      criteria: spec?.ok === true ? spec.spec.criteria : [],
+      pr: task.pr,
+      input: task.input,
+    },
+    role,
+    sessionId,
+    skill: skill === null ? null : { uri: skillUri(skill.pluginId, skill.id), name: skill.id },
+    handover,
+    feedback,
+    gate:
+      gate?.report == null || gate.green === null
+        ? null
+        : { green: gate.green, failed: redChecks(gate), report: gate.report },
+    next: nextFor(engine, loaded, role, noHandover, feedback),
+  };
+}

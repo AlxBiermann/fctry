@@ -1,0 +1,11 @@
+.selector {
+  width: 13rem;
+  max-width: 100%;
+}
+
+.notMeasured {
+  display: inline-block;
+  min-width: 3ch;
+  min-height: 1em;
+  vertical-align: middle;
+}

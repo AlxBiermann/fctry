@@ -1,0 +1,35 @@
+.view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.line {
+  display: block;
+  min-width: max-content;
+  padding-inline: 0.25rem;
+}
+
+.line[data-k="add"] {
+  background: rgb(47 212 124 / 0.12);
+  color: var(--go);
+}
+
+.line[data-k="del"] {
+  background: rgb(255 90 60 / 0.12);
+  color: var(--hold);
+}
+
+.line[data-k="hunk"] {
+  background: var(--machine-bar);
+}
+
+.cut {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: baseline;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}

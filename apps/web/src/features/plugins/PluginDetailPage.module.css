@@ -1,0 +1,31 @@
+.top {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+
+/* A plugin waiting for approval needs a human: the attention bar, never a red card. */
+.approval {
+  padding-left: 1rem;
+  border-left: 4px solid var(--hold);
+  font-size: var(--fs-body);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.lines {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.code {
+  font-size: var(--fs-machine);
+}
+
+.hash {
+  overflow-wrap: anywhere;
+}

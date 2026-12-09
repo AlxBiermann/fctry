@@ -1,0 +1,52 @@
+import { createContext, use, type MouseEvent, type ReactNode } from "react";
+
+/** Client-side navigation to an app path; the route layer provides it, plain links work without. */
+export type Navigate = (href: string) => void;
+
+const NavigateContext = createContext<Navigate | null>(null);
+
+/** Makes every {@link AppLink} below navigate inside the app instead of loading a page. */
+export function NavigateProvider({
+  navigate,
+  children,
+}: {
+  navigate: Navigate;
+  children: ReactNode;
+}) {
+  return <NavigateContext value={navigate}>{children}</NavigateContext>;
+}
+
+export interface AppLinkProps {
+  href: string;
+  className?: string | undefined;
+  title?: string | undefined;
+  children: ReactNode;
+}
+
+/** An `<a href>` that uses the provided client-side navigation for plain left clicks. */
+export function AppLink({ href, className, title, children }: AppLinkProps) {
+  const navigate = use(NavigateContext);
+
+  function onClick(event: MouseEvent<HTMLAnchorElement>) {
+    if (navigate === null || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate(href);
+  }
+
+  return (
+    <a href={href} className={className} title={title} onClick={onClick}>
+      {children}
+    </a>
+  );
+}
+
+/** The detail page of a task: `/build/B-14`. */
+export function taskHref(area: string, taskId: string): string {
+  return `/${area}/${encodeURIComponent(taskId)}`;
+}
+
+/** An area board, optionally filtered to one project: `/build?project=aletha`. */
+export function areaHref(area: string, projectId?: string): string {
+  return projectId === undefined ? `/${area}` : `/${area}?project=${encodeURIComponent(projectId)}`;
+}

@@ -1,0 +1,286 @@
+import { pluginSummarySchema, type PluginDetail, type PluginSummary } from "@fctry/core";
+
+const CORE_SKILLS = [
+  "author-plugin",
+  "build",
+  "continue",
+  "improve",
+  "intake",
+  "maintain",
+  "pause",
+  "plugins",
+  "post-review",
+  "projects",
+  "refine",
+  "review",
+  "review-pr",
+  "ship",
+  "start",
+  "validate",
+];
+
+/** The built-in plugin: always enabled, cannot be disabled or removed. */
+export const corePluginFixture: PluginDetail = {
+  id: "core",
+  scope: "builtin",
+  projectId: null,
+  path: "/Users/you/Develop/fctry/plugins/core",
+  version: "0.1.0",
+  enabled: true,
+  approved: true,
+  state: "enabled",
+  error: null,
+  loadedAt: "2026-12-09T08:00:00.000Z",
+  name: "fctry core",
+  description:
+    "The built-in processes (build, refine, review, maintain, improve) and the skills agents follow in them",
+  needsApproval: false,
+  manifest: {
+    schema: 1,
+    id: "core",
+    name: "fctry core",
+    version: "0.1.0",
+    description:
+      "The built-in processes (build, refine, review, maintain, improve) and the skills agents follow in them",
+    processes: [
+      "processes/build.json",
+      "processes/refine.json",
+      "processes/review.json",
+      "processes/maintain.json",
+      "processes/improve.json",
+    ],
+    actions: [
+      {
+        id: "approve-merge",
+        title: "Approve and merge",
+        appliesTo: { process: "core/maintain", stages: ["inbox", "ready"] },
+        run: "gh pr review {pr.number} --approve && gh pr merge {pr.number} --squash --delete-branch",
+        via: "herdr",
+        confirm: true,
+        onSuccess: { prState: "merged" },
+      },
+    ],
+    launchers: [
+      { id: "start", title: "Start", prompt: "/fctry:start {task.id}" },
+      { id: "continue", title: "Continue", prompt: "/fctry:continue {task.id}" },
+      { id: "review", title: "Review", prompt: "/fctry:start {task.id} reviewer" },
+    ],
+  },
+  files: [
+    {
+      path: "fctry-plugin.json",
+      size: 1184,
+      sha256: "f119210cf28a5b3eddf855c54f28a64700698af533b518610d829958c566c14f",
+    },
+    {
+      path: "processes/build.json",
+      size: 1630,
+      sha256: "19ed40bf62c399b8492efda5b9a9184b68cf4d9d4a165b38557b9d14201d0c03",
+    },
+    {
+      path: "skills/start/SKILL.md",
+      size: 2104,
+      sha256: "77f067a92f4482201dc1dc645f47cdaf7c8467e76bde0ab39014627125654bea",
+    },
+  ],
+  processes: ["core/build", "core/refine", "core/review", "core/maintain", "core/improve"],
+  skills: CORE_SKILLS,
+};
+
+/** A global plugin with code and a process patch, waiting for a human's approval. */
+export const dependabotPluginFixture: PluginDetail = {
+  id: "dependabot",
+  scope: "global",
+  projectId: null,
+  path: "/Users/you/.fctry/plugins/dependabot",
+  version: "0.1.0",
+  enabled: false,
+  approved: false,
+  state: "needs_approval",
+  error: null,
+  loadedAt: null,
+  name: "Dependabot maintenance",
+  description: "Triage and merge dependency updates",
+  needsApproval: true,
+  manifest: {
+    schema: 1,
+    id: "dependabot",
+    name: "Dependabot maintenance",
+    version: "0.1.0",
+    description: "Triage and merge dependency updates",
+    minFctryVersion: "0.1.0",
+    processes: ["processes/security.json"],
+    patches: [
+      {
+        process: "core/build",
+        stageSkills: { building: "dependabot/build" },
+        limits: { maxFixRounds: 1 },
+        insertStages: [
+          {
+            after: "validating",
+            stage: { id: "audit", title: "Audit", card: "gates", skill: null, driver: "system" },
+            guards: ["dependabot:audit-clean"],
+          },
+        ],
+      },
+    ],
+    gateChecks: [
+      {
+        id: "audit",
+        run: "pnpm audit --audit-level high",
+        fix: "Update the vulnerable dependency",
+      },
+    ],
+    actions: [
+      {
+        id: "approve-merge",
+        title: "Approve and merge",
+        appliesTo: { process: "core/maintain", stages: ["inbox", "ready"] },
+        run: "gh pr review {pr.number} --approve && gh pr merge {pr.number} --squash --delete-branch",
+        via: "herdr",
+        confirm: true,
+        onSuccess: { prState: "merged" },
+      },
+    ],
+    launchers: [
+      {
+        id: "start-claude",
+        title: "Start with Claude",
+        harness: "claude",
+        prompt: "/fctry:start {task.id}",
+      },
+    ],
+    hooks: [{ on: "task.needs_human", run: "node hooks/notify.mjs" }],
+    server: "server.mjs",
+    ui: "ui.mjs",
+    cards: { advisory: "fctry-dependabot-advisory-card" },
+    views: [{ id: "advisories", title: "Advisories", element: "fctry-dependabot-advisories" }],
+    tabs: [
+      {
+        id: "advisory",
+        title: "Advisory",
+        element: "fctry-dependabot-advisory-tab",
+        processes: ["dependabot/security"],
+      },
+    ],
+  },
+  files: [
+    {
+      path: "fctry-plugin.json",
+      size: 1712,
+      sha256: "05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+    },
+    {
+      path: "server.mjs",
+      size: 3480,
+      sha256: "b3eacd33433b31b5252351032c9b3e7a2e7aa7738d5decdf0dd6c62680853c06",
+    },
+    {
+      path: "ui.mjs",
+      size: 5120,
+      sha256: "d3ef7de562f9a4a34a9a0b05a112955fdecdd0102c3faae5eeb03a195091a5e4",
+    },
+    {
+      path: "hooks/notify.mjs",
+      size: 612,
+      sha256: "0648298b48be031996277ae472115a46e7964d2ac3882e61b84351f3c3f8a547",
+    },
+    {
+      path: "processes/security.json",
+      size: 1240,
+      sha256: "19ed40bf62c399b8492efda5b9a9184b68cf4d9d4a165b38557b9d14201d0c03",
+    },
+    {
+      path: "skills/build/SKILL.md",
+      size: 1890,
+      sha256: "9c53c074d7ac6a2728b638ac1f376c5fa9eb8f71603017c3ea638c2fd40548df",
+    },
+  ],
+  processes: ["dependabot/security"],
+  skills: ["build"],
+};
+
+/** A project plugin in state error: its manifest does not parse. */
+export const brokenPluginFixture: PluginDetail = {
+  id: "release-notes",
+  scope: "project",
+  projectId: "aletha",
+  path: "/Users/you/Develop/aletha/.fctry/plugins/release-notes",
+  version: "0.2.0",
+  enabled: true,
+  approved: true,
+  state: "error",
+  error: "fctry-plugin.json: views.0.element: must start with fctry-release-notes-",
+  loadedAt: "2026-12-09T08:00:00.000Z",
+  name: "Release notes",
+  description: null,
+  needsApproval: true,
+  manifest: null,
+  files: [
+    {
+      path: "fctry-plugin.json",
+      size: 402,
+      sha256: "05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+    },
+    {
+      path: "ui.mjs",
+      size: 2210,
+      sha256: "d3ef7de562f9a4a34a9a0b05a112955fdecdd0102c3faae5eeb03a195091a5e4",
+    },
+  ],
+  processes: [],
+  skills: [],
+};
+
+/** A skills-only plugin an agent may enable without approval. */
+export const docsPluginFixture: PluginDetail = {
+  id: "docs",
+  scope: "global",
+  projectId: null,
+  path: "/Users/you/.fctry/plugins/docs",
+  version: "1.0.0",
+  enabled: false,
+  approved: false,
+  state: "disabled",
+  error: null,
+  loadedAt: null,
+  name: "Docs upkeep",
+  description: "A skill and a gate check that keep the docs in step with the code",
+  needsApproval: false,
+  manifest: {
+    schema: 1,
+    id: "docs",
+    name: "Docs upkeep",
+    version: "1.0.0",
+    description: "A skill and a gate check that keep the docs in step with the code",
+    gateChecks: [{ id: "links", run: "node scripts/check-links.mjs", files: ["docs/**"] }],
+  },
+  files: [
+    {
+      path: "fctry-plugin.json",
+      size: 388,
+      sha256: "05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+    },
+    {
+      path: "skills/docs/SKILL.md",
+      size: 1320,
+      sha256: "9c53c074d7ac6a2728b638ac1f376c5fa9eb8f71603017c3ea638c2fd40548df",
+    },
+  ],
+  processes: [],
+  skills: ["docs"],
+};
+
+export const pluginDetailFixtures: readonly PluginDetail[] = [
+  corePluginFixture,
+  dependabotPluginFixture,
+  docsPluginFixture,
+  brokenPluginFixture,
+];
+
+/** `plugin.list` for the same plugins: each detail cut down to the summary keys. */
+export const pluginListFixture: PluginSummary[] = pluginDetailFixtures.map((plugin) =>
+  pluginSummarySchema.parse(
+    Object.fromEntries(pluginSummarySchema.keyof().options.map((key) => [key, plugin[key]])),
+  ),
+);

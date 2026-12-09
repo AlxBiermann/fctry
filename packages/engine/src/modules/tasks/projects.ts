@@ -1,0 +1,111 @@
+import { realpath, stat } from "node:fs/promises";
+import { basename, resolve } from "node:path";
+import {
+  DEFAULT_HARNESS,
+  FctryError,
+  OPEN_TASK_STATUSES,
+  TASK_STATUSES,
+  projectSettingsSchema,
+  slugify,
+} from "@fctry/core";
+import type { Project, ProjectSummary, StatusCounts } from "@fctry/core";
+import { getProject } from "../../flow.ts";
+import { defaultBranch, topLevel } from "../../git.ts";
+import type { Engine, Handler } from "../../types.ts";
+import { handle } from "./handle.ts";
+
+function summary(engine: Engine, project: Project): ProjectSummary {
+  const counts = Object.fromEntries(TASK_STATUSES.map((status) => [status, 0])) as StatusCounts;
+  for (const task of engine.store.tasks.list({ projectId: project.id })) counts[task.status] += 1;
+  return { ...project, taskCounts: counts };
+}
+
+async function repositoryRoot(path: string): Promise<string> {
+  const absolute = resolve(path);
+  const info = await stat(absolute).catch(() => null);
+  if (info?.isDirectory() !== true) {
+    throw new FctryError("invalid_input", `path: ${absolute} is not a directory`);
+  }
+  const root = await topLevel(absolute);
+  if (root === null) {
+    throw new FctryError("invalid_input", `path: ${absolute} is not a git repository`);
+  }
+  return realpath(root);
+}
+
+export const projectHandlers: [string, Handler][] = [
+  handle("project.list", (_input, { engine }) =>
+    engine.store.projects.list().map((project) => summary(engine, project)),
+  ),
+  handle("project.get", ({ id }, { engine }) => summary(engine, getProject(engine, id))),
+  handle("project.add", async (input, { engine, actor }) => {
+    const repoPath = await repositoryRoot(input.path);
+    const id = input.id ?? slugify(basename(repoPath));
+    if (id === "") {
+      throw new FctryError("invalid_input", "id: the directory name gives no id. Pass an id.");
+    }
+    const branch = input.defaultBranch ?? (await defaultBranch(repoPath));
+    return engine.store.transaction(() => {
+      const byPath = engine.store.projects.getByPath(repoPath);
+      if (byPath !== null) {
+        throw new FctryError("conflict", `Project ${byPath.id} already has ${repoPath}.`);
+      }
+      if (engine.store.projects.get(id) !== null) {
+        throw new FctryError("conflict", `Project ${id} already exists. Pass another id.`);
+      }
+      const project = engine.store.projects.insert({
+        id,
+        name: input.name ?? basename(repoPath),
+        repoPath,
+        defaultBranch: branch,
+        harness: input.harness ?? DEFAULT_HARNESS,
+        settings: projectSettingsSchema.parse({}),
+      });
+      engine.emit({
+        projectId: project.id,
+        taskId: null,
+        type: "project.added",
+        actor,
+        data: { name: project.name, repoPath: project.repoPath },
+      });
+      return project;
+    });
+  }),
+  handle("project.update", ({ id, settings, ...fields }, { engine }) => {
+    const project = getProject(engine, id);
+    return engine.store.projects.update(id, {
+      ...(fields.name === undefined ? {} : { name: fields.name }),
+      ...(fields.defaultBranch === undefined ? {} : { defaultBranch: fields.defaultBranch }),
+      ...(fields.harness === undefined ? {} : { harness: fields.harness }),
+      ...(settings === undefined
+        ? {}
+        : {
+            settings: projectSettingsSchema.parse({
+              worktrees: settings.worktrees ?? project.settings.worktrees,
+              autoLaunch: { ...project.settings.autoLaunch, ...settings.autoLaunch },
+            }),
+          }),
+    });
+  }),
+  handle("project.remove", ({ id }, { engine, actor }) =>
+    engine.store.transaction(() => {
+      const project = getProject(engine, id);
+      const open = engine.store.tasks.list({ projectId: id, status: OPEN_TASK_STATUSES }).length;
+      if (open > 0) {
+        throw new FctryError(
+          "conflict",
+          `Project has ${String(open)} open tasks. Cancel them first.`,
+        );
+      }
+      engine.store.projects.delete(id);
+      engine.emit({
+        projectId: id,
+        taskId: null,
+        type: "project.removed",
+        actor,
+        data: { name: project.name },
+      });
+      return { id, removed: true as const };
+    }),
+  ),
+];
