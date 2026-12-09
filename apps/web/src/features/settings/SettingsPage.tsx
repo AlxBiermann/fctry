@@ -195,7 +195,10 @@ export interface HerdrToggleProps {
 export function HerdrToggle({ available, version, enabled, onChange }: HerdrToggleProps) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const found = version === null ? "herdr is on PATH." : `herdr ${version} is on PATH.`;
+  // `herdr --version` prints `herdr 0.9.3`; a bare number still gets the name.
+  const named =
+    version === null ? "herdr" : version.startsWith("herdr") ? version : `herdr ${version}`;
+  const found = `${named} is on PATH.`;
   const status = available
     ? `${found} ${enabled ? "Launch controls are shown on tasks." : "Tasks show a copy field with the launcher prompt instead."}`
     : HERDR_MISSING;

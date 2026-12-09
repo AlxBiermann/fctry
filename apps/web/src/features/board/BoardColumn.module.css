@@ -8,10 +8,6 @@
 
 .header {
   display: flex;
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  background: var(--bg);
   gap: 0.5rem;
   align-items: baseline;
   justify-content: space-between;
@@ -32,6 +28,7 @@
 
 .rows {
   gap: 0;
+  container-type: inline-size;
 }
 
 .empty {

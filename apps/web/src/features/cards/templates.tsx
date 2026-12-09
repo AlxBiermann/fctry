@@ -64,7 +64,9 @@ export function WorkingCard(props: CardViewProps) {
     <CardFrame {...props}>
       {card.agent === null ? null : (
         <Line quiet>
-          {card.agent.label}, {card.agent.harness}
+          {card.agent.label === card.agent.harness
+            ? card.agent.label
+            : `${card.agent.label}, ${card.agent.harness}`}
         </Line>
       )}
       <Line quiet>
@@ -174,20 +176,37 @@ export function PrCard(props: CardViewProps) {
           </Line>
         </>
       )}
-      {card.openFeedback > 0 ? (
-        <Line>{counted(card.openFeedback, "comment", "comments")} to address</Line>
+      {card.pr !== null && card.pr.comments !== null && card.pr.comments > 0 ? (
+        <Line>{counted(card.pr.comments, "comment", "comments")} to address</Line>
       ) : null}
     </CardFrame>
   );
 }
 
-/** Inboxes (`ticket`): source and the start of the ticket body. */
+/**
+ * Inboxes (`ticket`): for a review task the pull request (number, title, author); then the ticket
+ * source and the start of its body.
+ */
 export function TicketCard(props: CardViewProps) {
   const { card } = props;
+  const pr = card.reviewPr;
   return (
     <CardFrame {...props}>
+      {pr === null ? null : (
+        <>
+          <Line>
+            <a className="mono" href={pr.url} target="_blank" rel="noreferrer">
+              #{pr.number}
+            </a>{" "}
+            {pr.title}
+          </Line>
+          <Line quiet>by {pr.author}</Line>
+        </>
+      )}
       {card.ticket === null ? (
-        <Line quiet>No ticket.</Line>
+        pr === null ? (
+          <Line quiet>No ticket.</Line>
+        ) : null
       ) : (
         <>
           <Line quiet>

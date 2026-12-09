@@ -1,0 +1,94 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createEngine, modules } from "@fctry/engine";
+import type { Engine } from "@fctry/engine";
+import webPackage from "../../package.json" with { type: "json" };
+import { createApi } from "./api.ts";
+import type { DaemonApi } from "./api.ts";
+import { daemonPort } from "./guard.ts";
+
+/** Process-wide state, kept on `globalThis` so Vite HMR in dev never opens a second store. */
+interface DaemonGlobals {
+  __fctryEngine?: Promise<Engine>;
+  __fctrySignals?: true;
+}
+const daemon = globalThis as typeof globalThis & DaemonGlobals;
+
+const CORE_PLUGIN_MANIFEST = join("plugins", "core", "fctry-plugin.json");
+
+/**
+ * The workspace root (the directory holding `plugins/core`), found above this module, which is
+ * `apps/web/src/server` under `vite dev` and `apps/web/.output/server/...` once built, or above
+ * the working directory; null outside a workspace (the packaged CLI passes the paths by env).
+ */
+function workspaceRoot(): string | null {
+  for (const start of [dirname(fileURLToPath(import.meta.url)), process.cwd()]) {
+    for (let dir = resolve(start); ; dir = dirname(dir)) {
+      if (existsSync(join(dir, CORE_PLUGIN_MANIFEST))) return dir;
+      if (dirname(dir) === dir) break;
+    }
+  }
+  return null;
+}
+
+function envPath(name: string): string | null {
+  const value = process.env[name];
+  return value === undefined || value === "" ? null : resolve(value);
+}
+
+async function openEngine(): Promise<Engine> {
+  const workspace = workspaceRoot();
+  const corePluginDir =
+    envPath("FCTRY_CORE_PLUGIN") ??
+    (workspace === null ? null : join(workspace, "plugins", "core"));
+  if (corePluginDir === null) {
+    throw new Error("No core plugin found. Set FCTRY_CORE_PLUGIN to the plugins/core directory.");
+  }
+  // The bundled server cannot find the migrations next to the engine's source; use the workspace's.
+  if (envPath("FCTRY_MIGRATIONS_DIR") === null && workspace !== null) {
+    process.env.FCTRY_MIGRATIONS_DIR = join(workspace, "packages", "engine", "migrations");
+  }
+  return createEngine({
+    home: envPath("FCTRY_HOME") ?? join(homedir(), ".fctry"),
+    corePluginDir,
+    modules,
+    version: webPackage.version,
+  });
+}
+
+/** On SIGTERM or SIGINT: close the engine (stops gate children, closes the database), exit 0. */
+function handleSignals(): void {
+  if (daemon.__fctrySignals === true) return;
+  daemon.__fctrySignals = true;
+  let stopping = false;
+  const shutdown = (): void => {
+    if (stopping) return;
+    stopping = true;
+    const engine = daemon.__fctryEngine;
+    void (async () => {
+      try {
+        if (engine !== undefined) await (await engine).close();
+      } catch (error) {
+        console.error("fctry: closing the engine failed", error);
+      }
+      process.exit(0);
+    })();
+  };
+  process.on("SIGTERM", shutdown);
+  process.on("SIGINT", shutdown);
+}
+
+/** The daemon's engine, created once per process. */
+export function getEngine(): Promise<Engine> {
+  handleSignals();
+  daemon.__fctryEngine ??= openEngine().catch((error: unknown) => {
+    delete daemon.__fctryEngine;
+    throw error;
+  });
+  return daemon.__fctryEngine;
+}
+
+/** The daemon's `/api/*` and `/mcp` handlers over the singleton engine. */
+export const api: DaemonApi = createApi({ engine: getEngine, port: () => daemonPort() });

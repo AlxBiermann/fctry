@@ -5,7 +5,6 @@ import { NeedsYouList } from "../home/index.ts";
 import { BoardColumn } from "./BoardColumn.tsx";
 import { ProcessControl } from "./ProcessControl.tsx";
 import { useFlip } from "./useFlip.ts";
-import { useFitViewport } from "./useFitViewport.ts";
 import styles from "./AreaBoard.module.css";
 
 const AREA_TITLES: Readonly<Record<Area, string>> = {
@@ -48,7 +47,6 @@ export function AreaBoard({
 }: AreaBoardProps) {
   const columnsRef = useRef<HTMLDivElement>(null);
   useFlip(columnsRef, board);
-  useFitViewport(columnsRef);
   const clock = useNow();
   const now = nowProp ?? clock;
 
@@ -57,7 +55,11 @@ export function AreaBoard({
   const finishedWord = terminal === undefined ? "finished" : terminal.stage.title.toLowerCase();
   const { summary } = board;
   const template = board.columns
-    .map((column) => (column.stage.terminal ? "minmax(18.5rem, 1.4fr)" : "minmax(12rem, 1fr)"))
+    .map((column) =>
+      column.stage.terminal
+        ? "minmax(var(--terminal-min), 1.6fr)"
+        : "minmax(var(--column-min), 1fr)",
+    )
     .join(" ");
 
   return (

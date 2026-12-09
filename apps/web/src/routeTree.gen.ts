@@ -10,14 +10,92 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BuildRouteImport } from './routes/build'
+import { Route as ImproveRouteImport } from './routes/improve'
+import { Route as MaintainRouteImport } from './routes/maintain'
+import { Route as McpRouteImport } from './routes/mcp'
+import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as RefineRouteImport } from './routes/refine'
+import { Route as ReviewRouteImport } from './routes/review'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StatsRouteImport } from './routes/stats'
+import { Route as AreaTaskIdRouteImport } from './routes/$area.$taskId'
+import { Route as ApiEventsRouteImport } from './routes/api/events'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as DevAdminRouteImport } from './routes/dev/admin'
 import { Route as DevBoardRouteImport } from './routes/dev/board'
 import { Route as DevDetailRouteImport } from './routes/dev/detail'
 import { Route as DevPrimitivesRouteImport } from './routes/dev/primitives'
+import { Route as PluginsIndexRouteImport } from './routes/plugins.index'
+import { Route as PluginsIdRouteImport } from './routes/plugins.$id'
+import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
+import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
+import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
+import { Route as ApiPluginsIdUiDotmjsRouteImport } from './routes/api/plugins/$id/ui[.]mjs'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BuildRoute = BuildRouteImport.update({
+  id: '/build',
+  path: '/build',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ImproveRoute = ImproveRouteImport.update({
+  id: '/improve',
+  path: '/improve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MaintainRoute = MaintainRouteImport.update({
+  id: '/maintain',
+  path: '/maintain',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefineRoute = RefineRouteImport.update({
+  id: '/refine',
+  path: '/refine',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReviewRoute = ReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StatsRoute = StatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AreaTaskIdRoute = AreaTaskIdRouteImport.update({
+  id: '/$area/$taskId',
+  path: '/$area/$taskId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiEventsRoute = ApiEventsRouteImport.update({
+  id: '/api/events',
+  path: '/api/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DevAdminRoute = DevAdminRouteImport.update({
@@ -40,50 +118,215 @@ const DevPrimitivesRoute = DevPrimitivesRouteImport.update({
   path: '/dev/primitives',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PluginsIndexRoute = PluginsIndexRouteImport.update({
+  id: '/plugins/',
+  path: '/plugins/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PluginsIdRoute = PluginsIdRouteImport.update({
+  id: '/plugins/$id',
+  path: '/plugins/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiArtifactsSplatRoute = ApiArtifactsSplatRouteImport.update({
+  id: '/api/artifacts/$',
+  path: '/api/artifacts/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
+  id: '/api/rpc/$',
+  path: '/api/rpc/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTranscriptsSplatRoute = ApiTranscriptsSplatRouteImport.update({
+  id: '/api/transcripts/$',
+  path: '/api/transcripts/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPluginsIdUiDotmjsRoute = ApiPluginsIdUiDotmjsRouteImport.update({
+  id: '/api/plugins/$id/ui.mjs',
+  path: '/api/plugins/$id/ui.mjs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/build': typeof BuildRoute
+  '/improve': typeof ImproveRoute
+  '/maintain': typeof MaintainRoute
+  '/mcp': typeof McpRoute
+  '/projects': typeof ProjectsRoute
+  '/refine': typeof RefineRoute
+  '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
+  '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/events': typeof ApiEventsRoute
+  '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
   '/dev/board': typeof DevBoardRoute
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
+  '/plugins/$id': typeof PluginsIdRoute
+  '/plugins/': typeof PluginsIndexRoute
+  '/api/artifacts/$': typeof ApiArtifactsSplatRoute
+  '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/build': typeof BuildRoute
+  '/improve': typeof ImproveRoute
+  '/maintain': typeof MaintainRoute
+  '/mcp': typeof McpRoute
+  '/projects': typeof ProjectsRoute
+  '/refine': typeof RefineRoute
+  '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
+  '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/events': typeof ApiEventsRoute
+  '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
   '/dev/board': typeof DevBoardRoute
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
+  '/plugins/$id': typeof PluginsIdRoute
+  '/plugins': typeof PluginsIndexRoute
+  '/api/artifacts/$': typeof ApiArtifactsSplatRoute
+  '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/build': typeof BuildRoute
+  '/improve': typeof ImproveRoute
+  '/maintain': typeof MaintainRoute
+  '/mcp': typeof McpRoute
+  '/projects': typeof ProjectsRoute
+  '/refine': typeof RefineRoute
+  '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
+  '/stats': typeof StatsRoute
+  '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/events': typeof ApiEventsRoute
+  '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
   '/dev/board': typeof DevBoardRoute
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
+  '/plugins/$id': typeof PluginsIdRoute
+  '/plugins/': typeof PluginsIndexRoute
+  '/api/artifacts/$': typeof ApiArtifactsSplatRoute
+  '/api/rpc/$': typeof ApiRpcSplatRoute
+  '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/dev/admin' | '/dev/board' | '/dev/detail' | '/dev/primitives'
-  fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dev/admin' | '/dev/board' | '/dev/detail' | '/dev/primitives'
-  id:
-    | '__root__'
     | '/'
+    | '/build'
+    | '/improve'
+    | '/maintain'
+    | '/mcp'
+    | '/projects'
+    | '/refine'
+    | '/review'
+    | '/settings'
+    | '/stats'
+    | '/$area/$taskId'
+    | '/api/events'
+    | '/api/health'
     | '/dev/admin'
     | '/dev/board'
     | '/dev/detail'
     | '/dev/primitives'
+    | '/plugins/$id'
+    | '/plugins/'
+    | '/api/artifacts/$'
+    | '/api/rpc/$'
+    | '/api/transcripts/$'
+    | '/api/plugins/$id/ui.mjs'
+  fileRoutesByTo: FileRoutesByTo
+  to:
+    | '/'
+    | '/build'
+    | '/improve'
+    | '/maintain'
+    | '/mcp'
+    | '/projects'
+    | '/refine'
+    | '/review'
+    | '/settings'
+    | '/stats'
+    | '/$area/$taskId'
+    | '/api/events'
+    | '/api/health'
+    | '/dev/admin'
+    | '/dev/board'
+    | '/dev/detail'
+    | '/dev/primitives'
+    | '/plugins/$id'
+    | '/plugins'
+    | '/api/artifacts/$'
+    | '/api/rpc/$'
+    | '/api/transcripts/$'
+    | '/api/plugins/$id/ui.mjs'
+  id:
+    | '__root__'
+    | '/'
+    | '/build'
+    | '/improve'
+    | '/maintain'
+    | '/mcp'
+    | '/projects'
+    | '/refine'
+    | '/review'
+    | '/settings'
+    | '/stats'
+    | '/$area/$taskId'
+    | '/api/events'
+    | '/api/health'
+    | '/dev/admin'
+    | '/dev/board'
+    | '/dev/detail'
+    | '/dev/primitives'
+    | '/plugins/$id'
+    | '/plugins/'
+    | '/api/artifacts/$'
+    | '/api/rpc/$'
+    | '/api/transcripts/$'
+    | '/api/plugins/$id/ui.mjs'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BuildRoute: typeof BuildRoute
+  ImproveRoute: typeof ImproveRoute
+  MaintainRoute: typeof MaintainRoute
+  McpRoute: typeof McpRoute
+  ProjectsRoute: typeof ProjectsRoute
+  RefineRoute: typeof RefineRoute
+  ReviewRoute: typeof ReviewRoute
+  SettingsRoute: typeof SettingsRoute
+  StatsRoute: typeof StatsRoute
+  AreaTaskIdRoute: typeof AreaTaskIdRoute
+  ApiEventsRoute: typeof ApiEventsRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   DevAdminRoute: typeof DevAdminRoute
   DevBoardRoute: typeof DevBoardRoute
   DevDetailRoute: typeof DevDetailRoute
   DevPrimitivesRoute: typeof DevPrimitivesRoute
+  PluginsIdRoute: typeof PluginsIdRoute
+  PluginsIndexRoute: typeof PluginsIndexRoute
+  ApiArtifactsSplatRoute: typeof ApiArtifactsSplatRoute
+  ApiRpcSplatRoute: typeof ApiRpcSplatRoute
+  ApiTranscriptsSplatRoute: typeof ApiTranscriptsSplatRoute
+  ApiPluginsIdUiDotmjsRoute: typeof ApiPluginsIdUiDotmjsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -93,6 +336,90 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/build': {
+      id: '/build'
+      path: '/build'
+      fullPath: '/build'
+      preLoaderRoute: typeof BuildRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/improve': {
+      id: '/improve'
+      path: '/improve'
+      fullPath: '/improve'
+      preLoaderRoute: typeof ImproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/maintain': {
+      id: '/maintain'
+      path: '/maintain'
+      fullPath: '/maintain'
+      preLoaderRoute: typeof MaintainRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refine': {
+      id: '/refine'
+      path: '/refine'
+      fullPath: '/refine'
+      preLoaderRoute: typeof RefineRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/review': {
+      id: '/review'
+      path: '/review'
+      fullPath: '/review'
+      preLoaderRoute: typeof ReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stats': {
+      id: '/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof StatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$area/$taskId': {
+      id: '/$area/$taskId'
+      path: '/$area/$taskId'
+      fullPath: '/$area/$taskId'
+      preLoaderRoute: typeof AreaTaskIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/events': {
+      id: '/api/events'
+      path: '/api/events'
+      fullPath: '/api/events'
+      preLoaderRoute: typeof ApiEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dev/admin': {
@@ -123,15 +450,75 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DevPrimitivesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plugins/': {
+      id: '/plugins/'
+      path: '/plugins'
+      fullPath: '/plugins/'
+      preLoaderRoute: typeof PluginsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/plugins/$id': {
+      id: '/plugins/$id'
+      path: '/plugins/$id'
+      fullPath: '/plugins/$id'
+      preLoaderRoute: typeof PluginsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/artifacts/$': {
+      id: '/api/artifacts/$'
+      path: '/api/artifacts/$'
+      fullPath: '/api/artifacts/$'
+      preLoaderRoute: typeof ApiArtifactsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/rpc/$': {
+      id: '/api/rpc/$'
+      path: '/api/rpc/$'
+      fullPath: '/api/rpc/$'
+      preLoaderRoute: typeof ApiRpcSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/transcripts/$': {
+      id: '/api/transcripts/$'
+      path: '/api/transcripts/$'
+      fullPath: '/api/transcripts/$'
+      preLoaderRoute: typeof ApiTranscriptsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/plugins/$id/ui.mjs': {
+      id: '/api/plugins/$id/ui.mjs'
+      path: '/api/plugins/$id/ui.mjs'
+      fullPath: '/api/plugins/$id/ui.mjs'
+      preLoaderRoute: typeof ApiPluginsIdUiDotmjsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BuildRoute: BuildRoute,
+  ImproveRoute: ImproveRoute,
+  MaintainRoute: MaintainRoute,
+  McpRoute: McpRoute,
+  ProjectsRoute: ProjectsRoute,
+  RefineRoute: RefineRoute,
+  ReviewRoute: ReviewRoute,
+  SettingsRoute: SettingsRoute,
+  StatsRoute: StatsRoute,
+  AreaTaskIdRoute: AreaTaskIdRoute,
+  ApiEventsRoute: ApiEventsRoute,
+  ApiHealthRoute: ApiHealthRoute,
   DevAdminRoute: DevAdminRoute,
   DevBoardRoute: DevBoardRoute,
   DevDetailRoute: DevDetailRoute,
   DevPrimitivesRoute: DevPrimitivesRoute,
+  PluginsIdRoute: PluginsIdRoute,
+  PluginsIndexRoute: PluginsIndexRoute,
+  ApiArtifactsSplatRoute: ApiArtifactsSplatRoute,
+  ApiRpcSplatRoute: ApiRpcSplatRoute,
+  ApiTranscriptsSplatRoute: ApiTranscriptsSplatRoute,
+  ApiPluginsIdUiDotmjsRoute: ApiPluginsIdUiDotmjsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

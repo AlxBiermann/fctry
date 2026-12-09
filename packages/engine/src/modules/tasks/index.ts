@@ -9,7 +9,7 @@ import { sessionHandlers } from "./sessions.ts";
 import { skillHandlers } from "./skills.ts";
 import { specHandlers } from "./spec.ts";
 import { taskHandlers } from "./tasks.ts";
-import { boardOf, dashboardOf } from "./views.ts";
+import { boardOf, dashboardOf, warmDiffStats } from "./views.ts";
 
 const viewHandlers = [
   handle("dashboard.get", ({ project }, { engine }) => dashboardOf(engine, project)),
@@ -32,7 +32,19 @@ export const tasksModule: EngineModule = {
     ...skillHandlers,
     ...viewHandlers,
   ]),
+  start(engine) {
+    // Count the worktree diffs of working cards in the background, one at a time, so the first
+    // board after a start does not wait for git.
+    const ids = engine.store.tasks
+      .list({ status: ["active", "paused", "needs_human"] })
+      .map((task) => task.id);
+    // Warming is an optimisation: a failure (the engine closed meanwhile) only costs a cold board.
+    void (async () => {
+      for (const id of ids) await warmDiffStats(engine, id);
+    })().catch(() => undefined);
+  },
   async onEvent(event, engine) {
+    if (event.taskId !== null) void warmDiffStats(engine, event.taskId).catch(() => undefined);
     if (isEventType(event, "gate.finished")) await afterGate(engine, event);
   },
 };

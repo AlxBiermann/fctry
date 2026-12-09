@@ -1,12 +1,7 @@
 import { statsSchema } from "@fctry/core";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  emptyStatsFixture,
-  stageTitlesFixture,
-  statsFixture,
-  statsProjectsFixture,
-} from "./fixtures.ts";
+import { emptyStatsFixture, statsFixture, statsProjectsFixture } from "./fixtures.ts";
 import { formatHours } from "./format.ts";
 import { StatsPage } from "./StatsPage.tsx";
 
@@ -60,19 +55,13 @@ describe("StatsPage", () => {
     expect(audit.querySelectorAll('[title="not measured"]')).toHaveLength(2);
   });
 
-  it("names stages by title and falls back to the id when no title is known", () => {
-    render(
-      <StatsPage
-        stats={statsFixture}
-        projects={statsProjectsFixture}
-        onProjectChange={() => undefined}
-        onPeriodChange={() => undefined}
-        stageTitles={{ "core/build": stageTitlesFixture["core/build"] ?? {} }}
-      />,
-    );
-    expect(row("Median time per stage", "PR").textContent).toContain("18 h");
+  it("names stages by title in body type and falls back to the id", () => {
+    renderStats();
+    const pr = row("Median time per stage", "PR");
+    expect(pr.textContent).toContain("18 h");
     expect(screen.queryByText("pr")).toBeNull();
-    expect(screen.getByText("grilling", { selector: "code" })).toBeTruthy();
+    const grilling = screen.getByText("grilling");
+    expect(grilling.closest("code, .mono")).toBeNull();
   });
 
   it("states the empty sections with the period", () => {

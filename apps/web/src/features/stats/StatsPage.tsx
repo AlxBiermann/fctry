@@ -15,11 +15,6 @@ export interface StatsPageProps {
   projects: readonly { id: string; name: string }[];
   onProjectChange: (project: string | null) => void;
   onPeriodChange: (days: StatsPeriod) => void;
-  /**
-   * Stage titles per process ref (`core/build` to `building` to `Building`). `stats.get` names
-   * stages by id only; a stage without a title here shows its id as machine text.
-   */
-  stageTitles?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /**
@@ -55,13 +50,7 @@ interface Figure {
 const ALL_PROJECTS = "";
 
 /** Stats: tables per section, rates as plain 60px bars, project and period selectors. */
-export function StatsPage({
-  stats,
-  projects,
-  onProjectChange,
-  onPeriodChange,
-  stageTitles = {},
-}: StatsPageProps) {
+export function StatsPage({ stats, projects, onProjectChange, onPeriodChange }: StatsPageProps) {
   const period = `the last ${String(stats.days)} days`;
   const finished = stats.finishedPerDay.reduce((sum, day) => sum + day.count, 0);
   const busiest = Math.max(1, ...stats.finishedPerDay.map((day) => day.count));
@@ -235,7 +224,8 @@ export function StatsPage({
             {
               key: "stage",
               header: "Stage",
-              cell: (row) => stageTitles[row.process]?.[row.stage] ?? <code>{row.stage}</code>,
+              // A stage name is a label, not machine text; the id stands in for a missing title.
+              cell: (row) => row.stageTitle ?? row.stage,
             },
             { key: "n", header: "Stays", align: "end", cell: (row) => row.n },
             {

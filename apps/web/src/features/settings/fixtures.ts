@@ -19,7 +19,7 @@ export const settingsFixture: SettingsView = {
   version: "0.1.0",
   skillsRoot: "/Users/you/.fctry/run/skills",
   entrySkillsDir: "/Users/you/.fctry/run/skills/core",
-  herdr: { available: true, version: "0.9.2" },
+  herdr: { available: true, version: "herdr 0.9.3" },
 };
 
 /** herdr not on PATH: the toggle is disabled with its sentence. */

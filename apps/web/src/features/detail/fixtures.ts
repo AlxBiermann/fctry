@@ -575,7 +575,8 @@ function task(init: TaskInit, more: Partial<TaskDetail> = {}): TaskDetail {
     reviewRound: 0,
     enteredStageAt: ago(init.enteredStageMinutesAgo),
     stale: false,
-    next: init.next,
+    next: `Follow the skill of the ${init.stage} stage, then call task_advance.`,
+    humanNext: init.next,
     actions: [],
     ...more,
   };
@@ -783,7 +784,7 @@ function stale(): DetailFixture {
       "building",
       "active",
       "Show a retry count in the status line",
-      "No handover was left. Inspect the worktree first.",
+      "No agent attached. Start or continue the task.",
       { stale: true, events: newestFirst(events) },
       60 * 3,
     ),
@@ -796,6 +797,7 @@ function paused(): DetailFixture {
   const handover = HANDOVER(id, 125);
   const events = [
     event(id, 60 * 5, "task.stage_changed", { from: "ready", to: "building", forced: false }, "ui"),
+    event(id, 60 * 5, "task.started", { sessionId: `${id}-s1`, role: "worker" }),
     event(id, 60 * 5, "session.started", {
       sessionId: `${id}-s1`,
       role: "worker",
@@ -863,7 +865,7 @@ function gateRunning(): DetailFixture {
       "validating",
       "active",
       "Cache the orders list for 30 seconds",
-      "Wait for the gate.",
+      "Gate running.",
       { gate: run, events: newestFirst(events) },
       2,
     ),
@@ -921,7 +923,7 @@ function redGate(): DetailFixture {
       "building",
       "active",
       "Retry on timeout with a request id",
-      "Fix the failed checks lint, proofs, then advance to validating.",
+      "claude is working on Building.",
       {
         gate: run,
         red_rounds: 2,
@@ -971,7 +973,7 @@ function reviewing(): DetailFixture {
       "reviewing",
       "active",
       "Retry on timeout",
-      "Review the change, then submit the review.",
+      "codex is working on Reviewing.",
       {
         gate: run,
         fix_rounds: 1,
@@ -1217,6 +1219,23 @@ function reviewTriage(): DetailFixture {
   };
 }
 
+/** The triage fixture after posting: the post choices are kept and shown read-only. */
+function reviewPosted(): DetailFixture {
+  const triage = reviewTriage();
+  return {
+    id: "review-posted",
+    label: "Review posted",
+    task: {
+      ...triage.task,
+      stage: "posted",
+      status: "done",
+      finished_at: ago(5),
+      humanNext: "This task is finished.",
+    },
+    data: triage.data,
+  };
+}
+
 function maintainReady(): DetailFixture {
   const id = "M-4";
   const run = gateRun(id, "g-m4-1", 45, [
@@ -1312,5 +1331,6 @@ export const DETAIL_FIXTURES: readonly DetailFixture[] = [
   merged(),
   refineSpec(),
   reviewTriage(),
+  reviewPosted(),
   maintainReady(),
 ];

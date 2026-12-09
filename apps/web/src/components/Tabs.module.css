@@ -2,11 +2,18 @@
   min-width: 0;
 }
 
+/* The rule sits on the outer bar; the scrolling list reaches 5px past it on every side so the
+   focus ring (3px at a 2px offset) of a tab is not clipped by the scroll container. */
+.bar {
+  border-bottom: 1px solid var(--line);
+}
+
 .list {
   display: flex;
   gap: 1.5rem;
+  margin: -5px;
+  padding: 5px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
 }
 
 .tab {
@@ -30,10 +37,6 @@
   border-bottom-color: var(--text);
   color: var(--text);
   font-weight: 700;
-}
-
-.tab:focus-visible {
-  outline-offset: -3px;
 }
 
 .panel {

@@ -49,34 +49,36 @@ export function Tabs({ tabs, value, onChange, label, children }: TabsProps) {
 
   return (
     <div className={styles.tabs}>
-      <div role="tablist" aria-label={label} className={styles.list}>
-        {tabs.map((tab, index) => {
-          const selected = tab.id === value;
-          return (
-            <button
-              key={tab.id}
-              ref={(element) => {
-                if (element === null) buttons.current.delete(tab.id);
-                else buttons.current.set(tab.id, element);
-              }}
-              type="button"
-              role="tab"
-              id={tabId(tab.id)}
-              className={styles.tab}
-              aria-selected={selected}
-              aria-controls={selected ? panelId : undefined}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => {
-                onChange(tab.id);
-              }}
-              onKeyDown={(event) => {
-                onKeyDown(event, index);
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className={styles.bar}>
+        <div role="tablist" aria-label={label} className={styles.list}>
+          {tabs.map((tab, index) => {
+            const selected = tab.id === value;
+            return (
+              <button
+                key={tab.id}
+                ref={(element) => {
+                  if (element === null) buttons.current.delete(tab.id);
+                  else buttons.current.set(tab.id, element);
+                }}
+                type="button"
+                role="tab"
+                id={tabId(tab.id)}
+                className={styles.tab}
+                aria-selected={selected}
+                aria-controls={selected ? panelId : undefined}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => {
+                  onChange(tab.id);
+                }}
+                onKeyDown={(event) => {
+                  onKeyDown(event, index);
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div
         role="tabpanel"

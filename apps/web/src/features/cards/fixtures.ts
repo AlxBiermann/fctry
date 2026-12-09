@@ -40,6 +40,7 @@ export function makeCard(input: CardInput): Card {
     openFeedback: 0,
     decisions: null,
     update: null,
+    reviewPr: null,
     actions: [],
     ...input,
   };
@@ -205,7 +206,7 @@ export const CARD_FIXTURES = {
       ci: "failing",
       comments: 2,
     },
-    openFeedback: 2,
+    openFeedback: 0,
   }),
   prPassing: makeCard({
     id: "B-8",
@@ -222,6 +223,8 @@ export const CARD_FIXTURES = {
       ci: "passing",
       comments: 0,
     },
+    // Open feedback alone (it sends the task back to Building) is not a PR comment.
+    openFeedback: 1,
   }),
   done: makeCard({
     id: "B-7",

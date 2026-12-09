@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { FctryError } from "@fctry/core";
+import { FctryError, definitions } from "@fctry/core";
 import type { FactoryEvent } from "@fctry/core";
 import { CORE_PLUGIN_DIR, fixture } from "./modules/tasks/test-helpers.ts";
 import type { Fixture } from "./modules/tasks/test-helpers.ts";
@@ -67,6 +67,25 @@ describe("invoke", () => {
     const failure = await error(f.engine.invoke("herdr.status", {}, "ui"));
     expect(failure.code).toBe("internal");
     expect(f.engine.store.errors.list()).toMatchObject([{ source: "daemon", message: "boom" }]);
+  });
+});
+
+describe("plugin commands", () => {
+  it("notifies on register and on a removal that removed something", async () => {
+    f = await fixture();
+    let changes = 0;
+    const stop = f.engine.commands.onChange(() => (changes += 1));
+    const definition = { ...definitions["task.note"], name: "demo.ping" };
+    f.engine.commands.register({ pluginId: "demo", definition, handler: () => "pong" });
+    expect(changes).toBe(1);
+    expect(await f.engine.invoke("demo.ping", { id: "B-1", text: "x" }, "agent")).toBe("pong");
+    f.engine.commands.removePlugin("other");
+    expect(changes).toBe(1);
+    f.engine.commands.removePlugin("demo");
+    expect(changes).toBe(2);
+    stop();
+    f.engine.commands.register({ pluginId: "demo", definition, handler: () => "pong" });
+    expect(changes).toBe(2);
   });
 });
 

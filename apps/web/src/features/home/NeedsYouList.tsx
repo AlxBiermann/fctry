@@ -6,6 +6,7 @@ import {
   textButtonClassName,
 } from "../../components/index.ts";
 import { AppLink, ageOf, taskHref, type OnCardAction } from "../cards/index.ts";
+import styles from "./NeedsYouList.module.css";
 
 /** Rows in the order Home lists them: needs human, blocked, awaiting a human, paused. */
 export function orderNeedsYou(rows: readonly Row[]): Row[] {
@@ -34,25 +35,25 @@ export function NeedsYouList({ rows, showProject, now, onAction }: NeedsYouListP
             key={row.taskId}
             id={row.taskId}
             {...(showProject ? { project: row.projectName } : {})}
-            // An `Open` row links once, from its action; a `Continue task` row links from its title.
-            title={
-              row.action === "continue" ? <AppLink href={href}>{row.title}</AppLink> : row.title
-            }
+            title={row.title}
             reason={
               row.source === "paused"
                 ? `Paused ${ageOf(row.since, now)} ago: ${row.reason}`
                 : row.reason
             }
+            // A fixed-width action cell keeps every row's columns aligned, whatever its button says.
             action={
-              row.action === "continue" ? (
-                <TextButton onClick={() => onAction?.(row.taskId, { type: "continue" })}>
-                  Continue task
-                </TextButton>
-              ) : (
-                <AppLink href={href} className={textButtonClassName}>
-                  Open
-                </AppLink>
-              )
+              <span className={styles.action}>
+                {row.action === "continue" ? (
+                  <TextButton onClick={() => onAction?.(row.taskId, { type: "continue" })}>
+                    Continue task
+                  </TextButton>
+                ) : (
+                  <AppLink href={href} className={textButtonClassName}>
+                    Open
+                  </AppLink>
+                )}
+              </span>
             }
           />
         );

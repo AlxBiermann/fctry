@@ -23,12 +23,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Count groups wrap between each other in a narrow column, never inside one. */
 .severities {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 0 0.4em;
-  font-size: var(--fs-meta);
+  flex-wrap: wrap;
+  gap: 0 0.6em;
   font-variant-numeric: tabular-nums;
+}
+
+.severities > span {
   white-space: nowrap;
 }
 

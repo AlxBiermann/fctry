@@ -150,10 +150,11 @@ export const REVIEW_BOARD_FIXTURE: Board = {
         stage: "inbox",
         card: "ticket",
         startedAt: null,
-        ticket: {
-          source: "github:acme/aletha#421",
+        reviewPr: {
+          number: 421,
+          url: "https://github.com/acme/aletha/pull/421",
           title: "Add the herdr poll interval setting",
-          body: "Makes the poll interval configurable and documents the default of five seconds.",
+          author: "mira",
         },
       }),
       makeCard({

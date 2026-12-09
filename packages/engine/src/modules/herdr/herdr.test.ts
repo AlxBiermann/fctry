@@ -1,0 +1,366 @@
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FctryError } from "@fctry/core";
+import type { Task } from "@fctry/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { settled } from "../../engine.ts";
+import { tasksModule } from "../tasks/index.ts";
+import { SPEC, fixture } from "../tasks/test-helpers.ts";
+import type { Fixture } from "../tasks/test-helpers.ts";
+import { HERDR_DISABLED, HERDR_NOT_FOUND } from "./connector.ts";
+import { herdrModule, pollAgents, runHerdrAction } from "./index.ts";
+
+/** A canned herdr answer: `result` printed as `{id, result}` on stdout, or `error` on stderr with exit 1. */
+type Canned = { result: unknown } | { error: { code: string; message: string } };
+
+const FAKE = String.raw`
+import { appendFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+const dir = process.env.FAKE_HERDR_DIR;
+const args = process.argv.slice(2);
+appendFileSync(join(dir, "calls.jsonl"), JSON.stringify(args) + "\n");
+const canned = JSON.parse(readFileSync(join(dir, "responses.json"), "utf8"));
+const answer = canned[args.slice(0, 3).join(" ")] ?? canned[args.slice(0, 2).join(" ")];
+if (answer === undefined) {
+  process.stderr.write(JSON.stringify({ id: "cli", error: { code: "unknown", message: "no canned answer for " + args.join(" ") } }));
+  process.exit(1);
+}
+if ("error" in answer) {
+  process.stderr.write(JSON.stringify({ id: "cli", error: answer.error }));
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify({ id: "cli", result: answer.result }));
+`;
+
+const NOT_FOUND: Canned = { error: { code: "agent_not_found", message: "agent not found" } };
+const CREATED: Canned = {
+  result: {
+    type: "workspace_created",
+    workspace: { workspace_id: "w1" },
+    tab: {},
+    root_pane: { pane_id: "p1" },
+  },
+};
+function agentInfo(name: string, status: string): Canned {
+  return {
+    result: {
+      type: "agent_info",
+      agent: { name, workspace_id: "w9", pane_id: "p9", agent_status: status },
+    },
+  };
+}
+
+let f: Fixture;
+let fakeDir: string;
+const savedPath = process.env.PATH;
+
+function respond(answers: Record<string, Canned>): void {
+  writeFileSync(join(fakeDir, "responses.json"), JSON.stringify(answers));
+}
+
+function calls(): string[][] {
+  const lines = readFileSync(join(fakeDir, "calls.jsonl"), "utf8").split("\n");
+  return lines.filter((line) => line !== "").map((line) => JSON.parse(line) as string[]);
+}
+
+function clearCalls(): void {
+  writeFileSync(join(fakeDir, "calls.jsonl"), "");
+}
+
+function setConfig(enabled: boolean): void {
+  writeFileSync(join(f.home, "config.json"), JSON.stringify({ herdr: { enabled } }));
+}
+
+async function buildTask(): Promise<Task> {
+  await f.call("project.add", { path: f.repo });
+  const created = await f.call<{ id: string }>("task.create", {
+    project: "demo",
+    kind: "build",
+    title: "Demo",
+    spec: SPEC,
+  });
+  const task = f.engine.store.tasks.get(created.id);
+  if (task === null) throw new Error("task missing");
+  return task;
+}
+
+function agentEvents(taskId: string) {
+  return f.engine.store.events.list({ taskId, types: ["agent.state_changed"] }).map((e) => e.data);
+}
+
+beforeEach(async () => {
+  f = await fixture([tasksModule, herdrModule]);
+  fakeDir = join(f.root, "fake-herdr");
+  mkdirSync(fakeDir);
+  writeFileSync(join(fakeDir, "fake.mjs"), FAKE);
+  writeFileSync(
+    join(fakeDir, "herdr"),
+    `#!/bin/sh\nexec "${process.execPath}" "${join(fakeDir, "fake.mjs")}" "$@"\n`,
+  );
+  chmodSync(join(fakeDir, "herdr"), 0o755);
+  clearCalls();
+  respond({});
+  process.env.FAKE_HERDR_DIR = fakeDir;
+  process.env.PATH = `${fakeDir}:${savedPath ?? ""}`;
+  setConfig(true);
+});
+
+afterEach(async () => {
+  process.env.PATH = savedPath;
+  await f.cleanup();
+});
+
+describe("herdr.launch", () => {
+  it("creates a workspace, starts the agent and prompts it, then records the herdr fields", async () => {
+    const task = await buildTask();
+    respond({
+      "agent get": NOT_FOUND,
+      "workspace create": CREATED,
+      "agent start": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+    });
+    const result = await f.call("herdr.launch", { id: task.id });
+    const worktree = join(`${f.repo}-worktrees`, "B-1");
+    expect(calls()).toEqual([
+      ["agent", "get", "fctry-b1-w"],
+      ["workspace", "create", "--cwd", worktree, "--label", "B-1 Demo", "--no-focus"],
+      ["agent", "start", "fctry-b1-w", "--kind", "claude", "--pane", "p1"],
+      ["agent", "prompt", "fctry-b1-w", "/fctry:start B-1"],
+    ]);
+    expect(result).toEqual({
+      name: "fctry-b1-w",
+      workspace: "w1",
+      pane: "p1",
+      prompt: "/fctry:start B-1",
+      reused: false,
+    });
+    const after = f.engine.store.tasks.get(task.id);
+    expect(after?.worktree_path).toBe(worktree);
+    expect(after?.branch).toBe("fctry/b-1-demo");
+    const notes = f.engine.store.events.list({ taskId: task.id, types: ["task.note"] });
+    expect(notes.map((event) => event.data)).toEqual([
+      { text: `Worktree created at ${worktree} on fctry/b-1-demo.` },
+    ]);
+    expect(after?.agent).toMatchObject({
+      harness: "claude",
+      herdrName: "fctry-b1-w",
+      herdrWorkspace: "w1",
+      herdrPane: "p1",
+      state: "idle",
+    });
+    expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: null, to: "idle" }]);
+  });
+
+  it("only prompts an agent that is already live", async () => {
+    const task = await buildTask();
+    respond({
+      "agent get": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+    });
+    const result = await f.call("herdr.launch", { id: task.id, launcher: "continue" });
+    expect(calls()).toEqual([
+      ["agent", "get", "fctry-b1-w"],
+      ["agent", "prompt", "fctry-b1-w", "/fctry:continue B-1"],
+    ]);
+    expect(result).toMatchObject({ workspace: "w9", pane: "p9", reused: true });
+  });
+
+  it("maps herdr's error JSON to herdr_unavailable with herdr's message", async () => {
+    const task = await buildTask();
+    const down: Canned = { error: { code: "server_not_running", message: "no herdr server" } };
+    respond({ "agent get": down, "workspace create": down });
+    const error = await f.call("herdr.launch", { id: task.id }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(FctryError);
+    expect(error).toMatchObject({ code: "herdr_unavailable", message: "no herdr server" });
+    expect(f.engine.store.tasks.get(task.id)?.agent?.herdrName).toBeUndefined();
+  });
+
+  it("reports a missing herdr binary as herdr_unavailable", async () => {
+    const task = await buildTask();
+    f.engine.store.tasks.update(task.id, {
+      agent: { label: "x", harness: "claude", herdrName: "fctry-b1-w", herdrWorkspace: "w4" },
+    });
+    process.env.PATH = join(f.root, "empty");
+    const error = await f.call("herdr.focus", { id: task.id }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "herdr_unavailable", message: HERDR_NOT_FOUND });
+  });
+
+  it("launches nothing while herdr is disabled", async () => {
+    const task = await buildTask();
+    setConfig(false);
+    respond({ "agent get": NOT_FOUND, "workspace create": CREATED });
+    const error = await f.call("herdr.launch", { id: task.id }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "herdr_unavailable", message: HERDR_DISABLED });
+    expect(calls()).toEqual([]);
+  });
+
+  it("refuses a launcher prompt with a placeholder that has no value", async () => {
+    const task = await buildTask();
+    writeFileSync(
+      join(f.home, "config.json"),
+      JSON.stringify({
+        herdr: { enabled: true },
+        launchers: [{ id: "ship", title: "Ship", prompt: "ship {pr.url}" }],
+      }),
+    );
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle") });
+    const error = await f
+      .call("herdr.launch", { id: task.id, launcher: "ship" })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "invalid_input" });
+    expect(calls().some((args) => args[1] === "prompt")).toBe(false);
+  });
+});
+
+describe("herdr.focus and herdr.status", () => {
+  it("focuses the workspace of the task's agent", async () => {
+    const task = await buildTask();
+    f.engine.store.tasks.update(task.id, {
+      agent: { label: "x", harness: "claude", herdrName: "fctry-b1-w", herdrWorkspace: "w4" },
+    });
+    respond({ "workspace focus": { result: { type: "ok" } } });
+    expect(await f.call("herdr.focus", { id: task.id })).toEqual({ workspace: "w4" });
+    expect(calls()).toEqual([["workspace", "focus", "w4"]]);
+  });
+
+  it("reports whether herdr is enabled", async () => {
+    setConfig(false);
+    expect(await f.call("herdr.status", {})).toMatchObject({ enabled: false });
+  });
+});
+
+describe("poll", () => {
+  it("writes the new state and clears the herdr fields when herdr no longer knows the agent", async () => {
+    const task = await buildTask();
+    f.engine.store.tasks.update(task.id, {
+      agent: {
+        label: "agent",
+        harness: "claude",
+        herdrName: "fctry-b1-w",
+        herdrWorkspace: "w1",
+        herdrPane: "p1",
+        state: "idle",
+      },
+    });
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle") });
+    await pollAgents(f.engine);
+    expect(agentEvents(task.id)).toEqual([]);
+
+    respond({ "agent get": agentInfo("fctry-b1-w", "blocked") });
+    await pollAgents(f.engine);
+    expect(f.engine.store.tasks.get(task.id)?.agent?.state).toBe("blocked");
+    expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: "idle", to: "blocked" }]);
+
+    respond({ "agent get": NOT_FOUND });
+    await pollAgents(f.engine);
+    expect(f.engine.store.tasks.get(task.id)?.agent).toEqual({ label: "agent", harness: "claude" });
+    expect(agentEvents(task.id).at(-1)).toEqual({ name: "fctry-b1-w", from: "blocked", to: null });
+  });
+});
+
+describe("auto-launch", () => {
+  it("launches the reviewer on entering reviewing and prompts the live worker on the way back", async () => {
+    const task = await buildTask();
+    respond({});
+    await f.call("task.start", { id: task.id });
+    expect(calls()).toEqual([]);
+
+    respond({
+      "agent get": NOT_FOUND,
+      "workspace create": CREATED,
+      "agent start": agentInfo("fctry-b1-r", "idle"),
+      "agent prompt": agentInfo("fctry-b1-r", "working"),
+    });
+    f.moveTo(task.id, "reviewing");
+    await settled(f.engine);
+    const worktree = join(`${f.repo}-worktrees`, "B-1");
+    expect(calls()).toEqual([
+      ["agent", "get", "fctry-b1-r"],
+      ["workspace", "create", "--cwd", worktree, "--label", "B-1 Demo", "--no-focus"],
+      ["agent", "start", "fctry-b1-r", "--kind", "claude", "--pane", "p1"],
+      ["agent", "prompt", "fctry-b1-r", "/fctry:start B-1 reviewer"],
+    ]);
+
+    clearCalls();
+    respond({
+      "agent get fctry-b1-w": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+    });
+    f.moveTo(task.id, "building");
+    await settled(f.engine);
+    expect(calls()).toEqual([
+      ["agent", "get", "fctry-b1-w"],
+      ["agent", "prompt", "fctry-b1-w", "/fctry:continue B-1"],
+    ]);
+  });
+
+  it("does not launch the reviewer when autoLaunch.reviewer is off", async () => {
+    const task = await buildTask();
+    await f.call("project.update", { id: "demo", settings: { autoLaunch: { reviewer: false } } });
+    await f.call("task.start", { id: task.id });
+    respond({ "agent get": NOT_FOUND, "workspace create": CREATED });
+    f.moveTo(task.id, "reviewing");
+    await settled(f.engine);
+    expect(calls()).toEqual([]);
+  });
+
+  it("starts no worker on the way back without a live one unless autoLaunch.worker is on", async () => {
+    const task = await buildTask();
+    await f.call("task.start", { id: task.id });
+    await f.call("project.update", { id: "demo", settings: { autoLaunch: { reviewer: false } } });
+    f.moveTo(task.id, "validating");
+    await settled(f.engine);
+    clearCalls();
+    respond({ "agent get": NOT_FOUND, "workspace create": CREATED });
+    f.moveTo(task.id, "building");
+    await settled(f.engine);
+    expect(calls()).toEqual([["agent", "get", "fctry-b1-w"]]);
+  });
+});
+
+describe("runHerdrAction", () => {
+  const command = "gh pr merge 7 --squash";
+
+  it("runs the command in a new workspace, reads its exit code and closes the workspace on 0", async () => {
+    respond({
+      "workspace create": CREATED,
+      "pane run": { result: { type: "ok" } },
+      "pane wait-output": { result: { type: "output_matched", matched_line: "fctry-exit:0" } },
+      "pane read": {
+        result: {
+          type: "pane_read",
+          read: { text: `$ ${command}; echo fctry-exit:$?\nmerged\nfctry-exit:0\n` },
+        },
+      },
+      "workspace close": { result: { type: "ok" } },
+    });
+    const result = await runHerdrAction(f.engine, { cwd: f.repo, taskId: "M-3", command });
+    expect(calls()).toEqual([
+      ["workspace", "create", "--cwd", f.repo, "--label", "fctry action M-3", "--no-focus"],
+      ["pane", "run", "p1", `${command}; echo fctry-exit:$?`],
+      ["pane", "wait-output", "p1", "--regex", "fctry-exit:[0-9]+", "--timeout", "120000"],
+      ["pane", "read", "p1", "--source", "recent-unwrapped", "--lines", "40"],
+      ["workspace", "close", "w1"],
+    ]);
+    expect(result).toEqual({
+      exitCode: 0,
+      lines: [`$ ${command}; echo fctry-exit:$?`, "merged", "fctry-exit:0"],
+      workspace: "w1",
+      workspaceOpen: false,
+    });
+  });
+
+  it("keeps the workspace open when the command fails", async () => {
+    respond({
+      "workspace create": CREATED,
+      "pane run": { result: { type: "ok" } },
+      "pane wait-output": { result: { type: "output_matched", matched_line: "fctry-exit:3" } },
+      "pane read": {
+        result: { type: "pane_read", read: { text: "fctry-exit:0\nfailed\nfctry-exit:3\n" } },
+      },
+    });
+    const result = await runHerdrAction(f.engine, { cwd: f.repo, taskId: "M-3", command });
+    expect(result).toMatchObject({ exitCode: 3, workspaceOpen: true });
+    expect(calls().some((args) => args.join(" ") === "workspace close w1")).toBe(false);
+  });
+});

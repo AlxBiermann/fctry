@@ -1,0 +1,44 @@
+import type { GateConfigView } from "@fctry/core";
+import { createFileRoute } from "@tanstack/react-router";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { ProjectsPage } from "../features/projects/ProjectsPage.tsx";
+import { useAction } from "../lib/action.ts";
+import { Loaded } from "../lib/Loaded.tsx";
+import { rpc, rpcQuery } from "../lib/rpc.ts";
+
+export const Route = createFileRoute("/projects")({
+  component: ProjectsRoute,
+});
+
+function ProjectsRoute() {
+  const projects = useQuery(rpcQuery("project.list", {}));
+  const configs = useQueries({
+    queries: (projects.data ?? []).map((project) =>
+      rpcQuery("gate.config", { project: project.id }),
+    ),
+  });
+  const gateConfigs: Record<string, GateConfigView> = {};
+  (projects.data ?? []).forEach((project, index) => {
+    const config = configs[index]?.data;
+    if (config !== undefined) gateConfigs[project.id] = config;
+  });
+  const action = useAction([["project.list"], ["gate.config"], ["dashboard.get"]]);
+  return (
+    <Loaded query={projects}>
+      {(data) => (
+        <ProjectsPage
+          projects={data}
+          gateConfigs={gateConfigs}
+          onAdd={({ path, name }) =>
+            action.runAsync(() =>
+              rpc("project.add", name === undefined ? { path } : { path, name }),
+            )
+          }
+          onSettingsChange={(id, settings) =>
+            action.runAsync(() => rpc("project.update", { id, settings }))
+          }
+        />
+      )}
+    </Loaded>
+  );
+}

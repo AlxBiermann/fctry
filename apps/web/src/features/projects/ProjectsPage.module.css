@@ -61,3 +61,15 @@
   border-left: 4px solid var(--hold);
   font-size: var(--fs-card);
 }
+
+/* Paths and commands break anywhere so a narrow screen does not scroll sideways. */
+.wrap {
+  overflow-wrap: anywhere;
+}
+
+/* A path column keeps enough width that a path breaks into readable segments. */
+.pathCell {
+  display: inline-block;
+  min-width: 13ch;
+  overflow-wrap: anywhere;
+}

@@ -154,7 +154,9 @@ export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
 
   const guards = createGuardRegistry();
   const processes = createProcessRegistry(store, guards);
-  const commands = createCommandRegistry();
+  const commands = createCommandRegistry((error) => {
+    recordError(engine, "daemon", error);
+  });
 
   const skillSources = (): SkillSource[] => [
     { pluginId: CORE_PLUGIN_ID, dir: opts.corePluginDir },

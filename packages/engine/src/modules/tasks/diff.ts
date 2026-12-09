@@ -31,18 +31,16 @@ function worktreeOf(task: Task): string | null {
   return task.worktree_path !== null && existsSync(task.worktree_path) ? task.worktree_path : null;
 }
 
-/** The changed files of a worktree against its merge base, tracked first, then untracked. */
-export async function diffFiles(
+const DIFF_ARGS = ["diff", "--no-color", "--no-ext-diff", "--no-renames", "-z"];
+
+/** `git diff --numstat` against the merge base, by path. */
+async function numstat(
   worktree: string,
-  task: Task,
-  project: Project,
-): Promise<{ mergeBase: string; files: DiffFileEntry[] }> {
-  const base = await mergeBase(worktree, baseRefOf(task, project));
-  const common = ["diff", "--no-color", "--no-ext-diff", "--no-renames", "-z"];
-  const statuses = splitZ(await gitOk(worktree, [...common, "--name-status", base]));
-  const numstat = splitZ(await gitOk(worktree, [...common, "--numstat", base]));
+  baseRef: string,
+): Promise<Map<string, { added: number; removed: number; binary: boolean }>> {
+  const out = await gitOk(worktree, [...DIFF_ARGS, "--numstat", "--merge-base", baseRef]);
   const counts = new Map<string, { added: number; removed: number; binary: boolean }>();
-  for (const entry of numstat) {
+  for (const entry of splitZ(out)) {
     const [added = "0", removed = "0", ...rest] = entry.split("\t");
     const binary = added === "-";
     counts.set(rest.join("\t"), {
@@ -51,6 +49,50 @@ export async function diffFiles(
       binary,
     });
   }
+  return counts;
+}
+
+/** Untracked, non-ignored files as diff entries (every line added). */
+async function untrackedEntries(worktree: string): Promise<DiffFileEntry[]> {
+  return Promise.all(
+    (await untrackedFiles(worktree)).map(async (path) => {
+      const scan = await scanFile(join(worktree, path));
+      return { path, status: "?", added: scan.lines, removed: 0, binary: scan.binary };
+    }),
+  );
+}
+
+/** `+added -removed in files` of a worktree against its merge base (two git calls, in parallel). */
+export async function diffCounts(
+  worktree: string,
+  baseRef: string,
+): Promise<{ added: number; removed: number; files: number }> {
+  const [tracked, untracked] = await Promise.all([
+    numstat(worktree, baseRef),
+    untrackedEntries(worktree),
+  ]);
+  const entries = [...tracked.values(), ...untracked];
+  return {
+    added: entries.reduce((sum, entry) => sum + entry.added, 0),
+    removed: entries.reduce((sum, entry) => sum + entry.removed, 0),
+    files: entries.length,
+  };
+}
+
+/** The changed files of a worktree against its merge base, tracked first, then untracked. */
+export async function diffFiles(
+  worktree: string,
+  task: Task,
+  project: Project,
+): Promise<{ mergeBase: string; files: DiffFileEntry[] }> {
+  const baseRef = baseRefOf(task, project);
+  const [base, statusOut, counts, untracked] = await Promise.all([
+    mergeBase(worktree, baseRef),
+    gitOk(worktree, [...DIFF_ARGS, "--name-status", "--merge-base", baseRef]),
+    numstat(worktree, baseRef),
+    untrackedEntries(worktree),
+  ]);
+  const statuses = splitZ(statusOut);
   const files: DiffFileEntry[] = [];
   for (let index = 0; index + 1 < statuses.length; index += 2) {
     const status = (statuses[index] ?? "M").charAt(0);
@@ -58,11 +100,7 @@ export async function diffFiles(
     const count = counts.get(path) ?? { added: 0, removed: 0, binary: false };
     files.push({ path, status, ...count });
   }
-  for (const path of await untrackedFiles(worktree)) {
-    const scan = await scanFile(join(worktree, path));
-    files.push({ path, status: "?", added: scan.lines, removed: 0, binary: scan.binary });
-  }
-  return { mergeBase: base, files };
+  return { mergeBase: base, files: [...files, ...untracked] };
 }
 
 export const diffHandlers: [string, Handler][] = [

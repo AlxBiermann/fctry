@@ -6,14 +6,18 @@ export interface ReviewTabProps {
   review: ReviewView | undefined;
   /** Set for a `core/review` task in `triage`: each finding gets a `Post` checkbox. */
   onSelectFindings?: ((findings: { id: string; post: boolean }[]) => void) | undefined;
+  /** A `core/review` task past triage: each finding says whether it was chosen to post. */
+  showPosted?: boolean;
 }
 
 function FindingRow({
   finding,
   onSelect,
+  showPosted,
 }: {
   finding: Finding;
   onSelect: ReviewTabProps["onSelectFindings"];
+  showPosted: boolean;
 }) {
   return (
     <li className={styles.finding}>
@@ -44,13 +48,16 @@ function FindingRow({
             <span className="visually-hidden"> {finding.id}</span>
           </label>
         )}
+        {showPosted ? (
+          <span className={styles.posted}>{finding.post === true ? "Posted" : "Not posted"}</span>
+        ) : null}
       </div>
     </li>
   );
 }
 
 /** Every review round, newest first, with its findings and their resolutions. */
-export function ReviewTab({ review, onSelectFindings }: ReviewTabProps) {
+export function ReviewTab({ review, onSelectFindings, showPosted = false }: ReviewTabProps) {
   if (review === undefined) return <p className={styles.quiet}>Loading the review.</p>;
   if (review.rounds.length === 0) {
     return (
@@ -80,7 +87,12 @@ export function ReviewTab({ review, onSelectFindings }: ReviewTabProps) {
               className={styles.findings}
             >
               {round.findings.map((finding) => (
-                <FindingRow key={finding.id} finding={finding} onSelect={onSelectFindings} />
+                <FindingRow
+                  key={finding.id}
+                  finding={finding}
+                  onSelect={onSelectFindings}
+                  showPosted={showPosted}
+                />
               ))}
             </ul>
           )}

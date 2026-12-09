@@ -25,7 +25,6 @@ import { StatsPage } from "../../features/stats/StatsPage.tsx";
 import {
   emptyStatsFixture,
   statsFixture,
-  stageTitlesFixture,
   statsProjectsFixture,
 } from "../../features/stats/fixtures.ts";
 import { applyTheme, readTheme } from "../../shell/index.ts";
@@ -163,7 +162,6 @@ function StatsDemo({ initial }: { initial: Stats }) {
     <StatsPage
       stats={stats}
       projects={statsProjectsFixture}
-      stageTitles={stageTitlesFixture}
       onProjectChange={(projectId) => {
         setStats({ ...stats, projectId });
       }}

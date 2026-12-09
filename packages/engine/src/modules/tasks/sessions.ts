@@ -1,4 +1,4 @@
-import { FctryError, freezeHash, stageOf } from "@fctry/core";
+import { FctryError, freezeHash, isHuman, stageOf } from "@fctry/core";
 import type { Actor, AgentRef, Brief, Handover, SessionRole, Task } from "@fctry/core";
 import {
   commitTransition,
@@ -192,7 +192,7 @@ export const sessionHandlers: [string, Handler][] = [
       const handover = engine.store.handovers.insert({
         taskId: current.id,
         sessionId: session?.id ?? null,
-        by: session?.agentLabel ?? actor,
+        by: isHuman(actor) ? actor : (session?.agentLabel ?? actor),
         body: input.handover,
         git,
       });

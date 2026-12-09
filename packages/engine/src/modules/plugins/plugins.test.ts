@@ -1,0 +1,485 @@
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { FctryError, isEventType } from "@fctry/core";
+import type { PluginDetail, PluginSummary, PluginValidation, Task } from "@fctry/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { skillsRoot } from "../../engine.ts";
+import { tasksModule } from "../tasks/index.ts";
+import { SPEC, fixture, gitIn } from "../tasks/test-helpers.ts";
+import type { Fixture } from "../tasks/test-helpers.ts";
+import { APPROVAL_REQUIRED, hostOf, pluginsModule } from "./index.ts";
+
+let f: Fixture;
+
+beforeEach(async () => {
+  f = await fixture([tasksModule, pluginsModule]);
+});
+
+afterEach(async () => {
+  await f.cleanup();
+});
+
+function writePlugin(dir: string, files: Record<string, unknown>): string {
+  for (const [path, content] of Object.entries(files)) {
+    const target = join(dir, path);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(
+      target,
+      typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`,
+    );
+  }
+  return dir;
+}
+
+function manifest(id: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return { schema: 1, id, name: id, version: "0.1.0", ...extra };
+}
+
+async function refusal(promise: Promise<unknown>): Promise<FctryError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof FctryError) return error;
+    throw error;
+  }
+  throw new Error("expected the call to be refused");
+}
+
+function newRepo(name: string): string {
+  const repo = join(f.root, name);
+  execFileSync("git", ["init", "-q", "-b", "main", repo]);
+  gitIn(repo, "config", "user.email", "test@example.com");
+  gitIn(repo, "config", "user.name", "Test");
+  writeFileSync(join(repo, "README.md"), `${name}\n`);
+  gitIn(repo, "add", ".");
+  gitIn(repo, "commit", "-q", "-m", "init");
+  return repo;
+}
+
+const localProcess = {
+  schema: 1,
+  id: "local",
+  kind: "local",
+  title: "Local",
+  idPrefix: "L",
+  worktree: "none",
+  limits: { maxFixRounds: 2, maxRedRounds: 3 },
+  detailTabs: ["ticket", "activity"],
+  stages: [
+    { id: "inbox", title: "Inbox", card: "ticket", skill: null, driver: "human" },
+    { id: "done", title: "Done", card: "done", skill: null, terminal: true },
+  ],
+  transitions: [{ from: "inbox", to: "done", guards: [] }],
+};
+
+describe("scaffold, validate and approval", () => {
+  it("validates a scaffolded plugin, refuses an agent, loads after approval and resets on edit", async () => {
+    const scaffold = await f.call<{ path: string; files: string[] }>("plugin.scaffold", {
+      id: "demo",
+      with: ["process", "server", "ui"],
+    });
+    expect(scaffold.path).toBe(join(f.home, "plugins", "demo"));
+    expect(scaffold.files).toEqual([
+      "fctry-plugin.json",
+      "processes/demo.json",
+      "server.mjs",
+      "skills/demo/SKILL.md",
+      "ui.mjs",
+    ]);
+    expect(await f.call<PluginValidation>("plugin.validate", { path: scaffold.path })).toEqual({
+      ok: true,
+      problems: [],
+    });
+
+    const listed = await f.call<PluginSummary[]>("plugin.list", {});
+    expect(listed.find((plugin) => plugin.id === "demo")).toMatchObject({
+      state: "needs_approval",
+      needsApproval: true,
+      enabled: false,
+    });
+
+    const refused = await refusal(f.engine.invoke("plugin.enable", { id: "demo" }, "agent"));
+    expect(refused.code).toBe("forbidden_actor");
+    expect(refused.message).toBe(
+      "This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.",
+    );
+    expect(APPROVAL_REQUIRED).toBe(refused.message);
+    expect((await refusal(f.engine.invoke("plugin.approve", { id: "demo" }, "agent"))).code).toBe(
+      "forbidden_actor",
+    );
+    expect(f.engine.guards.has("demo:ready")).toBe(false);
+
+    const approved = await f.call<PluginSummary>("plugin.approve", { id: "demo" }, "ui");
+    expect(approved).toMatchObject({ state: "enabled", enabled: true, approved: true });
+    expect(f.engine.guards.has("demo:ready")).toBe(true);
+    expect(f.engine.processes.list().map((info) => info.ref)).toContain("demo/demo");
+    expect(existsSync(join(skillsRoot(f.home), "demo", "demo", "SKILL.md"))).toBe(true);
+    expect(f.engine.store.events.list({ types: ["plugin.loaded"] }).at(-1)?.data).toEqual({
+      pluginId: "demo",
+      version: "0.1.0",
+    });
+    // The scaffolded command works and calls back into its kv.
+    expect(await f.call("demo.mark-ready", { id: "D-1" }, "agent")).toEqual({
+      id: "D-1",
+      ready: true,
+    });
+    expect(f.engine.store.pluginKv.get("demo", "ready:D-1")).toBe(true);
+
+    appendFileSync(join(scaffold.path, "server.mjs"), "\n// edited after approval\n");
+    const detail = await f.call<PluginDetail>("plugin.get", { id: "demo" });
+    expect(detail).toMatchObject({ approved: false, state: "needs_approval", enabled: true });
+    const server = detail.files.find((file) => file.path === "server.mjs");
+    expect(server?.size).toBe(readFileSync(join(scaffold.path, "server.mjs")).length);
+    expect(detail.processes).toEqual(["demo/demo"]);
+    expect(detail.skills).toEqual(["demo"]);
+    expect(f.engine.guards.has("demo:ready")).toBe(false);
+    expect(f.engine.commands.get("demo.mark-ready")).toBeNull();
+    expect(existsSync(join(skillsRoot(f.home), "demo"))).toBe(false);
+  });
+
+  it("reports every problem of a broken plugin", async () => {
+    const dir = writePlugin(join(f.root, "broken"), {
+      "fctry-plugin.json": manifest("other", {
+        processes: ["processes/p.json", "processes/gone.json"],
+      }),
+      "skills/one/SKILL.md": "---\nname: two\n---\nbody\n",
+      "processes/p.json": {
+        ...localProcess,
+        idPrefix: "B",
+        stages: [
+          { id: "inbox", title: "Inbox", card: "nope", skill: "core/missing", driver: "human" },
+          { id: "done", title: "Done", card: "done", skill: null, terminal: true },
+        ],
+        transitions: [{ from: "inbox", to: "done", guards: ["x:unknown"] }],
+      },
+    });
+    const result = await f.call<PluginValidation>("plugin.validate", { path: dir });
+    expect(result.ok).toBe(false);
+    expect(result.problems).toEqual(
+      expect.arrayContaining([
+        { path: "fctry-plugin.json", message: "id: other must equal the directory name broken" },
+        { path: "processes/gone.json", message: "does not exist" },
+        { path: "skills/one/SKILL.md", message: "name: two must equal the directory name one" },
+        { path: "skills/one/SKILL.md", message: "needs a description in its frontmatter" },
+        { path: "processes/p.json#stages.0", message: "card: unknown card nope" },
+        { path: "processes/p.json#stages.0", message: "skill: unknown skill core/missing" },
+        { path: "processes/p.json#transitions.0", message: "guards: unknown guard x:unknown" },
+        { path: "processes/p.json", message: "idPrefix: B is already used by core/build" },
+      ]),
+    );
+  });
+
+  it("puts a plugin whose server module throws in state error and keeps answering", async () => {
+    const dir = writePlugin(join(f.root, "crash"), {
+      "fctry-plugin.json": manifest("crash", { server: "server.mjs" }),
+      "server.mjs": 'export default function () { throw new Error("cannot start"); }\n',
+    });
+    await f.call("plugin.add", { path: dir });
+    const result = await f.call<PluginSummary>("plugin.approve", { id: "crash" });
+    expect(result).toMatchObject({ state: "error", error: "cannot start" });
+    expect(f.engine.store.events.list({ types: ["plugin.error"] }).at(-1)?.data).toEqual({
+      pluginId: "crash",
+      message: "cannot start",
+    });
+    expect(await f.call("project.list", {})).toEqual([]);
+  });
+});
+
+describe("patches and guards", () => {
+  it("blocks the patched transition with the plugin guard, fails closed on a throw, then allows it", async () => {
+    const dir = writePlugin(join(f.root, "gatekeeper"), {
+      "fctry-plugin.json": manifest("gatekeeper", {
+        server: "server.mjs",
+        patches: [
+          {
+            process: "core/build",
+            insertStages: [
+              {
+                after: "ready",
+                stage: { id: "audit", title: "Audit", card: "ready", skill: null, driver: "human" },
+                guards: ["gatekeeper:open"],
+              },
+            ],
+          },
+        ],
+      }),
+      "server.mjs": `export default function register(fctry) {
+  fctry.guards.register("open", () => {
+    const mode = fctry.kv.get("mode");
+    if (mode === "throw") throw new Error("kaboom");
+    return mode === "open" ? { ok: true } : { ok: false, reason: "The gate keeper is closed." };
+  });
+  fctry.commands.register({
+    name: "gatekeeper.set",
+    description: "Set the mode.",
+    input: fctry.z.strictObject({ mode: fctry.z.string() }),
+    async handler(input) {
+      fctry.kv.set("mode", input.mode);
+      const projects = await fctry.call("project.list", {});
+      return { mode: input.mode, projects: projects.length };
+    },
+  });
+}
+`,
+    });
+    await f.call("project.add", { path: f.repo });
+    await f.call("plugin.add", { path: dir });
+    expect(await f.call<PluginSummary>("plugin.approve", { id: "gatekeeper" })).toMatchObject({
+      state: "enabled",
+    });
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "Demo",
+      spec: SPEC,
+    });
+    await f.call("spec.freeze", { id: task.id });
+    await f.call("task.advance", { id: task.id });
+    expect(f.engine.store.tasks.get(task.id)?.stage).toBe("audit");
+
+    const closed = await refusal(f.call("task.advance", { id: task.id, to: "building" }));
+    expect(closed.code).toBe("guard_failed");
+    expect(closed.reasons).toEqual(["The gate keeper is closed."]);
+
+    expect(await f.call("gatekeeper.set", { mode: "throw" }, "agent")).toEqual({
+      mode: "throw",
+      projects: 1,
+    });
+    const thrown = await refusal(f.call("task.advance", { id: task.id, to: "building" }));
+    expect(thrown.reasons).toEqual(["Guard gatekeeper:open failed: kaboom"]);
+    expect(await f.call<unknown[]>("project.list", {})).toHaveLength(1);
+
+    await f.call("gatekeeper.set", { mode: "open" });
+    await f.call("task.advance", { id: task.id, to: "building" });
+    expect(f.engine.store.tasks.get(task.id)?.stage).toBe("building");
+
+    await f.call("plugin.disable", { id: "gatekeeper" });
+    const process = f.engine.processes.effective("demo", "core/build");
+    expect(process.stages.map((stage) => stage.id)).not.toContain("audit");
+  });
+});
+
+describe("project plugins", () => {
+  it("applies a project plugin's process to its project only and discovers new ones on reload", async () => {
+    writePlugin(join(f.repo, ".fctry", "plugins", "local"), {
+      "fctry-plugin.json": manifest("local", { processes: ["processes/local.json"] }),
+      "processes/local.json": localProcess,
+    });
+    await f.call("project.add", { path: f.repo });
+    await f.call("project.add", { path: newRepo("other") });
+    const listed = await f.call<PluginSummary[]>("plugin.list", {});
+    expect(listed.find((plugin) => plugin.id === "local")).toMatchObject({
+      scope: "project",
+      projectId: "demo",
+      state: "disabled",
+    });
+
+    // Without server, ui, hooks or patches an agent may enable it.
+    expect(await f.call<PluginSummary>("plugin.enable", { id: "local" }, "agent")).toMatchObject({
+      state: "enabled",
+    });
+    expect(f.engine.processes.list("demo").map((info) => info.ref)).toContain("local/local");
+    expect(f.engine.processes.list("other").map((info) => info.ref)).not.toContain("local/local");
+    expect(() => f.engine.processes.effective("other", "local/local")).toThrow(/not found/);
+
+    writePlugin(join(f.repo, ".fctry", "plugins", "late"), {
+      "fctry-plugin.json": manifest("late"),
+    });
+    const reloaded = await f.call<PluginSummary[]>("plugin.reload", {});
+    expect(reloaded.find((plugin) => plugin.id === "late")).toMatchObject({
+      scope: "project",
+      projectId: "demo",
+    });
+    expect(reloaded.find((plugin) => plugin.id === "local")?.state).toBe("enabled");
+
+    const removedCore = await refusal(f.call("plugin.remove", { id: "core" }));
+    expect(removedCore.code).toBe("conflict");
+    await f.call("plugin.remove", { id: "local" });
+    expect(f.engine.processes.list("demo").map((info) => info.ref)).not.toContain("local/local");
+  });
+});
+
+describe("actions", () => {
+  const acts = () =>
+    writePlugin(join(f.root, "acts"), {
+      "fctry-plugin.json": manifest("acts", {
+        actions: [
+          {
+            id: "echo-branch",
+            title: "Echo branch",
+            appliesTo: { process: "core/build" },
+            run: "echo {task.branch}",
+            via: "daemon",
+          },
+          {
+            id: "write-title",
+            title: "Write title",
+            appliesTo: { process: "core/build", stages: ["ready"] },
+            run: "printf '%s' {task.title} > title.txt",
+            via: "daemon",
+          },
+          {
+            id: "fail",
+            title: "Fail",
+            appliesTo: { process: "core/build" },
+            run: "echo nope; exit 3",
+            via: "daemon",
+          },
+          {
+            id: "merge",
+            title: "Merge",
+            appliesTo: { process: "core/build" },
+            run: "echo merging {pr.number}",
+            via: "daemon",
+            onSuccess: { prState: "merged" },
+          },
+        ],
+      }),
+    });
+
+  it("refuses an unresolved placeholder, keeps titles literal, records the result and reports the PR", async () => {
+    await f.call("project.add", { path: f.repo });
+    await f.call("plugin.add", { path: acts() });
+    await f.call("plugin.enable", { id: "acts" });
+    const title = "it's $(touch pwned) `touch pwned2` $HOME";
+    const task = await f.call<Task>("task.create", { project: "demo", kind: "build", title });
+
+    const unresolved = await refusal(
+      f.call("plugin.action", { plugin: "acts", action: "echo-branch", task: task.id }),
+    );
+    expect(unresolved.code).toBe("invalid_input");
+    expect(unresolved.message).toBe("run: unresolved placeholder {task.branch}");
+
+    expect(
+      (
+        await refusal(
+          f.engine.invoke(
+            "plugin.action",
+            { plugin: "acts", action: "write-title", task: task.id },
+            "agent",
+          ),
+        )
+      ).code,
+    ).toBe("forbidden_actor");
+
+    const written = await f.call("plugin.action", {
+      plugin: "acts",
+      action: "write-title",
+      task: task.id,
+    });
+    expect(written).toMatchObject({ exitCode: 0, via: "daemon", message: null });
+    expect(readFileSync(join(f.repo, "title.txt"), "utf8")).toBe(title);
+    expect(existsSync(join(f.repo, "pwned"))).toBe(false);
+    expect(existsSync(join(f.repo, "pwned2"))).toBe(false);
+
+    const failed = await f.call("plugin.action", { plugin: "acts", action: "fail", task: task.id });
+    expect(failed).toMatchObject({
+      exitCode: 3,
+      lines: ["nope"],
+      message: "The command failed with exit code 3.",
+    });
+    const notes = f.engine.store.events
+      .listByTask(task.id)
+      .flatMap((event) => (isEventType(event, "task.note") ? [event.data.text] : []));
+    expect(notes.at(-1)).toBe("Fail (acts/fail) finished with exit code 3.\nnope");
+
+    await f.call("pr.set", {
+      id: task.id,
+      number: 41,
+      url: "https://example.com/pr/41",
+      state: "open",
+    });
+    expect(
+      await f.call("plugin.action", { plugin: "acts", action: "merge", task: task.id }),
+    ).toMatchObject({ exitCode: 0, lines: ["merging 41"] });
+    expect(f.engine.store.tasks.get(task.id)?.pr?.state).toBe("merged");
+  });
+});
+
+describe("hooks", () => {
+  it("runs a hook with the event on stdin and records its failure", async () => {
+    const dir = writePlugin(join(f.root, "hooky"), {
+      "fctry-plugin.json": manifest("hooky", {
+        hooks: [
+          {
+            on: "task.created",
+            run: 'cat > seen.json; printf %s "$FCTRY_URL" > url.txt; echo broken >&2; exit 3',
+          },
+        ],
+      }),
+    });
+    await f.call("project.add", { path: f.repo });
+    await f.call("plugin.add", { path: dir });
+    await f.call("plugin.approve", { id: "hooky" });
+    const task = await f.call<Task>("task.create", { project: "demo", kind: "build", title: "Hi" });
+    expect(f.engine.store.tasks.get(task.id)).not.toBeNull();
+    await hostOf(f.engine).hooksSettled();
+
+    const seen = JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")) as {
+      type: string;
+      taskId: string;
+    };
+    expect(seen).toMatchObject({ type: "task.created", taskId: task.id });
+    expect(readFileSync(join(dir, "url.txt"), "utf8")).toBe("http://127.0.0.1:4780");
+    const errors = f.engine.store.errors.list().filter((row) => row.source === "plugin:hooky");
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toMatch(/exited 3: broken$/);
+    expect(errors[0]?.taskId).toBe(task.id);
+  });
+});
+
+describe("review fixes", () => {
+  it("never delivers plugin-caused errors to plugins, so two failing listeners do not loop", async () => {
+    for (const id of ["loud-a", "loud-b"]) {
+      const dir = writePlugin(join(f.root, id), {
+        "fctry-plugin.json": manifest(id, { server: "server.mjs" }),
+        "server.mjs": `export default function (fctry) {
+  fctry.on("*", (event) => {
+    fctry.kv.set(\`seen:\${String(event.id)}\`, event.type);
+    throw new Error("${id} fails");
+  });
+}
+`,
+      });
+      await f.call("plugin.add", { path: dir });
+      await f.call("plugin.approve", { id });
+    }
+    await f.call("project.add", { path: f.repo });
+    for (const id of ["loud-a", "loud-b"]) {
+      const seen = f.engine.store.pluginKv
+        .list(id, "seen:")
+        .map((key) => f.engine.store.pluginKv.get(id, key));
+      expect(seen).toContain("project.added");
+      expect(seen).not.toContain("error.reported");
+      expect(
+        f.engine.store.errors.list().filter((row) => row.source === `plugin:${id}`).length,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps a removed plugin out of discovery until plugin.add registers it again", async () => {
+    const { path } = await f.call<{ path: string }>("plugin.scaffold", { id: "gone" });
+    await f.call("plugin.remove", { id: "gone" });
+    const ids = (list: PluginSummary[]) => list.map((plugin) => plugin.id);
+    expect(ids(await f.call<PluginSummary[]>("plugin.reload", {}))).not.toContain("gone");
+    expect(existsSync(join(path, "fctry-plugin.json"))).toBe(true);
+    await f.call("plugin.add", { path });
+    await f.call("plugin.reload", {});
+    expect(ids(await f.call<PluginSummary[]>("plugin.list", {}))).toContain("gone");
+  });
+
+  it("bounds a server module that never finishes loading", async () => {
+    hostOf(f.engine).serverLoadTimeoutMs = 100;
+    const dir = writePlugin(join(f.root, "stuck"), {
+      "fctry-plugin.json": manifest("stuck", { server: "server.mjs" }),
+      "server.mjs": "export default function () { return new Promise(() => {}); }\n",
+    });
+    await f.call("plugin.add", { path: dir });
+    expect(await f.call<PluginSummary>("plugin.approve", { id: "stuck" })).toMatchObject({
+      state: "error",
+      error: "server.mjs did not finish loading within 0.1 s",
+    });
+    expect((await f.call<PluginSummary[]>("plugin.list", {})).length).toBeGreaterThan(1);
+  });
+});

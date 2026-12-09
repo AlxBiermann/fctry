@@ -80,16 +80,19 @@ export function nextFor(
   feedback: readonly BriefFeedback[] = briefFeedback(engine, loaded),
 ): string {
   const { task, process } = loaded;
+  const findings = feedback.flatMap((item) => (item.type === "finding" ? [item] : []));
+  // Name the round whose findings are open (after a retry `fix_rounds` no longer matches it).
+  const openRound = findings.reduce((round, item) => Math.max(round, item.round), 0);
   return nextSentence({
     process,
     stage: task.stage,
     status: task.status,
     role,
-    fixRound: task.fix_rounds,
+    fixRound: openRound > 0 ? openRound : task.fix_rounds,
     needsHumanReason: task.needs_human_reason,
     failedChecks: redChecks(engine.store.gateRuns.latest(task.id)),
-    openFindings: feedback.filter((item) => item.type === "finding").length,
-    openFeedback: feedback.filter((item) => item.type === "feedback").length,
+    openFindings: findings.length,
+    openFeedback: feedback.length - findings.length,
     noHandover,
   });
 }

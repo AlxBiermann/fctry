@@ -81,6 +81,18 @@ describe("card templates", () => {
     expect(text(container)).not.toContain("Fix round");
   });
 
+  it("working: names the agent once when label and harness are equal", () => {
+    const agent = {
+      label: "claude",
+      harness: "claude",
+      state: "working",
+      herdrName: null,
+    } as const;
+    const { container } = show({ ...CARD_FIXTURES.working, agent });
+    expect(screen.getByText("claude")).toBeTruthy();
+    expect(text(container)).not.toContain("claude, claude");
+  });
+
   it("gates: lamp strip, proofs and the running check in mono", () => {
     const { container } = show(CARD_FIXTURES.gates);
     expect(screen.getByRole("list", { name: "Gate checks of B-15" }).children).toHaveLength(4);
@@ -133,6 +145,27 @@ describe("card templates", () => {
     expect(screen.getByText("github:acme/aletha#88").className).toContain("mono");
     expect(text(container)).toContain(`${body.slice(0, 120).trimEnd()}…`);
     expect(text(container)).not.toContain(body.slice(0, 121));
+  });
+
+  it("ticket: a review task shows its pull request number, title and author", () => {
+    const card = makeCard({
+      id: "R-5",
+      title: "Add the poll interval",
+      process: "core/review",
+      stage: "inbox",
+      card: "ticket",
+      reviewPr: {
+        number: 421,
+        url: "https://example.com/pr/421",
+        title: "Add the poll interval setting",
+        author: "octocat",
+      },
+    });
+    const { container } = show(card);
+    expect(screen.getByRole("link", { name: "#421" }).className).toContain("mono");
+    expect(text(container)).toContain("#421 Add the poll interval setting");
+    expect(text(container)).toContain("by octocat");
+    expect(screen.queryByText("No ticket.")).toBeNull();
   });
 
   it("grill: decisions, terms and ADRs with the agent", () => {

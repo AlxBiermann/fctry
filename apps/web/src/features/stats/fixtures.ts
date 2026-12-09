@@ -19,10 +19,16 @@ export const statsFixture: Stats = {
     { process: "core/refine", n: 6, p50Hours: 0.6, p90Hours: 52 },
   ],
   stageTime: [
-    { process: "core/build", stage: "building", n: 14, medianHours: 2.2 },
-    { process: "core/build", stage: "validating", n: 17, medianHours: 0.15 },
-    { process: "core/build", stage: "reviewing", n: 11, medianHours: 0.7 },
-    { process: "core/build", stage: "pr", n: 9, medianHours: 18 },
+    { process: "core/build", stage: "building", stageTitle: "Building", n: 14, medianHours: 2.2 },
+    {
+      process: "core/build",
+      stage: "validating",
+      stageTitle: "Validating",
+      n: 17,
+      medianHours: 0.15,
+    },
+    { process: "core/build", stage: "reviewing", stageTitle: "Reviewing", n: 11, medianHours: 0.7 },
+    { process: "core/build", stage: "pr", stageTitle: "PR", n: 9, medianHours: 18 },
     { process: "core/refine", stage: "grilling", n: 3, medianHours: null },
   ],
   firstPassReviewRate: 0.56,
@@ -67,16 +73,3 @@ export const statsProjectsFixture = [
   { id: "aletha", name: "aletha" },
   { id: "fctry", name: "fctry" },
 ] as const;
-
-/** Stage titles of the built-in processes in the fixture, keyed by process ref and stage id. */
-export const stageTitlesFixture: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  "core/build": {
-    ready: "Ready",
-    building: "Building",
-    validating: "Validating",
-    reviewing: "Reviewing",
-    pr: "PR",
-    merged: "Merged",
-  },
-  "core/refine": { inbox: "Inbox", grilling: "Grilling", spec: "Spec", approved: "Approved" },
-};

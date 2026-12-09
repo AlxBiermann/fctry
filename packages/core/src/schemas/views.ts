@@ -166,6 +166,15 @@ export const cardSchema = z.strictObject({
       semver: semverBumpSchema,
     })
     .nullable(),
+  /** The pull request a `core/review` task reviews (`input.pr`); null for other processes. */
+  reviewPr: z
+    .strictObject({
+      number: z.int().positive(),
+      url: z.string(),
+      title: z.string(),
+      author: z.string(),
+    })
+    .nullable(),
   actions: z.array(availableActionSchema),
 });
 export type Card = z.infer<typeof cardSchema>;
@@ -260,6 +269,8 @@ export const statsSchema = z.strictObject({
     z.strictObject({
       process: z.string(),
       stage: z.string(),
+      /** The stage's title in the effective process; absent when the process is gone. */
+      stageTitle: z.string().optional(),
       n: countSchema,
       medianHours: z.number().nonnegative().nullable(),
     }),
@@ -303,6 +314,13 @@ export const taskDetailSchema = taskSchema.extend({
   stale: z.boolean(),
   /** The same sentence as `brief.next`. */
   next: z.string(),
+  /**
+   * What happens next, for a human (never tool names or skills): the Home sentences in human
+   * stages, `<agent> is working on <stage>.` or `No agent attached. Start or continue the task.`
+   * in agent stages, `Waiting for the pull request to merge.` in a PR stage, `Gate running.` or
+   * `Waiting for the gate.` in a system stage.
+   */
+  humanNext: z.string(),
   actions: z.array(availableActionSchema),
 });
 export type TaskDetail = z.infer<typeof taskDetailSchema>;

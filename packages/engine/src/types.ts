@@ -303,6 +303,11 @@ export interface CommandRegistry {
   /** Plugin commands in registration order. */
   list(): RegisteredCommand[];
   removePlugin(pluginId: string): void;
+  /**
+   * Calls `fn` after every `register`, and after a `removePlugin` that removed at least one
+   * command (the `/mcp` route rebuilds its tool list); returns the unsubscribe function.
+   */
+  onChange(fn: () => void): () => void;
 }
 
 export interface Engine {

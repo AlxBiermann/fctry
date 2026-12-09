@@ -147,13 +147,14 @@ describe("verdictOf", () => {
     });
   });
 
-  it("otherwise shows the stage title and the next sentence", () => {
+  it("otherwise shows the stage title and the human next sentence, never the agent's", () => {
     const base = fixture("refine-spec");
     expect(verdictOf(base, FIXTURE_NOW)).toMatchObject({
       rule: "stage",
       fill: "neutral",
-      text: `Spec: ${base.next}`,
+      text: `Spec: ${base.humanNext}`,
     });
+    expect(verdictOf(base, FIXTURE_NOW).text).not.toContain(base.next);
   });
 
   it("maps every fixture to the rule its state names", () => {
@@ -170,6 +171,7 @@ describe("verdictOf", () => {
       ["merged", "terminal"],
       ["refine-spec", "stage"],
       ["review-triage", "stage"],
+      ["review-posted", "terminal"],
       ["maintain-ready", "stage"],
     ]);
   });

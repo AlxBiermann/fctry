@@ -6,5 +6,5 @@ export {
 } from "./ProjectSwitcher.tsx";
 export { Shell, type ShellProps } from "./Shell.tsx";
 export { Sidebar, type PluginViewLink, type SidebarProps } from "./Sidebar.tsx";
-export { applyTheme, readTheme, THEME_HEAD_SCRIPT, THEME_STORAGE_KEY } from "./theme.ts";
+export { applyTheme, readTheme, THEME_HEAD_SCRIPT, THEME_STORAGE_KEY, useTheme } from "./theme.ts";
 export { ThemeToggle } from "./ThemeToggle.tsx";

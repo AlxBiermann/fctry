@@ -1,5 +1,7 @@
 /* One line: the title gives way and truncates; id and the two figures keep their width. */
 .row {
+  /* Holds the visually hidden lead time inside the board's scroll box. */
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.6rem;
@@ -28,4 +30,16 @@
 .meta {
   display: flex;
   gap: 0.6rem;
+}
+
+/* A narrow column keeps the row on one line by hiding the lead time from sight only; it stays in
+   the accessible text and in the title's tooltip. */
+@container (max-width: 22rem) {
+  .lead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }

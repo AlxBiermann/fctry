@@ -1,11 +1,34 @@
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import {
+  HeadContent,
+  Outlet,
+  Scripts,
+  createRootRoute,
+  retainSearchParams,
+  useNavigate,
+  useRouter,
+} from "@tanstack/react-router";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { projectIdSchema } from "@fctry/core";
+import { useEffect, useState, type ReactNode } from "react";
+import { NavigateProvider } from "../features/cards/index.ts";
+import { followEvents } from "../lib/events.ts";
+import { RpcError, rpcQuery } from "../lib/rpc.ts";
 import { Shell, Sidebar, THEME_HEAD_SCRIPT } from "../shell/index.ts";
 import appCss from "../styles/app.css?url";
+
+/** The project every view is filtered to; absent is `All projects`. Kept across navigations. */
+export interface RootSearch {
+  project?: string | undefined;
+}
 
 // With `defaultSsr: false` only the shell document renders on the server; routes, including the
 // root component with the navigation, render in the browser.
 export const Route = createRootRoute({
+  validateSearch: (search: Record<string, unknown>): RootSearch => {
+    const project = projectIdSchema.safeParse(search.project);
+    return project.success ? { project: project.data } : {};
+  },
+  search: { middlewares: [retainSearchParams(["project"])] },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -44,10 +67,57 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 function RootLayout() {
-  const [project, setProject] = useState<string | null>(null);
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          // The event stream refetches what changed; an answer of the daemon is final, only an
+          // unreachable daemon is asked again.
+          queries: {
+            staleTime: 30_000,
+            retry: (failures, error) =>
+              failures < 2 && error instanceof RpcError && error.unreachable,
+          },
+        },
+      }),
+  );
+  useEffect(() => followEvents(client), [client]);
   return (
-    <Shell sidebar={<Sidebar projects={[]} project={project} onProjectChange={setProject} />}>
-      <Outlet />
-    </Shell>
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>
+  );
+}
+
+function App() {
+  const router = useRouter();
+  const navigate = useNavigate();
+  const { project } = Route.useSearch();
+  const projects = useQuery(rpcQuery("project.list", {}));
+  const dashboard = useQuery(rpcQuery("dashboard.get", project === undefined ? {} : { project }));
+  return (
+    <NavigateProvider
+      navigate={(href) => {
+        void router.navigate({ href });
+      }}
+    >
+      <Shell
+        sidebar={
+          <Sidebar
+            projects={projects.data ?? []}
+            project={project ?? null}
+            onProjectChange={(value) => {
+              void navigate({
+                to: ".",
+                search: (prev) => ({ ...prev, project: value ?? undefined }),
+              });
+            }}
+            {...(dashboard.data === undefined ? {} : { counts: dashboard.data.areaCounts })}
+          />
+        }
+      >
+        <Outlet />
+      </Shell>
+    </NavigateProvider>
   );
 }

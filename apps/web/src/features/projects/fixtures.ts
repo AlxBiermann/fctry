@@ -19,7 +19,7 @@ export const projectsFixture: ProjectSummary[] = [
     harness: "codex",
     settings: { worktrees: true, autoLaunch: { reviewer: false, worker: false } },
     createdAt: "2026-12-01T12:00:00.000Z",
-    taskCounts: { active: 2, paused: 0, needs_human: 0, done: 4, cancelled: 0 },
+    taskCounts: { active: 2, paused: 0, needs_human: 1, done: 4, cancelled: 0 },
   },
   {
     id: "notes",

@@ -1,0 +1,41 @@
+.dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.title {
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.sentence {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+}
+
+.wide {
+  width: min(44rem, calc(100vw - 2rem));
+}

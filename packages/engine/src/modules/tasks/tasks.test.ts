@@ -60,6 +60,10 @@ const handover = {
 
 const finding = { severity: "major", file: "src/a.ts", line: 3, summary: "Missing check" };
 
+function detail(value: unknown): TaskDetail {
+  return taskDetailSchema.parse(value);
+}
+
 function task(id: string): Task {
   const row = f.engine.store.tasks.get(id);
   if (row === null) throw new Error(`no task ${id}`);
@@ -235,6 +239,7 @@ describe("pause and continue", () => {
       "agent",
     );
     expect(paused).toMatchObject({ id, status: "paused" });
+    expect(f.engine.store.handovers.latest(id)?.by).toBe("claude-1");
     expect(f.engine.store.sessions.get(started.sessionId)?.endReason).toBe("paused");
     await rejects(f.call("task.start", { id }), "conflict", "Task is paused. Use continue.");
 
@@ -348,6 +353,8 @@ describe("reviews", () => {
       expect(review.round).toBe(round);
       expect(review.findings[0]?.id).toBe(`R${String(round)}-F1`);
       expect(task(id)).toMatchObject({ stage: "building", status: "active", fix_rounds: round });
+      // While fixing, the round shown is the latest review's; back in review it is the next one.
+      expect(detail(await f.call("task.get", { id })).reviewRound).toBe(round);
     }
     const sessionId = await reviewerSession(id);
     await f.call(
@@ -360,7 +367,58 @@ describe("reviews", () => {
       status: "needs_human",
       needs_human_reason: "Review still requests changes after 2 fix rounds",
     });
-    expect(taskDetailSchema.parse(await f.call("task.get", { id })).reviewRound).toBe(3);
+    expect(detail(await f.call("task.get", { id })).reviewRound).toBe(3);
+
+    // Send back to build: the brief names the round whose findings are open, not fix_rounds.
+    await f.call("task.resolve", { id, action: "retry", note: "Try the cache" });
+    expect(task(id).fix_rounds).toBe(1);
+    const brief = await f.call<Brief>("task.continue", { id }, "agent");
+    expect(brief.next).toContain("Fix the findings of review round 3");
+  });
+
+  it("shows round 1 for a pull request review in triage and the pull request on its card", async () => {
+    await addProject();
+    const pr = {
+      number: 7,
+      url: "https://x/7",
+      title: "Add cache",
+      author: "ann",
+      headRef: "main",
+      baseRef: "main",
+    };
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "review",
+      title: "Review #7",
+      input: { pr },
+    });
+    const awaiting = await f.call<Brief>(
+      "task.start",
+      { id, agent: { label: "rev", harness: "claude" } },
+      "agent",
+    );
+    expect(awaiting.role).toBe("reviewer");
+    expect(detail(await f.call("task.get", { id })).reviewRound).toBe(1);
+    await f.call(
+      "review.submit",
+      { id, sessionId: awaiting.sessionId, verdict: "changes-requested", findings: [finding] },
+      "agent",
+    );
+    expect(task(id).stage).toBe("triage");
+    const shown = detail(await f.call("task.get", { id }));
+    expect(shown.reviewRound).toBe(1);
+    expect(shown.humanNext).toBe("Findings are ready to triage");
+    const card = boardSchema
+      .parse(await f.call("board.get", { area: "review" }))
+      .columns.flatMap((column) => column.cards)
+      .find((candidate) => candidate.id === id);
+    expect(card?.review?.round).toBe(1);
+    expect(card?.reviewPr).toEqual({
+      number: 7,
+      url: "https://x/7",
+      title: "Add cache",
+      author: "ann",
+    });
   });
 
   it("advances an approval to pr once every major finding is resolved, then merges", async () => {
@@ -559,6 +617,41 @@ describe("gate outcome", () => {
 });
 
 describe("read models", () => {
+  it("tells a human what happens next", async () => {
+    const id = await buildTask();
+    const say = async () => detail(await f.call("task.get", { id })).humanNext;
+    expect(await say()).toBe("Waiting for you in Ready");
+    await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
+    expect(await say()).toBe("claude-1 is working on Building.");
+    f.moveTo(id, "validating");
+    expect(await say()).toBe("Waiting for the gate.");
+    f.moveTo(id, "reviewing");
+    expect(await say()).toBe("No agent attached. Start or continue the task.");
+    f.moveTo(id, "pr");
+    expect(await say()).toBe("Waiting for the pull request to merge.");
+    await f.call("task.pause", { id, handover }, "ui");
+    expect(await say()).toBe("Paused. Continue the task to resume.");
+    // A human who pauses is named as the human, not as the agent whose session ended.
+    expect(f.engine.store.handovers.latest(id)?.by).toBe("ui");
+  });
+
+  it("counts the board summary over the selected process only", async () => {
+    await addProject();
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      process: "core/improve",
+      title: "Enforce: lint",
+      input: { class: "lint" },
+    });
+    f.moveTo(id, "working");
+    const maintain = boardSchema.parse(await f.call("board.get", { area: "maintain" }));
+    expect(maintain.summary.inFlight).toBe(0);
+    const improve = boardSchema.parse(
+      await f.call("board.get", { area: "maintain", process: "core/improve" }),
+    );
+    expect(improve.summary.inFlight).toBe(1);
+  });
+
   it("shows a stage a project plugin inserted as a column on the all-projects board", async () => {
     const id = await buildTask();
     f.engine.processes.setPatches(

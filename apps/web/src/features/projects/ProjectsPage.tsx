@@ -2,6 +2,7 @@ import type { GateConfigView, ProjectSettingsPatch, ProjectSummary, TaskStatus }
 import { useId, useState, type SyntheticEvent } from "react";
 import {
   Button,
+  cx,
   Field,
   Input,
   Kv,
@@ -33,12 +34,12 @@ export const EXAMPLE_GATE_FILE = `${JSON.stringify(
 
 export const NO_GATE_FILE = "No .fctry/gate.json in this repository.";
 
-const STATUS_WORDS: readonly { status: TaskStatus; word: string }[] = [
-  { status: "active", word: "active" },
-  { status: "needs_human", word: "need you" },
-  { status: "paused", word: "paused" },
-  { status: "done", word: "done" },
-  { status: "cancelled", word: "cancelled" },
+const STATUS_WORDS: readonly { status: TaskStatus; word: (count: number) => string }[] = [
+  { status: "active", word: () => "active" },
+  { status: "needs_human", word: (count) => (count === 1 ? "needs you" : "need you") },
+  { status: "paused", word: () => "paused" },
+  { status: "done", word: () => "done" },
+  { status: "cancelled", word: () => "cancelled" },
 ];
 
 export interface AddProjectInput {
@@ -110,7 +111,12 @@ export function ProjectsPage({
           columns={[
             { key: "name", header: "Name", cell: (row) => <strong>{row.name}</strong> },
             { key: "id", header: "Id", machine: true, cell: (row) => row.id },
-            { key: "path", header: "Path", machine: true, cell: (row) => row.repoPath },
+            {
+              key: "path",
+              header: "Path",
+              machine: true,
+              cell: (row) => <span className={styles.pathCell}>{row.repoPath}</span>,
+            },
             {
               key: "branch",
               header: "Default branch",
@@ -143,7 +149,7 @@ function TaskCounts({ project }: { project: ProjectSummary }) {
     <span className={styles.counts}>
       {parts.map(({ status, word }) => (
         <span key={status}>
-          {project.taskCounts[status]} {word}
+          {project.taskCounts[status]} {word(project.taskCounts[status])}
         </span>
       ))}
     </span>
@@ -275,7 +281,10 @@ function ProjectSection({
   }
 
   return (
-    <AdminSection title={project.name} note={<span className="mono">{project.repoPath}</span>}>
+    <AdminSection
+      title={project.name}
+      note={<span className={cx("mono", styles.wrap)}>{project.repoPath}</span>}
+    >
       <div className={styles.project}>
         <div className={styles.settings}>
           <h3 className={styles.subhead}>Settings</h3>
@@ -376,7 +385,12 @@ function GateChecks({
         empty="The gate file lists no check. Only proofs run."
         columns={[
           { key: "id", header: "Check", machine: true, cell: (row) => row.id },
-          { key: "run", header: "Command", machine: true, cell: (row) => row.run },
+          {
+            key: "run",
+            header: "Command",
+            machine: true,
+            cell: (row) => <span className={styles.wrap}>{row.run}</span>,
+          },
           { key: "fix", header: "Fix", machine: true, cell: (row) => row.fix ?? null },
           {
             key: "files",

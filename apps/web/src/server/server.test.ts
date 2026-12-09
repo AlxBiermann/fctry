@@ -1,0 +1,509 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import {
+  ERROR_CODES,
+  FctryError,
+  defineCommand,
+  errorCodeSchema,
+  pluginApprovedShaKey,
+} from "@fctry/core";
+import type { ErrorCode } from "@fctry/core";
+import { createEngine, modules, recordError } from "@fctry/engine";
+import type { Engine } from "@fctry/engine";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { createApi } from "./api.ts";
+import type { DaemonApi } from "./api.ts";
+import { createMcpEndpoint } from "./mcp.ts";
+
+const CORE_PLUGIN_DIR = resolve(import.meta.dirname, "../../../../plugins/core");
+const PORT = 4791;
+const BASE = `http://127.0.0.1:${String(PORT)}`;
+
+let root: string;
+let engine: Engine;
+let api: DaemonApi;
+
+const probeInput = z.strictObject({ code: z.string().optional() });
+const errorResponse = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+const resultResponse = z.object({ result: z.unknown() });
+const eventShape = z.object({ id: z.number(), type: z.string() });
+const toolList = z.object({ result: z.object({ tools: z.array(z.object({ name: z.string() })) }) });
+
+function bodyReader(response: Response): ReadableStreamDefaultReader<Uint8Array> {
+  if (response.body === null) throw new Error("the response has no body");
+  return response.body.getReader();
+}
+
+beforeAll(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "fctry-daemon-")));
+  engine = await createEngine({
+    home: join(root, "home"),
+    corePluginDir: CORE_PLUGIN_DIR,
+    modules,
+    version: "9.9.9",
+  });
+  api = createApi({ engine: () => Promise.resolve(engine), port: () => PORT, keepAliveMs: 50 });
+
+  // A plugin command that throws the error code it is given, or reports the actor it ran as.
+  engine.commands.register({
+    pluginId: "probe",
+    definition: defineCommand({
+      name: "probe.run",
+      description: "Throws the given error code or echoes the actor",
+      input: probeInput,
+      output: z.unknown(),
+      mcp: false,
+    }),
+    handler: (input, ctx) => {
+      const { code } = probeInput.parse(input);
+      if (code === "crash") throw new Error("boom");
+      if (code !== undefined) {
+        throw new FctryError(errorCodeSchema.parse(code), `failed with ${code}`, ["first reason"]);
+      }
+      return { actor: ctx.actor };
+    },
+  });
+});
+
+afterAll(async () => {
+  await engine.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+function request(path: string, init: RequestInit & { host?: string } = {}): Request {
+  const headers = new Headers(init.headers);
+  headers.set("host", init.host ?? `127.0.0.1:${String(PORT)}`);
+  return new Request(`${BASE}${path}`, { ...init, headers });
+}
+
+function rpc(name: string, input: unknown, headers: Record<string, string> = {}): Request {
+  return request(`/api/rpc/${name}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(input),
+  });
+}
+
+describe("/api/rpc", () => {
+  it("answers a command with its result", async () => {
+    const response = await api.rpc(rpc("project.list", {}));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, result: [] });
+  });
+
+  const statuses: Record<ErrorCode, number> = {
+    invalid_input: 400,
+    not_found: 404,
+    guard_failed: 409,
+    conflict: 409,
+    forbidden_actor: 403,
+    herdr_unavailable: 503,
+    plugin_error: 500,
+    internal: 500,
+  };
+  it.each(ERROR_CODES)("answers %s with its HTTP status and body", async (code) => {
+    const response = await api.rpc(rpc("probe.run", { code }));
+    expect(response.status).toBe(statuses[code]);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: { code, message: `failed with ${code}`, reasons: ["first reason"] },
+    });
+  });
+
+  it("reports schema errors as invalid_input with dotted paths", async () => {
+    const response = await api.rpc(rpc("task.get", { id: 7 }));
+    expect(response.status).toBe(400);
+    const body = errorResponse.parse(await response.json());
+    expect(body.error.code).toBe("invalid_input");
+    expect(body.error.message).toMatch(/^id: /);
+  });
+
+  it("answers an unknown command and malformed JSON", async () => {
+    const unknown = await api.rpc(rpc("nope.nothing", {}));
+    expect(unknown.status).toBe(404);
+    const malformed = await api.rpc(
+      request("/api/rpc/project.list", { method: "POST", body: "{not json" }),
+    );
+    expect(malformed.status).toBe(400);
+    expect(await malformed.json()).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+  });
+
+  it("wraps an unexpected handler crash as internal", async () => {
+    const response = await api.rpc(rpc("probe.run", { code: "crash" }));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({
+      ok: false,
+      error: { code: "internal", message: "probe.run failed: boom" },
+    });
+  });
+
+  it("maps the actor header: missing is cli, ui, cli and agent as sent", async () => {
+    const actorOf = async (headers: Record<string, string>) =>
+      resultResponse.parse(await (await api.rpc(rpc("probe.run", {}, headers))).json()).result;
+    expect(await actorOf({})).toEqual({ actor: "cli" });
+    expect(await actorOf({ "x-fctry-actor": "ui" })).toEqual({ actor: "ui" });
+    expect(await actorOf({ "x-fctry-actor": "cli" })).toEqual({ actor: "cli" });
+    expect(await actorOf({ "x-fctry-actor": "agent" })).toEqual({ actor: "agent" });
+  });
+
+  it("refuses an actor header that names the daemon or a plugin", async () => {
+    for (const actor of ["system", "plugin:probe", "human"]) {
+      const response = await api.rpc(rpc("probe.run", {}, { "x-fctry-actor": actor }));
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("refuses a human command from an agent with 403 and allows it for the CLI", async () => {
+    const asAgent = await api.rpc(
+      rpc("plugin.approve", { id: "ghost" }, { "x-fctry-actor": "agent" }),
+    );
+    expect(asAgent.status).toBe(403);
+    expect(await asAgent.json()).toMatchObject({ error: { code: "forbidden_actor" } });
+    const asCli = await api.rpc(rpc("plugin.approve", { id: "ghost" }));
+    expect(asCli.status).not.toBe(403);
+  });
+});
+
+describe("Host and Origin checks", () => {
+  const targets = (): [string, (r: Request) => Promise<Response>, () => RequestInit][] => [
+    ["rpc", api.rpc, () => ({ method: "POST", body: "{}" })],
+    ["events", api.events, () => ({})],
+    ["mcp", api.mcp, () => ({ method: "POST", body: "{}" })],
+    ["health", api.health, () => ({})],
+  ];
+  const paths: Record<string, string> = {
+    rpc: "/api/rpc/project.list",
+    events: "/api/events",
+    mcp: "/mcp",
+    health: "/api/health",
+  };
+
+  it("answers 403 to a foreign Origin", async () => {
+    for (const [name, handler, init] of targets()) {
+      const response = await handler(
+        request(paths[name] ?? "", { ...init(), headers: { origin: "http://evil.example" } }),
+      );
+      expect(response.status, name).toBe(403);
+    }
+  });
+
+  it("answers 403 to an Origin on the right host with another port or scheme", async () => {
+    for (const origin of [
+      `http://127.0.0.1:${String(PORT + 1)}`,
+      `https://localhost:${String(PORT)}`,
+      "null",
+    ]) {
+      const response = await api.rpc(rpc("project.list", {}, { origin }));
+      expect(response.status, origin).toBe(403);
+    }
+  });
+
+  it("answers 403 to a foreign Host", async () => {
+    for (const [name, handler, init] of targets()) {
+      for (const host of [
+        "evil.example",
+        `127.0.0.1:${String(PORT + 1)}`,
+        `attacker.test:${String(PORT)}`,
+      ]) {
+        const response = await handler(request(paths[name] ?? "", { ...init(), host }));
+        expect(response.status, `${name} ${host}`).toBe(403);
+      }
+    }
+  });
+
+  it("lets the daemon's own origin and localhost through", async () => {
+    const response = await api.rpc(
+      request("/api/rpc/project.list", {
+        method: "POST",
+        body: "{}",
+        host: `localhost:${String(PORT)}`,
+        headers: { origin: `http://localhost:${String(PORT)}` },
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
+});
+
+describe("/api/health", () => {
+  it("reports the version and pid", async () => {
+    const response = await api.health(request("/api/health"));
+    expect(await response.json()).toEqual({ ok: true, version: "9.9.9", pid: process.pid });
+  });
+});
+
+describe("/api/artifacts and /api/transcripts", () => {
+  beforeAll(() => {
+    mkdirSync(join(engine.home, "artifacts", "B-1"), { recursive: true });
+    writeFileSync(join(engine.home, "artifacts", "B-1", "clip.mp4"), Buffer.from("0123456789"));
+    mkdirSync(join(engine.home, "transcripts", "B-1"), { recursive: true });
+    writeFileSync(join(engine.home, "transcripts", "B-1", "P1.txt"), "ok\n");
+    writeFileSync(join(root, "secret.txt"), "secret");
+    symlinkSync(join(root, "secret.txt"), join(engine.home, "artifacts", "B-1", "link.txt"));
+  });
+
+  it("serves a file with its content type", async () => {
+    const response = await api.transcripts(request("/api/transcripts/B-1/P1.txt"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(await response.text()).toBe("ok\n");
+  });
+
+  it("serves byte ranges of a video", async () => {
+    const partial = await api.artifacts(
+      request("/api/artifacts/B-1/clip.mp4", { headers: { range: "bytes=2-5" } }),
+    );
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("content-type")).toBe("video/mp4");
+    expect(partial.headers.get("content-range")).toBe("bytes 2-5/10");
+    expect(await partial.text()).toBe("2345");
+    const suffix = await api.artifacts(
+      request("/api/artifacts/B-1/clip.mp4", { headers: { range: "bytes=-3" } }),
+    );
+    expect(await suffix.text()).toBe("789");
+    const outside = await api.artifacts(
+      request("/api/artifacts/B-1/clip.mp4", { headers: { range: "bytes=20-" } }),
+    );
+    expect(outside.status).toBe(416);
+    expect(outside.headers.get("content-range")).toBe("bytes */10");
+  });
+
+  it.each([
+    ["artifacts", "/api/artifacts/..%2Ffctry.db"],
+    ["artifacts", "/api/artifacts/B-1/..%2F..%2F..%2Fsecret.txt"],
+    ["artifacts", "/api/artifacts/%2e%2e/transcripts/B-1/P1.txt"],
+    ["artifacts", "/api/artifacts/B-1/link.txt"],
+    ["artifacts", "/api/artifacts/B-1"],
+    ["artifacts", "/api/artifacts/B-1/missing.png"],
+    ["transcripts", "/api/transcripts/..%2F..%2Fsecret.txt"],
+    ["transcripts", "/api/transcripts/B-1/%2e%2e%2f..%2Ffctry.db"],
+  ] as const)("answers 404 for %s %s", async (kind, path) => {
+    const response = await api[kind](request(path));
+    expect(response.status).toBe(404);
+  });
+});
+
+async function readUntil(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  done: (text: string) => boolean,
+): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  while (!done(text)) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+  return text;
+}
+
+describe("/api/events", () => {
+  it("delivers an event appended after connect, with its id, and keep-alives", async () => {
+    recordError(engine, "test", new Error("before connect"));
+    const controller = new AbortController();
+    const response = await api.events(request("/api/events", { signal: controller.signal }));
+    expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    const reader = bodyReader(response);
+    recordError(engine, "test", new Error("after connect"));
+    const text = await readUntil(
+      reader,
+      (t) => t.includes("after connect") && t.includes(": keep-alive"),
+    );
+    const data = text.split("\n").filter((line) => line.startsWith("data: "));
+    expect(data).toHaveLength(1);
+    const event = eventShape.parse(JSON.parse((data[0] ?? "").slice(6)));
+    expect(event.type).toBe("error.reported");
+    expect(text).toContain(`id: ${String(event.id)}\ndata: `);
+    expect(text).not.toContain("before connect");
+    controller.abort();
+    expect((await reader.read()).done).toBe(true);
+  });
+
+  it("replays events after since, then stays live", async () => {
+    const first = engine.store.events.latestId();
+    recordError(engine, "test", new Error("replayed"));
+    const controller = new AbortController();
+    const response = await api.events(
+      request(`/api/events?since=${String(first)}`, { signal: controller.signal }),
+    );
+    const reader = bodyReader(response);
+    const replayed = await readUntil(reader, (t) => t.includes("replayed"));
+    expect(replayed).toContain("replayed");
+    recordError(engine, "test", new Error("live"));
+    expect(await readUntil(reader, (t) => t.includes("live"))).toContain("live");
+    controller.abort();
+  });
+
+  it("resumes after Last-Event-ID even when the URL still carries an older since", async () => {
+    const old = engine.store.events.latestId();
+    recordError(engine, "test", new Error("already received"));
+    const received = engine.store.events.latestId();
+    recordError(engine, "test", new Error("missed while away"));
+    const controller = new AbortController();
+    const response = await api.events(
+      request(`/api/events?since=${String(old)}`, {
+        signal: controller.signal,
+        headers: { "last-event-id": String(received) },
+      }),
+    );
+    const text = await readUntil(bodyReader(response), (t) => t.includes("missed while away"));
+    expect(text).toContain("missed while away");
+    expect(text).not.toContain("already received");
+    controller.abort();
+  });
+
+  it("refuses an invalid since", async () => {
+    const response = await api.events(request("/api/events?since=abc"));
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("/api/plugins/<id>/ui.mjs", () => {
+  const ui = "customElements.define('fctry-demo-card', class extends HTMLElement {});\n";
+  let dir: string;
+
+  beforeAll(() => {
+    dir = join(root, "demo");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "fctry-plugin.json"),
+      JSON.stringify({ schema: 1, id: "demo", name: "Demo", version: "0.1.0", ui: "ui.mjs" }),
+    );
+    writeFileSync(join(dir, "ui.mjs"), ui);
+  });
+
+  const upsert = (approved: boolean) =>
+    engine.store.plugins.upsert({
+      id: "demo",
+      scope: "global",
+      projectId: null,
+      path: dir,
+      version: "0.1.0",
+      enabled: true,
+      approved,
+      state: "enabled",
+      error: null,
+      loadedAt: null,
+    });
+  const get = () => api.pluginUi(request("/api/plugins/demo/ui.mjs"));
+
+  it("answers 404 for an unknown plugin and an unapproved plugin", async () => {
+    expect((await get()).status).toBe(404);
+    upsert(false);
+    expect((await get()).status).toBe(404);
+  });
+
+  it("serves an approved plugin's module, and 404 once the file changed", async () => {
+    upsert(true);
+    const sha = createHash("sha256").update(ui).digest("hex");
+    engine.store.meta.set(pluginApprovedShaKey("demo"), JSON.stringify({ "ui.mjs": sha }));
+    const response = await get();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(await response.text()).toBe(ui);
+    writeFileSync(join(dir, "ui.mjs"), `${ui}// changed\n`);
+    expect((await get()).status).toBe(404);
+  });
+
+  it("answers 404 for a disabled plugin", async () => {
+    engine.store.plugins.update("demo", { enabled: false, state: "disabled" });
+    expect((await get()).status).toBe(404);
+  });
+});
+
+/** The JSON-RPC message of a response that is JSON or a server-sent event stream. */
+async function jsonRpc(response: Response): Promise<unknown> {
+  const text = await response.text();
+  const data = text.split("\n").find((line) => line.startsWith("data: "));
+  return JSON.parse(data === undefined ? text : data.slice(6));
+}
+
+describe("/mcp", () => {
+  const post = (body: unknown) =>
+    api.mcp(
+      request("/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2025-06-18",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  it("initializes and lists the agent tools", async () => {
+    const init = await post({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "test", version: "0" },
+      },
+    });
+    expect(init.status).toBe(200);
+    expect(await jsonRpc(init)).toMatchObject({ result: { serverInfo: { name: "fctry" } } });
+
+    const list = await post({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    const names = toolList.parse(await jsonRpc(list)).result.tools.map((tool) => tool.name);
+    expect(names).toContain("task_start");
+    expect(names).not.toContain("plugin_approve");
+  });
+
+  it("runs tools as the agent", async () => {
+    const call = await post({
+      jsonrpc: "2.0",
+      id: 3,
+      method: "tools/call",
+      params: { name: "project_list", arguments: {} },
+    });
+    expect(await jsonRpc(call)).toMatchObject({
+      result: { content: [{ type: "text", text: "[]" }] },
+    });
+  });
+});
+
+describe("/mcp tools/list_changed", () => {
+  const toolCommand = (name: string, mcp: boolean) => ({
+    pluginId: "toolprobe",
+    definition: defineCommand({
+      name,
+      description: "A plugin tool",
+      input: z.strictObject({}),
+      output: z.unknown(),
+      mcp,
+    }),
+    handler: () => null,
+  });
+
+  it("is sent when the MCP plugin tools change, and only then", async () => {
+    const endpoint = await createMcpEndpoint(engine);
+    const kinds: string[] = [];
+    const stop = endpoint.bus.subscribe((event) => kinds.push(event.kind));
+    const toolsChanged = () => kinds.filter((kind) => kind === "tools_list_changed").length;
+    try {
+      // A command agents cannot call changes no tool list.
+      engine.commands.register(toolCommand("toolprobe.hidden", false));
+      expect(toolsChanged()).toBe(0);
+
+      engine.commands.register(toolCommand("toolprobe.ping", true));
+      expect(toolsChanged()).toBe(1);
+
+      // Disabling or removing a plugin drops its commands.
+      engine.commands.removePlugin("toolprobe");
+      expect(toolsChanged()).toBe(2);
+
+      // A closed endpoint no longer listens.
+      await endpoint.close();
+      engine.commands.register(toolCommand("toolprobe.ping", true));
+      expect(toolsChanged()).toBe(2);
+    } finally {
+      stop();
+      engine.commands.removePlugin("toolprobe");
+    }
+  });
+});

@@ -208,8 +208,19 @@ export function createGateCheckRegistry(): GateCheckRegistry {
   };
 }
 
-export function createCommandRegistry(): CommandRegistry {
+/** Plugin commands; `onListenerError` receives what an `onChange` listener throws. */
+export function createCommandRegistry(onListenerError: (error: unknown) => void): CommandRegistry {
   const commands = new Map<string, RegisteredCommand>();
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch (error) {
+        onListenerError(error);
+      }
+    }
+  };
   return {
     register(command) {
       const name = command.definition.name;
@@ -224,13 +235,22 @@ export function createCommandRegistry(): CommandRegistry {
         throw new FctryError("plugin_error", `Command ${name} is a built-in command`);
       }
       commands.set(name, command);
+      changed();
     },
     get: (name) => commands.get(name) ?? null,
     list: () => [...commands.values()],
     removePlugin(pluginId) {
+      let removed = false;
       for (const [name, command] of commands) {
-        if (command.pluginId === pluginId) commands.delete(name);
+        if (command.pluginId === pluginId) removed = commands.delete(name) || removed;
       }
+      if (removed) changed();
+    },
+    onChange(fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
     },
   };
 }

@@ -101,7 +101,7 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
     ...base,
     rule: "stage",
     fill: "neutral",
-    text: `${stage?.title ?? task.stage}: ${task.next}`,
+    text: `${stage?.title ?? task.stage}: ${task.humanNext}`,
     aside: fixRoundAside(task),
   };
 }

@@ -1,4 +1,5 @@
 import { THEMES, type Theme } from "@fctry/core";
+import { useSyncExternalStore } from "react";
 
 export const THEME_STORAGE_KEY = "fctry.theme";
 
@@ -27,4 +28,17 @@ export function applyTheme(theme: Theme): void {
   } catch {
     // Storage can be unavailable (private mode); the theme still applies for this page.
   }
+}
+
+function subscribeTheme(onChange: () => void): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  return () => {
+    observer.disconnect();
+  };
+}
+
+/** The theme on `<html>`, following every change wherever it comes from. */
+export function useTheme(): Theme {
+  return useSyncExternalStore(subscribeTheme, readTheme, () => "paper");
 }

@@ -1,4 +1,9 @@
-import { DETAIL_TABS, type DetailTab, type TaskDetail as TaskDetailData } from "@fctry/core";
+import {
+  DETAIL_TABS,
+  stageOf,
+  type DetailTab,
+  type TaskDetail as TaskDetailData,
+} from "@fctry/core";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Button,
@@ -182,7 +187,19 @@ export function TaskDetail(props: TaskDetailProps) {
       case "decisions":
         return <DecisionsTab decisions={data.decisions} />;
       case "spec":
-        return <SpecTab spec={data.spec} proofs={data.proofs} onSave={props.onSaveSpec} />;
+        return (
+          <SpecTab
+            spec={data.spec}
+            proofs={data.proofs}
+            onSave={
+              task.status === "done" ||
+              task.status === "cancelled" ||
+              stageOf(task.process, task.stage)?.terminal === true
+                ? undefined
+                : props.onSaveSpec
+            }
+          />
+        );
       case "changes":
         return (
           <ChangesTab
@@ -204,6 +221,10 @@ export function TaskDetail(props: TaskDetailProps) {
               task.process_id === "core/review" && task.stage === "triage"
                 ? props.onSelectFindings
                 : undefined
+            }
+            showPosted={
+              task.process_id === "core/review" &&
+              (task.stage === "posting" || task.stage === "posted")
             }
           />
         );
@@ -263,11 +284,6 @@ export function TaskDetail(props: TaskDetailProps) {
             )}
           </div>
         </div>
-        {props.error === undefined || props.error === null ? null : (
-          <p className={styles.error} role="alert">
-            {props.error}
-          </p>
-        )}
         <div className={styles.stages}>
           <StageLine
             stages={task.process.stages.map((stage) => ({ id: stage.id, title: stage.title }))}
@@ -283,6 +299,11 @@ export function TaskDetail(props: TaskDetailProps) {
           {verdict.text}
           {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
         </VerdictBar>
+        {props.error === undefined || props.error === null ? null : (
+          <p className={styles.error} role="alert">
+            {props.error}
+          </p>
+        )}
       </header>
       <div className={styles.body}>
         <div className={styles.main}>

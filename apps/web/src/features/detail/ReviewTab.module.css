@@ -84,6 +84,11 @@
   color: var(--text-quiet);
 }
 
+.posted {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+
 .post {
   display: inline-flex;
   gap: 0.5rem;

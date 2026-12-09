@@ -9,19 +9,23 @@ import styles from "./DoneRow.module.css";
  */
 export function DoneRow({ card, stage, area, now }: CardViewProps) {
   const finished = card.finishedAt ?? card.enteredStageAt;
+  const leadTime =
+    card.leadTimeHours === null ? null : `lead time ${formatHours(card.leadTimeHours)}`;
   return (
     <article className={styles.row}>
       <span className="mono">{card.id}</span>
-      <AppLink href={taskHref(area, card.id)} className={styles.title} title={card.title}>
+      <AppLink
+        href={taskHref(area, card.id)}
+        className={styles.title}
+        title={leadTime === null ? card.title : `${card.title}, ${leadTime}`}
+      >
         {card.title}
       </AppLink>
       <span className={styles.meta}>
         <span>
           {stage.title.toLowerCase()} {ageOf(finished, now)} ago
         </span>
-        {card.leadTimeHours === null ? null : (
-          <span>lead time {formatHours(card.leadTimeHours)}</span>
-        )}
+        {leadTime === null ? null : <span className={styles.lead}>{leadTime}</span>}
       </span>
     </article>
   );

@@ -195,7 +195,16 @@ export function ActivityTab({ task, now }: ActivityTabProps) {
   if (task.events.length === 0 && task.handovers.length === 0) {
     return <p className={styles.quiet}>Nothing has happened on this task yet.</p>;
   }
-  const rows = task.events.map((event) => {
+  // `task.start` writes `task.started` and `session.started`; the session sentence names the agent.
+  const sessionStarts = new Set(
+    task.events.flatMap((event) =>
+      event.type === "session.started" ? [event.data.sessionId] : [],
+    ),
+  );
+  const shownEvents = task.events.filter(
+    (event) => !(event.type === "task.started" && sessionStarts.has(event.data.sessionId)),
+  );
+  const rows = shownEvents.map((event) => {
     const handover = event.type === "task.paused" ? byId.get(event.data.handoverId) : undefined;
     if (handover !== undefined) shown.add(handover.id);
     return (

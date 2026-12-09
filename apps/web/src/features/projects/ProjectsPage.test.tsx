@@ -23,6 +23,8 @@ describe("ProjectsPage", () => {
       />,
     );
     expect(screen.getAllByText(NO_GATE_FILE)).toHaveLength(1);
+    expect(screen.getByText("2 need you")).toBeTruthy();
+    expect(screen.getByText("1 needs you")).toBeTruthy();
     expect(screen.getByText("pnpm lint --fix")).toBeTruthy();
     expect(screen.getByText(/budgetSeconds: must be a positive integer/)).toBeTruthy();
   });

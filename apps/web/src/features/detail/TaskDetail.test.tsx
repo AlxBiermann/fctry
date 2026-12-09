@@ -113,4 +113,38 @@ describe("TaskDetail", () => {
     renderFixture("ready", { tab: "changes" });
     expect(screen.getByText("This task has no worktree yet.")).toBeTruthy();
   });
+
+  it("writes one sentence per start, naming the agent", () => {
+    renderFixture("paused", { tab: "activity" });
+    expect(screen.getAllByText("claude started a worker session.")).toHaveLength(1);
+    expect(screen.queryByText("Started a worker session.")).toBeNull();
+  });
+
+  it("shows which findings were posted once a pull request review is past triage", () => {
+    const base = DETAIL_FIXTURES.find((entry) => entry.id === "review-triage");
+    if (base === undefined) throw new Error("no review-triage fixture");
+    renderFixture("review-triage", {
+      task: { ...base.task, stage: "posting" },
+      tab: "review",
+      onSelectFindings: vi.fn(),
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    const findings = within(screen.getByRole("list", { name: "Findings of round 1" }));
+    expect(findings.getAllByText("Posted")).toHaveLength(2);
+    expect(findings.getAllByText("Not posted")).toHaveLength(2);
+  });
+
+  it("does not offer to edit the spec of a finished task", () => {
+    renderFixture("merged", { tab: "spec", onSaveSpec: vi.fn() });
+    expect(screen.queryByRole("button", { name: "Edit spec" })).toBeNull();
+    cleanup();
+    renderFixture("red-gate", { tab: "spec", onSaveSpec: vi.fn() });
+    expect(screen.getByRole("button", { name: "Edit spec" })).toBeTruthy();
+  });
+
+  it("places an action error right under the verdict bar", () => {
+    renderFixture("refine-spec", { error: "Spec is not valid. Fix the Goal, then approve again." });
+    const alert = screen.getByRole("alert");
+    expect(alert.previousElementSibling?.getAttribute("role")).toBe("status");
+  });
 });

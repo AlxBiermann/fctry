@@ -1,6 +1,5 @@
-import { useState } from "react";
 import type { Theme } from "@fctry/core";
-import { applyTheme, readTheme } from "./theme.ts";
+import { applyTheme, useTheme } from "./theme.ts";
 import styles from "./Sidebar.module.css";
 
 const OPTIONS: readonly { theme: Theme; label: string }[] = [
@@ -10,7 +9,7 @@ const OPTIONS: readonly { theme: Theme; label: string }[] = [
 
 /** Switches between the paper and ink themes and stores the choice in `localStorage`. */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(readTheme);
+  const theme = useTheme();
   return (
     <div role="group" aria-label="Theme" className={styles.theme}>
       {OPTIONS.map((option) => (
@@ -21,7 +20,6 @@ export function ThemeToggle() {
           aria-pressed={theme === option.theme}
           onClick={() => {
             applyTheme(option.theme);
-            setTheme(option.theme);
           }}
         >
           {option.label}
