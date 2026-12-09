@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "improve",
+  "kind": "maintain",
+  "title": "Improve",
+  "idPrefix": "I",
+  "worktree": "branch",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "changes", "gates", "activity"],
+  "stages": [
+    { "id": "proposed", "title": "Proposed", "card": "ticket", "skill": null, "driver": "human" },
+    {
+      "id": "working",
+      "title": "Working",
+      "card": "working",
+      "skill": "core/improve",
+      "driver": "agent"
+    },
+    {
+      "id": "validating",
+      "title": "Validating",
+      "card": "gates",
+      "skill": "core/validate",
+      "driver": "system"
+    },
+    { "id": "enforced", "title": "Enforced", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "proposed", "to": "working", "guards": [] },
+    { "from": "working", "to": "validating", "guards": ["worktree.present"] },
+    { "from": "validating", "to": "enforced", "guards": ["gate.green", "correction.ruled"] },
+    { "from": "validating", "to": "working", "guards": [] }
+  ]
+}

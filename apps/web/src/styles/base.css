@@ -1,0 +1,141 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-body);
+  font-stretch: 100%;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+pre {
+  margin: 0;
+}
+
+ul[role="list"],
+ol[role="list"] {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-size: inherit;
+  font-weight: 700;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+img,
+video {
+  display: block;
+  max-width: 100%;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Text levels. A view uses at most three: view title, object title, body; the rest is meta. */
+.t-view {
+  font-size: var(--fs-view);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+.t-object {
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.t-body {
+  font-size: var(--fs-body);
+}
+
+.t-card {
+  font-size: var(--fs-card);
+}
+
+.t-meta {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* Machine text only: ids, branches, commands, paths, check ids, verdict lines, diffs. */
+.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

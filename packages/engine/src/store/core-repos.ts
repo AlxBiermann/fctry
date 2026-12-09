@@ -1,0 +1,265 @@
+import { resolve } from "node:path";
+import {
+  counterKey,
+  factoryEventSchema,
+  pluginApprovedShaKey,
+  pluginEnabledSeqKey,
+  projectSchema,
+  taskSchema,
+} from "@fctry/core";
+import type { FactoryEvent, Project, Task } from "@fctry/core";
+import type {
+  EventFilter,
+  EventRepo,
+  MetaRepo,
+  NewTask,
+  ProjectRepo,
+  TaskFilter,
+  TaskPatch,
+  TaskRepo,
+} from "../types.ts";
+import { Table, now } from "./table.ts";
+import type { Statements } from "./table.ts";
+
+function asList(value: string | readonly string[] | undefined): string | null {
+  if (value === undefined) return null;
+  return JSON.stringify(typeof value === "string" ? [value] : value);
+}
+
+export function createMetaRepo(sql: Statements): MetaRepo {
+  return {
+    get(key) {
+      const row = sql.get("SELECT value FROM meta WHERE key = ?").get(key);
+      return row === undefined ? null : String(row.value);
+    },
+    set(key, value) {
+      sql
+        .get(
+          "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )
+        .run(key, value);
+    },
+    nextCounter(name) {
+      const row = sql
+        .get(
+          "INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING value",
+        )
+        .get(counterKey(name));
+      return Number(row?.value);
+    },
+  };
+}
+
+export function projectTable(sql: Statements): Table<Project> {
+  return new Table(
+    sql,
+    "projects",
+    "Project",
+    {
+      id: "text",
+      name: "text",
+      repoPath: "text",
+      defaultBranch: "text",
+      harness: "text",
+      settings: ["settings_json", "json"],
+      createdAt: "text",
+    },
+    projectSchema,
+  );
+}
+
+/** Tables whose rows belong to a task, deleted with their project. */
+const TASK_CHILD_TABLES = [
+  "sessions",
+  "handovers",
+  "gate_runs",
+  "proofs",
+  "reviews",
+  "feedback",
+  "decisions",
+] as const;
+
+export function createProjectRepo(
+  sql: Statements,
+  transaction: <T>(fn: () => T) => T,
+): ProjectRepo {
+  const table = projectTable(sql);
+  return {
+    get: (id) => table.get(id),
+    getByPath: (repoPath) =>
+      table.one("SELECT * FROM projects WHERE repo_path = :repoPath", { repoPath }),
+    list: () => table.all("SELECT * FROM projects ORDER BY name, id"),
+    insert: (project) => table.insert({ ...project, createdAt: now() }),
+    update: (id, patch) => table.update(id, patch),
+    delete(id) {
+      transaction(() => {
+        const params = { id };
+        const ofProjectTasks = "task_id IN (SELECT id FROM tasks WHERE project_id = :id)";
+        for (const name of TASK_CHILD_TABLES) {
+          sql.get(`DELETE FROM ${name} WHERE ${ofProjectTasks}`).run(params);
+        }
+        sql.get(`DELETE FROM events WHERE project_id = :id OR ${ofProjectTasks}`).run(params);
+        sql.get(`DELETE FROM corrections WHERE project_id = :id OR ${ofProjectTasks}`).run(params);
+        sql.get(`DELETE FROM errors WHERE project_id = :id OR ${ofProjectTasks}`).run(params);
+        const plugins = sql
+          .get("SELECT id FROM plugins WHERE project_id = :id")
+          .all(params)
+          .map((row) => String(row.id));
+        for (const pluginId of plugins) {
+          sql.get("DELETE FROM plugin_kv WHERE plugin_id = ?").run(pluginId);
+          sql
+            .get("DELETE FROM meta WHERE key IN (?, ?)")
+            .run(pluginApprovedShaKey(pluginId), pluginEnabledSeqKey(pluginId));
+        }
+        sql.get("DELETE FROM plugins WHERE project_id = :id").run(params);
+        sql.get("DELETE FROM tasks WHERE project_id = :id").run(params);
+        sql.get("DELETE FROM projects WHERE id = :id").run(params);
+      });
+    },
+  };
+}
+
+export function taskTable(sql: Statements): Table<Task> {
+  return new Table(
+    sql,
+    "tasks",
+    "Task",
+    {
+      id: "text",
+      project_id: "text",
+      kind: "text",
+      process_id: "text",
+      stage: "text",
+      status: "text",
+      title: "text",
+      priority: "int",
+      ticket: ["ticket_json", "json"],
+      input: ["input_json", "json"],
+      spec_md: "text",
+      spec_frozen_hash: "text",
+      spec_frozen_at: "text",
+      worktree_path: "text",
+      branch: "text",
+      base_ref: "text",
+      pr: ["pr_json", "json"],
+      agent: ["agent_json", "json"],
+      fix_rounds: "int",
+      red_rounds: "int",
+      last_red_hash: "text",
+      needs_human_reason: "text",
+      parent_task_id: "text",
+      created_at: "text",
+      updated_at: "text",
+      started_at: "text",
+      finished_at: "text",
+    },
+    taskSchema,
+  );
+}
+
+export function createTaskRepo(sql: Statements): TaskRepo {
+  const table = taskTable(sql);
+  return {
+    get: (id) => table.get(id),
+    list(filter: TaskFilter = {}) {
+      return table.all(
+        `SELECT * FROM tasks
+         WHERE (:projectId IS NULL OR project_id = :projectId)
+           AND (:kind IS NULL OR kind = :kind)
+           AND (:processId IS NULL OR process_id = :processId)
+           AND (:stage IS NULL OR stage = :stage)
+           AND (:statuses IS NULL OR status IN (SELECT value FROM json_each(:statuses)))
+           AND (:parentTaskId IS NULL OR parent_task_id = :parentTaskId)
+         ORDER BY created_at, rowid`,
+        {
+          projectId: filter.projectId ?? null,
+          kind: filter.kind ?? null,
+          processId: filter.processId ?? null,
+          stage: filter.stage ?? null,
+          statuses: asList(filter.status),
+          parentTaskId: filter.parentTaskId ?? null,
+        },
+      );
+    },
+    insert(task: NewTask) {
+      const ts = now();
+      return table.insert({ ...task, created_at: ts, updated_at: ts });
+    },
+    update: (id, patch: TaskPatch) => table.update(id, { ...patch, updated_at: now() }),
+    findByTicket: (projectId, source, externalId) =>
+      table.one(
+        `SELECT * FROM tasks
+         WHERE project_id = :projectId AND status != 'cancelled'
+           AND json_extract(ticket_json, '$.source') = :source
+           AND json_extract(ticket_json, '$.externalId') = :externalId
+         ORDER BY created_at, rowid LIMIT 1`,
+        { projectId, source, externalId },
+      ),
+    findByWorktree(cwd) {
+      return table.one(
+        `SELECT * FROM tasks
+         WHERE worktree_path IS NOT NULL
+           AND (worktree_path = :cwd OR substr(:cwd, 1, length(worktree_path) + 1) = worktree_path || '/')
+         ORDER BY CASE WHEN status IN ('done', 'cancelled') THEN 1 ELSE 0 END,
+                  length(worktree_path) DESC, updated_at DESC, rowid DESC
+         LIMIT 1`,
+        { cwd: resolve(cwd) },
+      );
+    },
+  };
+}
+
+export function eventTable(sql: Statements): Table<FactoryEvent> {
+  return new Table(
+    sql,
+    "events",
+    "Event",
+    {
+      id: "int",
+      ts: "text",
+      projectId: "text",
+      taskId: "text",
+      type: "text",
+      actor: "text",
+      data: ["data_json", "json"],
+    },
+    factoryEventSchema,
+  );
+}
+
+export function createEventRepo(sql: Statements): EventRepo {
+  const table = eventTable(sql);
+  return {
+    append: (event) => table.insert({ ...event, ts: now() }),
+    since: (id, limit) =>
+      table.all("SELECT * FROM events WHERE id > :id ORDER BY id LIMIT :limit", {
+        id,
+        limit: limit ?? -1,
+      }),
+    listByTask: (taskId, sinceId = 0) =>
+      table.all("SELECT * FROM events WHERE task_id = :taskId AND id > :sinceId ORDER BY id", {
+        taskId,
+        sinceId,
+      }),
+    list(filter: EventFilter = {}) {
+      return table.all(
+        `SELECT * FROM events
+         WHERE (:projectId IS NULL OR project_id = :projectId)
+           AND (:taskId IS NULL OR task_id = :taskId)
+           AND (:types IS NULL OR type IN (SELECT value FROM json_each(:types)))
+           AND (:from IS NULL OR ts >= :from)
+         ORDER BY id`,
+        {
+          projectId: filter.projectId ?? null,
+          taskId: filter.taskId ?? null,
+          types: asList(filter.types),
+          from: filter.from ?? null,
+        },
+      );
+    },
+    latestId() {
+      const row = sql.get("SELECT max(id) AS id FROM events").get();
+      return Number(row?.id ?? 0);
+    },
+  };
+}

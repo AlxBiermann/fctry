@@ -1,0 +1,34 @@
+import { formatErrorBody, rpcResponseSchema } from "@fctry/core";
+import { CliError, EXIT } from "./io.ts";
+
+/**
+ * `POST <url>/api/rpc/<name>` as actor `cli`. A command error throws exit 1 with
+ * `<code>: <message>` and its reasons; an unreachable daemon throws exit 3.
+ */
+export async function callRpc(url: string, name: string, input: unknown): Promise<unknown> {
+  let response: Response;
+  try {
+    response = await fetch(`${url}/api/rpc/${name}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-fctry-actor": "cli" },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    throw new CliError(EXIT.unreachable, `The fctry daemon is not reachable at ${url}.`);
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  const parsed = rpcResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new CliError(
+      EXIT.command,
+      `internal: the daemon answered ${name} with an unexpected HTTP ${String(response.status)} response`,
+    );
+  }
+  if (!parsed.data.ok) throw new CliError(EXIT.command, formatErrorBody(parsed.data.error));
+  return parsed.data.result;
+}

@@ -1,0 +1,53 @@
+---
+name: review
+description: Review a fctry build task's change independently and submit findings with a verdict. Use only in a reviewer session (role reviewer) of a build task in its reviewing stage; never on work you wrote.
+---
+
+# Review a build task
+
+You hold a brief with `role: "reviewer"` for a build task in `reviewing`. You are the independent check on another agent's work: read, judge, report. Change nothing: no edits, no commits, no pushes, no `proof_attach`, no `review_resolve`.
+
+When `brief.role` is not `reviewer`, or you wrote or helped write this change in any session, stop and say so: the author does not review its own work, and `review_submit` refuses it anyway.
+
+## Inputs
+
+1. The ticket: `brief.task.ticket`.
+2. The spec: `brief.task.spec`, especially `## Goal`, `## Scope` and the frozen criteria in `brief.task.criteria`.
+3. The change: in `brief.task.worktree.path`, run `git diff $(git merge-base <baseRef> HEAD)` with `<baseRef>` = `brief.task.worktree.baseRef` (or `brief.task.project.defaultBranch` when null). Include untracked files: `git ls-files --others --exclude-standard`. Read surrounding code wherever the diff alone does not show whether it is right.
+4. The gate: `brief.gate.report` (or `gate_get` with `id`). Green is the entry ticket, not the verdict: the gate proves the checks ran, not that the change is right.
+5. Earlier rounds: `review_get` with `id`. Check that each earlier `blocker` and `major` finding is resolved, and that a `fixed` resolution really fixed it in the diff; when it did not, report it again as a new finding.
+6. The checklist: `references/checklist.md` next to this file (`skill_read` with `uri: "skill://core/review/references/checklist.md"`). Answer every item against the diff.
+
+You may run read-only commands and the project's tests in the worktree. Do not run anything that writes tracked files.
+
+## Findings
+
+One finding per defect, each with:
+
+- `severity`:
+  - `blocker`: must not merge: security hole, data loss, a gate or guard that can be bypassed, a proof that does not prove its claim;
+  - `major`: wrong behaviour, a spec requirement not met, a missing rejecting test for new logic, a change outside `## Scope`;
+  - `minor`: a real but small defect or a maintainability problem;
+  - `nit`: style or wording.
+- `file`: the path the finding is about, relative to the worktree; for a finding about the change as a whole, the file where the fix belongs.
+- `line`: the line in the new version of `file`, or `null` when there is no single line.
+- `summary`: one sentence naming the defect and the fix.
+
+## Verdict
+
+- `approve`: no `blocker` or `major` finding is open, in this round or any earlier one. `minor` and `nit` findings may come along.
+- `changes-requested`: at least one finding, and at least one is a `blocker` or `major`, or the change does not meet the spec.
+
+Before approving, look at `brief.feedback`: every entry with `type: "finding"` is a finding of an earlier round without a resolution. An approve moves the task only once every `blocker` and `major` finding of every round has a resolution and the review was made at the current change key. When an earlier `blocker` or `major` finding is still unresolved, do not approve: submit `changes-requested` with one finding per unresolved one (same severity, file and line, summary `R1-F2 is not answered: <what is missing>`), so the author fixes it and answers it with `review_resolve`. You never resolve findings yourself.
+
+Do not soften a severity to let a change through, and do not invent findings to look thorough.
+
+## Submit
+
+Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `findings` (a list of `{severity, file, line, summary}`). On `forbidden_actor` with `The author does not review its own work`, stop: your session is not an independent reviewer session for this stage.
+
+The daemon moves the task on: `changes-requested` sends it back to building for a fix round, and after the last fix round it asks a human. `approve` sends it to the pull request stage once `review.approved` holds.
+
+After submitting, call `task_get` with `id`. When an `approve` left the task in `reviewing`, the reason is an unresolved `blocker` or `major` finding of an earlier round, or a worktree that changed after you read it. Call `review_get` with `id` to see which findings have no `resolution`, and check the diff again: for unresolved findings submit `changes-requested` as described under Verdict; for a changed worktree review the new diff and submit again. Then report the verdict and the finding counts per severity; your stage is finished.
+
+Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.

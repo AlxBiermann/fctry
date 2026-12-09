@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "refine",
+  "kind": "refine",
+  "title": "Refine",
+  "idPrefix": "F",
+  "worktree": "none",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "decisions", "spec", "activity"],
+  "stages": [
+    { "id": "inbox", "title": "Inbox", "card": "ticket", "skill": null, "driver": "human" },
+    {
+      "id": "grilling",
+      "title": "Grilling",
+      "card": "grill",
+      "skill": "core/refine",
+      "driver": "agent"
+    },
+    { "id": "spec", "title": "Spec", "card": "spec", "skill": null, "driver": "human" },
+    { "id": "approved", "title": "Approved", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "inbox", "to": "grilling", "guards": [] },
+    { "from": "grilling", "to": "spec", "guards": ["spec.valid"] },
+    { "from": "spec", "to": "approved", "guards": ["spec.valid", "actor.human"] },
+    { "from": "spec", "to": "grilling", "guards": ["actor.human"] }
+  ]
+}

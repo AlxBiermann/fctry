@@ -1,0 +1,64 @@
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 7rem minmax(10rem, 1fr) minmax(0, 1.4fr) auto;
+  gap: 0.25rem 1.25rem;
+  align-items: baseline;
+  padding: 0.75rem 1rem 0.75rem calc(1rem - 4px);
+  border-left: 4px solid var(--hold);
+  background: var(--surface);
+  font-size: var(--fs-card);
+}
+
+.ident {
+  display: grid;
+  min-width: 0;
+  color: var(--text-quiet);
+}
+
+.project {
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  min-width: 0;
+  font-weight: 700;
+}
+
+.reason {
+  min-width: 0;
+}
+
+.action {
+  justify-self: end;
+}
+
+@media (max-width: 900px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .ident {
+    display: flex;
+    gap: 0.75rem;
+    grid-column: 1 / -1;
+  }
+
+  .title {
+    grid-column: 1 / -1;
+  }
+
+  .reason {
+    grid-column: 1;
+  }
+}

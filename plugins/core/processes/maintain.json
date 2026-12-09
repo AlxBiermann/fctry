@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "maintain",
+  "kind": "maintain",
+  "title": "Maintain",
+  "idPrefix": "M",
+  "worktree": "detached",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "changes", "gates", "activity"],
+  "stages": [
+    { "id": "inbox", "title": "Inbox", "card": "bump", "skill": null, "driver": "human" },
+    {
+      "id": "working",
+      "title": "Working",
+      "card": "working",
+      "skill": "core/maintain",
+      "driver": "agent"
+    },
+    {
+      "id": "validating",
+      "title": "Validating",
+      "card": "gates",
+      "skill": "core/validate",
+      "driver": "system"
+    },
+    { "id": "ready", "title": "Ready", "card": "pr", "skill": null, "driver": "human" },
+    { "id": "merged", "title": "Merged", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "inbox", "to": "working", "guards": [] },
+    { "from": "working", "to": "validating", "guards": ["worktree.present"] },
+    { "from": "validating", "to": "ready", "guards": ["gate.green"] },
+    { "from": "validating", "to": "working", "guards": [] },
+    { "from": "inbox", "to": "merged", "guards": ["pr.merged"] },
+    { "from": "ready", "to": "merged", "guards": ["pr.merged"] }
+  ]
+}

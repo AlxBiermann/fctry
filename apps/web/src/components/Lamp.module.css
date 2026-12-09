@@ -1,0 +1,38 @@
+/* Lamp colours come from custom properties so a machine panel can relight them on its ground. */
+.lamp {
+  --lamp-on: var(--lamp-on-color, var(--text));
+  --lamp-faint: var(--lamp-faint-color, var(--text-faint));
+  display: inline-block;
+  flex: none;
+  width: 0.78em;
+  height: 0.78em;
+  border: 1px solid var(--lamp-on);
+  background: transparent;
+  vertical-align: -0.05em;
+  transition:
+    background-color var(--lamp-ease),
+    border-color var(--lamp-ease);
+}
+
+.lamp[data-s="ok"] {
+  background: var(--lamp-on);
+}
+
+.lamp[data-s="ok"][data-green] {
+  border-color: var(--go);
+  background: var(--go);
+}
+
+.lamp[data-s="fail"] {
+  border-color: var(--hold);
+  background: var(--hold);
+}
+
+.lamp[data-s="skip"] {
+  border-style: dashed;
+  border-color: var(--lamp-faint);
+}
+
+.lamp[data-s="run"] {
+  border-width: 2px;
+}

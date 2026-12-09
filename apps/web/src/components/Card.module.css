@@ -1,0 +1,86 @@
+.card {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  background: var(--surface);
+}
+
+.card[data-attention] {
+  border-left: 4px solid var(--hold);
+}
+
+.main {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem;
+}
+
+.card[data-attention] .main,
+.card[data-attention] .footer {
+  padding-left: calc(0.75rem - 4px);
+}
+
+.idLine {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-quiet);
+  line-height: 1.4;
+}
+
+.project {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--fs-card);
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.title a {
+  text-decoration: none;
+}
+
+.title a:hover {
+  text-decoration: underline;
+}
+
+/* A link in the title covers the card; controls in the body and footer stay on top of it. */
+.title a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.body {
+  display: grid;
+  gap: 0.25rem;
+  color: var(--text);
+  font-size: var(--fs-card);
+}
+
+.body :is(a, button, input, select, summary),
+.footer :is(a, button, input, select, summary) {
+  position: relative;
+  z-index: 1;
+}
+
+.footer {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface-2);
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}

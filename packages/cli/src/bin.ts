@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { Command } from "commander";
+import { main } from "./program.ts";
 
-const program = new Command("fctry")
-  .description("Delegate and track work in the local fctry factory")
-  .version("0.1.0");
-
-await program.parseAsync(process.argv);
+process.exitCode = await main(process.argv.slice(2), {
+  env: process.env,
+  cwd: process.cwd(),
+  stdin: process.stdin,
+  stdout: process.stdout,
+  stderr: process.stderr,
+});

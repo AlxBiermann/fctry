@@ -1,0 +1,54 @@
+.scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-card);
+}
+
+.table th {
+  padding: 0 1rem 0.5rem 0;
+  border-bottom: 2px solid var(--text);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 0.6rem 1rem 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-right: 0;
+}
+
+.table [data-align="end"] {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.empty {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.bar {
+  display: inline-block;
+  width: 60px;
+  height: 0.5rem;
+  background: var(--surface-2);
+  vertical-align: middle;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}

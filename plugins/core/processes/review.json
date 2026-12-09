@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "review",
+  "kind": "review",
+  "title": "Review",
+  "idPrefix": "R",
+  "worktree": "detached",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "changes", "review", "activity"],
+  "stages": [
+    { "id": "inbox", "title": "Inbox", "card": "ticket", "skill": null, "driver": "human" },
+    {
+      "id": "reviewing",
+      "title": "Reviewing",
+      "card": "working",
+      "skill": "core/review-pr",
+      "driver": "agent",
+      "role": "reviewer"
+    },
+    { "id": "triage", "title": "Triage", "card": "findings", "skill": null, "driver": "human" },
+    {
+      "id": "posting",
+      "title": "Posting",
+      "card": "working",
+      "skill": "core/post-review",
+      "driver": "agent"
+    },
+    { "id": "posted", "title": "Posted", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "inbox", "to": "reviewing", "guards": [] },
+    { "from": "reviewing", "to": "triage", "guards": ["review.submitted"] },
+    { "from": "triage", "to": "posting", "guards": ["actor.human"] },
+    { "from": "posting", "to": "posted", "guards": [] }
+  ]
+}

@@ -12,6 +12,7 @@
   "dependencies": {
     "@fctry/core": "workspace:*",
     "@fctry/mcp": "workspace:*",
-    "commander": "^15.1.0"
+    "commander": "^15.1.0",
+    "zod": "^4.6.7"
   }
 }

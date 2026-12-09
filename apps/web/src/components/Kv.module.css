@@ -1,0 +1,27 @@
+.kv {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: baseline;
+}
+
+.key {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.value {
+  margin: 0;
+  font-size: var(--fs-card);
+  overflow-wrap: anywhere;
+}
+
+.machine {
+  font-size: var(--fs-machine);
+}

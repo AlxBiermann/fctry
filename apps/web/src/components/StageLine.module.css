@@ -1,0 +1,79 @@
+.line {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  flex: 1 0 5.5rem;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.stage:last-child {
+  flex: 0 0 auto;
+}
+
+/* The track holds the node and the 2px line that joins it to the next stage. */
+.track {
+  display: flex;
+  align-items: center;
+  height: 0.75rem;
+}
+
+.track::after {
+  flex: 1;
+  height: 2px;
+  margin-inline: 0.3rem;
+  background: var(--line);
+  content: "";
+}
+
+.stage[data-p="passed"] .track::after {
+  background: var(--text);
+}
+
+.stage:last-child .track::after {
+  display: none;
+}
+
+.node {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--text);
+  background: transparent;
+}
+
+.stage[data-p="passed"] .node {
+  background: var(--text);
+}
+
+.stage[data-p="current"] .node {
+  width: 2.3rem;
+  height: 0.44rem;
+  border: 0;
+  background: var(--text);
+}
+
+.stage[data-p="later"] .node {
+  border-color: var(--text-faint);
+}
+
+.title {
+  padding-right: 0.5rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.stage[data-p="current"] .title {
+  color: var(--text);
+  font-weight: 700;
+}

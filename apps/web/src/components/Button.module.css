@@ -1,0 +1,51 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:focus-visible {
+  outline-color: var(--text);
+}
+
+.button:disabled {
+  background: var(--surface-2);
+  color: var(--text-quiet);
+  cursor: not-allowed;
+}
+
+.text {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0.125rem 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.text:disabled {
+  color: var(--text-quiet);
+  text-decoration-style: dotted;
+  cursor: not-allowed;
+}

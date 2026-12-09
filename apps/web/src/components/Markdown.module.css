@@ -1,0 +1,98 @@
+/* Rendered Markdown stays inside the type scale: headings become object titles or bold body. */
+.md {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  max-width: 46rem;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.md > * {
+  margin: 0;
+}
+
+.md h1,
+.md h2 {
+  margin-top: 0.75rem;
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin-top: 0.5rem;
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md ul,
+.md ol {
+  display: grid;
+  gap: 0.3rem;
+  padding-left: 1.25rem;
+}
+
+.md li > ul,
+.md li > ol {
+  margin-top: 0.3rem;
+}
+
+.md :not(pre) > code {
+  padding: 0.05rem 0.3rem;
+  background: var(--surface);
+}
+
+.md pre {
+  padding: 1rem;
+  overflow-x: auto;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+  line-height: 1.6;
+}
+
+.md pre code {
+  font-size: inherit;
+}
+
+.md blockquote {
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+  color: var(--text-quiet);
+}
+
+.md hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.md table {
+  border-collapse: collapse;
+  font-size: var(--fs-card);
+}
+
+.md th {
+  padding: 0 1rem 0.5rem 0;
+  border-bottom: 2px solid var(--text);
+  font-size: var(--fs-meta);
+  text-align: left;
+}
+
+.md td {
+  padding: 0.5rem 1rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+
+.md img {
+  max-width: 100%;
+}

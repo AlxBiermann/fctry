@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "build",
+  "kind": "build",
+  "title": "Build",
+  "idPrefix": "B",
+  "worktree": "branch",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "spec", "changes", "gates", "proofs", "review", "activity"],
+  "stages": [
+    { "id": "ready", "title": "Ready", "card": "ready", "skill": null, "driver": "human" },
+    {
+      "id": "building",
+      "title": "Building",
+      "card": "working",
+      "skill": "core/build",
+      "driver": "agent"
+    },
+    {
+      "id": "validating",
+      "title": "Validating",
+      "card": "gates",
+      "skill": "core/validate",
+      "driver": "system"
+    },
+    {
+      "id": "reviewing",
+      "title": "Reviewing",
+      "card": "findings",
+      "skill": "core/review",
+      "driver": "agent",
+      "role": "reviewer"
+    },
+    { "id": "pr", "title": "PR", "card": "pr", "skill": "core/ship", "driver": "agent" },
+    { "id": "merged", "title": "Merged", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "ready", "to": "building", "guards": ["spec.frozen"] },
+    { "from": "building", "to": "validating", "guards": ["worktree.present"] },
+    { "from": "validating", "to": "reviewing", "guards": ["gate.green", "proofs.complete"] },
+    { "from": "validating", "to": "building", "guards": [] },
+    { "from": "reviewing", "to": "pr", "guards": ["review.approved"] },
+    { "from": "reviewing", "to": "building", "guards": [] },
+    { "from": "pr", "to": "building", "guards": ["feedback.open"] },
+    { "from": "pr", "to": "merged", "guards": ["pr.merged"] }
+  ]
+}

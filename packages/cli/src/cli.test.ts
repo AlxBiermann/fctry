@@ -1,0 +1,505 @@
+import { execFile, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+import { Readable } from "node:stream";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { ENTRY_SKILLS } from "@fctry/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { main } from "./program.ts";
+
+interface Call {
+  name: string;
+  actor: string | undefined;
+  body: unknown;
+}
+interface Reply {
+  status: number;
+  body: unknown;
+}
+
+const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
+
+let server: Server;
+let url: string;
+let port: number;
+let calls: Call[];
+let replies: Map<string, Reply>;
+let home: string;
+let userHome: string;
+let cwd: string;
+
+async function readBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function send(response: ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+}
+
+beforeEach(async () => {
+  calls = [];
+  replies = new Map();
+  server = createServer((request, response) => {
+    void (async () => {
+      const path = request.url ?? "";
+      if (request.method === "GET" && path === "/api/health") {
+        send(response, 200, { ok: true, version: "0.1.0", pid: process.pid });
+        return;
+      }
+      const name = path.replace("/api/rpc/", "");
+      const header = request.headers["x-fctry-actor"];
+      calls.push({
+        name,
+        actor: typeof header === "string" ? header : undefined,
+        body: JSON.parse(await readBody(request)) as unknown,
+      });
+      const reply = replies.get(name) ?? { status: 200, body: { ok: true, result: {} } };
+      send(response, reply.status, reply.body);
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  port = (server.address() as AddressInfo).port;
+  url = `http://127.0.0.1:${String(port)}`;
+  const root = await mkdtemp(join(tmpdir(), "fctry-cli-"));
+  home = join(root, "fctry-home");
+  userHome = join(root, "user");
+  cwd = join(root, "work");
+  await mkdir(join(home, "run"), { recursive: true });
+  await mkdir(userHome, { recursive: true });
+  await mkdir(cwd, { recursive: true });
+  await writeDaemonInfo(port);
+});
+
+afterEach(async () => {
+  await new Promise<void>((done) =>
+    server.close(() => {
+      done();
+    }),
+  );
+  await rm(join(home, ".."), { recursive: true, force: true });
+});
+
+async function writeDaemonInfo(daemonPort: number): Promise<void> {
+  await writeFile(
+    join(home, "run/daemon.json"),
+    JSON.stringify({
+      pid: process.pid,
+      port: daemonPort,
+      url: `http://127.0.0.1:${String(daemonPort)}`,
+      version: "0.1.0",
+      startedAt: "2026-12-09T10:00:00.000Z",
+    }),
+  );
+}
+
+interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+async function run(
+  argv: string[],
+  options: { tty?: boolean; env?: Record<string, string>; stdin?: string } = {},
+): Promise<RunResult> {
+  let stdout = "";
+  let stderr = "";
+  const code = await main(argv, {
+    env: { HOME: userHome, FCTRY_HOME: home, PATH: process.env.PATH, ...options.env },
+    cwd,
+    stdin: Readable.from([options.stdin ?? ""]),
+    stdout: {
+      isTTY: options.tty ?? false,
+      write: (text: string) => (stdout += text),
+    },
+    stderr: { write: (text: string) => (stderr += text) },
+  });
+  return { code, stdout, stderr };
+}
+
+/** A port nothing listens on. */
+async function closedPort(): Promise<number> {
+  const probe = createNetServer();
+  await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
+  const free = (probe.address() as AddressInfo).port;
+  await new Promise<void>((done) =>
+    probe.close(() => {
+      done();
+    }),
+  );
+  return free;
+}
+
+describe("generated registry commands", () => {
+  it("maps positional arguments, kebab options, JSON objects and local paths", async () => {
+    const result = await run([
+      "task",
+      "start",
+      "B-14",
+      "--role",
+      "reviewer",
+      "--agent",
+      '{"label":"claude","harness":"claude"}',
+      "--cwd",
+      "sub/dir",
+    ]);
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(calls).toEqual([
+      {
+        name: "task.start",
+        actor: "cli",
+        body: {
+          id: "B-14",
+          role: "reviewer",
+          agent: { label: "claude", harness: "claude" },
+          cwd: resolve(cwd, "sub/dir"),
+        },
+      },
+    ]);
+  });
+
+  it("collects repeatable array options and converts numbers and boolean flags", async () => {
+    await run(["plugin", "scaffold", "demo", "--with", "server", "--with", "ui"]);
+    await run([
+      "pr",
+      "set",
+      "B-2",
+      "--number",
+      "413",
+      "--url",
+      "https://x/pr/413",
+      "--state",
+      "open",
+      "--comments",
+      "2",
+    ]);
+    await run(["gate", "get", "B-2", "--wait"]);
+    expect(calls.map((call) => call.body)).toEqual([
+      { id: "demo", with: ["server", "ui"] },
+      { id: "B-2", number: 413, url: "https://x/pr/413", state: "open", comments: 2 },
+      { id: "B-2", wait: true },
+    ]);
+  });
+
+  it("merges --json from a file with options that override its keys", async () => {
+    const findings = [{ severity: "major", file: "src/a.ts", line: 3, summary: "Retries forever" }];
+    await writeFile(
+      join(cwd, "review.json"),
+      JSON.stringify({ sessionId: "S-old", verdict: "approve", findings }),
+    );
+    const result = await run([
+      "review",
+      "submit",
+      "B-3",
+      "--session-id",
+      "S-7",
+      "--verdict",
+      "changes-requested",
+      "--json",
+      "@review.json",
+    ]);
+    expect(result.code).toBe(0);
+    expect(calls[0]?.body).toEqual({
+      id: "B-3",
+      sessionId: "S-7",
+      verdict: "changes-requested",
+      findings,
+    });
+  });
+
+  it("reads --json from stdin and array items from @files", async () => {
+    await writeFile(join(cwd, "item.json"), '{"source":"github","body":"Rename the flag"}');
+    await run(["feedback", "add", "--json", "-", "--items", "@item.json"], {
+      stdin: '{"id":"B-4"}',
+    });
+    expect(calls[0]?.body).toEqual({
+      id: "B-4",
+      items: [{ source: "github", body: "Rename the flag" }],
+    });
+  });
+
+  it("reads @file values as text and prints with the definition's text formatter", async () => {
+    const spec = "## Goal\n\nShip it.\n";
+    await writeFile(join(cwd, "spec.md"), spec);
+    replies.set("task.create", {
+      status: 200,
+      body: { ok: true, result: { id: "B-1", existed: false } },
+    });
+    const result = await run(
+      [
+        "task",
+        "create",
+        "--project",
+        "demo",
+        "--kind",
+        "build",
+        "--title",
+        "Demo",
+        "--spec",
+        "@spec.md",
+      ],
+      { tty: true },
+    );
+    expect(result).toEqual({ code: 0, stdout: "B-1\n", stderr: "" });
+    expect(calls[0]?.body).toEqual({ project: "demo", kind: "build", title: "Demo", spec });
+  });
+
+  it("prints JSON when stdout is not a terminal and a table for arrays in text mode", async () => {
+    const rows = [
+      { id: "aletha", name: "Aletha", taskCounts: { active: 1 } },
+      { id: "fctry", name: "fctry factory", taskCounts: { active: 0 } },
+    ];
+    replies.set("project.list", { status: 200, body: { ok: true, result: rows } });
+    const json = await run(["project", "list"]);
+    expect(JSON.parse(json.stdout)).toEqual(rows);
+    const text = await run(["project", "list", "--output", "text"]);
+    expect(text.stdout).toBe("id      name\naletha  Aletha\nfctry   fctry factory\n");
+  });
+
+  it("exits 1 with the error code, message and reasons on stderr", async () => {
+    replies.set("task.advance", {
+      status: 409,
+      body: {
+        ok: false,
+        error: {
+          code: "guard_failed",
+          message: "No transition from building passes its guards",
+          reasons: ["task has no worktree"],
+        },
+      },
+    });
+    const result = await run(["task", "advance", "B-5"]);
+    expect(result).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: "guard_failed: No transition from building passes its guards\ntask has no worktree\n",
+    });
+  });
+
+  it("exits 1 with invalid_input before calling the daemon when the input does not parse", async () => {
+    const result = await run(["task", "create", "--project", "demo", "--title", "Demo"]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toBe("invalid_input: kind: give process or kind\n");
+    const missing = await run(["task", "get"]);
+    expect(missing.code).toBe(2);
+    expect(missing.stderr).toBe("error: missing required argument 'id'\n");
+    const malformed = await run(["task", "get", "b14"]);
+    expect(malformed.code).toBe(2);
+    expect(malformed.stderr).toMatch(/^error: argument 'id': /);
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    [["task", "teleport", "B-1"]],
+    [["task", "start", "B-1", "--colour", "red"]],
+    [["task", "start", "B-1", "--agent", "{not json"]],
+    [["pr", "set", "B-1", "--number", "many"]],
+    [["task", "get", "B-1", "--json", "[1]"]],
+    [["task", "get", "B-1", "--output", "yaml"]],
+  ])("exits 2 on a usage error: %j", async (argv) => {
+    const result = await run(argv);
+    expect(result.code).toBe(2);
+    expect(result.stderr).not.toBe("");
+    expect(calls).toEqual([]);
+  });
+
+  it("exits 3 when the daemon is unreachable and autostart is off", async () => {
+    await rm(join(home, "run/daemon.json"));
+    await writeFile(join(home, "config.json"), JSON.stringify({ port: await closedPort() }));
+    const result = await run(["task", "get", "B-1"], { env: { FCTRY_NO_AUTOSTART: "1" } });
+    expect(result).toEqual({
+      code: 3,
+      stdout: "",
+      stderr: 'The fctry daemon is not running. Start it with "fctry up".\n',
+    });
+  });
+
+  it("sets the process exit code from bin.ts", async () => {
+    await rm(join(home, "run/daemon.json"));
+    await writeFile(join(home, "config.json"), JSON.stringify({ port: await closedPort() }));
+    const failure = await promisify(execFile)(process.execPath, [BIN, "status"], {
+      env: { ...process.env, FCTRY_HOME: home, HOME: userHome },
+    }).catch((error: unknown) => error as { code: number; stderr: string });
+    expect(failure).toMatchObject({ code: 3 });
+  });
+});
+
+describe("daemon lifecycle", () => {
+  it.each([
+    ["answers with another pid", () => port],
+    ["does not answer", closedPort],
+  ])(
+    "down removes a stale run/daemon.json without signalling when health %s",
+    async (_, target) => {
+      const bystander = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"]);
+      try {
+        const stalePort = await target();
+        await writeFile(
+          join(home, "run/daemon.json"),
+          JSON.stringify({
+            pid: bystander.pid,
+            port: stalePort,
+            url: `http://127.0.0.1:${String(stalePort)}`,
+            version: "0.1.0",
+            startedAt: "2026-12-09T10:00:00.000Z",
+          }),
+        );
+        const result = await run(["down"]);
+        expect(result).toEqual({
+          code: 0,
+          stdout: "The fctry daemon is not running.\n",
+          stderr: "",
+        });
+        await expect(readFile(join(home, "run/daemon.json"))).rejects.toThrow();
+        expect(bystander.exitCode).toBeNull();
+        expect(bystander.signalCode).toBeNull();
+      } finally {
+        bystander.kill();
+      }
+    },
+  );
+
+  it("up prints the running daemon's URL and saves a given port to config.json", async () => {
+    await writeFile(join(home, "config.json"), JSON.stringify({ herdr: { enabled: true } }));
+    const result = await run(["up", "--no-open", "--port", "4799"]);
+    expect(result).toEqual({ code: 0, stdout: `${url}\n`, stderr: "" });
+    expect(JSON.parse(await readFile(join(home, "config.json"), "utf8"))).toEqual({
+      herdr: { enabled: true },
+      port: 4799,
+    });
+  });
+
+  it("up refuses a port that is taken by something else", async () => {
+    await rm(join(home, "run/daemon.json"));
+    const taken = createNetServer((socket) => socket.destroy());
+    await new Promise<void>((done) => taken.listen(0, "127.0.0.1", done));
+    const takenPort = (taken.address() as AddressInfo).port;
+    try {
+      const result = await run(["up", "--no-open", "--port", String(takenPort)]);
+      expect(result).toEqual({
+        code: 1,
+        stdout: "",
+        stderr: `Port ${String(takenPort)} is in use. Run "fctry up --port <other>".\n`,
+      });
+    } finally {
+      await new Promise<void>((done) =>
+        taken.close(() => {
+          done();
+        }),
+      );
+    }
+  });
+
+  it("status prints the URL, or details as JSON", async () => {
+    expect(await run(["status"], { tty: true })).toEqual({
+      code: 0,
+      stdout: `${url}\n`,
+      stderr: "",
+    });
+    const json = await run(["status", "--output", "json"]);
+    expect(JSON.parse(json.stdout)).toEqual({ url, version: "0.1.0", pid: process.pid });
+  });
+
+  it("mcp config prints the HTTP URL of the daemon's port and the stdio command", async () => {
+    const result = await run(["mcp", "config"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(`"url": "${url}/mcp"`);
+    expect(result.stdout).toContain('"command": "fctry"');
+    expect(result.stdout).toContain('"args": [\n        "mcp"\n      ]');
+  });
+});
+
+describe("skills install", () => {
+  let corePlugin: string;
+
+  beforeEach(async () => {
+    corePlugin = join(home, "..", "core-plugin");
+    for (const name of ENTRY_SKILLS) {
+      await mkdir(join(corePlugin, "skills", name), { recursive: true });
+      await writeFile(
+        join(corePlugin, "skills", name, "SKILL.md"),
+        `---\nname: ${name}\ndescription: The ${name} entry point\n---\n\n# ${name}\n\nCall task_${name}.\n`,
+      );
+    }
+    await mkdir(join(corePlugin, "skills/start/references"), { recursive: true });
+    await writeFile(join(corePlugin, "skills/start/references/notes.md"), "notes\n");
+  });
+
+  async function tree(dir: string): Promise<string[]> {
+    const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
+      .sort();
+  }
+
+  it("writes the Claude Code plugin with its manifest, entry skills, MCP config and marketplace", async () => {
+    const result = await run(["skills", "install", "--harness", "claude"], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin },
+    });
+    expect(result.code).toBe(0);
+    const root = join(home, "harness/claude");
+    const dir = join(root, "fctry");
+    expect(await tree(root)).toEqual(
+      [
+        ".claude-plugin/marketplace.json",
+        "fctry/.claude-plugin/plugin.json",
+        "fctry/.mcp.json",
+        ...ENTRY_SKILLS.map((name) => `fctry/skills/${name}/SKILL.md`),
+        "fctry/skills/start/references/notes.md",
+      ].sort(),
+    );
+    expect(JSON.parse(await readFile(join(dir, ".claude-plugin/plugin.json"), "utf8"))).toEqual({
+      name: "fctry",
+      version: "0.1.0",
+      description: "Delegate and track work in the local fctry factory",
+    });
+    expect(JSON.parse(await readFile(join(dir, ".mcp.json"), "utf8"))).toEqual({
+      mcpServers: { fctry: { type: "http", url: `${url}/mcp` } },
+    });
+    expect(await readFile(join(dir, "skills/pause/SKILL.md"), "utf8")).toContain("name: pause\n");
+    expect(result.stdout).toContain(`claude --plugin-dir ${dir}\n`);
+    expect(result.stdout).toContain(`claude plugin marketplace add ${root}\n`);
+  });
+
+  it("writes fctry-<name> skills for agents and prints the MCP snippet", async () => {
+    const result = await run(["skills", "install", "--harness", "agents"], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin },
+    });
+    expect(result.code).toBe(0);
+    const root = join(userHome, ".agents/skills");
+    expect(await tree(root)).toEqual(
+      [
+        ...ENTRY_SKILLS.map((name) => `fctry-${name}/SKILL.md`),
+        "fctry-start/references/notes.md",
+      ].sort(),
+    );
+    expect(await readFile(join(root, "fctry-continue/SKILL.md"), "utf8")).toBe(
+      "---\nname: fctry-continue\ndescription: The continue entry point\n---\n\n# continue\n\nCall task_continue.\n",
+    );
+    expect(result.stdout).toContain(`"url": "${url}/mcp"`);
+  });
+
+  it("exits 1 when the core plugin lacks an entry skill", async () => {
+    await rm(join(corePlugin, "skills/intake"), { recursive: true });
+    const result = await run(["skills", "install", "--harness", "agents"], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin },
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("The core plugin has no entry skill intake");
+  });
+
+  it("exits 2 for an unknown harness", async () => {
+    const result = await run(["skills", "install", "--harness", "vim"]);
+    expect(result.code).toBe(2);
+  });
+});

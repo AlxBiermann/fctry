@@ -1,0 +1,68 @@
+.verdict {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  min-height: 3.5rem;
+  padding: 0.85rem 1.25rem 0.9rem;
+  color: var(--on-signal);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fill);
+  transform-origin: left;
+}
+
+.fill[data-sweep] {
+  animation: sweep var(--verdict-ease);
+}
+
+@keyframes sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.verdict[data-fill="hold"] {
+  --fill: var(--hold);
+}
+
+.verdict[data-fill="go"] {
+  --fill: var(--go);
+}
+
+.verdict[data-fill="surface-2"] {
+  --fill: var(--surface-2);
+  color: var(--text);
+}
+
+.verdict[data-fill="neutral"] {
+  --fill: var(--surface-2);
+  color: var(--text);
+}
+
+.word {
+  min-width: 0;
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.word.machine {
+  font-size: var(--fs-object);
+}
+
+.aside {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}

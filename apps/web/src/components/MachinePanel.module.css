@@ -1,0 +1,58 @@
+.panel {
+  --lamp-on-color: var(--machine-text);
+  --lamp-faint-color: var(--text-faint);
+  --lamp-fail-text: var(--hold);
+  --lamp-quiet-text: var(--machine-text);
+  min-width: 0;
+  margin: 0;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+  line-height: 1.6;
+}
+
+.panel :focus-visible {
+  outline-color: var(--machine-text);
+}
+
+.caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--machine-bar);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  color: var(--machine-text);
+  white-space: nowrap;
+}
+
+.badge[data-tone="hold"] {
+  color: var(--hold);
+}
+
+.badge[data-tone="go"] {
+  color: var(--go);
+}
+
+.body {
+  margin: 0;
+  padding: 1rem;
+  overflow-x: auto;
+  font: inherit;
+}
+
+pre.body {
+  white-space: pre;
+}

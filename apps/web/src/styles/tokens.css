@@ -1,0 +1,68 @@
+/* One semantic token set, two themes, chosen by `data-theme` on <html>. Green means green gate,
+   proven, approved or merged; red means a red check, held, needs a human or failed. Neither is
+   used for anything else. Depth is a step of flat surface, never a shadow. */
+
+:root,
+:root[data-theme="paper"] {
+  --bg: #ffffff;
+  --surface: #f3f3f3;
+  --surface-2: #e3e3e3;
+  --line: #e3e3e3;
+  --text: #000000;
+  --text-quiet: #565656;
+  --text-faint: #8c8c8c;
+  --go-text: #0a7340;
+  --hold-text: #c22e17;
+  /* Boundary of form controls: needs 3:1 against --bg, which --line does not reach. */
+  --control-line: #565656;
+  color-scheme: light;
+}
+
+:root[data-theme="ink"] {
+  --bg: #000000;
+  --surface: #141414;
+  --surface-2: #262626;
+  --line: #3d3d3d;
+  --text: #ffffff;
+  --text-quiet: #cfcfcf;
+  --text-faint: #8c8c8c;
+  --go-text: #2fd47c;
+  --hold-text: #ff5a3c;
+  --control-line: #8c8c8c;
+  color-scheme: dark;
+}
+
+:root {
+  /* Theme-independent. */
+  --machine-bg: #141414;
+  --machine-bar: #262626;
+  --machine-text: #cfcfcf;
+  --go: #2fd47c;
+  --hold: #ff5a3c;
+  --on-signal: #000000;
+  --nav-bg: #000000;
+  --nav-text: #ffffff;
+  --nav-quiet: #cfcfcf;
+  --nav-line: #3d3d3d;
+  --nav-hover: #141414;
+
+  /* Type: the only sizes in the app. */
+  --fs-machine: 0.75rem;
+  --fs-meta: 0.8125rem;
+  --fs-card: 0.9375rem;
+  --fs-body: 1.0625rem;
+  --fs-object: 1.25rem;
+  --fs-view: 2rem;
+
+  --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --sidebar: 15rem;
+  --pad: clamp(20px, 3vw, 48px);
+  --target: 2.75rem;
+
+  /* Motion: only state changes animate. */
+  --lamp-ease: 120ms ease;
+  --verdict-ease: 420ms cubic-bezier(0.2, 0.7, 0.1, 1);
+  --move-ease: 180ms ease;
+}
