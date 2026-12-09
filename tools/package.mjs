@@ -81,7 +81,7 @@ cpSync(join(root, "plugins", "core"), join(out, "plugins", "core"), {
 cpSync(join(root, "packages", "engine", "migrations"), join(out, "migrations"), {
   recursive: true,
 });
-for (const name of ["README.md", "LICENSE", "LICENSE.md"]) {
+for (const name of ["README.md", "LICENSE", "LICENSE.md", "NOTICE"]) {
   if (existsSync(join(root, name))) cpSync(join(root, name), join(out, name));
 }
 
@@ -89,10 +89,13 @@ const manifest = {
   name: "fctry",
   version,
   description: "Local software factory: daemon, web UI, MCP server and CLI",
+  license: "Apache-2.0",
+  homepage: "https://alxbiermann.github.io/fctry/",
+  repository: { type: "git", url: "git+https://github.com/AlxBiermann/fctry.git" },
   type: "module",
   bin: { fctry: "bin/fctry.mjs" },
   engines: { node: rootPackage.engines?.node ?? ">=24.15" },
-  files: ["bin", "server", "public", "plugins", "migrations"],
+  files: ["bin", "server", "public", "plugins", "migrations", "NOTICE"],
 };
 writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 

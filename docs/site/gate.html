@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The gate: fctry docs</title>
+    <meta
+      name="description"
+      content="How fctry runs a project's checks from .fctry/gate.json on a task's worktree and what a red gate does to the task."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html" aria-current="page">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li>
+            <a href="#file"><code>.fctry/gate.json</code></a>
+          </li>
+          <li><a href="#example">An example</a></li>
+          <li><a href="#order">Order of checks</a></li>
+          <li><a href="#run">How a run works</a></li>
+          <li><a href="#report">The report</a></li>
+          <li><a href="#lamps">Lamps</a></li>
+          <li><a href="#red-rounds">Red rounds</a></li>
+          <li><a href="#main-checkout">Why the file is read from the main checkout</a></li>
+          <li><a href="#commands">Commands</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>The gate</h1>
+          <p class="doc__lead">
+            The gate runs a project's checks on a task's worktree, one after another, and ends in
+            one line: <code>gate: GREEN</code> or <code>gate: RED (&lt;ids&gt;)</code>. A Build task
+            moves on from Validating when the gate is green and every proof criterion is proven.
+          </p>
+        </header>
+
+        <section class="dsec" id="file" aria-labelledby="file-title">
+          <h2 id="file-title"><code>.fctry/gate.json</code></h2>
+          <p>
+            Each project keeps its checks in <code>.fctry/gate.json</code> at the root of its
+            repository. The file has these fields:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Field</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>schema</code></td>
+                  <td data-label="Value"><code>1</code></td>
+                  <td data-label="Meaning">The version of the file format.</td>
+                </tr>
+                <tr>
+                  <td><code>budgetSeconds</code></td>
+                  <td data-label="Value">A positive whole number, default <code>600</code></td>
+                  <td data-label="Meaning">The time the whole run may take.</td>
+                </tr>
+                <tr>
+                  <td><code>checks[].id</code></td>
+                  <td data-label="Value">A kebab-case id</td>
+                  <td data-label="Meaning">
+                    The name in the report. Unique; <code>proofs</code> and
+                    <code>gate-config</code> are reserved.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>checks[].run</code></td>
+                  <td data-label="Value">A shell command</td>
+                  <td data-label="Meaning">The check passes when it exits 0.</td>
+                </tr>
+                <tr>
+                  <td><code>checks[].fix</code></td>
+                  <td data-label="Value">Text, optional</td>
+                  <td data-label="Meaning">
+                    Printed as <code>fix: &lt;text&gt;</code> under a failed check.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>checks[].files</code></td>
+                  <td data-label="Value">
+                    A list of globs, optional, at least one; only <code>*</code>, <code>?</code> and
+                    <code>**</code>
+                  </td>
+                  <td data-label="Meaning">
+                    The check is skipped when no changed file of the task matches.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Without the file, the gate runs the checks of plugins and <code>proofs</code>. A file
+            that does not parse turns the run into one failed check, <code>gate-config</code>, whose
+            lines name each problem.
+          </p>
+        </section>
+
+        <section class="dsec" id="example" aria-labelledby="example-title">
+          <h2 id="example-title">An example</h2>
+          <p>The demo data of <code>tools/seed.mjs</code> uses this gate:</p>
+          <pre class="term-block"><code>{
+  "schema": 1,
+  "budgetSeconds": 1800,
+  "checks": [
+    {
+      "id": "lint",
+      "run": "! grep -rn 'console.log' src",
+      "fix": "Remove the console.log calls from src.",
+      "files": ["src/**"]
+    },
+    {
+      "id": "test",
+      "run": "node test/run.mjs",
+      "fix": "Run node test/run.mjs and fix the failing assertion."
+    },
+    {
+      "id": "e2e",
+      "run": "sh scripts/e2e.sh",
+      "fix": "Run sh scripts/e2e.sh and fix the failing flow.",
+      "files": ["e2e/**"]
+    }
+  ]
+}</code></pre>
+          <p>
+            The seeded task <code>B-4</code> left a <code>console.log</code> in
+            <code>src/retry.js</code>. Its gate:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry gate get B-4
+<span class="out">✖ lint
+src/retry.js:7:      console.log("retry attempt failed", n);
+fix: Remove the console.log calls from src.
+✔ test
+✔ e2e
+✔ proofs
+gate: RED (lint)</span></code></pre>
+          <p>
+            The task changed no file under <code>e2e/**</code>, so <code>e2e</code> was skipped. The
+            report shows a skipped check with <code>✔</code>; the run itself records it as
+            <code>skip</code> with the reason <code>no changed file matches</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="order" aria-labelledby="order-title">
+          <h2 id="order-title">Order of checks</h2>
+          <ol class="olist">
+            <li>The checks of <code>.fctry/gate.json</code>, in file order.</li>
+            <li>The checks of enabled plugins, named <code>&lt;pluginId&gt;:&lt;id&gt;</code>.</li>
+            <li>
+              <code>proofs</code>, always last. It runs every command criterion of the frozen spec
+              and fails a screenshot or video criterion that has no proof of its kind at the current
+              change key. A task without frozen criteria skips it.
+            </li>
+          </ol>
+        </section>
+
+        <section class="dsec" id="run" aria-labelledby="run-title">
+          <h2 id="run-title">How a run works</h2>
+          <p>A run starts in three ways:</p>
+          <ul class="rests">
+            <li>A task enters a stage that the system drives, such as Validating.</li>
+            <li>
+              A task in such a stage becomes active again after a pause or a human's decision.
+            </li>
+            <li><code>fctry gate run</code> asks for one.</li>
+          </ul>
+          <p>
+            A task has at most one run at a time. The checks run one after another in the task's
+            worktree, each through the shell, with standard output and standard error together.
+          </p>
+          <h3>Environment</h3>
+          <p>
+            A check gets the daemon's environment without its secrets, plus five variables. These
+            keys are removed: <code>GH_TOKEN</code>, <code>GITHUB_TOKEN</code>,
+            <code>NPM_TOKEN</code>, <code>SSH_AUTH_SOCK</code>, and every key that ends in
+            <code>_TOKEN</code>, <code>_SECRET</code> or <code>_PASSWORD</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Variable</th>
+                  <th scope="col">Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>NO_COLOR</code></td>
+                  <td data-label="Value"><code>1</code></td>
+                </tr>
+                <tr>
+                  <td><code>FORCE_COLOR</code></td>
+                  <td data-label="Value"><code>0</code></td>
+                </tr>
+                <tr>
+                  <td><code>CI</code></td>
+                  <td data-label="Value"><code>1</code></td>
+                </tr>
+                <tr>
+                  <td><code>FCTRY_GATE</code></td>
+                  <td data-label="Value"><code>1</code></td>
+                </tr>
+                <tr>
+                  <td><code>FCTRY_TASK</code></td>
+                  <td data-label="Value">The task id, for example <code>B-4</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Command criteria run with the same environment.</p>
+          <h3>Budget and output</h3>
+          <p>
+            The budget counts from the start of the run. When it runs out, the running check is
+            killed with every process it started, and it and every later check fail with
+            <code>not run: gate budget of &lt;n&gt; s exceeded</code>.
+          </p>
+          <p>
+            A failed check keeps its last 200 output lines, with colour codes removed. When the
+            daemon stops during a run, its next start fails the unfinished checks with
+            <code>not run: the daemon stopped during the run</code> and starts a new run for every
+            active task in a stage the system drives.
+          </p>
+        </section>
+
+        <section class="dsec" id="report" aria-labelledby="report-title">
+          <h2 id="report-title">The report</h2>
+          <p>Each finished run has a report in this form:</p>
+          <ul class="rests">
+            <li><code>✔ &lt;id&gt;</code> for a check that passed or was skipped.</li>
+            <li>
+              <code>✖ &lt;id&gt;</code> for a failed check, followed by its output lines and
+              <code>fix: &lt;text&gt;</code> when the check has a fix.
+            </li>
+            <li>
+              The last line: <code>gate: GREEN</code>, or <code>gate: RED (&lt;ids&gt;)</code>
+              with the failed checks in run order.
+            </li>
+          </ul>
+          <p>
+            The task of <a href="first-task.html#gate">Your first task</a> has one check,
+            <code>greeting</code>, and one command criterion. Before <code>hello.txt</code> exists,
+            both fail:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry gate get B-1 --wait
+<span class="out">✖ greeting
+grep: hello.txt: No such file or directory
+fix: Write a greeting into hello.txt
+✖ proofs
+P1 exited 2, expected 0
+fix: Make the failing criteria pass; attach screenshots and videos with proof_attach.
+gate: RED (greeting, proofs)</span></code></pre>
+          <p>After the agent writes the file and advances the task again:</p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry gate get B-1 --wait
+<span class="out">✔ greeting
+✔ proofs
+gate: GREEN</span></code></pre>
+        </section>
+
+        <section class="dsec" id="lamps" aria-labelledby="lamps-title">
+          <h2 id="lamps-title">Lamps</h2>
+          <p>
+            The web UI shows each check of a run as a lamp: on the cards of the board and on the
+            Gates tab of a task. A lamp is always named by a word as well as a colour.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Lamp</th>
+                  <th scope="col">Word</th>
+                  <th scope="col">Check status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>ok</code></td>
+                  <td data-label="Word">passed</td>
+                  <td data-label="Check status">
+                    <code>pass</code>. When the whole gate is green, every passed lamp turns green.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fail</code></td>
+                  <td data-label="Word">failed</td>
+                  <td data-label="Check status"><code>fail</code></td>
+                </tr>
+                <tr>
+                  <td><code>skip</code></td>
+                  <td data-label="Word">skipped</td>
+                  <td data-label="Check status"><code>skip</code></td>
+                </tr>
+                <tr>
+                  <td><code>wait</code></td>
+                  <td data-label="Word">waiting</td>
+                  <td data-label="Check status"><code>wait</code>: not started yet</td>
+                </tr>
+                <tr>
+                  <td><code>run</code></td>
+                  <td data-label="Word">running</td>
+                  <td data-label="Check status"><code>run</code>: running now</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>The run of <code>B-4</code> above, as lamps:</p>
+          <ul class="board">
+            <li data-s="fail">lint <span class="note">failed</span></li>
+            <li data-s="ok">test <span class="note">passed</span></li>
+            <li data-s="skip">e2e <span class="note">skipped</span></li>
+            <li data-s="ok">proofs <span class="note">passed</span></li>
+          </ul>
+          <p>
+            While a run is going, <code>fctry gate get</code> prints the running check instead of a
+            report, for example <code>Gate running: lint</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="red-rounds" aria-labelledby="red-rounds-title">
+          <h2 id="red-rounds-title">Red rounds</h2>
+          <p>
+            When a run ends on a task in a stage the system drives, the daemon decides. A green gate
+            whose forward guards pass moves the task on. In Build these guards are
+            <code>gate.green</code> and <code>proofs.complete</code>.
+          </p>
+          <p>
+            Anything else is a red round: the task goes back to its agent stage, Building, and its
+            count of red rounds goes up by one. A green gate held back by a failed guard counts as a
+            red round too. The task then stops and waits under
+            <a href="tasks.html#needs-you">Needs you</a> in two cases:
+          </p>
+          <dl class="terms">
+            <dt>3 red rounds</dt>
+            <dd>
+              <code>Gate is still red after 3 rounds: &lt;ids&gt;</code>. The limit is
+              <code>maxRedRounds</code> of the process; every built-in process sets 3.
+            </dd>
+            <dt>Unchanged report</dt>
+            <dd>
+              <code>Gate report did not change between rounds: &lt;ids&gt;</code>. The report is
+              compared with the previous red one after durations and clock times are removed.
+            </dd>
+          </dl>
+          <p>Feedback on a pull request and a human's <code>retry</code> start the count again.</p>
+        </section>
+
+        <section class="dsec" id="main-checkout" aria-labelledby="main-checkout-title">
+          <h2 id="main-checkout-title">Why the file is read from the main checkout</h2>
+          <p>
+            The gate reads <code>.fctry/gate.json</code> from the project's main checkout, never
+            from the task's worktree. A branch cannot loosen the gate that judges it: an agent that
+            deletes a check on its branch still meets the check.
+          </p>
+          <p>
+            Each run stores the sha256 of the file it read, and the commit and change key it ran on.
+          </p>
+        </section>
+
+        <section class="dsec" id="commands" aria-labelledby="commands-title">
+          <h2 id="commands-title">Commands</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry gate run</code></td>
+                  <td data-label="What it does">
+                    Run the gate on a task's worktree. While a run is going, returns that run
+                    instead of starting another.
+                  </td>
+                  <td data-label="For agents">Yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry gate get</code></td>
+                  <td data-label="What it does">
+                    Get a gate run (the latest unless run is given) and the earlier runs. With wait:
+                    true, waits for the running run to finish first.
+                  </td>
+                  <td data-label="For agents">Yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry gate config</code></td>
+                  <td data-label="What it does">
+                    Read a project's .fctry/gate.json from its main checkout.
+                  </td>
+                  <td data-label="For agents">No</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <code>fctry gate get --wait</code> waits at most 50 seconds. Before the first run it
+            prints <code>No gate has run. The gate starts when the task moves to Validating.</code>
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry gate config hello
+<span class="out">path      ~/src/hello/.fctry/gate.json
+exists    true
+config    {"schema":1,"budgetSeconds":600,"checks":[{"id":"greeting","run":"grep -q Hello hello.txt","fix":"Write a greeting into hello.txt"}]}
+problems  []</span></code></pre>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="specs.html"><span>Previous</span> Specs and proof criteria</a>
+          <a href="review.html"><span>Next</span> Independent review</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

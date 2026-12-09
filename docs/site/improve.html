@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Corrections and stats: fctry docs</title>
+    <meta
+      name="description"
+      content="How fctry turns corrected mistakes into classes and enforcers, records errors, and measures the flow of work."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html" aria-current="page">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#corrections">Corrections</a></li>
+          <li><a href="#classes">Classes</a></li>
+          <li><a href="#enforce">From class to enforcer</a></li>
+          <li><a href="#errors">Errors</a></li>
+          <li><a href="#stats">Stats</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Corrections and stats</h1>
+          <p class="doc__lead">
+            fctry records each mistake that a reviewer or a human corrected. Corrections with the
+            same class form a pattern, and a class that recurs becomes a task that ends with an
+            enforcer. Stats show how work flows through the processes.
+          </p>
+        </header>
+
+        <section class="dsec" id="corrections" aria-labelledby="corrections-title">
+          <h2 id="corrections-title">Corrections</h2>
+          <p>
+            A correction is one corrected mistake. It has a source, a note and a class, and it names
+            a project and a task where it has them. The daemon records three kinds by itself, all
+            with the class <code>unclassified</code>:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Source</th>
+                  <th scope="col">Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>A reviewer submits a round</td>
+                  <td data-label="Source">
+                    <code>task:&lt;id&gt;/review:&lt;round&gt;/&lt;finding&gt;</code>, one per
+                    blocker or major finding
+                  </td>
+                  <td data-label="Note">The finding's summary</td>
+                </tr>
+                <tr>
+                  <td>A task needs a human</td>
+                  <td data-label="Source"><code>task:&lt;id&gt;/escalation</code></td>
+                  <td data-label="Note">The reason it stopped</td>
+                </tr>
+                <tr>
+                  <td>A human resolves a task with a note</td>
+                  <td data-label="Source"><code>task:&lt;id&gt;/human</code></td>
+                  <td data-label="Note">The note</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Anyone can add a correction with <code>fctry correction add</code>:
+            <code>--source</code> and <code>--note</code> are required, <code>--project</code>,
+            <code>--task</code> and <code>--class</code> are optional, and the source is free text.
+          </p>
+        </section>
+
+        <section class="dsec" id="classes" aria-labelledby="classes-title">
+          <h2 id="classes-title">Classes</h2>
+          <p>
+            A class names the rule a mistake broke, in kebab-case, such as
+            <code>missing-test</code>. Two classes have fixed meanings: <code>unclassified</code> is
+            a correction nobody has classified yet, and <code>dismissed</code> drops a correction
+            from the classes.
+          </p>
+          <p>
+            The Improve page of the web UI lists every class with its occurrences, the number of
+            distinct tasks, its enforcer and its improve task. Below it, each unclassified
+            correction has a class field with <code>Classify</code> and <code>Dismiss</code>. From
+            the CLI, <code>fctry correction classify &lt;id&gt; --class &lt;class&gt;</code> does
+            the same, and <code>fctry correction report</code> prints the classes. The report's
+            <code>due</code> list holds the classes seen in at least two distinct tasks that have no
+            enforcer yet.
+          </p>
+        </section>
+
+        <section class="dsec" id="enforce" aria-labelledby="enforce-title">
+          <h2 id="enforce-title">From class to enforcer</h2>
+          <p>
+            When a correction is added or classified, the daemon checks its class. A class with
+            corrections on two distinct tasks, no enforcer and no open improve task gets a new task
+            in the Improve process. The task is titled <code>Enforce: &lt;class&gt;</code>, starts
+            in Proposed, and belongs to the project with the most corrections of the class. Its
+            ticket lists the corrections.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry correction classify 58fc7c5d-fa71-4410-8cb4-9f30a6e2576a --class undocumented-default
+<span class="out">id         58fc7c5d-fa71-4410-8cb4-9f30a6e2576a
+date       2026-12-08T11:18:13.048Z
+projectId  aletha
+taskId     B-13
+class      undocumented-default
+source     task:B-13/review:1/R1-F1
+note       The default is not documented.
+rule</span>
+<span class="prompt">$ </span>fctry task get I-6
+<span class="out">id                  I-6
+project_id          storefront
+kind                maintain
+process_id          core/improve
+stage               proposed
+status              active
+title               Enforce: undocumented-default
+…</span></code></pre>
+          <p>
+            The Improve process belongs to the Maintain area. Its task ids start with
+            <code>I</code>, and each task works in its own worktree on a branch.
+          </p>
+          <ol class="flow">
+            <li><span>Proposed</span></li>
+            <li><span>Working</span></li>
+            <li class="flow__gate"><span>Validating</span></li>
+            <li><span>Enforced</span></li>
+          </ol>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Proposed to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Working to Validating</td>
+                  <td data-label="Guards"><code>worktree.present</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Enforced</td>
+                  <td data-label="Guards"><code>gate.green</code> <code>correction.ruled</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Proposed is a human stage: the task waits there until someone starts it.
+            <code>fctry task start &lt;id&gt;</code> creates the worktree and moves the task to
+            Working. In Working, the agent follows the skill <code>core/improve</code>: it states
+            the rule the corrections broke and picks the lowest layer that can hold it, in this
+            order: architecture, types, lint, test, gate check, skill text. It shows that the
+            enforcer fails on the earlier mistake and passes on the current tree, commits it, and
+            records it with
+            <code>fctry correction rule &lt;class&gt; --rule &lt;enforcer&gt;</code>.
+          </p>
+          <p>
+            The task reaches Enforced only when the gate is green and the class has an enforcer
+            (<code>correction.ruled</code>). A red gate sends it back to Working, and
+            <a href="gate.html#red-rounds">red rounds</a> count as in Build. Later corrections of a
+            class with an enforcer carry that enforcer, and the class gets no further improve task.
+          </p>
+        </section>
+
+        <section class="dsec" id="errors" aria-labelledby="errors-title">
+          <h2 id="errors-title">Errors</h2>
+          <p>
+            An error is a failure that stopped work. Agents report one with
+            <code>fctry error report</code> (<code>--message</code>, optionally
+            <code>--task</code> and <code>--detail</code>); its source is the caller, such as
+            <code>agent</code>. The daemon records its own failures with the source that failed:
+            <code>gate</code>, <code>herdr</code>, <code>daemon</code>,
+            <code>plugin:&lt;id&gt;</code> or <code>module:&lt;name&gt;</code>.
+          </p>
+          <p>
+            The Errors section of the Improve page lists open errors with
+            <code>Show detail</code> and <code>Mark resolved</code>.
+            <code>fctry error list</code> prints open errors, and
+            <code>fctry error resolve &lt;id&gt;</code> resolves one. Over MCP, agents can report
+            errors but cannot list or resolve them.
+          </p>
+        </section>
+
+        <section class="dsec" id="stats" aria-labelledby="stats-title">
+          <h2 id="stats-title">Stats</h2>
+          <p>
+            The Stats page of the web UI and <code>fctry stats get</code> show flow statistics for
+            one project or all of them. The period is a number of whole UTC days ending today: 30 by
+            default, 7, 30 or 90 in the web UI, and any number with <code>--days</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Figure</th>
+                  <th scope="col">Definition</th>
+                  <th scope="col">Counted over</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Finished tasks</td>
+                  <td data-label="Definition">
+                    Tasks with status <code>done</code> that finished in the period, per day.
+                  </td>
+                  <td data-label="Counted over">Always shown</td>
+                </tr>
+                <tr>
+                  <td>Lead time</td>
+                  <td data-label="Definition">
+                    Per process, the 50th and 90th percentile of the hours from start to finish.
+                  </td>
+                  <td data-label="Counted over">Finished tasks of the process</td>
+                </tr>
+                <tr>
+                  <td>Time per stage</td>
+                  <td data-label="Definition">
+                    Per process and stage, the median hours a task spent in the stage.
+                  </td>
+                  <td data-label="Counted over">Stage changes in the period</td>
+                </tr>
+                <tr>
+                  <td>Red rate per gate check</td>
+                  <td data-label="Definition">
+                    Per check, the share of gate runs in which the check failed.
+                  </td>
+                  <td data-label="Counted over">Gate runs that finished in the period</td>
+                </tr>
+                <tr>
+                  <td>First-pass review rate</td>
+                  <td data-label="Definition">
+                    The share of build tasks whose first review round approved.
+                  </td>
+                  <td data-label="Counted over">
+                    Build tasks whose first review falls in the period
+                  </td>
+                </tr>
+                <tr>
+                  <td>Escalation rate</td>
+                  <td data-label="Definition">
+                    The share of tasks that needed a human at least once.
+                  </td>
+                  <td data-label="Counted over">Tasks started in the period</td>
+                </tr>
+                <tr>
+                  <td>Proof coverage</td>
+                  <td data-label="Definition">
+                    The share of frozen criteria with a passing proof at the change the task
+                    finished with: the change key of its last gate run.
+                  </td>
+                  <td data-label="Counted over">Frozen criteria of finished tasks</td>
+                </tr>
+                <tr>
+                  <td>Mean fix rounds of finished build tasks</td>
+                  <td data-label="Definition">
+                    The mean number of review rounds that requested changes.
+                  </td>
+                  <td data-label="Counted over">Finished build tasks</td>
+                </tr>
+                <tr>
+                  <td>Pauses per finished task</td>
+                  <td data-label="Definition">The mean number of pauses.</td>
+                  <td data-label="Counted over">Finished tasks</td>
+                </tr>
+                <tr>
+                  <td>Median paused duration</td>
+                  <td data-label="Definition">
+                    The median hours from a pause to the next continue or cancel.
+                  </td>
+                  <td data-label="Counted over">Pauses that ended in the period</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="callout">
+            A figure counted over fewer than 5 items is not measured. <code>stats get</code> returns
+            <code>null</code> for it, and the web UI leaves the cell empty and marks it not
+            measured. It never shows a zero in its place.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="review.html"><span>Previous</span> Independent review</a>
+          <a href="cli.html"><span>Next</span> CLI</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

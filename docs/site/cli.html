@@ -1,0 +1,1147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CLI: fctry docs</title>
+    <meta
+      name="description"
+      content="Every fctry command: the daemon commands, the conventions of the CLI and each registry command with its description."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html" aria-current="page">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#running">Running the CLI</a></li>
+          <li><a href="#daemon">Daemon</a></li>
+          <li><a href="#setup">Agent setup</a></li>
+          <li><a href="#conventions">Conventions</a></li>
+          <li><a href="#project">Projects</a></li>
+          <li><a href="#task">Tasks</a></li>
+          <li><a href="#spec">Specs and decisions</a></li>
+          <li><a href="#gate">Gate</a></li>
+          <li><a href="#proof">Proofs</a></li>
+          <li><a href="#review">Review, feedback and pull requests</a></li>
+          <li><a href="#diff">Diffs</a></li>
+          <li><a href="#plugin">Plugins</a></li>
+          <li><a href="#skill">Skills</a></li>
+          <li><a href="#correction">Corrections and errors</a></li>
+          <li><a href="#views">Views</a></li>
+          <li><a href="#herdr">herdr</a></li>
+          <li><a href="#settings">Settings</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>CLI</h1>
+          <p class="doc__lead">
+            Every command of <code>fctry --help</code>. A few commands start, stop and check the
+            daemon. Every other command is a command of the daemon's registry, called as
+            <code>fctry &lt;group&gt; &lt;verb&gt;</code>.
+          </p>
+          <p class="doc__note">
+            The tables quote each command's description from the registry. <em>For agents</em> says
+            whether agents reach the command as an MCP tool. <em>Humans only</em> says whether the
+            daemon refuses it from any caller but the web UI and the CLI.
+          </p>
+        </header>
+
+        <section class="dsec" id="running" aria-labelledby="running-title">
+          <h2 id="running-title">Running the CLI</h2>
+          <p>
+            The CLI is the command <code>fctry</code> of the packaged install, described in
+            <a href="install.html#package">A fctry command in every directory</a>. In a checkout,
+            <code>pnpm fctry …</code> runs the same CLI: the root script is
+            <code>node packages/cli/src/bin.ts</code>.
+          </p>
+          <p>
+            <code>fctry --help</code> lists the commands and the groups.
+            <code>fctry &lt;group&gt; &lt;verb&gt; --help</code> prints the description and the
+            options of one command.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry --help
+<span class="prompt">$ </span>fctry gate get --help</code></pre>
+        </section>
+
+        <section class="dsec" id="daemon" aria-labelledby="daemon-title">
+          <h2 id="daemon-title">Daemon</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry up</code></td>
+                  <td data-label="What it does">
+                    Start the daemon (when it is not running) and open the web UI
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry down</code></td>
+                  <td data-label="What it does">Stop the daemon</td>
+                </tr>
+                <tr>
+                  <td><code>fctry status</code></td>
+                  <td data-label="What it does">
+                    Print the daemon's URL, or exit 3 when it is not running
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry open</code></td>
+                  <td data-label="What it does">Open the web UI in the browser</td>
+                </tr>
+                <tr>
+                  <td><code>fctry doctor</code></td>
+                  <td data-label="What it does">
+                    Check Node, git, the daemon, herdr and each project's gate file
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <code>fctry up</code> prints the daemon's URL. It opens the browser only when it started
+            the daemon; <code>--no-open</code> leaves the browser closed.
+            <code>--port &lt;n&gt;</code> saves the port to <code>config.json</code> and, when the
+            daemon is not running, starts it on that port. <code>fctry status</code> never starts
+            the daemon. <code>fctry doctor</code> prints one line per check and exits 1 when a check
+            fails.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
+<span class="out">http://127.0.0.1:4780</span>
+<span class="prompt">$ </span>fctry doctor
+<span class="out">✔ node 24.23.0
+✔ git version 2.54.0 (Apple Git-157)
+✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 31554)
+✔ herdr 0.9.3</span></code></pre>
+        </section>
+
+        <section class="dsec" id="setup" aria-labelledby="setup-title">
+          <h2 id="setup-title">Agent setup</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry mcp</code></td>
+                  <td data-label="What it does">Serve the fctry MCP server over stdio</td>
+                </tr>
+                <tr>
+                  <td><code>fctry mcp config</code></td>
+                  <td data-label="What it does">Print the HTTP and stdio MCP config snippets</td>
+                </tr>
+                <tr>
+                  <td><code>fctry skills install --harness &lt;harness&gt;</code></td>
+                  <td data-label="What it does">
+                    Write the entry skills and the MCP config for a harness
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The harness is <code>claude</code> or <code>agents</code>.
+            <a href="mcp.html#connect">Connect</a> shows both MCP snippets,
+            <a href="mcp.html#claude">Claude Code</a> and
+            <a href="mcp.html#agents">Other agents</a> show what <code>skills install</code> writes.
+          </p>
+        </section>
+
+        <section class="dsec" id="conventions" aria-labelledby="conventions-title">
+          <h2 id="conventions-title">Conventions</h2>
+          <h3>Arguments and options</h3>
+          <p>
+            Each key of a command's input is an option: <code>sessionId</code> becomes
+            <code>--session-id</code>. Some keys are positional arguments instead, such as the task
+            id in <code>fctry task start B-1</code>; the tables show them in angle brackets. A
+            boolean option is a bare flag, such as <code>--wait</code>. An option that takes a list
+            is repeated. An option whose value is an object takes JSON.
+          </p>
+          <p>
+            A value that starts with <code>@</code> is read from that file, relative to the current
+            directory: <code>--spec @spec.md</code>. Paths on your machine are made absolute before
+            they reach the daemon: the path of <code>project add</code>, <code>plugin add</code>,
+            <code>plugin validate</code> and <code>proof attach</code>, and the
+            <code>--cwd</code> of <code>task start</code> and <code>task pause</code>.
+          </p>
+          <h3>JSON input</h3>
+          <p>
+            <code>--json</code> takes the whole input as a JSON object, from the command line, from
+            a file with <code>@file</code>, or from standard input with <code>-</code>. Positional
+            arguments and options override the keys of that object.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry review submit B-1 --json @findings.json</code></pre>
+          <h3>Output</h3>
+          <p>
+            On a terminal a command prints text, otherwise JSON. <code>--output json</code> or
+            <code>--output text</code> forces one. In text, a command prints its own format where it
+            has one, a table for a list of records, and one line per key otherwise.
+          </p>
+          <h3>Exit codes</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>0</code></td>
+                  <td data-label="Meaning">The command succeeded.</td>
+                </tr>
+                <tr>
+                  <td><code>1</code></td>
+                  <td data-label="Meaning">
+                    The command failed. Standard error shows
+                    <code>&lt;code&gt;: &lt;message&gt;</code> and the reasons.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>2</code></td>
+                  <td data-label="Meaning">
+                    Usage error: an unknown option, a missing positional argument or a value of the
+                    wrong kind.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>3</code></td>
+                  <td data-label="Meaning">The daemon is not running or does not answer.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task get
+<span class="out">error: missing required argument 'id'</span>
+<span class="prompt">$ </span>fctry task get B-99
+<span class="out">not_found: Task B-99 not found</span></code></pre>
+          <h3>The daemon starts itself</h3>
+          <p>
+            A registry command, <code>fctry open</code> and <code>fctry mcp</code> look for the
+            daemon first: the one named in <code>~/.fctry/run/daemon.json</code>, else one on the
+            configured port. When none answers, they start it on the configured port and wait up to
+            15 seconds for it. With <code>FCTRY_NO_AUTOSTART=1</code> they exit 3 instead.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>FCTRY_NO_AUTOSTART=1 fctry task list
+<span class="out">The fctry daemon is not running. Start it with "fctry up".</span></code></pre>
+          <h3>Humans and agents</h3>
+          <p>
+            The CLI calls the daemon as the actor <code>cli</code>, and the daemon counts
+            <code>cli</code> and <code>ui</code> as humans. Agents call through MCP as the actor
+            <code>agent</code> and see only the commands marked for agents. A humans-only command
+            called by an agent fails with <code>forbidden_actor</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="project" aria-labelledby="project-title">
+          <h2 id="project-title">Projects</h2>
+          <p>
+            A project is a git repository that fctry knows. fctry never changes the repository when
+            it removes a project.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry project list</code></td>
+                  <td data-label="What it does">List the projects with their task counts.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry project add &lt;path&gt;</code></td>
+                  <td data-label="What it does">
+                    Add a git repository as a project. The id defaults to the directory name as a
+                    slug, the default branch to the repository's.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry project get &lt;id&gt;</code></td>
+                  <td data-label="What it does">Get one project.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry project update &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Change a project's name, default branch, harness or settings.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry project remove &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Remove a project and its tasks from fctry. Refused while it has active, paused
+                    or escalated tasks. The repository is never touched.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="task" aria-labelledby="task-title">
+          <h2 id="task-title">Tasks</h2>
+          <p>
+            A task moves through the stages of its process.
+            <a href="tasks.html#pause">Pause with a handover</a> and
+            <a href="tasks.html#needs-you">Needs you</a> explain pause, continue and resolve.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry task create</code></td>
+                  <td data-label="What it does">
+                    Create a task in a project. Idempotent per ticket: a ticket whose source and
+                    externalId already exist on a task that is not cancelled returns that task with
+                    existed: true.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task import</code></td>
+                  <td data-label="What it does">
+                    Create several tasks in a project, with the same idempotence as task.create.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task list</code></td>
+                  <td data-label="What it does">
+                    List tasks, filtered by project, kind, process, stage or status.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task get &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Get a task with its process, sessions, handovers, feedback, events and latest
+                    gate.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task start &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Start work on a task: leaves a human-driven first stage, creates the worktree
+                    when the process wants one, opens a session and returns the brief.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task advance &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Move a task to the next stage. Without to, the first transition whose guards
+                    pass; with to, that transition or guard_failed with every failed reason.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task pause &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Pause a task with a handover for the next agent. The task is found by id, else
+                    by the worktree containing cwd.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task continue &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Continue a paused task (or an active one whose agent disappeared) and return the
+                    brief with the latest handover.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task wait &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Wait until the task has events after sinceEvent and return them; an empty list
+                    at the timeout (at most 50000 ms).
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task update &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Change a task's title, priority, ticket, input or worktree fields.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task note &lt;id&gt;</code></td>
+                  <td data-label="What it does">Add a note to a task's activity.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task resolve &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Resolve a task that needs a human: retry sends it back to its agent stage,
+                    override advances past the guards, cancel cancels it.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task cancel &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Cancel a task. Its worktree is removed when clean; the branch stays.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="spec" aria-labelledby="spec-title">
+          <h2 id="spec-title">Specs and decisions</h2>
+          <p>
+            A spec holds the proof criteria of a task;
+            <a href="specs.html#freeze">Freezing</a> explains when they freeze. Decisions record
+            what a refine interview resolved.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry spec get &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Get a task's spec, whether it is valid, its parsed criteria and its freeze
+                    state.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry spec set &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Replace a task's spec Markdown. After freezing, a different Proof criteria
+                    section is refused unless a human passes criteriaChanged with the reason.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry spec freeze &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Freeze a task's proof criteria (sha256 of the Proof criteria section).
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry decision add &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Record a resolved question of a refine interview: a decision, a glossary term,
+                    or an ADR with its path as ref.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry decision list &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    List a task's decisions, terms and ADRs, newest first.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="gate" aria-labelledby="gate-title">
+          <h2 id="gate-title">Gate</h2>
+          <p>
+            The gate runs the checks of <code>.fctry/gate.json</code> on a task's worktree.
+            <a href="gate.html#report">The report</a> shows what <code>gate get</code> prints.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry gate run &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Run the gate on a task's worktree. While a run is going, returns that run
+                    instead of starting another.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry gate get &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Get a gate run (the latest unless run is given) and the earlier runs. With wait:
+                    true, waits for the running run to finish first.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry gate config &lt;project&gt;</code></td>
+                  <td data-label="What it does">
+                    Read a project's .fctry/gate.json from its main checkout.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="proof" aria-labelledby="proof-title">
+          <h2 id="proof-title">Proofs</h2>
+          <p>
+            A proof shows that a frozen criterion holds.
+            <a href="specs.html#proofs">Proofs</a> lists the kinds.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry proof run &lt;id&gt; &lt;criterion&gt;</code></td>
+                  <td data-label="What it does">
+                    Run one frozen command criterion in the task's worktree, store its transcript
+                    and the proof.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof attach &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Attach a screenshot (png, jpg, jpeg, webp, gif) or video (mp4, webm, mov) of at
+                    most 200 MB as proof, optionally for a criterion.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof list &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    List a task's frozen criteria, its proofs and the current change key.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="review" aria-labelledby="review-title">
+          <h2 id="review-title">Review, feedback and pull requests</h2>
+          <p>
+            A reviewer session submits rounds of findings, and the author answers them.
+            <a href="review.html#answers">Answering a finding</a> shows the three answers.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry review submit &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Submit a review round from a reviewer session. changes-requested needs at least
+                    one finding; approve must not carry a blocker or major.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry review resolve &lt;id&gt; &lt;finding&gt;</code></td>
+                  <td data-label="What it does">
+                    Answer a finding with "fixed", "ticket:&lt;ref&gt;" or "wontfix:
+                    &lt;reason&gt;".
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry review get &lt;id&gt;</code></td>
+                  <td data-label="What it does">Get every review round of a task, newest first.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry review select &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Choose which findings of a pull request review are posted.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry feedback add &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Bring feedback in (PR review comments, CI notes). On a task in its PR stage this
+                    sends it back to building and restarts its rounds.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry feedback resolve &lt;id&gt; &lt;feedback&gt;</code></td>
+                  <td data-label="What it does">Mark one feedback item of a task as addressed.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry pr set &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Report a task's pull request: number, url, state and optionally CI state and
+                    open comment count. State merged finishes the task when its process allows.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="diff" aria-labelledby="diff-title">
+          <h2 id="diff-title">Diffs</h2>
+          <p>The web UI shows a task's changes with these commands.</p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry diff files &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    List the files a task changed against its merge base, with line counts.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry diff file &lt;id&gt; &lt;path&gt;</code></td>
+                  <td data-label="What it does">
+                    Get the unified diff of one changed file of a task.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="plugin" aria-labelledby="plugin-title">
+          <h2 id="plugin-title">Plugins</h2>
+          <p>
+            A plugin adds processes, skills, gate checks, actions or code.
+            <a href="plugins.html#trust">Approval</a> explains which plugins need a human.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry plugin list</code></td>
+                  <td data-label="What it does">List the plugins with scope, version and state.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin get &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Get a plugin with its manifest and its files with sizes and sha256.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin add &lt;path&gt;</code></td>
+                  <td data-label="What it does">
+                    Register a plugin directory, globally or for one project. It starts disabled.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin scaffold &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Write a working plugin skeleton (manifest and one skill, plus a process,
+                    server.mjs or ui.mjs per with).
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin validate &lt;path&gt;</code></td>
+                  <td data-label="What it does">
+                    Check a plugin directory: manifest, files, skills, processes, prefixes and tags.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin enable &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Enable a plugin. A plugin that runs code in the daemon or changes a process
+                    needs a human's approval first.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin disable &lt;id&gt;</code></td>
+                  <td data-label="What it does">Disable a plugin and drop its registrations.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin reload &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Drop a plugin's registrations and load it again. Without id, rescan every plugin
+                    location (project plugins included) and reload all.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin remove &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Unregister a plugin. The built-in core plugin cannot be removed.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>fctry plugin action &lt;plugin&gt; &lt;action&gt; &lt;task&gt;</code>
+                  </td>
+                  <td data-label="What it does">
+                    Run a plugin action on a task. Actions run only for a human caller.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin approve &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Approve a plugin that runs code in the daemon or changes a process, and enable
+                    it.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="skill" aria-labelledby="skill-title">
+          <h2 id="skill-title">Skills</h2>
+          <p>
+            Skills are the instructions an agent reads for each stage.
+            <a href="mcp.html#skills">Skills</a> lists them.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry skill list</code></td>
+                  <td data-label="What it does">List the skills of the enabled plugins.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry skill read &lt;uri&gt;</code></td>
+                  <td data-label="What it does">
+                    Read a skill file by URI, for example skill://core/build/SKILL.md.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="correction" aria-labelledby="correction-title">
+          <h2 id="correction-title">Corrections and errors</h2>
+          <p>
+            <a href="improve.html#corrections">Corrections</a> and
+            <a href="improve.html#errors">Errors</a> explain both records.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry correction add</code></td>
+                  <td data-label="What it does">
+                    Record a corrected mistake; without class it is unclassified.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry correction list</code></td>
+                  <td data-label="What it does">List corrections, filtered by project or class.</td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry correction classify &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Give a correction its class (kebab-case; dismissed drops it).
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry correction report</code></td>
+                  <td data-label="What it does">
+                    List the correction classes; due holds those with at least two distinct tasks
+                    and no rule.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry correction rule &lt;class&gt;</code></td>
+                  <td data-label="What it does">
+                    Record the enforcer that now holds a correction class.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry error report</code></td>
+                  <td data-label="What it does">
+                    Report an error that stopped work, optionally on a task.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry error list</code></td>
+                  <td data-label="What it does">List errors, open ones by default.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry error resolve &lt;id&gt;</code></td>
+                  <td data-label="What it does">Mark an error as resolved.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="views" aria-labelledby="views-title">
+          <h2 id="views-title">Views</h2>
+          <p>
+            The web UI builds Home and the boards from <code>dashboard get</code> and
+            <code>board get</code>. <a href="improve.html#stats">Stats</a> defines each figure of
+            <code>stats get</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry dashboard get</code></td>
+                  <td data-label="What it does">
+                    Home: what needs the human, tasks in flight per project and area, the last 7
+                    days.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry board get &lt;area&gt;</code></td>
+                  <td data-label="What it does">
+                    One area's board: the columns of the selected process with their cards.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry stats get</code></td>
+                  <td data-label="What it does">
+                    Flow statistics over the last days (default 30): throughput, lead time, stage
+                    time, review, escalation, gate and proof rates.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="herdr" aria-labelledby="herdr-title">
+          <h2 id="herdr-title">herdr</h2>
+          <p>
+            herdr is optional: it launches and watches agents in terminal workspaces.
+            <a href="files.html#herdr">herdr</a> describes the setup.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry herdr status</code></td>
+                  <td data-label="What it does">Whether herdr is on PATH and enabled.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry herdr launch &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Launch an agent for a task in a new herdr workspace with a launcher's prompt
+                    (default start); a live agent only gets the prompt.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry herdr focus &lt;id&gt;</code></td>
+                  <td data-label="What it does">Focus the herdr workspace of a task's agent.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <p>
+            <a href="files.html#config"><code>config.json</code></a> lists the settings.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry settings get</code></td>
+                  <td data-label="What it does">
+                    Read the daemon settings, its home, version and skills root.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry settings set</code></td>
+                  <td data-label="What it does">
+                    Change the port, the herdr toggle or the launchers in config.json.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="improve.html"><span>Previous</span> Corrections and stats</a>
+          <a href="mcp.html"><span>Next</span> MCP and skills</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

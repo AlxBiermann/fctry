@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Independent review: fctry docs</title>
+    <meta
+      name="description"
+      content="How a reviewer session reviews a change, how findings are answered, and how pull requests of others are reviewed."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html" aria-current="page">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#reviewer">Who reviews</a></li>
+          <li><a href="#findings">Findings and severities</a></li>
+          <li><a href="#verdicts">Verdicts</a></li>
+          <li><a href="#answers">Answering a finding</a></li>
+          <li><a href="#fix-rounds">Fix rounds</a></li>
+          <li><a href="#feedback">Feedback on the pull request</a></li>
+          <li><a href="#others">Reviewing pull requests of others</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Independent review</h1>
+          <p class="doc__lead">
+            After a green gate, a second session reviews the change. The reviewer reports findings
+            and a verdict; the author answers each finding. A Build task reaches its pull request
+            only with an approving review of the current change.
+          </p>
+        </header>
+
+        <section class="dsec" id="reviewer" aria-labelledby="reviewer-title">
+          <h2 id="reviewer-title">Who reviews</h2>
+          <p>
+            Reviewing is a stage with the role <code>reviewer</code>. <code>fctry task start</code>
+            in that stage opens a reviewer session and hands it the skill
+            <code>skill://core/review/SKILL.md</code>. The skill has the session read the ticket,
+            the spec, the diff, the gate report and the earlier rounds, and answer a checklist
+            against the diff. The session changes nothing.
+          </p>
+          <p>
+            <code>fctry review submit</code> accepts a review only from an open reviewer session of
+            the task that was started after the task entered its current stage. Any other session
+            gets <code>forbidden_actor</code>:
+          </p>
+          <p class="callout"><code>The author does not review its own work</code></p>
+          <p>
+            The daemon tells sessions apart, not agents. The review skill tells an agent that wrote
+            or helped write the change to stop.
+          </p>
+        </section>
+
+        <section class="dsec" id="findings" aria-labelledby="findings-title">
+          <h2 id="findings-title">Findings and severities</h2>
+          <p>
+            A finding names one defect: <code>severity</code>, <code>file</code>,
+            <code>line</code> (or <code>null</code>) and a one-sentence <code>summary</code> that
+            names the defect and the fix. Each finding gets the id
+            <code>R&lt;round&gt;-F&lt;n&gt;</code>, such as <code>R1-F2</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Severity</th>
+                  <th scope="col">Meaning in the review skill</th>
+                  <th scope="col">Must be answered</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>blocker</code></td>
+                  <td data-label="Meaning in the review skill">
+                    Must not merge: a security hole, data loss, a gate or guard that can be
+                    bypassed, a proof that does not prove its claim.
+                  </td>
+                  <td data-label="Must be answered">Yes</td>
+                </tr>
+                <tr>
+                  <td><code>major</code></td>
+                  <td data-label="Meaning in the review skill">
+                    Wrong behaviour, a spec requirement not met, a missing rejecting test for new
+                    logic, a change outside the scope.
+                  </td>
+                  <td data-label="Must be answered">Yes</td>
+                </tr>
+                <tr>
+                  <td><code>minor</code></td>
+                  <td data-label="Meaning in the review skill">
+                    A real but small defect, or a maintainability problem.
+                  </td>
+                  <td data-label="Must be answered">No</td>
+                </tr>
+                <tr>
+                  <td><code>nit</code></td>
+                  <td data-label="Meaning in the review skill">Style or wording.</td>
+                  <td data-label="Must be answered">No</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="verdicts" aria-labelledby="verdicts-title">
+          <h2 id="verdicts-title">Verdicts</h2>
+          <dl class="terms">
+            <dt><code>approve</code></dt>
+            <dd>
+              Must not carry a <code>blocker</code> or <code>major</code> finding.
+              <code>minor</code> and <code>nit</code> findings may come along.
+            </dd>
+            <dt><code>changes-requested</code></dt>
+            <dd>Needs at least one finding.</dd>
+          </dl>
+          <p>
+            A verdict is stored with the change key the reviewer saw. The guard
+            <code>review.approved</code> holds when the latest round approves, was made at the
+            current change key, and every <code>blocker</code> and <code>major</code> finding of
+            every round has an answer.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry review submit B-1 --json @findings.json
+<span class="out">id         354aedbc-12da-4734-ac66-8453ae7ee963
+taskId     B-1
+round      1
+sessionId  19f622ef-b043-4c34-bb8d-5bd7122d6d9f
+reviewer   cli
+verdict    changes-requested
+changeKey  e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
+findings   [{"severity":"minor","file":"hello.txt","line":1,"summary":"End the greeting with a full stop.","id":"R1-F1","resolution":null,"post":null}]
+createdAt  2026-12-09T21:13:50.997Z</span></code></pre>
+          <p>
+            The daemon moves the task itself. <code>changes-requested</code> sends a Build task back
+            to Building for a fix round. <code>approve</code> moves it to PR once
+            <code>review.approved</code> holds. When an approval waits for an earlier finding,
+            answering that finding moves the task.
+          </p>
+        </section>
+
+        <section class="dsec" id="answers" aria-labelledby="answers-title">
+          <h2 id="answers-title">Answering a finding</h2>
+          <p>
+            In the fix round, the author finds the open findings in its brief and answers each with
+            <code>fctry review resolve</code>. An answer takes one of three forms:
+          </p>
+          <dl class="terms">
+            <dt><code>fixed</code></dt>
+            <dd>The change fixes it.</dd>
+            <dt><code>ticket:&lt;ref&gt;</code></dt>
+            <dd>It becomes separate work, recorded under that reference.</dd>
+            <dt><code>wontfix: &lt;reason&gt;</code></dt>
+            <dd>It stays as it is, for the reason given.</dd>
+          </dl>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry review resolve B-1 R1-F1 --resolution fixed
+<span class="out">severity    minor
+file        hello.txt
+line        1
+summary     End the greeting with a full stop.
+id          R1-F1
+resolution  fixed
+post</span></code></pre>
+          <p>
+            The next reviewer checks that a <code>fixed</code> answer really fixed the defect, and
+            reports it again as a new finding when it did not. The review skill forbids the reviewer
+            to answer findings itself.
+          </p>
+        </section>
+
+        <section class="dsec" id="fix-rounds" aria-labelledby="fix-rounds-title">
+          <h2 id="fix-rounds-title">Fix rounds</h2>
+          <p>
+            Each <code>changes-requested</code> verdict starts a fix round: the task goes back to
+            Building, then through the gate and a new review. Every built-in process allows 2 fix
+            rounds (<code>maxFixRounds</code>), so a task gets at most 3 review rounds. The card
+            shows <code>Review round 1 of 3</code>.
+          </p>
+          <p>
+            A third <code>changes-requested</code> verdict does not send the task back. It stays in
+            Reviewing and waits under <a href="tasks.html#needs-you">Needs you</a> with the reason
+            <code>Review still requests changes after 2 fix rounds</code>.
+          </p>
+          <p>
+            The rounds are counted since the last human decision on the task or the last feedback on
+            its pull request.
+          </p>
+        </section>
+
+        <section class="dsec" id="feedback" aria-labelledby="feedback-title">
+          <h2 id="feedback-title">Feedback on the pull request</h2>
+          <p>
+            In PR, the agent with the <code>ship</code> skill reads the review comments and CI of
+            the pull request. What needs a code change comes in with
+            <code>fctry feedback add</code>, one item per comment, each with a <code>source</code>,
+            a <code>body</code> and optionally <code>file</code> and <code>line</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry feedback add</code></td>
+                  <td data-label="What it does">
+                    Bring feedback in (PR review comments, CI notes). On a task in its PR stage this
+                    sends it back to building and restarts its rounds.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry feedback resolve</code></td>
+                  <td data-label="What it does">Mark one feedback item of a task as addressed.</td>
+                </tr>
+                <tr>
+                  <td><code>fctry pr set</code></td>
+                  <td data-label="What it does">
+                    Report a task's pull request: number, url, state and optionally CI state and
+                    open comment count. State merged finishes the task when its process allows.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The move from PR back to Building needs the guard <code>feedback.open</code>. Back in
+            Building, the count of red rounds and fix rounds starts at zero, and the change goes
+            through the gate and the review again.
+          </p>
+        </section>
+
+        <section class="dsec" id="others" aria-labelledby="others-title">
+          <h2 id="others-title">Reviewing pull requests of others</h2>
+          <p>
+            The Review area reviews pull requests that fctry did not build. A Review task works in a
+            detached worktree and runs through these stages:
+          </p>
+          <ol class="flow">
+            <li><span>Inbox</span></li>
+            <li><span>Reviewing</span></li>
+            <li><span>Triage</span></li>
+            <li><span>Posting</span></li>
+            <li><span>Posted</span></li>
+          </ol>
+          <ol class="olist">
+            <li>
+              In Reviewing, a reviewer session with the <code>review-pr</code> skill checks out the
+              head of the pull request, reviews it with the same checklist and severities, and
+              submits its findings. Nothing is posted yet. The submitted review moves the task to
+              Triage.
+            </li>
+            <li>
+              In Triage, a human reads the findings on the Review tab of the task and ticks
+              <code>Post</code> for each one that should go out. The CLI equivalent is
+              <code>fctry review select</code>: Choose which findings of a pull request review are
+              posted.
+            </li>
+            <li>
+              Post review moves the task to Posting. The move needs the guard
+              <code>actor.human</code>.
+            </li>
+            <li>
+              In Posting, an agent with the <code>post-review</code> skill posts exactly the chosen
+              findings of the latest round as one review on the pull request, then advances the task
+              to Posted.
+            </li>
+          </ol>
+          <p class="doc__note">
+            <code>fctry review select</code> is not an MCP tool: only a human chooses what is
+            posted. The stages and guards are listed on
+            <a href="areas.html#review">Areas and processes</a>.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="gate.html"><span>Previous</span> The gate</a>
+          <a href="improve.html"><span>Next</span> Corrections and stats</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

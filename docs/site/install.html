@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Install (pre-release): fctry docs</title>
+    <meta
+      name="description"
+      content="fctry 0.1.0 is not on npm yet. Run it from a checkout, or pack it into a fctry command, and load demo data."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html" aria-current="page">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#status">Status</a></li>
+          <li><a href="#requirements">Requirements</a></li>
+          <li><a href="#checkout">From a checkout</a></li>
+          <li><a href="#package">A fctry command in every directory</a></li>
+          <li><a href="#check">Check it</a></li>
+          <li><a href="#home">Where data lives</a></li>
+          <li><a href="#demo">Demo data</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Install (pre-release)</h1>
+          <p class="doc__lead">
+            fctry is not on npm yet. It runs from a checkout of its repository, and the checkout can
+            pack itself into an npm package that gives you a <code>fctry</code> command in every
+            directory.
+          </p>
+        </header>
+
+        <section class="dsec" id="status" aria-labelledby="status-title">
+          <h2 id="status-title">Status</h2>
+          <ul class="rests">
+            <li>The version is <code>0.1.0</code>.</li>
+            <li>
+              No package named <code>fctry</code> is published on npm. Install it from a checkout.
+            </li>
+            <li>
+              The code is licensed under Apache-2.0, and the repository is on
+              <a href="https://github.com/AlxBiermann/fctry">GitHub</a>.
+            </li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="requirements" aria-labelledby="requirements-title">
+          <h2 id="requirements-title">Requirements</h2>
+          <ul class="rests">
+            <li>
+              <strong>Node 24.15 or newer.</strong> fctry uses <code>node:sqlite</code> and runs its
+              TypeScript sources through Node's type stripping. <code>fctry doctor</code> fails on
+              an older Node.
+            </li>
+            <li><strong>pnpm</strong>, to install and build the checkout.</li>
+            <li>
+              <strong>git</strong>. Every project is a git repository, and Build tasks run in
+              worktrees.
+            </li>
+            <li>
+              <strong>herdr</strong>, optional. With herdr enabled in Settings, fctry launches and
+              watches agents in terminal workspaces.
+            </li>
+            <li>
+              <strong><code>gh</code></strong
+              >, optional. Your agent opens and reads pull requests with its own tools, and the
+              GitHub CLI is one of them. The Maintain action Approve and merge runs
+              <code>gh</code> in a herdr workspace.
+            </li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="checkout" aria-labelledby="checkout-title">
+          <h2 id="checkout-title">From a checkout</h2>
+          <p>Clone the repository, install its dependencies and build the daemon:</p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>git clone https://github.com/AlxBiermann/fctry.git
+<span class="prompt">$ </span>cd fctry
+<span class="prompt">$ </span>pnpm install
+<span class="prompt">$ </span>pnpm build
+<span class="prompt">$ </span>pnpm fctry up</code></pre>
+          <p>
+            <code>pnpm build</code> builds the web app, which is also the daemon. Without it,
+            <code>fctry up</code> stops with
+            <code>The daemon is not built: … is missing. Run "pnpm build".</code>
+          </p>
+          <p>
+            <code>pnpm fctry up</code> starts the daemon, prints its URL,
+            <code>http://127.0.0.1:4780</code>, and opens the web UI in your browser. With
+            <code>--no-open</code> it only prints the URL. With <code>--port &lt;n&gt;</code> it
+            starts on another port and saves that port in <code>config.json</code>.
+          </p>
+          <p class="callout">
+            In the checkout, <code>pnpm fctry …</code> runs the same CLI as <code>fctry …</code>:
+            the script is <code>node packages/cli/src/bin.ts</code>. These docs write commands as
+            <code>fctry …</code>. <code>pnpm fctry</code> works only inside the checkout, so give
+            paths to other repositories as absolute paths.
+          </p>
+        </section>
+
+        <section class="dsec" id="package" aria-labelledby="package-title">
+          <h2 id="package-title">A fctry command in every directory</h2>
+          <p>
+            <code>pnpm package</code> builds the npm package in <code>dist/fctry</code>: the CLI as
+            one bundled file, the daemon, the static assets, the built-in plugin and the database
+            migrations. The package has no runtime dependencies. Pack it and install the tarball
+            globally:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>pnpm package
+<span class="out">package: building the web app</span>
+<span class="out">…</span>
+<span class="out">package: bundling the CLI</span>
+<span class="out">package: copying the daemon, the core plugin and the migrations</span>
+<span class="out">package: done: ~/src/fctry/dist/fctry</span>
+<span class="prompt">$ </span>cd dist/fctry
+<span class="prompt">$ </span>npm pack
+<span class="out">…</span>
+<span class="out">fctry-0.1.0.tgz</span>
+<span class="prompt">$ </span>npm install -g ./fctry-0.1.0.tgz</code></pre>
+          <p>
+            The package needs Node 24.15 or newer as well. A <code>fctry</code> command on your
+            <code>PATH</code> is what the stdio MCP config runs; from a checkout, connect agents
+            over HTTP instead. See <a href="mcp.html#connect">MCP and skills</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="check" aria-labelledby="check-title">
+          <h2 id="check-title">Check it</h2>
+          <p>
+            <code>fctry doctor</code> checks Node, git, the daemon, herdr and the gate file of each
+            project. It prints one line per check:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry doctor
+<span class="out">✔ node 24.23.0</span>
+<span class="out">✔ git version 2.54.0 (Apple Git-157)</span>
+<span class="out">✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 50118)</span>
+<span class="out">✔ herdr 0.9.3</span>
+<span class="prompt">$ </span>fctry status
+<span class="out">http://127.0.0.1:4780</span></code></pre>
+          <p>
+            A line with <code>✖</code> is a problem, and <code>fctry doctor</code> then exits with
+            1. Without herdr the herdr line starts with <code>-</code> and says
+            <code>herdr was not found on PATH (optional)</code>; that does not fail the doctor. Each
+            project you add gets a line for its gate file.
+          </p>
+          <p>
+            <code>fctry status</code> prints the daemon's URL, or exits with 3 when the daemon is
+            not running. <code>fctry down</code> stops the daemon.
+          </p>
+        </section>
+
+        <section class="dsec" id="home" aria-labelledby="home-title">
+          <h2 id="home-title">Where data lives</h2>
+          <p>
+            Everything fctry keeps is in one directory: <code>~/.fctry</code>, or the directory in
+            <code>FCTRY_HOME</code> when that is set. It holds the database <code>fctry.db</code>,
+            <code>config.json</code>, proofs, transcripts, plugins and the daemon's log in
+            <code>logs/daemon.log</code>.
+          </p>
+          <p>
+            Set <code>FCTRY_HOME</code> for every <code>fctry</code> command that should use another
+            home. The CLI talks to the daemon that answers on the home's port, so two homes on the
+            same port share one daemon: give a second home its own port with
+            <code>fctry up --port &lt;n&gt;</code>.
+            <a href="files.html#home">Files and settings</a> lists every file.
+          </p>
+        </section>
+
+        <section class="dsec" id="demo" aria-labelledby="demo-title">
+          <h2 id="demo-title">Demo data</h2>
+          <p>
+            <code>tools/seed.mjs</code> fills a throwaway home with demo data: two projects in
+            temporary git repositories with real diffs, and tasks in every stage and every status of
+            every built-in process. Run it in the checkout, then start the daemon with the same
+            home:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>export FCTRY_HOME=$(mktemp -d)
+<span class="prompt">$ </span>node tools/seed.mjs
+<span class="prompt">$ </span>fctry up --port 4781</code></pre>
+          <p>
+            The script prints the home and the directory of the repositories. Without
+            <code>FCTRY_HOME</code> it creates a temporary home of its own. The port keeps the demo
+            apart from a daemon of yours on <code>4780</code>; with none running, plain
+            <code>fctry up</code> works too. Your own <code>~/.fctry</code> stays untouched as long
+            as <code>FCTRY_HOME</code> points elsewhere.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="what-is.html"><span>Previous</span> What fctry is</a>
+          <a href="first-task.html"><span>Next</span> Your first task</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

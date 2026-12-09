@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>What fctry is: fctry docs</title>
+    <meta
+      name="description"
+      content="fctry is a local daemon with a web UI, an MCP server and a CLI through which coding agents take on work. It has no model and no agent of its own."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html" aria-current="page">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#is-and-is-not">What it is and is not</a></li>
+          <li><a href="#problem">The problem it answers</a></li>
+          <li><a href="#surfaces">Three surfaces, one command registry</a></li>
+          <li><a href="#areas">Four areas</a></li>
+          <li><a href="#principles">Principles</a></li>
+          <li><a href="#read-next">Where to read next</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>What fctry is</h1>
+          <p class="doc__lead">
+            fctry is a local software factory: one daemon with a web UI, an MCP server and a CLI.
+            Coding agents take on work through it and report what they did, and a board per area
+            shows where every task stands. fctry has no model and no agent of its own.
+          </p>
+          <p class="doc__note">
+            Pre-release: version <code>0.1.0</code> is not on npm yet, and fctry runs from a
+            checkout. See <a href="install.html">Install (pre-release)</a>.
+          </p>
+        </header>
+
+        <section class="dsec" id="is-and-is-not" aria-labelledby="is-and-is-not-title">
+          <h2 id="is-and-is-not-title">What it is and is not</h2>
+          <p>
+            fctry is a daemon you start with <code>fctry up</code>. It keeps your projects and
+            tasks, runs the gate on a task's worktree and serves the web UI, the API and the MCP
+            server on <code>127.0.0.1</code>.
+          </p>
+          <dl class="terms">
+            <dt>A daemon on your machine</dt>
+            <dd>
+              It listens on <code>http://127.0.0.1:4780</code> by default. Its data lives in
+              <code>~/.fctry</code>, or in <code>FCTRY_HOME</code> when that is set.
+            </dd>
+            <dt>No model and no agent</dt>
+            <dd>
+              fctry starts no model. The agent you already use does the work and calls fctry over
+              MCP or the CLI. The skills fctry hands it say what each stage expects.
+            </dd>
+            <dt>Not a client of your code host</dt>
+            <dd>
+              The daemon has no connection to a tracker or a code host of its own. An agent reads
+              tickets and opens pull requests with its own tools, such as <code>gh</code>, and
+              reports what it sees. The one exception is the Maintain action Approve and merge: a
+              human starts it, and it runs <code>gh</code> in a herdr workspace.
+            </dd>
+            <dt>One board per area</dt>
+            <dd>
+              Each area of work has a board whose columns are the stages of a process. A card is a
+              task.
+            </dd>
+          </dl>
+        </section>
+
+        <section class="dsec" id="problem" aria-labelledby="problem-title">
+          <h2 id="problem-title">The problem it answers</h2>
+          <p>
+            One agent in one terminal is easy to follow. Five agents in three repositories are not.
+          </p>
+          <ul class="rests">
+            <li>
+              <strong>Work is scattered.</strong> Each agent runs in its own terminal and worktree.
+              Nothing lists what is in flight.
+            </li>
+            <li>
+              <strong>Done is a claim.</strong> An agent reports success. Whether the checks pass is
+              somewhere in the scrollback.
+            </li>
+            <li>
+              <strong>A stopped session forgets.</strong> What was done and what comes next ends
+              with the session, unless someone writes it down.
+            </li>
+            <li>
+              <strong>A stuck agent waits.</strong> It keeps waiting until someone happens to look
+              at its terminal.
+            </li>
+          </ul>
+          <p>
+            fctry answers each point with a record in the daemon: every task is on a board, a gate
+            and a review decide when it moves, a pause writes a handover, and a task that stops
+            appears under Needs you.
+          </p>
+        </section>
+
+        <section class="dsec" id="surfaces" aria-labelledby="surfaces-title">
+          <h2 id="surfaces-title">Three surfaces, one command registry</h2>
+          <p>
+            Every action is a command of one registry, such as <code>task.start</code> or
+            <code>gate.get</code>. Each surface reaches the same command and parses its input with
+            the same schema, so a command behaves the same wherever it is called from.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Surface</th>
+                  <th scope="col">A command is</th>
+                  <th scope="col">Caller</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Web UI</td>
+                  <td data-label="A command is">
+                    a button or a form, sent to <code>/api/rpc/&lt;name&gt;</code>
+                  </td>
+                  <td data-label="Caller"><code>ui</code></td>
+                </tr>
+                <tr>
+                  <td>CLI</td>
+                  <td data-label="A command is">
+                    <code>fctry &lt;group&gt; &lt;verb&gt;</code>, for example
+                    <code>fctry task start</code>
+                  </td>
+                  <td data-label="Caller"><code>cli</code></td>
+                </tr>
+                <tr>
+                  <td>MCP server</td>
+                  <td data-label="A command is">
+                    the tool <code>&lt;group&gt;_&lt;verb&gt;</code>, for example
+                    <code>task_start</code>
+                  </td>
+                  <td data-label="Caller"><code>agent</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Only commands marked for MCP become tools. Some commands are for humans only: only the
+            callers <code>ui</code> and <code>cli</code> may run them, and an agent gets
+            <code>forbidden_actor</code>. This is a rule about who sees which command, not a
+            security boundary.
+          </p>
+          <p>
+            The CLI adds commands of its own for the daemon and the harness: <code>up</code>,
+            <code>down</code>, <code>status</code>, <code>open</code>, <code>mcp</code>,
+            <code>skills install</code> and <code>doctor</code>. See <a href="cli.html">CLI</a> and
+            <a href="mcp.html">MCP and skills</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="areas" aria-labelledby="areas-title">
+          <h2 id="areas-title">Four areas</h2>
+          <p>
+            Work is organised in four areas. Each has its own process, and each stage of the process
+            is a column on the area's board.
+          </p>
+          <dl class="terms">
+            <dt>Review</dt>
+            <dd>
+              Pull requests of others. An agent reviews in a detached worktree, and you choose which
+              findings are posted. Stages: Inbox, Reviewing, Triage, Posting, Posted.
+            </dd>
+            <dt>Refine</dt>
+            <dd>
+              From ticket to spec. An agent interviews you until the open questions are resolved,
+              then writes goal, scope and proof criteria. Stages: Inbox, Grilling, Spec, Approved.
+            </dd>
+            <dt>Build</dt>
+            <dd>
+              From spec to merged pull request, through the gate and an independent review. Stages:
+              Ready, Building, Validating, Reviewing, PR, Merged.
+            </dd>
+            <dt>Maintain</dt>
+            <dd>
+              Dependency updates. An agent validates the pull request of an update and repairs what
+              it breaks. Stages: Inbox, Working, Validating, Ready, Merged.
+            </dd>
+          </dl>
+          <p>
+            Maintain also carries the Improve process: a mistake corrected in two tasks becomes a
+            task that ends with an enforcer. Its stages are Proposed, Working, Validating and
+            Enforced. <a href="areas.html">Areas and processes</a> lists every stage, driver and
+            guard.
+          </p>
+        </section>
+
+        <section class="dsec" id="principles" aria-labelledby="principles-title">
+          <h2 id="principles-title">Principles</h2>
+          <dl class="terms">
+            <dt>No model</dt>
+            <dd>
+              Everything fctry decides on its own is code: guards, the gate, limits and stats. Work
+              that needs judgment is a skill that your agent runs.
+            </dd>
+            <dt>Local only</dt>
+            <dd>
+              The daemon listens on <code>127.0.0.1</code>. The API and the MCP server answer only
+              for the host <code>127.0.0.1:&lt;port&gt;</code> or
+              <code>localhost:&lt;port&gt;</code> and refuse a request whose
+              <code>Origin</code> names another site.
+            </dd>
+            <dt>Guards instead of drag and drop</dt>
+            <dd>
+              Cards cannot be dragged. Each transition names the guards that must hold, and a task
+              moves when they pass. In Build, Validating to Reviewing needs
+              <code>gate.green</code> and <code>proofs.complete</code>.
+            </dd>
+            <dt>Machine text is marked</dt>
+            <dd>
+              Ids, branches, commands, paths, check ids, verdict lines and diffs are set in a
+              monospace face, in the UI and on this site. Everything else is plain text.
+            </dd>
+          </dl>
+        </section>
+
+        <section class="dsec" id="read-next" aria-labelledby="read-next-title">
+          <h2 id="read-next-title">Where to read next</h2>
+          <ul class="rests">
+            <li>
+              <a href="install.html">Install (pre-release)</a>: run fctry from a checkout and load
+              demo data.
+            </li>
+            <li>
+              <a href="first-task.html">Your first task</a>: one Build task from a new project to a
+              merged pull request.
+            </li>
+            <li><a href="docs.html">How it works</a>: the Build process in six steps.</li>
+            <li><a href="glossary.html">Glossary</a>: every term in one sentence.</li>
+          </ul>
+        </section>
+
+        <nav class="pager pager--next" aria-label="Previous and next page">
+          <a href="install.html"><span>Next</span> Install (pre-release)</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

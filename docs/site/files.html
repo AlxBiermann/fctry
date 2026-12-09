@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Files and settings: fctry docs</title>
+    <meta
+      name="description"
+      content="Where fctry keeps its data, the settings in config.json, environment variables, files in a repository, the network rules and herdr."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html" aria-current="page">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#home">The home directory</a></li>
+          <li>
+            <a href="#config"><code>config.json</code></a>
+          </li>
+          <li><a href="#env">Environment variables</a></li>
+          <li><a href="#repository">In a repository</a></li>
+          <li><a href="#network">Network</a></li>
+          <li><a href="#herdr">herdr</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Files and settings</h1>
+          <p class="doc__lead">
+            fctry keeps its data in one home directory on your machine. This page lists what lies
+            where, the settings and environment variables, and what the daemon accepts over the
+            network.
+          </p>
+        </header>
+
+        <section class="dsec" id="home" aria-labelledby="home-title">
+          <h2 id="home-title">The home directory</h2>
+          <p>
+            fctry keeps all its data in one directory, <code>~/.fctry</code>, or the directory in
+            <code>FCTRY_HOME</code>. The daemon creates it on its first start. This is a fresh home
+            after <code>fctry up --port 4780</code>; a plain <code>fctry up</code> writes no
+            <code>config.json</code> until a setting changes:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>cd ~/.fctry &amp;&amp; find . -maxdepth 3 | sort
+<span class="out">.</span>
+<span class="out">./artifacts</span>
+<span class="out">./config.json</span>
+<span class="out">./fctry.db</span>
+<span class="out">./fctry.db-shm</span>
+<span class="out">./fctry.db-wal</span>
+<span class="out">./harness</span>
+<span class="out">./logs</span>
+<span class="out">./logs/daemon.log</span>
+<span class="out">./plugins</span>
+<span class="out">./run</span>
+<span class="out">./run/daemon.json</span>
+<span class="out">./run/skills</span>
+<span class="out">./run/skills/core</span>
+<span class="out">./transcripts</span></code></pre>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Path</th>
+                  <th scope="col">What it holds</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>config.json</code></td>
+                  <td data-label="What it holds">
+                    The settings: port, herdr and launchers. See
+                    <a href="#config"><code>config.json</code></a
+                    >.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry.db</code></td>
+                  <td data-label="What it holds">
+                    The SQLite database: projects, tasks and their events, sessions, handovers, gate
+                    runs, proofs, reviews, feedback, decisions, corrections, errors, plugins and the
+                    plugins' key value store.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>artifacts/&lt;task&gt;/</code></td>
+                  <td data-label="What it holds">
+                    Screenshots and videos attached as proofs, named by their sha256.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>transcripts/&lt;task&gt;/</code></td>
+                  <td data-label="What it holds">The output of every command proof.</td>
+                </tr>
+                <tr>
+                  <td><code>plugins/&lt;id&gt;/</code></td>
+                  <td data-label="What it holds">Global plugins.</td>
+                </tr>
+                <tr>
+                  <td><code>harness/</code></td>
+                  <td data-label="What it holds">
+                    What <code>fctry skills install</code> writes, for example the Claude Code
+                    plugin in <code>harness/claude/fctry</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>run/daemon.json</code></td>
+                  <td data-label="What it holds">
+                    The running daemon: pid, port, URL, version and start time.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>run/skills/</code></td>
+                  <td data-label="What it holds">
+                    The skills of every enabled plugin, as the MCP server serves them.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>logs/daemon.log</code></td>
+                  <td data-label="What it holds">The output of the daemon.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="config" aria-labelledby="config-title">
+          <h2 id="config-title"><code>config.json</code></h2>
+          <p>
+            <code>config.json</code> holds three keys. A missing key takes its default; an unknown
+            key is refused.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Key</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">What it sets</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>port</code></td>
+                  <td data-label="Default"><code>4780</code></td>
+                  <td data-label="What it sets">
+                    The port of the daemon. <code>fctry up --port &lt;n&gt;</code> saves it here.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>herdr.enabled</code></td>
+                  <td data-label="Default"><code>false</code></td>
+                  <td data-label="What it sets">
+                    Whether agents are launched through herdr. See <a href="#herdr">herdr</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>launchers</code></td>
+                  <td data-label="Default">
+                    <code>start</code>, <code>continue</code>, <code>review</code>
+                  </td>
+                  <td data-label="What it sets">
+                    The prompts sent to an agent launched for a task. See
+                    <a href="plugins.html#actions">Actions, launchers and hooks</a>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open --port 4780
+<span class="out">http://127.0.0.1:4780</span>
+<span class="prompt">$ </span>cat ~/.fctry/config.json
+<span class="out">{</span>
+<span class="out">  "port": 4780</span>
+<span class="out">}</span></code></pre>
+          <p>The three default launchers:</p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Id</th>
+                  <th scope="col">Title</th>
+                  <th scope="col">Prompt</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>start</code></td>
+                  <td data-label="Title">Start</td>
+                  <td data-label="Prompt"><code>/fctry:start {task.id}</code></td>
+                </tr>
+                <tr>
+                  <td><code>continue</code></td>
+                  <td data-label="Title">Continue</td>
+                  <td data-label="Prompt"><code>/fctry:continue {task.id}</code></td>
+                </tr>
+                <tr>
+                  <td><code>review</code></td>
+                  <td data-label="Title">Review</td>
+                  <td data-label="Prompt"><code>/fctry:start {task.id} reviewer</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The Settings page of the web UI changes the same keys, and so does
+            <code>fctry settings set</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="env" aria-labelledby="env-title">
+          <h2 id="env-title">Environment variables</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Variable</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>FCTRY_HOME</code></td>
+                  <td data-label="What it does">
+                    The home directory instead of <code>~/.fctry</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>FCTRY_NO_AUTOSTART</code></td>
+                  <td data-label="What it does">
+                    With <code>1</code>, a command that needs the daemon fails instead of starting
+                    it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>FCTRY_CORE_PLUGIN</code></td>
+                  <td data-label="What it does">
+                    The directory of the built-in plugin <code>core</code> instead of the one of the
+                    package or the checkout.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>FCTRY_MIGRATIONS_DIR</code></td>
+                  <td data-label="What it does">
+                    The directory of the database migrations instead of the one of the package or
+                    the checkout.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="repository" aria-labelledby="repository-title">
+          <h2 id="repository-title">In a repository</h2>
+          <p>In a repository, fctry reads two places and creates worktrees next to it.</p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Path</th>
+                  <th scope="col">What it is</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>.fctry/gate.json</code></td>
+                  <td data-label="What it is">
+                    The gate of the project, read from the main checkout. See
+                    <a href="gate.html#file">The gate</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>.fctry/plugins/&lt;id&gt;/</code></td>
+                  <td data-label="What it is">
+                    Project plugins. See <a href="plugins.html#locations">Where plugins live</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>&lt;repo&gt;-worktrees/&lt;task&gt;/</code></td>
+                  <td data-label="What it is">
+                    The worktree of a task, next to the repository:
+                    <code>~/src/hello-worktrees/B-1</code> for the repository
+                    <code>~/src/hello</code>. See
+                    <a href="tasks.html#worktrees">Worktrees and branches</a>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="network" aria-labelledby="network-title">
+          <h2 id="network-title">Network</h2>
+          <p>
+            The daemon listens on <code>127.0.0.1</code> only, on port <code>4780</code> unless
+            <code>config.json</code> names another. Every request to <code>/api/</code> and
+            <code>/mcp</code> passes two checks:
+          </p>
+          <ul class="rests">
+            <li>
+              The <code>Host</code> header must be <code>127.0.0.1:&lt;port&gt;</code> or
+              <code>localhost:&lt;port&gt;</code>.
+            </li>
+            <li>
+              An <code>Origin</code> header, when present, must be <code>http://</code> with one of
+              these two hosts.
+            </li>
+          </ul>
+          <p>
+            Anything else gets <code>403</code>. This keeps a web page in your browser from driving
+            the local daemon.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>curl -i -H "Host: example.com" http://127.0.0.1:4780/api/health
+<span class="out">HTTP/1.1 403</span>
+<span class="out">…</span>
+<span class="out">Forbidden: fctry answers only for 127.0.0.1:4780 and localhost:4780.</span>
+<span class="prompt">$ </span>curl -i -H "Origin: https://example.com" http://127.0.0.1:4780/api/health
+<span class="out">HTTP/1.1 403</span>
+<span class="out">…</span>
+<span class="out">Forbidden: requests from https://example.com are not accepted.</span></code></pre>
+        </section>
+
+        <section class="dsec" id="herdr" aria-labelledby="herdr-title">
+          <h2 id="herdr-title">herdr</h2>
+          <p>
+            herdr runs agents in terminal workspaces. fctry works without it. With herdr on
+            <code>PATH</code>, the switch <code>Use herdr to launch agents</code> on the Settings
+            page sets <code>herdr.enabled</code>.
+          </p>
+          <p>
+            With herdr enabled, Launch agent on a task offers the launchers. A launcher sends its
+            prompt to the live agent of the task's stage role, or creates the worktree if needed,
+            opens a new herdr workspace in it and starts an agent there with the prompt.
+            <code>Focus in herdr</code> brings that workspace to the front. Without herdr, Launch
+            agent shows the prompt and the working directory to copy.
+          </p>
+          <p>
+            Every 5 seconds the daemon reads the state of each task's herdr agent:
+            <code>idle</code>, <code>working</code>, <code>blocked</code>, <code>done</code> or
+            <code>unknown</code>.
+          </p>
+          <p>
+            When herdr is enabled, two project settings launch agents on their own when a task
+            changes stage:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>autoLaunch.reviewer</code></td>
+                  <td data-label="Default"><code>true</code></td>
+                  <td data-label="What it does">
+                    Entering a reviewer stage launches the <code>review</code> launcher.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>autoLaunch.worker</code></td>
+                  <td data-label="Default"><code>false</code></td>
+                  <td data-label="What it does">
+                    Entering a worker stage from an agent or system stage, for example back from a
+                    red gate, launches the <code>continue</code> launcher. When it is off, a live
+                    worker still gets the <code>continue</code> prompt.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The commands are <code>fctry herdr status</code>, <code>fctry herdr launch</code> and
+            <code>fctry herdr focus</code>; they are not MCP tools.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="plugins.html"><span>Previous</span> Plugins</a>
+          <a href="glossary.html"><span>Next</span> Glossary</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

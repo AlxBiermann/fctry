@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glossary: fctry docs</title>
+    <meta
+      name="description"
+      content="The terms the fctry docs use, each in one sentence, with the page that explains it."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html" aria-current="page">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#a-f">A to F</a></li>
+          <li><a href="#g-p">G to P</a></li>
+          <li><a href="#r-w">R to W</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Glossary</h1>
+          <p class="doc__lead">
+            The terms these docs use, each in one sentence, with the page that explains it.
+          </p>
+        </header>
+
+        <section class="dsec" id="a-f" aria-labelledby="a-f-title">
+          <h2 id="a-f-title">A to F</h2>
+          <dl class="terms">
+            <dt>Area</dt>
+            <dd>
+              One of the four kinds of work, Review, Refine, Build and Maintain, each with its own
+              board. See <a href="areas.html#areas">Areas and processes</a>.
+            </dd>
+
+            <dt>Brief</dt>
+            <dd>
+              What <code>task start</code> and <code>task continue</code> return to an agent: the
+              task, its role and session, the skill of its stage, the latest handover, open
+              feedback, the gate and what to do next. See
+              <a href="tasks.html#brief">Start and the brief</a>.
+            </dd>
+
+            <dt>Card</dt>
+            <dd>
+              How a task shows on the board; each stage names the card its tasks show. See
+              <a href="areas.html#areas">Areas and processes</a>.
+            </dd>
+
+            <dt>Change key</dt>
+            <dd>
+              A sha256 over the diff of a worktree against its merge base and over its untracked
+              files; a proof counts only at the change key it was recorded at. See
+              <a href="specs.html#change-key">The change key</a>.
+            </dd>
+
+            <dt>Correction</dt>
+            <dd>
+              A recorded mistake that was corrected, <code>unclassified</code> until it gets a
+              class. See <a href="improve.html#corrections">Corrections</a>.
+            </dd>
+
+            <dt>Driver</dt>
+            <dd>
+              Who moves a task out of a stage: <code>human</code>, <code>agent</code> or
+              <code>system</code>. See <a href="areas.html#advance">How a task advances</a>.
+            </dd>
+
+            <dt>Enforcer</dt>
+            <dd>
+              The mechanical check that now catches a class of corrected mistakes, recorded as the
+              rule of that class. See <a href="improve.html#enforce">From class to enforcer</a>.
+            </dd>
+
+            <dt>Finding</dt>
+            <dd>
+              One point of a review round, with a severity (<code>blocker</code>,
+              <code>major</code>, <code>minor</code> or <code>nit</code>) and an id such as
+              <code>R1-F1</code>. See <a href="review.html#findings">Findings and severities</a>.
+            </dd>
+
+            <dt>Fix round</dt>
+            <dd>
+              A return to Building after a review that requests changes; after 2 fix rounds the task
+              needs a human. See <a href="review.html#fix-rounds">Fix rounds</a>.
+            </dd>
+
+            <dt>Frozen criteria</dt>
+            <dd>
+              The proof criteria of a spec after freezing, which <code>task start</code> does; only
+              a human can change them afterwards. See <a href="specs.html#freeze">Freezing</a>.
+            </dd>
+          </dl>
+        </section>
+
+        <section class="dsec" id="g-p" aria-labelledby="g-p-title">
+          <h2 id="g-p-title">G to P</h2>
+          <dl class="terms">
+            <dt>Gate</dt>
+            <dd>
+              The checks of <code>.fctry/gate.json</code>, the checks of plugins and the built-in
+              <code>proofs</code> check, run one after another on a task's worktree. See
+              <a href="gate.html#order">Order of checks</a>.
+            </dd>
+
+            <dt>Guard</dt>
+            <dd>
+              A condition a transition names, such as <code>gate.green</code>, that must hold before
+              a task moves. See <a href="areas.html#guards">Built-in guards</a>.
+            </dd>
+
+            <dt>Handover</dt>
+            <dd>
+              What a paused session leaves for the next agent: a summary, what is done, what comes
+              next, open questions and files, with a snapshot of the worktree. See
+              <a href="tasks.html#pause">Pause with a handover</a>.
+            </dd>
+
+            <dt>Harness</dt>
+            <dd>
+              The program an agent runs in, such as Claude Code; a project's default harness is
+              <code>claude</code>. See <a href="mcp.html#claude">Claude Code</a>.
+            </dd>
+
+            <dt>herdr</dt>
+            <dd>
+              An optional program that runs agents in terminal workspaces; fctry can launch and
+              watch agents through it. See <a href="files.html#herdr">herdr</a>.
+            </dd>
+
+            <dt>Lamp</dt>
+            <dd>
+              The square that shows the state of one gate check: <code>ok</code>, <code>fail</code>,
+              <code>skip</code>, <code>wait</code> or <code>run</code>. See
+              <a href="gate.html#lamps">Lamps</a>.
+            </dd>
+
+            <dt>Needs you</dt>
+            <dd>
+              The list on Home and on each board of what waits for a person: tasks that need a
+              human, agents waiting for input, tasks in a later human stage, and paused tasks. See
+              <a href="tasks.html#needs-you">Needs you</a>.
+            </dd>
+
+            <dt>Plugin</dt>
+            <dd>
+              A directory with a <code>fctry-plugin.json</code> that adds processes, skills, gate
+              checks, actions, code in the daemon or elements in the web UI. See
+              <a href="plugins.html#adds">What a plugin adds</a>.
+            </dd>
+
+            <dt>Process</dt>
+            <dd>
+              The stages, transitions, guards and limits of one kind of work, defined by a plugin,
+              such as <code>core/build</code>. See
+              <a href="areas.html#areas">Areas and processes</a>.
+            </dd>
+
+            <dt>Project</dt>
+            <dd>
+              A git repository fctry works on, added with <code>fctry project add</code>. See
+              <a href="first-task.html#project">Add a project</a>.
+            </dd>
+
+            <dt>Proof</dt>
+            <dd>
+              The record that a proof criterion holds: the transcript of a command run, or an
+              attached screenshot or video. See <a href="specs.html#proofs">Proofs</a>.
+            </dd>
+
+            <dt>Proof criterion</dt>
+            <dd>
+              One line of the Proof criteria section of a spec, <code>P1</code>, <code>P2</code> and
+              so on: a command with its expected exit code, a screenshot or a video. See
+              <a href="specs.html#criteria">Proof criteria</a>.
+            </dd>
+          </dl>
+        </section>
+
+        <section class="dsec" id="r-w" aria-labelledby="r-w-title">
+          <h2 id="r-w-title">R to W</h2>
+          <dl class="terms">
+            <dt>Red round</dt>
+            <dd>
+              A gate run that ends red and sends the task back; after 3 red rounds, or a red report
+              equal to the one before, the task needs a human. See
+              <a href="gate.html#red-rounds">Red rounds</a>.
+            </dd>
+
+            <dt>Role</dt>
+            <dd>
+              What a session does for its whole life: <code>worker</code> or <code>reviewer</code>.
+              See <a href="review.html#reviewer">Who reviews</a>.
+            </dd>
+
+            <dt>Session</dt>
+            <dd>
+              One agent's work on a task, from start or continue until it ends: paused, finished,
+              replaced, cancelled or resolved. See
+              <a href="tasks.html#brief">Start and the brief</a>.
+            </dd>
+
+            <dt>Skill</dt>
+            <dd>
+              A <code>SKILL.md</code> file that tells an agent how to do one kind of work: an entry
+              skill starts work, a stage skill belongs to a stage. See
+              <a href="mcp.html#skills">Skills</a>.
+            </dd>
+
+            <dt>Spec</dt>
+            <dd>
+              The Markdown contract of a task, with Goal, Scope and Proof criteria. See
+              <a href="specs.html#format">The spec</a>.
+            </dd>
+
+            <dt>Stage</dt>
+            <dd>
+              One step of a process and one column of its board, with a driver, a card and
+              optionally a skill. See <a href="areas.html#areas">Areas and processes</a>.
+            </dd>
+
+            <dt>Status</dt>
+            <dd>
+              Where a task stands apart from its stage: <code>active</code>, <code>paused</code>,
+              <code>needs_human</code>, <code>done</code> or <code>cancelled</code>. See
+              <a href="tasks.html#status">Status</a>.
+            </dd>
+
+            <dt>Task</dt>
+            <dd>
+              One piece of work in a project, with an id such as <code>B-14</code>, that moves
+              through the stages of one process. See <a href="tasks.html#ids">Task ids</a>.
+            </dd>
+
+            <dt>Ticket</dt>
+            <dd>
+              Where a task comes from: its source, title and body, and optionally a URL, an external
+              id and labels. See <a href="specs.html#refine">Where specs come from</a>.
+            </dd>
+
+            <dt>Transition</dt>
+            <dd>
+              A move from one stage to another, with the guards that must hold. See
+              <a href="areas.html#advance">How a task advances</a>.
+            </dd>
+
+            <dt>Worktree</dt>
+            <dd>
+              A separate git checkout of one task, at
+              <code>&lt;repo&gt;-worktrees/&lt;task&gt;</code>, on its own branch or detached. See
+              <a href="tasks.html#worktrees">Worktrees and branches</a>.
+            </dd>
+          </dl>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="files.html"><span>Previous</span> Files and settings</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

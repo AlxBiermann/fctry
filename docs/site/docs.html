@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>How it works: fctry docs</title>
+    <meta
+      name="description"
+      content="How a build task moves from a spec to a merged pull request: six stages, the guards between them, and what sends a task back."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html" aria-current="page">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#ready">Ready</a></li>
+          <li><a href="#building">Building</a></li>
+          <li><a href="#validating">Validating</a></li>
+          <li><a href="#reviewing">Reviewing</a></li>
+          <li><a href="#pr">PR</a></li>
+          <li><a href="#merged">Merged</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>How it works</h1>
+          <p class="doc__lead">
+            A build task goes from a spec to a merged pull request through six stages. Each step
+            below says what happens, why it exists, what it rests on, and where the task goes next.
+          </p>
+          <ol class="flow" aria-label="The six stages of the Build process in order">
+            <li><a href="#ready">Ready</a></li>
+            <li><a href="#building">Building</a></li>
+            <li class="flow__gate"><a href="#validating">Validating</a></li>
+            <li><a href="#reviewing">Reviewing</a></li>
+            <li><a href="#pr">PR</a></li>
+            <li><a href="#merged">Merged</a></li>
+          </ol>
+          <p class="doc__note">
+            A red gate and a review that requests changes send the task back to Building. So does
+            feedback on the pull request. After 3 red gate rounds, a gate report that did not
+            change, or 2 fix rounds, the task stops and waits for a human under Needs you.
+          </p>
+        </header>
+
+        <section class="dstep" id="ready" aria-labelledby="ready-title">
+          <h2 id="ready-title"><span class="dstep__n">1</span> Ready</h2>
+          <h3>What happens</h3>
+          <p>
+            A build task waits in Ready with its title, its ticket and its spec. A human drives this
+            stage: the task stays until you start it. Start build in the web UI gets an agent
+            working on it, through herdr when herdr is on, else as a prompt (<code
+              >/fctry:start &lt;id&gt;</code
+            >) to give an agent by hand. The agent starts the task over MCP, the same command as
+            <code>fctry task start &lt;id&gt;</code>, which freezes the proof criteria of a valid
+            spec, creates the task's worktree on a new branch, moves the task to Building and
+            returns the brief.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">
+            The proof criteria are fixed before the code exists, so the agent cannot move them.
+          </p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>guard <code>spec.frozen</code> on the way from Ready to Building</li>
+            <li>no skill: Ready is a human stage</li>
+            <li>
+              <code>fctry task start</code>, see <a href="tasks.html#brief">Start and the brief</a>
+            </li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next"><a href="#building">Building</a></p>
+        </section>
+
+        <section class="dstep" id="building" aria-labelledby="building-title">
+          <h2 id="building-title"><span class="dstep__n">2</span> Building</h2>
+          <h3>What happens</h3>
+          <p>
+            An agent works in the task's worktree, on its branch, and follows the skill
+            <code>core/build</code>. It answers open findings and feedback first, then changes the
+            code in small commits. It runs command criteria with <code>fctry proof run</code> and
+            attaches screenshots or videos with <code>fctry proof attach</code>. When the worktree
+            holds the change, it calls <code>fctry task advance</code>.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">
+            The agent works on its own branch and never in the main checkout.
+          </p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>guard <code>worktree.present</code> on the way from Building to Validating</li>
+            <li>skill <code>core/build</code></li>
+            <li>
+              <code>fctry task advance</code>, <code>fctry proof run</code>,
+              <code>fctry proof attach</code>, <code>fctry task pause</code>
+            </li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next"><a href="#validating">Validating</a></p>
+        </section>
+
+        <section class="dstep" id="validating" aria-labelledby="validating-title">
+          <h2 id="validating-title"><span class="dstep__n">3</span> Validating</h2>
+          <h3>What happens</h3>
+          <p>
+            The daemon drives this stage. Entering Validating starts the gate on the task's
+            worktree: the checks of <code>.fctry/gate.json</code> from the main checkout, the checks
+            of enabled plugins, then the built-in <code>proofs</code> check, which runs every frozen
+            command criterion. A green gate whose guards pass moves the task to Reviewing. Anything
+            else sends it back to Building with one more red round. The agent waits with
+            <code>fctry gate get &lt;id&gt; --wait</code> and changes nothing.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">Nobody marks a task as done. A run of the checks decides.</p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>
+              guards <code>gate.green</code> and <code>proofs.complete</code> on the way to
+              Reviewing
+            </li>
+            <li>skill <code>core/validate</code></li>
+            <li>
+              <code>fctry gate get</code>, <code>fctry gate run</code>, see
+              <a href="gate.html">The gate</a>
+            </li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next"><a href="#reviewing">Reviewing</a></p>
+        </section>
+
+        <section class="dstep" id="reviewing" aria-labelledby="reviewing-title">
+          <h2 id="reviewing-title"><span class="dstep__n">4</span> Reviewing</h2>
+          <h3>What happens</h3>
+          <p>
+            A separate reviewer session reviews the change:
+            <code>fctry task start &lt;id&gt;</code> opens one in this stage, and with herdr on
+            fctry can launch one by itself. The reviewer follows <code>core/review</code>, reads the
+            ticket, the spec, the diff and the gate report, changes nothing, and submits its
+            findings with a verdict through <code>fctry review submit</code>.
+            <code>approve</code> moves the task to PR once <code>review.approved</code> holds.
+            <code>changes-requested</code> sends it back to Building for a fix round, and after 2
+            fix rounds the task waits for a human.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">The author does not review its own work.</p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>guard <code>review.approved</code> on the way from Reviewing to PR</li>
+            <li>skill <code>core/review</code> and its checklist</li>
+            <li>
+              <code>fctry review submit</code>, <code>fctry review resolve</code>,
+              <code>fctry review get</code>, see <a href="review.html">Independent review</a>
+            </li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next"><a href="#pr">PR</a></p>
+        </section>
+
+        <section class="dstep" id="pr" aria-labelledby="pr-title">
+          <h2 id="pr-title"><span class="dstep__n">5</span> PR</h2>
+          <h3>What happens</h3>
+          <p>
+            An agent follows <code>core/ship</code>. It pushes the branch, opens the pull request
+            with its own <code>git</code> and <code>gh</code>, and reports it with
+            <code>fctry pr set</code>. The daemon does not call the code host. Review comments and
+            failing CI come back through <code>fctry feedback add</code>, which sends the task back
+            to Building and restarts its rounds. A merged pull request is reported with
+            <code>fctry pr set &lt;id&gt; --number &lt;n&gt; --url &lt;url&gt; --state merged</code
+            >.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">
+            The code host stays the agent's tool, and the board still shows where the pull request
+            stands.
+          </p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>
+              guard <code>pr.merged</code> on the way to Merged, <code>feedback.open</code> on the
+              way back to Building
+            </li>
+            <li>skill <code>core/ship</code></li>
+            <li><code>fctry pr set</code>, <code>fctry feedback add</code></li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next"><a href="#merged">Merged</a></p>
+        </section>
+
+        <section class="dstep" id="merged" aria-labelledby="merged-title">
+          <h2 id="merged-title"><span class="dstep__n">6</span> Merged</h2>
+          <h3>What happens</h3>
+          <p>
+            Merged is the terminal stage. The task gets the status <code>done</code>, its sessions
+            end, and its worktree is removed when it is clean. The branch stays. When git refuses to
+            remove the worktree, it stays too, and the refusal is noted in the task's activity.
+          </p>
+          <h3>Why</h3>
+          <p class="dstep__why">
+            A task is finished when its pull request is merged, not when an agent says so.
+          </p>
+          <h3>Rests on</h3>
+          <ul class="rests">
+            <li>a terminal stage without a driver or a skill</li>
+            <li>
+              <code
+                >fctry pr set &lt;id&gt; --number &lt;n&gt; --url &lt;url&gt; --state merged</code
+              >
+            </li>
+          </ul>
+          <h3>Next</h3>
+          <p class="next">
+            <a href="areas.html">Areas and processes</a>, for the other processes and every guard.
+          </p>
+        </section>
+
+        <p class="doc__aside">
+          The limits come from the process file: <code>maxRedRounds</code> is 3 and
+          <code>maxFixRounds</code> is 2 in <code>plugins/core/processes/build.json</code>.
+        </p>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="first-task.html"><span>Previous</span> Your first task</a>
+          <a href="areas.html"><span>Next</span> Areas and processes</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Your first task: fctry docs</title>
+    <meta
+      name="description"
+      content="One Build task from a new project to a merged pull request: gate file, spec, a red gate and a green one, a review round and the pull request."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html" aria-current="page">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#project">Add a project</a></li>
+          <li><a href="#gate-file">Write a gate file</a></li>
+          <li><a href="#agent">Connect your agent</a></li>
+          <li><a href="#task">Create a task with a spec</a></li>
+          <li><a href="#start">Start the task</a></li>
+          <li><a href="#gate">A red gate, then a green one</a></li>
+          <li><a href="#review">The review</a></li>
+          <li><a href="#pr">The pull request</a></li>
+          <li><a href="#next">Where to go next</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Your first task</h1>
+          <p class="doc__lead">
+            This page takes one Build task from a new project to a merged pull request. The task
+            writes a greeting into <code>hello.txt</code>. On the way the gate turns red once, the
+            reviewer asks for one change, and the second round approves.
+          </p>
+          <p class="doc__note">
+            An agent normally runs these steps over MCP, guided by the skills: in Claude Code,
+            <code>/fctry:start B-1</code> starts the task. This page shows the same commands from
+            the CLI, so every step and its output are visible. The tool <code>task_start</code> and
+            the command <code>fctry task start</code> are the same command. Every output below comes
+            from a real run.
+          </p>
+        </header>
+
+        <section class="dsec" id="project" aria-labelledby="project-title">
+          <h2 id="project-title">Add a project</h2>
+          <p>A project is a git repository with at least one commit on its default branch.</p>
+          <ol class="olist">
+            <li>Start the daemon with <code>fctry up</code>.</li>
+            <li>
+              Add the repository with <code>fctry project add &lt;path&gt;</code>. The project id
+              defaults to the directory name as a slug, and the default branch to the repository's.
+            </li>
+          </ol>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
+<span class="out">http://127.0.0.1:4780</span>
+<span class="prompt">$ </span>cd ~/src
+<span class="prompt">$ </span>fctry project add hello
+<span class="out">hello</span></code></pre>
+        </section>
+
+        <section class="dsec" id="gate-file" aria-labelledby="gate-file-title">
+          <h2 id="gate-file-title">Write a gate file</h2>
+          <p>
+            The gate runs the checks of <code>.fctry/gate.json</code> on the task's worktree. Each
+            check has an <code>id</code> and the command in <code>run</code>, and optionally a
+            <code>fix</code> that tells the agent what to do when it fails.
+          </p>
+          <ol class="olist">
+            <li>
+              Write <code>.fctry/gate.json</code> in the repository with one check,
+              <code>greeting</code>.
+            </li>
+            <li>Commit it on the default branch.</li>
+            <li>Run <code>fctry doctor</code>. It finds the file and counts its checks.</li>
+          </ol>
+          <pre class="term-block"><code>{
+  "schema": 1,
+  "checks": [
+    {
+      "id": "greeting",
+      "run": "grep -q Hello hello.txt",
+      "fix": "Write a greeting into hello.txt"
+    }
+  ]
+}</code></pre>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry doctor
+<span class="out">✔ node 24.23.0</span>
+<span class="out">✔ git version 2.54.0 (Apple Git-157)</span>
+<span class="out">✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 50118)</span>
+<span class="out">✔ herdr 0.9.3</span>
+<span class="out">✔ gate hello: 1 check in ~/src/hello/.fctry/gate.json</span></code></pre>
+          <p>
+            fctry reads the gate file from the main checkout, never from the task's branch, so an
+            agent cannot loosen the gate that judges its work. <a href="gate.html#file">The gate</a>
+            lists every field.
+          </p>
+        </section>
+
+        <section class="dsec" id="agent" aria-labelledby="agent-title">
+          <h2 id="agent-title">Connect your agent</h2>
+          <p>
+            Install the entry skills into your harness. For Claude Code, this writes a plugin that
+            you load into Claude Code:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry skills install --harness claude
+<span class="out">Wrote the fctry plugin for Claude Code to ~/.fctry/harness/claude/fctry.</span>
+
+<span class="out">Load it for one session:</span>
+<span class="out">  claude --plugin-dir ~/.fctry/harness/claude/fctry</span>
+
+<span class="out">Install it for every session:</span>
+<span class="out">  claude plugin marketplace add ~/.fctry/harness/claude</span>
+<span class="out">  claude plugin install fctry@fctry</span>
+
+<span class="out">The entry skills then run as /fctry:start, /fctry:pause, /fctry:continue, /fctry:plugins, /fctry:projects, /fctry:intake.</span></code></pre>
+          <p>
+            Other agents get the same entry skills with
+            <code>fctry skills install --harness agents</code>, and <code>fctry mcp config</code>
+            prints the MCP config for any MCP client. The HTTP config needs the daemon to run:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry mcp config
+<span class="out">HTTP (the daemon must be running):</span>
+<span class="out">{</span>
+<span class="out">  "mcpServers": {</span>
+<span class="out">    "fctry": {</span>
+<span class="out">      "type": "http",</span>
+<span class="out">      "url": "http://127.0.0.1:4780/mcp"</span>
+<span class="out">    }</span>
+<span class="out">  }</span>
+<span class="out">}</span>
+<span class="out">…</span></code></pre>
+          <p><a href="mcp.html#connect">MCP and skills</a> has both configs and every skill.</p>
+        </section>
+
+        <section class="dsec" id="task" aria-labelledby="task-title">
+          <h2 id="task-title">Create a task with a spec</h2>
+          <p>
+            A Build task carries a spec: its goal, its scope and the proof criteria that decide when
+            it is done. Criterion <code>P1</code> here is a command and the exit code it must end
+            with.
+          </p>
+          <ol class="olist">
+            <li>Write the spec to <code>spec.md</code>.</li>
+            <li>
+              Create the task with <code>fctry task create</code>. It prints the new task id. Build
+              task ids count up across all projects, so the first Build task in a new home is
+              <code>B-1</code>.
+            </li>
+          </ol>
+          <pre class="term-block"><code># Greet the reader
+
+## Goal
+
+hello.txt greets the reader.
+
+## Scope
+
+`hello.txt`
+
+## Proof criteria
+
+- **P1** hello.txt greets: `grep -q Hello hello.txt` exits 0</code></pre>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry task create --project hello --kind build --title "Greet the reader" --spec @spec.md
+<span class="out">B-1</span></code></pre>
+          <p>
+            <code>@spec.md</code> reads the value from the file. The task waits in Ready, where its
+            card shows the proof criteria, the scope globs and Start build.
+            <a href="specs.html#format">Specs and proof criteria</a> describes the format.
+          </p>
+        </section>
+
+        <section class="dsec" id="start" aria-labelledby="start-title">
+          <h2 id="start-title">Start the task</h2>
+          <p>
+            In the web UI, Start build gets an agent working on the task: through herdr when it is
+            enabled, else it shows the prompt and the working directory to give an agent by hand.
+            The agent then calls <code>task_start</code>. From the CLI:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task start B-1
+<span class="out">…</span>
+<span class="out">role       worker</span>
+<span class="out">sessionId  19e27f8c-89dd-4ab2-8426-6b197da73283</span>
+<span class="out">skill      {"uri":"skill://core/build/SKILL.md","name":"build"}</span>
+<span class="out">handover</span>
+<span class="out">feedback   []</span>
+<span class="out">gate</span>
+<span class="out">next       Follow the Building skill, then advance to validating.</span></code></pre>
+          <ol class="olist">
+            <li>The spec is frozen, and the task moves from Ready to Building.</li>
+            <li>
+              fctry creates the worktree <code>~/src/hello-worktrees/B-1</code> on the branch
+              <code>fctry/b-1-greet-the-reader</code>.
+            </li>
+            <li>
+              It opens a worker session and returns the brief: the task with its spec, criteria and
+              worktree in its first line, cut here, then the session, the skill of the stage and the
+              next step.
+            </li>
+          </ol>
+          <p>
+            The agent reads <code>skill://core/build/SKILL.md</code> and works only in the worktree.
+            <a href="tasks.html#brief">Tasks, pause and handover</a> explains the brief.
+          </p>
+        </section>
+
+        <section class="dsec" id="gate" aria-labelledby="gate-title">
+          <h2 id="gate-title">A red gate, then a green one</h2>
+          <p>
+            <code>fctry task advance</code> moves the task from Building to Validating, and the gate
+            starts by itself. <code>fctry gate get --wait</code> waits for the run to finish. In
+            this run the task advances before <code>hello.txt</code> exists:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task advance B-1
+<span class="out">id      B-1</span>
+<span class="out">from    building</span>
+<span class="out">to      validating</span>
+<span class="out">status  active</span>
+<span class="prompt">$ </span>fctry gate get B-1 --wait
+<span class="out">✖ greeting</span>
+<span class="out">grep: hello.txt: No such file or directory</span>
+<span class="out">fix: Write a greeting into hello.txt</span>
+<span class="out">✖ proofs</span>
+<span class="out">P1 exited 2, expected 0</span>
+<span class="out">fix: Make the failing criteria pass; attach screenshots and videos with proof_attach.</span>
+<span class="out">gate: RED (greeting, proofs)</span></code></pre>
+          <ol class="olist">
+            <li>
+              Both checks fail. <code>proofs</code> is the built-in check that runs last; it runs
+              every frozen command criterion itself.
+            </li>
+            <li>
+              The red gate sends the task back to Building and counts red round 1. After 3 red
+              rounds, or a report that did not change, the task waits for a human.
+            </li>
+            <li>The agent reads the <code>fix:</code> lines, repairs the cause and commits.</li>
+          </ol>
+          <pre class="term-block"><code><span class="prompt">$ </span>cd ~/src/hello-worktrees/B-1
+<span class="prompt">$ </span>echo "Hello, reader" &gt; hello.txt
+<span class="prompt">$ </span>git add hello.txt
+<span class="prompt">$ </span>git commit -qm "Greet the reader"
+<span class="prompt">$ </span>fctry task advance B-1
+<span class="out">id      B-1</span>
+<span class="out">from    building</span>
+<span class="out">to      validating</span>
+<span class="out">status  active</span>
+<span class="prompt">$ </span>fctry gate get B-1 --wait
+<span class="out">✔ greeting</span>
+<span class="out">✔ proofs</span>
+<span class="out">gate: GREEN</span></code></pre>
+          <p>
+            A green gate with complete proofs moves the task on to Reviewing.
+            <a href="gate.html#report">The gate</a> explains the report.
+          </p>
+        </section>
+
+        <section class="dsec" id="review" aria-labelledby="review-title">
+          <h2 id="review-title">The review</h2>
+          <p>
+            A second session reviews the change. It starts as a reviewer, in Claude Code with
+            <code>/fctry:start B-1 reviewer</code>, and gets the review skill:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry task start B-1 --role reviewer
+<span class="out">…</span>
+<span class="out">role       reviewer</span>
+<span class="out">sessionId  d5829361-538b-4d8e-a5cd-16cae5b7ccab</span>
+<span class="out">skill      {"uri":"skill://core/review/SKILL.md","name":"review"}</span>
+<span class="out">handover</span>
+<span class="out">feedback   []</span>
+<span class="out">gate       {"green":true,"failed":[],"report":"✔ greeting\n✔ proofs\ngate: GREEN"}</span>
+<span class="out">next       Review the change without changing it and submit the findings with review_submit.</span></code></pre>
+          <ol class="olist">
+            <li>
+              The reviewer submits its round with its session id, a verdict and its findings. Here
+              it asks for one change, a <code>minor</code> finding.
+            </li>
+            <li>
+              The finding gets the id <code>R1-F1</code>, and the task goes back to Building in fix
+              round 1.
+            </li>
+          </ol>
+          <pre class="term-block"><code>{
+  "sessionId": "d5829361-538b-4d8e-a5cd-16cae5b7ccab",
+  "verdict": "changes-requested",
+  "findings": [
+    {
+      "severity": "minor",
+      "file": "hello.txt",
+      "line": 1,
+      "summary": "End the greeting with a full stop."
+    }
+  ]
+}</code></pre>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry review submit B-1 --json @findings.json
+<span class="out">id         595e68b2-898e-4077-8474-87cd503ed386</span>
+<span class="out">taskId     B-1</span>
+<span class="out">round      1</span>
+<span class="out">sessionId  d5829361-538b-4d8e-a5cd-16cae5b7ccab</span>
+<span class="out">reviewer   cli</span>
+<span class="out">verdict    changes-requested</span>
+<span class="out">changeKey  a8636dfbbff3bdc81efd89e53a614901a9f08727f1e2c421999692a709bb7635</span>
+<span class="out">findings   [{"severity":"minor","file":"hello.txt","line":1,"summary":"End the greeting with a full stop.","id":"R1-F1","resolution":null,"post":null}]</span>
+<span class="out">createdAt  2026-12-09T21:16:41.907Z</span></code></pre>
+          <p>
+            The worker fixes the finding, answers it with <code>fixed</code> and hands the task to
+            the gate again:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>echo "Hello, reader." &gt; hello.txt
+<span class="prompt">$ </span>git commit -qam "End the greeting with a full stop"
+<span class="prompt">$ </span>fctry review resolve B-1 R1-F1 --resolution fixed
+<span class="out">severity    minor</span>
+<span class="out">file        hello.txt</span>
+<span class="out">line        1</span>
+<span class="out">summary     End the greeting with a full stop.</span>
+<span class="out">id          R1-F1</span>
+<span class="out">resolution  fixed</span>
+<span class="out">post</span>
+<span class="prompt">$ </span>fctry task advance B-1
+<span class="out">id      B-1</span>
+<span class="out">from    building</span>
+<span class="out">to      validating</span>
+<span class="out">status  active</span>
+<span class="prompt">$ </span>fctry gate get B-1 --wait
+<span class="out">✔ greeting</span>
+<span class="out">✔ proofs</span>
+<span class="out">gate: GREEN</span></code></pre>
+          <p>
+            The gate is green again, and a new reviewer session reviews round 2. It approves without
+            findings, and the task moves to PR:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry task start B-1 --role reviewer
+<span class="out">…</span>
+<span class="out">sessionId  53f7261c-76e4-4980-839d-434e37b2450f</span>
+<span class="out">…</span>
+<span class="prompt">$ </span>fctry review submit B-1 --session-id 53f7261c-76e4-4980-839d-434e37b2450f --verdict approve --json '{"findings":[]}'
+<span class="out">id         b0593d67-5a63-4ab6-b779-27b2d0dd7bea</span>
+<span class="out">taskId     B-1</span>
+<span class="out">round      2</span>
+<span class="out">sessionId  53f7261c-76e4-4980-839d-434e37b2450f</span>
+<span class="out">reviewer   cli</span>
+<span class="out">verdict    approve</span>
+<span class="out">changeKey  02d10f529579fa53054525864059936fc8118d2031622b3601b878e1b49c2672</span>
+<span class="out">findings   []</span>
+<span class="out">createdAt  2026-12-09T21:16:43.157Z</span></code></pre>
+          <p>
+            <a href="review.html#findings">Independent review</a> covers severities, verdicts and
+            fix rounds.
+          </p>
+        </section>
+
+        <section class="dsec" id="pr" aria-labelledby="pr-title">
+          <h2 id="pr-title">The pull request</h2>
+          <p>
+            fctry does not open or watch the pull request. In PR, the agent follows the ship skill:
+            it pushes the branch, opens the pull request with its own tools, such as
+            <code>gh</code>, and reports it with <code>pr_set</code>. It does not merge unless you
+            told it to.
+          </p>
+          <ol class="olist">
+            <li>The agent reports the open pull request and its CI state.</li>
+            <li>
+              When the pull request is merged, it reports the state <code>merged</code>. The task
+              moves to Merged with the status <code>done</code>.
+            </li>
+          </ol>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry pr set B-1 --number 1 --url https://github.com/you/hello/pull/1 --state open --ci passing
+<span class="out">id                  B-1</span>
+<span class="out">…</span>
+<span class="out">stage               pr</span>
+<span class="out">status              active</span>
+<span class="out">…</span>
+<span class="out">pr                  {"number":1,"url":"https://github.com/you/hello/pull/1","state":"open","ci":"passing"}</span>
+<span class="out">…</span>
+<span class="prompt">$ </span>fctry pr set B-1 --number 1 --url https://github.com/you/hello/pull/1 --state merged
+<span class="out">id                  B-1</span>
+<span class="out">…</span>
+<span class="out">stage               merged</span>
+<span class="out">status              done</span>
+<span class="out">…</span>
+<span class="out">pr                  {"number":1,"url":"https://github.com/you/hello/pull/1","state":"merged","ci":"passing"}</span>
+<span class="out">agent</span>
+<span class="out">fix_rounds          1</span>
+<span class="out">red_rounds          1</span>
+<span class="out">…</span>
+<span class="out">finished_at         2026-12-09T21:16:43.677Z</span></code></pre>
+          <p>
+            The task kept its history: one red round and one fix round. After the merge the worktree
+            <code>~/src/hello-worktrees/B-1</code> is gone, and the branch
+            <code>fctry/b-1-greet-the-reader</code> stays in the repository.
+          </p>
+        </section>
+
+        <section class="dsec" id="next" aria-labelledby="next-title">
+          <h2 id="next-title">Where to go next</h2>
+          <ul class="rests">
+            <li>
+              <a href="docs.html">How it works</a>: each stage of Build, its guard, its skill and
+              its commands.
+            </li>
+            <li>
+              <a href="tasks.html#pause">Tasks, pause and handover</a>: stop an agent and let
+              another one continue.
+            </li>
+            <li><a href="gate.html">The gate</a>: order of checks, budgets and red rounds.</li>
+            <li><a href="cli.html">CLI</a>: every command with its options.</li>
+          </ul>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="install.html"><span>Previous</span> Install (pre-release)</a>
+          <a href="docs.html"><span>Next</span> How it works</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

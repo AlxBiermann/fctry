@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MCP and skills: fctry docs</title>
+    <meta
+      name="description"
+      content="How agents connect to fctry over MCP, which tools and prompts they get, and the skills that tell them what to do."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html" aria-current="page">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#connect">Connect</a></li>
+          <li><a href="#tools">Tools</a></li>
+          <li><a href="#humans">What agents cannot call</a></li>
+          <li><a href="#prompts">Prompts</a></li>
+          <li><a href="#skills">Skills</a></li>
+          <li><a href="#claude">Claude Code</a></li>
+          <li><a href="#agents">Other agents</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>MCP and skills</h1>
+          <p class="doc__lead">
+            Agents reach fctry through its MCP server. The tools are the commands of the CLI, the
+            prompts are the entry skills, and every stage hands the agent the skill for its work.
+          </p>
+        </header>
+
+        <section class="dsec" id="connect" aria-labelledby="connect-title">
+          <h2 id="connect-title">Connect</h2>
+          <p>
+            The daemon serves MCP in two ways. Over HTTP, it answers at
+            <code>http://127.0.0.1:4780/mcp</code>. Over stdio, the command
+            <code>fctry mcp</code> serves the tools of the core registry and forwards every call to
+            the daemon. <code>fctry mcp config</code> prints the config snippet for each.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry mcp config
+<span class="out">HTTP (the daemon must be running):</span>
+<span class="out">{</span>
+<span class="out">  "mcpServers": {</span>
+<span class="out">    "fctry": {</span>
+<span class="out">      "type": "http",</span>
+<span class="out">      "url": "http://127.0.0.1:4780/mcp"</span>
+<span class="out">    }</span>
+<span class="out">  }</span>
+<span class="out">}</span>
+<span class="out"></span>
+<span class="out">stdio (starts the daemon when needed):</span>
+<span class="out">{</span>
+<span class="out">  "mcpServers": {</span>
+<span class="out">    "fctry": {</span>
+<span class="out">      "command": "fctry",</span>
+<span class="out">      "args": [</span>
+<span class="out">        "mcp"</span>
+<span class="out">      ]</span>
+<span class="out">    }</span>
+<span class="out">  }</span>
+<span class="out">}</span></code></pre>
+          <p>
+            The HTTP snippet needs a running daemon; start it with <code>fctry up</code>. The port
+            in the snippet is the port of the running daemon, else the port in
+            <code>config.json</code>.
+          </p>
+          <p>
+            The stdio snippet runs <code>fctry mcp</code>, which starts the daemon when it is not
+            running (unless <code>FCTRY_NO_AUTOSTART=1</code> is set). It needs a
+            <code>fctry</code> command on <code>PATH</code>, as the packaged install gives you (see
+            <a href="install.html#package">A fctry command in every directory</a>). From a checkout,
+            use the HTTP snippet.
+          </p>
+          <p class="doc__note">
+            The HTTP endpoint answers only for the hosts <code>127.0.0.1:4780</code> and
+            <code>localhost:4780</code>, and refuses requests whose <code>Origin</code> names
+            another site. See <a href="files.html#network">Network</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="tools" aria-labelledby="tools-title">
+          <h2 id="tools-title">Tools</h2>
+          <p>
+            Every command of the core registry marked for agents becomes a tool, over HTTP and over
+            stdio. The tool name is the command name with <code>_</code> in place of the dot:
+            <code>task.start</code> is the tool <code>task_start</code>. The description and the
+            input schema are the command's own, so a tool and its CLI command take the same input
+            and report the same errors, as <code>&lt;code&gt;: &lt;message&gt;</code>.
+          </p>
+          <p>
+            Every tool call runs as the actor <code>agent</code>, over HTTP and over stdio alike.
+            The result is the command's result as JSON text.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Group</th>
+                  <th scope="col">Tools</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>project</td>
+                  <td data-label="Tools">
+                    <code>project_list</code> <code>project_add</code> <code>project_get</code>
+                    <code>project_remove</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>task</td>
+                  <td data-label="Tools">
+                    <code>task_create</code> <code>task_import</code> <code>task_list</code>
+                    <code>task_get</code> <code>task_start</code> <code>task_advance</code>
+                    <code>task_pause</code> <code>task_continue</code> <code>task_wait</code>
+                    <code>task_update</code> <code>task_note</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>spec</td>
+                  <td data-label="Tools">
+                    <code>spec_get</code> <code>spec_set</code> <code>spec_freeze</code>
+                    <code>decision_add</code> <code>decision_list</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>gate and proof</td>
+                  <td data-label="Tools">
+                    <code>gate_run</code> <code>gate_get</code> <code>proof_run</code>
+                    <code>proof_attach</code> <code>proof_list</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>review</td>
+                  <td data-label="Tools">
+                    <code>review_submit</code> <code>review_resolve</code> <code>review_get</code>
+                    <code>feedback_add</code> <code>feedback_resolve</code> <code>pr_set</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>plugin</td>
+                  <td data-label="Tools">
+                    <code>plugin_list</code> <code>plugin_get</code> <code>plugin_add</code>
+                    <code>plugin_scaffold</code> <code>plugin_validate</code>
+                    <code>plugin_enable</code> <code>plugin_disable</code>
+                    <code>plugin_reload</code> <code>plugin_remove</code> <code>plugin_action</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>skill</td>
+                  <td data-label="Tools"><code>skill_list</code> <code>skill_read</code></td>
+                </tr>
+                <tr>
+                  <td>correction</td>
+                  <td data-label="Tools">
+                    <code>correction_add</code> <code>correction_list</code>
+                    <code>correction_classify</code> <code>correction_report</code>
+                    <code>correction_rule</code> <code>error_report</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>views</td>
+                  <td data-label="Tools"><code>stats_get</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Over HTTP, commands that enabled plugins register become tools too when they ask for it
+            (<code>mcp: true</code>); a plugin command <code>hello.mark-ready</code> is the tool
+            <code>hello_mark-ready</code>. When the set of plugin tools changes, clients connected
+            over HTTP get <code>tools/list_changed</code>. The stdio server does not offer plugin
+            tools.
+          </p>
+        </section>
+
+        <section class="dsec" id="humans" aria-labelledby="humans-title">
+          <h2 id="humans-title">What agents cannot call</h2>
+          <p>
+            These commands are not MCP tools. An agent that works only through MCP cannot call them;
+            a human runs them in the web UI or the CLI.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>project.update</code></td>
+                  <td data-label="What it does">
+                    Change a project's name, default branch, harness or settings.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task.resolve</code></td>
+                  <td data-label="What it does">
+                    Resolve a task that needs a human: retry sends it back to its agent stage,
+                    override advances past the guards, cancel cancels it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task.cancel</code></td>
+                  <td data-label="What it does">
+                    Cancel a task. Its worktree is removed when clean; the branch stays.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>gate.config</code></td>
+                  <td data-label="What it does">
+                    Read a project's <code>.fctry/gate.json</code> from its main checkout.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>review.select</code></td>
+                  <td data-label="What it does">
+                    Choose which findings of a pull request review are posted.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>diff.files</code></td>
+                  <td data-label="What it does">
+                    List the files a task changed against its merge base, with line counts.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>diff.file</code></td>
+                  <td data-label="What it does">
+                    Get the unified diff of one changed file of a task.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>plugin.approve</code></td>
+                  <td data-label="What it does">
+                    Approve a plugin that runs code in the daemon or changes a process, and enable
+                    it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>error.list</code></td>
+                  <td data-label="What it does">List errors, open ones by default.</td>
+                </tr>
+                <tr>
+                  <td><code>error.resolve</code></td>
+                  <td data-label="What it does">Mark an error as resolved.</td>
+                </tr>
+                <tr>
+                  <td><code>dashboard.get</code></td>
+                  <td data-label="What it does">
+                    Home: what needs the human, tasks in flight per project and area, the last 7
+                    days.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>board.get</code></td>
+                  <td data-label="What it does">
+                    One area's board: the columns of the selected process with their cards.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>herdr.status</code></td>
+                  <td data-label="What it does">Whether herdr is on PATH and enabled.</td>
+                </tr>
+                <tr>
+                  <td><code>herdr.launch</code></td>
+                  <td data-label="What it does">
+                    Launch an agent for a task in a new herdr workspace with a launcher's prompt
+                    (default start); a live agent only gets the prompt.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>herdr.focus</code></td>
+                  <td data-label="What it does">Focus the herdr workspace of a task's agent.</td>
+                </tr>
+                <tr>
+                  <td><code>settings.get</code></td>
+                  <td data-label="What it does">
+                    Read the daemon settings, its home, version and skills root.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>settings.set</code></td>
+                  <td data-label="What it does">
+                    Change the port, the herdr toggle or the launchers in <code>config.json</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Some commands run only for a human caller, the actors <code>ui</code> and
+            <code>cli</code>; any other actor gets <code>forbidden_actor</code>:
+            <code>task.resolve</code>, <code>review.select</code>, <code>plugin.approve</code> and
+            <code>plugin.action</code>. <code>plugin_action</code> is listed as a tool, but an agent
+            that calls it gets <code>forbidden_actor</code>.
+          </p>
+          <p>A few steps inside agent tools also need a human:</p>
+          <ul class="rests">
+            <li>
+              <code>spec_set</code> refuses a changed Proof criteria section after freezing: only a
+              human can change frozen proof criteria.
+            </li>
+            <li>
+              <code>plugin_enable</code> refuses a plugin that runs code in the daemon or changes a
+              process until a human approves it.
+            </li>
+            <li>
+              <code>review_submit</code> accepts a review only from an open reviewer session of the
+              task: the author does not review its own work.
+            </li>
+            <li>A transition guarded by <code>actor.human</code> passes only for a human.</li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="prompts" aria-labelledby="prompts-title">
+          <h2 id="prompts-title">Prompts</h2>
+          <p>
+            The six entry skills are also MCP prompts, under their own names: <code>start</code>,
+            <code>pause</code>, <code>continue</code>, <code>plugins</code>,
+            <code>projects</code> and <code>intake</code>. Each prompt takes one optional argument,
+            <code>args</code>. Its text is the body of the skill, followed by the line
+            <code>Arguments: &lt;args&gt;</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="skills" aria-labelledby="skills-title">
+          <h2 id="skills-title">Skills</h2>
+          <p>
+            A skill is a <code>SKILL.md</code> file that tells an agent how to do one kind of work.
+            The core plugin ships 16. Entry skills are what you run in your harness. Each agent
+            stage of a process names a stage skill, and the brief that
+            <code>task_start</code> returns hands the agent its URI. A helper skill is read by
+            another skill.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Skill</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>start</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    Start work on a fctry task and follow the skill of its stage.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>pause</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    Pause the current fctry task and leave a handover for the next agent.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>continue</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">Continue a paused fctry task from its handover.</td>
+                </tr>
+                <tr>
+                  <td><code>plugins</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    List, add, change, enable, disable, remove and run fctry plugins.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>projects</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    List, add and remove the repositories fctry works on.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>intake</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    Bring tickets, pull requests to review and dependency update pull requests into
+                    fctry as tasks.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>build</code></td>
+                  <td data-label="Kind">stage: Build, Building</td>
+                  <td data-label="Purpose">
+                    Implement a fctry build task in its worktree until the gate is green and every
+                    proof criterion is proven.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>validate</code></td>
+                  <td data-label="Kind">stage: Validating in Build, Maintain and Improve</td>
+                  <td data-label="Purpose">
+                    Wait for the fctry gate of a task that is validating and act on its verdict.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>review</code></td>
+                  <td data-label="Kind">stage: Build, Reviewing</td>
+                  <td data-label="Purpose">
+                    Review a fctry build task's change independently and submit findings with a
+                    verdict.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>ship</code></td>
+                  <td data-label="Kind">stage: Build, PR</td>
+                  <td data-label="Purpose">
+                    Push an approved fctry build task, open its pull request, and report CI, review
+                    comments and the merge back to fctry.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>refine</code></td>
+                  <td data-label="Kind">stage: Refine, Grilling</td>
+                  <td data-label="Purpose">
+                    Interview the human about a ticket until every open question is resolved, record
+                    each answer, then write the spec.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>review-pr</code></td>
+                  <td data-label="Kind">stage: Review, Reviewing</td>
+                  <td data-label="Purpose">
+                    Review someone else's pull request in a detached fctry worktree and record the
+                    findings for the human to triage.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>post-review</code></td>
+                  <td data-label="Kind">stage: Review, Posting</td>
+                  <td data-label="Purpose">
+                    Post the pull request review findings the human selected as comments on the pull
+                    request.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>maintain</code></td>
+                  <td data-label="Kind">stage: Maintain, Working</td>
+                  <td data-label="Purpose">
+                    Validate a dependency update pull request with the fctry gate, repair what the
+                    update breaks, and report CI.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>improve</code></td>
+                  <td data-label="Kind">stage: Improve, Working</td>
+                  <td data-label="Purpose">
+                    Turn a recurring class of corrected mistakes into an enforcer that catches it
+                    mechanically.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>author-plugin</code></td>
+                  <td data-label="Kind">helper</td>
+                  <td data-label="Purpose">
+                    Write or change a fctry plugin and validate it. The plugins skill reads it.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The daemon writes the skills of every enabled plugin to
+            <code>~/.fctry/run/skills</code> and serves them as MCP resources with the URI
+            <code>skill://&lt;pluginId&gt;/&lt;name&gt;/SKILL.md</code>, for example
+            <code>skill://core/build/SKILL.md</code>. When a plugin change rewrites them, connected
+            clients get <code>resources/list_changed</code>.
+          </p>
+          <p>
+            For clients without resource support, two tools read the same files:
+            <code>skill_list</code> (List the skills of the enabled plugins.) and
+            <code>skill_read</code> (Read a skill file by URI, for example
+            <code>skill://core/build/SKILL.md</code>.).
+          </p>
+        </section>
+
+        <section class="dsec" id="claude" aria-labelledby="claude-title">
+          <h2 id="claude-title">Claude Code</h2>
+          <p>
+            <code>fctry skills install --harness claude</code> writes a Claude Code plugin with the
+            six entry skills to <code>~/.fctry/harness/claude/fctry</code>. The plugin also holds
+            the HTTP MCP config in <code>.mcp.json</code>.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry skills install --harness claude
+<span class="out">Wrote the fctry plugin for Claude Code to ~/.fctry/harness/claude/fctry.</span>
+<span class="out"></span>
+<span class="out">Load it for one session:</span>
+<span class="out">  claude --plugin-dir ~/.fctry/harness/claude/fctry</span>
+<span class="out"></span>
+<span class="out">Install it for every session:</span>
+<span class="out">  claude plugin marketplace add ~/.fctry/harness/claude</span>
+<span class="out">  claude plugin install fctry@fctry</span>
+<span class="out"></span>
+<span class="out">The entry skills then run as /fctry:start, /fctry:pause, /fctry:continue, /fctry:plugins, /fctry:projects, /fctry:intake.</span></code></pre>
+          <p>
+            In Claude Code, <code>/fctry:start B-1</code> starts task <code>B-1</code>, and
+            <code>/fctry:start B-1 reviewer</code> starts it as its reviewer. These are also the
+            prompts of the default launchers in <code>config.json</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="agents" aria-labelledby="agents-title">
+          <h2 id="agents-title">Other agents</h2>
+          <p>
+            <code>fctry skills install --harness agents</code> writes the six entry skills to
+            <code>~/.agents/skills/fctry-&lt;name&gt;/SKILL.md</code>, with the skill name set to
+            <code>fctry-&lt;name&gt;</code>. It then prints both MCP snippets; add one to the MCP
+            config of your agent.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry skills install --harness agents
+<span class="out">Wrote the fctry entry skills to ~/.agents/skills:</span>
+<span class="out">  ~/.agents/skills/fctry-start/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-pause/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-continue/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-plugins/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-projects/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-intake/SKILL.md</span>
+<span class="out"></span>
+<span class="out">Add the fctry MCP server to your agent's MCP config:</span>
+<span class="out"></span>
+<span class="out">HTTP (the daemon must be running):</span>
+<span class="out">…</span></code></pre>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="cli.html"><span>Previous</span> CLI</a>
+          <a href="plugins.html"><span>Next</span> Plugins</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

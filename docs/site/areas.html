@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Areas and processes: fctry docs</title>
+    <meta
+      name="description"
+      content="The four areas of fctry, the five built-in processes with their stages, drivers, cards, skills and guards, and how a task advances."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html" aria-current="page">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#areas">Areas and processes</a></li>
+          <li><a href="#review">Review</a></li>
+          <li><a href="#refine">Refine</a></li>
+          <li><a href="#build">Build</a></li>
+          <li><a href="#maintain">Maintain</a></li>
+          <li><a href="#improve">Improve</a></li>
+          <li><a href="#guards">Built-in guards</a></li>
+          <li><a href="#advance">How a task advances</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Areas and processes</h1>
+          <p class="doc__lead">
+            Work is split into four areas, and each area has a board. The columns of a board are the
+            stages of a process. The built-in plugin <code>core</code> ships five processes.
+          </p>
+        </header>
+
+        <section class="dsec" id="areas" aria-labelledby="areas-title">
+          <h2 id="areas-title">Areas and processes</h2>
+          <p>
+            The areas are Review, Refine, Build and Maintain. A task belongs to the area of its
+            kind. Improve has the kind <code>maintain</code>, so its tasks appear on the Maintain
+            board, which then offers a choice between its two processes. Cards cannot be dragged: a
+            task changes column only when it takes a transition.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Process</th>
+                  <th scope="col">Area</th>
+                  <th scope="col">Task ids</th>
+                  <th scope="col">Worktree</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Review</td>
+                  <td data-label="Area">Review</td>
+                  <td data-label="Task ids"><code>R-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>detached</code></td>
+                </tr>
+                <tr>
+                  <td>Refine</td>
+                  <td data-label="Area">Refine</td>
+                  <td data-label="Task ids"><code>F-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>none</code></td>
+                </tr>
+                <tr>
+                  <td>Build</td>
+                  <td data-label="Area">Build</td>
+                  <td data-label="Task ids"><code>B-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>branch</code></td>
+                </tr>
+                <tr>
+                  <td>Maintain</td>
+                  <td data-label="Area">Maintain</td>
+                  <td data-label="Task ids"><code>M-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>detached</code></td>
+                </tr>
+                <tr>
+                  <td>Improve</td>
+                  <td data-label="Area">Maintain</td>
+                  <td data-label="Task ids"><code>I-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>branch</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Each stage names a driver. A <code>human</code> stage waits for a person, an
+            <code>agent</code> stage is worked by an agent following the stage's skill, and a
+            <code>system</code> stage is driven by the daemon, which runs the gate there. A terminal
+            stage ends the task. Every built-in process has the limits <code>maxRedRounds</code> 3
+            and <code>maxFixRounds</code> 2. A plugin can add processes of its own; see
+            <a href="plugins.html">Plugins</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="review" aria-labelledby="review-title">
+          <h2 id="review-title">Review</h2>
+          <p>
+            Pull requests of others. An agent reviews in a detached worktree and records its
+            findings. You choose in Triage which findings are posted, and an agent posts them.
+          </p>
+          <ol class="flow" aria-label="The stages of Review in order">
+            <li><span>Inbox</span></li>
+            <li><span>Reviewing</span></li>
+            <li><span>Triage</span></li>
+            <li><span>Posting</span></li>
+            <li><span>Posted</span></li>
+          </ol>
+          <p>
+            Process <code>core/review</code>, kind <code>review</code>, task ids
+            <code>R-&lt;n&gt;</code>. Worktree mode <code>detached</code>: a task gets a detached
+            worktree at the default branch.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox (<code>inbox</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>ticket</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Reviewing (<code>reviewing</code>)</td>
+                  <td data-label="Driver"><code>agent</code>, role <code>reviewer</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/review-pr</code></td>
+                </tr>
+                <tr>
+                  <td>Triage (<code>triage</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>findings</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Posting (<code>posting</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/post-review</code></td>
+                </tr>
+                <tr>
+                  <td>Posted (<code>posted</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox to Reviewing</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Reviewing to Triage</td>
+                  <td data-label="Guards"><code>review.submitted</code></td>
+                </tr>
+                <tr>
+                  <td>Triage to Posting</td>
+                  <td data-label="Guards"><code>actor.human</code></td>
+                </tr>
+                <tr>
+                  <td>Posting to Posted</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="refine" aria-labelledby="refine-title">
+          <h2 id="refine-title">Refine</h2>
+          <p>
+            From ticket to spec. An agent interviews you until every open question is resolved,
+            records each answer, then writes the spec. Approve spec in the Spec stage creates a
+            Build task with the same title, ticket and spec.
+          </p>
+          <ol class="flow" aria-label="The stages of Refine in order">
+            <li><span>Inbox</span></li>
+            <li><span>Grilling</span></li>
+            <li><span>Spec</span></li>
+            <li><span>Approved</span></li>
+          </ol>
+          <p>
+            Process <code>core/refine</code>, kind <code>refine</code>, task ids
+            <code>F-&lt;n&gt;</code>. Worktree mode <code>none</code>: a task gets no worktree. Spec
+            to Grilling sends the task back for another interview round.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox (<code>inbox</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>ticket</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Grilling (<code>grilling</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>grill</code></td>
+                  <td data-label="Skill"><code>core/refine</code></td>
+                </tr>
+                <tr>
+                  <td>Spec (<code>spec</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>spec</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Approved (<code>approved</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox to Grilling</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Grilling to Spec</td>
+                  <td data-label="Guards"><code>spec.valid</code></td>
+                </tr>
+                <tr>
+                  <td>Spec to Approved</td>
+                  <td data-label="Guards"><code>spec.valid</code>, <code>actor.human</code></td>
+                </tr>
+                <tr>
+                  <td>Spec to Grilling</td>
+                  <td data-label="Guards"><code>actor.human</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="build" aria-labelledby="build-title">
+          <h2 id="build-title">Build</h2>
+          <p>
+            From spec to merged pull request, through the gate and an independent review.
+            <a href="docs.html">How it works</a> walks through each stage.
+          </p>
+          <ol class="flow" aria-label="The stages of Build in order">
+            <li><span>Ready</span></li>
+            <li><span>Building</span></li>
+            <li class="flow__gate"><span>Validating</span></li>
+            <li><span>Reviewing</span></li>
+            <li><span>PR</span></li>
+            <li><span>Merged</span></li>
+          </ol>
+          <p>
+            Process <code>core/build</code>, kind <code>build</code>, task ids
+            <code>B-&lt;n&gt;</code>. Worktree mode <code>branch</code>: a task gets a worktree on a
+            new branch from the default branch.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Ready (<code>ready</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>ready</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Building (<code>building</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/build</code></td>
+                </tr>
+                <tr>
+                  <td>Validating (<code>validating</code>)</td>
+                  <td data-label="Driver"><code>system</code></td>
+                  <td data-label="Card"><code>gates</code></td>
+                  <td data-label="Skill"><code>core/validate</code></td>
+                </tr>
+                <tr>
+                  <td>Reviewing (<code>reviewing</code>)</td>
+                  <td data-label="Driver"><code>agent</code>, role <code>reviewer</code></td>
+                  <td data-label="Card"><code>findings</code></td>
+                  <td data-label="Skill"><code>core/review</code></td>
+                </tr>
+                <tr>
+                  <td>PR (<code>pr</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>pr</code></td>
+                  <td data-label="Skill"><code>core/ship</code></td>
+                </tr>
+                <tr>
+                  <td>Merged (<code>merged</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Ready to Building</td>
+                  <td data-label="Guards"><code>spec.frozen</code></td>
+                </tr>
+                <tr>
+                  <td>Building to Validating</td>
+                  <td data-label="Guards"><code>worktree.present</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Reviewing</td>
+                  <td data-label="Guards"><code>gate.green</code>, <code>proofs.complete</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Building</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Reviewing to PR</td>
+                  <td data-label="Guards"><code>review.approved</code></td>
+                </tr>
+                <tr>
+                  <td>Reviewing to Building</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>PR to Building</td>
+                  <td data-label="Guards"><code>feedback.open</code></td>
+                </tr>
+                <tr>
+                  <td>PR to Merged</td>
+                  <td data-label="Guards"><code>pr.merged</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="maintain" aria-labelledby="maintain-title">
+          <h2 id="maintain-title">Maintain</h2>
+          <p>
+            Dependency updates. An agent validates the pull request of an update with the gate,
+            repairs what the update breaks, and reports CI. An update merged while it is still in
+            the Inbox goes straight to Merged.
+          </p>
+          <ol class="flow" aria-label="The stages of Maintain in order">
+            <li><span>Inbox</span></li>
+            <li><span>Working</span></li>
+            <li class="flow__gate"><span>Validating</span></li>
+            <li><span>Ready</span></li>
+            <li><span>Merged</span></li>
+          </ol>
+          <p>
+            Process <code>core/maintain</code>, kind <code>maintain</code>, task ids
+            <code>M-&lt;n&gt;</code>. Worktree mode <code>detached</code>: a task gets a detached
+            worktree at the default branch.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox (<code>inbox</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>bump</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Working (<code>working</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/maintain</code></td>
+                </tr>
+                <tr>
+                  <td>Validating (<code>validating</code>)</td>
+                  <td data-label="Driver"><code>system</code></td>
+                  <td data-label="Card"><code>gates</code></td>
+                  <td data-label="Skill"><code>core/validate</code></td>
+                </tr>
+                <tr>
+                  <td>Ready (<code>ready</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>pr</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Merged (<code>merged</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Working to Validating</td>
+                  <td data-label="Guards"><code>worktree.present</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Ready</td>
+                  <td data-label="Guards"><code>gate.green</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Inbox to Merged</td>
+                  <td data-label="Guards"><code>pr.merged</code></td>
+                </tr>
+                <tr>
+                  <td>Ready to Merged</td>
+                  <td data-label="Guards"><code>pr.merged</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="improve" aria-labelledby="improve-title">
+          <h2 id="improve-title">Improve</h2>
+          <p>
+            A class of corrected mistakes becomes an enforcer. An agent writes a check that catches
+            the class mechanically, and the task ends in Enforced once the gate is green and the
+            class has a rule. See <a href="improve.html#enforce">From class to enforcer</a>.
+          </p>
+          <ol class="flow" aria-label="The stages of Improve in order">
+            <li><span>Proposed</span></li>
+            <li><span>Working</span></li>
+            <li class="flow__gate"><span>Validating</span></li>
+            <li><span>Enforced</span></li>
+          </ol>
+          <p>
+            Process <code>core/improve</code>, kind <code>maintain</code>, task ids
+            <code>I-&lt;n&gt;</code>. Worktree mode <code>branch</code>: a task gets a worktree on a
+            new branch from the default branch.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Proposed (<code>proposed</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>ticket</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Working (<code>working</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/improve</code></td>
+                </tr>
+                <tr>
+                  <td>Validating (<code>validating</code>)</td>
+                  <td data-label="Driver"><code>system</code></td>
+                  <td data-label="Card"><code>gates</code></td>
+                  <td data-label="Skill"><code>core/validate</code></td>
+                </tr>
+                <tr>
+                  <td>Enforced (<code>enforced</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Proposed to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Working to Validating</td>
+                  <td data-label="Guards"><code>worktree.present</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Enforced</td>
+                  <td data-label="Guards">
+                    <code>gate.green</code>, <code>correction.ruled</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Validating to Working</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="guards" aria-labelledby="guards-title">
+          <h2 id="guards-title">Built-in guards</h2>
+          <p>
+            A transition lists the guards that must hold before a task can take it. Each guard reads
+            the task as it is now and either passes or fails with a reason. A transition without
+            guards always passes. These 13 guards are built in; a plugin guard is named
+            <code>&lt;pluginId&gt;:&lt;id&gt;</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Guard</th>
+                  <th scope="col">Holds when</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>spec.valid</code></td>
+                  <td data-label="Holds when">
+                    The task has a spec, and the spec parses without problems.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>spec.frozen</code></td>
+                  <td data-label="Holds when">The task's proof criteria are frozen.</td>
+                </tr>
+                <tr>
+                  <td><code>worktree.present</code></td>
+                  <td data-label="Holds when">The task has a worktree.</td>
+                </tr>
+                <tr>
+                  <td><code>gate.green</code></td>
+                  <td data-label="Holds when">
+                    The latest gate run is green and ran on the current change of the worktree.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>proofs.complete</code></td>
+                  <td data-label="Holds when">
+                    Every proof criterion has a passing proof recorded at the current change.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>review.submitted</code></td>
+                  <td data-label="Holds when">At least one review has been submitted.</td>
+                </tr>
+                <tr>
+                  <td><code>review.approved</code></td>
+                  <td data-label="Holds when">
+                    The latest review approves the current change, and every blocker and major
+                    finding of every round has a resolution.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>feedback.open</code></td>
+                  <td data-label="Holds when">At least one feedback item is open.</td>
+                </tr>
+                <tr>
+                  <td><code>feedback.none</code></td>
+                  <td data-label="Holds when">No feedback item is open.</td>
+                </tr>
+                <tr>
+                  <td><code>pr.open</code></td>
+                  <td data-label="Holds when">The task's pull request is open.</td>
+                </tr>
+                <tr>
+                  <td><code>pr.merged</code></td>
+                  <td data-label="Holds when">The task's pull request is merged.</td>
+                </tr>
+                <tr>
+                  <td><code>actor.human</code></td>
+                  <td data-label="Holds when">The call comes from the web UI or the CLI.</td>
+                </tr>
+                <tr>
+                  <td><code>correction.ruled</code></td>
+                  <td data-label="Holds when">The correction class of the task has a rule.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <code>gate.green</code>, <code>proofs.complete</code> and <code>review.approved</code>
+            compare against the change key of the worktree, so a later edit makes an earlier green
+            gate, proof or approval count for nothing; see
+            <a href="specs.html#change-key">The change key</a>. They fail on a task without a
+            worktree. <code>actor.human</code> is a visibility rule, not a security boundary: calls
+            over MCP run as an agent and do not pass it.
+          </p>
+        </section>
+
+        <section class="dsec" id="advance" aria-labelledby="advance-title">
+          <h2 id="advance-title">How a task advances</h2>
+          <p>
+            <code>fctry task advance &lt;id&gt;</code> takes the first transition, in the order of
+            the process file, whose guards all pass. With <code>--to &lt;stage&gt;</code> it takes
+            that transition or fails with every reason. When nothing passes, the command fails with
+            <code>guard_failed</code> and lists each target stage with its failed reasons.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task advance B-2
+<span class="out">guard_failed: B-2 cannot leave ready.</span>
+<span class="out">building: The spec is not frozen.</span>
+<span class="prompt">$ </span>fctry task advance B-1 --to merged
+<span class="out">conflict: Build has no transition from building to merged.</span></code></pre>
+          <p>
+            Because a transition without guards always passes, <code>task advance</code> in
+            Reviewing without an approving review takes the way back to Building. A paused task, a
+            task that needs a human, and a finished or cancelled task do not advance.
+          </p>
+          <h3>Moves the daemon makes</h3>
+          <p>Most moves happen without <code>task advance</code>:</p>
+          <ul class="rests">
+            <li>
+              Starting a task in the first stage of its process, a human stage, takes the first
+              transition out of it. Before that, a valid spec gets its proof criteria frozen.
+            </li>
+            <li>
+              Entering a <code>system</code> stage starts the gate. When the run finishes, a green
+              gate whose forward guards pass moves the task forward; anything else sends it back to
+              the agent stage with one more red round.
+            </li>
+            <li>
+              A review with the verdict <code>approve</code> moves the task forward once its guards
+              pass. <code>changes-requested</code> sends it back for a fix round. In a stage without
+              a way back, such as Reviewing in the Review process, both verdicts move the task
+              forward.
+            </li>
+            <li>Feedback added to a task in its pull request stage sends it back to the agent.</li>
+            <li>A pull request reported as merged moves the task to the terminal stage.</li>
+          </ul>
+          <p>
+            Forward means the first transition to a later stage in the stage order, back means the
+            first transition to an earlier one. A terminal stage sets the status
+            <code>done</code>, ends every session and removes the worktree when it is clean.
+            Approving a Refine task also creates its Build task. When the rounds run out, the task
+            stops and waits under Needs you; see <a href="tasks.html#needs-you">Needs you</a>.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="docs.html"><span>Previous</span> How it works</a>
+          <a href="tasks.html"><span>Next</span> Tasks, pause and handover</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

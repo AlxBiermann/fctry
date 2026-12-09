@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tasks, pause and handover: fctry docs</title>
+    <meta
+      name="description"
+      content="Task ids, statuses, worktrees and branches, the brief, pausing with a handover, continuing, and what waits for a human under Needs you."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html" aria-current="page">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#ids">Task ids</a></li>
+          <li><a href="#status">Status</a></li>
+          <li><a href="#worktrees">Worktrees and branches</a></li>
+          <li><a href="#brief">Start and the brief</a></li>
+          <li><a href="#pause">Pause with a handover</a></li>
+          <li><a href="#continue">Continue</a></li>
+          <li><a href="#needs-you">Needs you</a></li>
+          <li><a href="#stale">Tasks without an agent</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Tasks, pause and handover</h1>
+          <p class="doc__lead">
+            A task is one piece of work in one project. Its stage says where it stands in its
+            process, and its status says whether anyone may move it. An agent can stop at any time
+            and leave a handover, so the next agent continues where it stopped.
+          </p>
+        </header>
+
+        <section class="dsec" id="ids" aria-labelledby="ids-title">
+          <h2 id="ids-title">Task ids</h2>
+          <p>
+            A task id is <code>&lt;prefix&gt;-&lt;n&gt;</code>. The prefix is the
+            <code>idPrefix</code> of the task's process, one to three capital letters:
+            <code>R</code> for Review, <code>F</code> for Refine, <code>B</code> for Build,
+            <code>M</code> for Maintain and <code>I</code> for Improve. The number counts up from 1,
+            with one counter per prefix that all projects share. Two processes cannot share a
+            prefix.
+          </p>
+          <p>
+            Inside a task, proof criteria are numbered <code>P1</code>, <code>P2</code> and so on,
+            and review findings <code>R&lt;round&gt;-F&lt;n&gt;</code>, for example
+            <code>R1-F2</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="status" aria-labelledby="status-title">
+          <h2 id="status-title">Status</h2>
+          <p>
+            Every task has one of five statuses. The status is separate from the stage: a paused
+            task or one that needs a human keeps its stage.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Status</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>active</code></td>
+                  <td data-label="Meaning">
+                    The task can move. A new task starts active in the first stage of its process.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>paused</code></td>
+                  <td data-label="Meaning">
+                    An agent or a human paused it with a handover. It waits for
+                    <code>task continue</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>needs_human</code></td>
+                  <td data-label="Meaning">
+                    The task was escalated and waits for <code>task resolve</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>done</code></td>
+                  <td data-label="Meaning">The task reached the terminal stage of its process.</td>
+                </tr>
+                <tr>
+                  <td><code>cancelled</code></td>
+                  <td data-label="Meaning">
+                    A human cancelled it with <code>fctry task cancel</code> or
+                    <code>task resolve --action cancel</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Only an active task advances. <code>task advance</code> on a paused task fails with
+            <code>Task is paused. Use continue.</code>, and on a task that needs a human with the
+            reason it was escalated.
+          </p>
+        </section>
+
+        <section class="dsec" id="worktrees" aria-labelledby="worktrees-title">
+          <h2 id="worktrees-title">Worktrees and branches</h2>
+          <p>
+            An agent never works in the main checkout. When a task starts, fctry creates a git
+            worktree for it next to the repository, at
+            <code>&lt;repo&gt;-worktrees/&lt;task id&gt;</code>. For the repository
+            <code>~/src/hello</code>, task <code>B-1</code> works in
+            <code>~/src/hello-worktrees/B-1</code>. The process decides the kind of worktree:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Mode</th>
+                  <th scope="col">What the task gets</th>
+                  <th scope="col">Processes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>branch</code></td>
+                  <td data-label="What the task gets">
+                    A worktree on a new branch <code>fctry/&lt;task id&gt;-&lt;slug&gt;</code>,
+                    created from the default branch. The slug comes from the title, at most 40
+                    characters.
+                  </td>
+                  <td data-label="Processes">Build, Improve</td>
+                </tr>
+                <tr>
+                  <td><code>detached</code></td>
+                  <td data-label="What the task gets">
+                    A worktree with a detached <code>HEAD</code> at the default branch.
+                  </td>
+                  <td data-label="Processes">Review, Maintain</td>
+                </tr>
+                <tr>
+                  <td><code>none</code></td>
+                  <td data-label="What the task gets">No worktree.</td>
+                  <td data-label="Processes">Refine</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The task id in the branch name is lower case: <code>B-1</code> titled
+            <code>Greet the reader</code> works on <code>fctry/b-1-greet-the-reader</code>. A
+            project whose setting <code>worktrees</code> is off gets no worktrees. When a task is
+            done or cancelled, its worktree is removed if it is clean. The branch stays.
+          </p>
+        </section>
+
+        <section class="dsec" id="brief" aria-labelledby="brief-title">
+          <h2 id="brief-title">Start and the brief</h2>
+          <p>
+            <code>fctry task start &lt;id&gt;</code> starts work on a task. In the first stage of a
+            process, a human stage, it moves the task on; see
+            <a href="areas.html#advance">How a task advances</a>. It creates the worktree when the
+            process wants one and the task has none, opens a session and returns the brief. In the
+            web UI, Start build (Start outside Build) gets an agent working on the task: herdr
+            launches one when it is on, else the UI shows the prompt
+            <code>/fctry:start &lt;id&gt;</code> to give an agent by hand.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task start B-1
+<span class="out">…</span>
+<span class="out">role       worker</span>
+<span class="out">sessionId  c3374bec-d53c-4dcd-b7e5-141902e6635e</span>
+<span class="out">skill      {"uri":"skill://core/build/SKILL.md","name":"build"}</span>
+<span class="out">handover</span>
+<span class="out">feedback   []</span>
+<span class="out">gate</span>
+<span class="out">next       Follow the Building skill, then advance to validating.</span></code></pre>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Field</th>
+                  <th scope="col">What it holds</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>task</code></td>
+                  <td data-label="What it holds">
+                    The task: id, kind, process, stage, status, title, fix and red round, project,
+                    worktree, ticket, spec, the criteria of a valid spec, pull request and input.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>role</code></td>
+                  <td data-label="What it holds">
+                    <code>worker</code> or <code>reviewer</code>. Without <code>--role</code>, the
+                    role of the current stage, else <code>worker</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>sessionId</code></td>
+                  <td data-label="What it holds">
+                    The session just opened. A session is one agent in one role on one task; a new
+                    start ends the open session of the same role.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>skill</code></td>
+                  <td data-label="What it holds">
+                    The skill of the current stage, for example
+                    <code>skill://core/build/SKILL.md</code>; empty in a stage without one.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>handover</code></td>
+                  <td data-label="What it holds">
+                    The latest handover when the task is continued; empty on a start.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>feedback</code></td>
+                  <td data-label="What it holds">
+                    Open feedback and unresolved findings the agent must answer before new work.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>gate</code></td>
+                  <td data-label="What it holds">
+                    The latest finished gate run: green or not, the failed check ids and the report.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>next</code></td>
+                  <td data-label="What it holds">One sentence on what to do now.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A paused task does not start: <code>task start</code> fails with
+            <code>Task is paused. Use continue.</code>
+          </p>
+        </section>
+
+        <section class="dsec" id="pause" aria-labelledby="pause-title">
+          <h2 id="pause-title">Pause with a handover</h2>
+          <p>
+            <code>fctry task pause</code> stops work on an active task and keeps its stage. Its
+            description: Pause a task with a handover for the next agent. The task is found by id,
+            else by the worktree containing cwd. The handover has five fields:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Field</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">What it says</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>summary</code></td>
+                  <td data-label="Type">text, required</td>
+                  <td data-label="What it says">Where the work stands, in a sentence or two.</td>
+                </tr>
+                <tr>
+                  <td><code>done</code></td>
+                  <td data-label="Type">list of text, required, may be empty</td>
+                  <td data-label="What it says">What was finished.</td>
+                </tr>
+                <tr>
+                  <td><code>next</code></td>
+                  <td data-label="Type">list of text, required, may be empty</td>
+                  <td data-label="What it says">What comes next.</td>
+                </tr>
+                <tr>
+                  <td><code>openQuestions</code></td>
+                  <td data-label="Type">list of text, required, may be empty</td>
+                  <td data-label="What it says">
+                    Questions the next agent or a human must answer.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>files</code></td>
+                  <td data-label="Type">list of text, required, may be empty</td>
+                  <td data-label="What it says">The files that matter for the next step.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>All five fields are required; the four lists may be empty.</p>
+          <p>
+            With the handover, fctry records the worktree as it was: its branch, its
+            <code>HEAD</code> commit and whether it was dirty. Every open session of the task ends.
+            In the web UI, Pause task asks only for the handover summary.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry task pause B-1 --handover '{"summary":"Greeting drafted, proof not run yet","done":["Wrote hello.txt"],"next":["Run P1 with proof_run"],"openQuestions":[],"files":["hello.txt"]}'
+<span class="out">id          B-1</span>
+<span class="out">status      paused</span>
+<span class="out">handoverId  b89667f3-25ab-423f-8a11-3556f814bb59</span></code></pre>
+          <p>
+            A paused task appears under Needs you with its summary, and its card shows the summary
+            too.
+          </p>
+        </section>
+
+        <section class="dsec" id="continue" aria-labelledby="continue-title">
+          <h2 id="continue-title">Continue</h2>
+          <p>
+            <code>fctry task continue &lt;id&gt;</code> makes a paused task active again, opens a
+            new session and returns the brief with the latest handover. The handover is marked as
+            consumed. Continue task in the web UI gets an agent working the same way as Start build,
+            with the prompt <code>/fctry:continue &lt;id&gt;</code>.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task continue B-1
+<span class="out">…</span>
+<span class="out">role       worker</span>
+<span class="out">sessionId  e7254b80-22fd-4123-9500-bc800382beba</span>
+<span class="out">skill      {"uri":"skill://core/build/SKILL.md","name":"build"}</span>
+<span class="out">handover   {"id":"b89667f3-25ab-423f-8a11-3556f814bb59","taskId":"B-1","sessionId":"74418bd9-9b8c-473d-93aa-fd161dab345f","by":"cli","createdAt":"2026-12-09T21:20:12.034Z","body":{"summary":"Greeting drafted, proof not run yet","done":["Wrote hello.txt"],"next":["Run P1 with proof_run"],"openQuestions":[],"files":["hello.txt"]},"git":{"branch":"fctry/b-1-greet-the-reader","head":"c0d0e8e23550d68bcc3f745c5827b478f7dfa689","dirty":false},"consumedAt":"2026-12-09T21:20:12.183Z"}</span>
+<span class="out">feedback   [{"type":"feedback","id":"5a1ba49f-872f-4306-aae7-26d21ef1c4ba","source":"human","body":"Create hello.txt with the line Hello, reader.","file":null,"line":null}]</span>
+<span class="out">gate       {"green":false,"failed":["greeting","proofs"],"report":"✖ greeting\ngrep: hello.txt: No such file or directory\nfix: Write a greeting into hello.txt\n✖ proofs\nP1 exited 2, expected 0\nfix: Make the failing criteria pass; attach screenshots and videos with proof_attach.\ngate: RED (greeting, proofs)"}</span>
+<span class="out">next       Fix the failed gate checks greeting, proofs, then advance to validating.</span></code></pre>
+          <p>
+            This brief also carries a note a human left with <code>task resolve</code> as
+            <code>feedback</code>, and the red gate the agent must fix first. A task in a
+            <code>system</code> stage starts its gate again when it continues.
+          </p>
+          <p>
+            <code>task continue</code> also works on an active task whose agent disappeared. There
+            is no handover then, and <code>next</code> says so first:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task continue B-1
+<span class="out">…</span>
+<span class="out">next       No handover was left. Inspect the worktree first. Fix the failed gate checks greeting, proofs, then advance to validating.</span></code></pre>
+          <p>
+            A task that needs a human does not continue: the command fails with
+            <code>Task needs a human. Resolve it first.</code>
+          </p>
+        </section>
+
+        <section class="dsec" id="needs-you" aria-labelledby="needs-you-title">
+          <h2 id="needs-you-title">Needs you</h2>
+          <p>
+            Home and every area board list what waits for a person under Needs you, in this order:
+            tasks that need a human, agents waiting for input, tasks in a human stage other than the
+            first, and paused tasks. A task in a later human stage shows why it waits, for example
+            <code>Spec is ready for your approval</code>,
+            <code>Findings are ready to triage</code> or <code>Ready to merge</code>.
+          </p>
+          <h3>What escalates</h3>
+          <p>
+            The daemon sets the status <code>needs_human</code> with a reason when a task cannot get
+            further on its own:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Reason</th>
+                  <th scope="col">When</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Gate is still red after 3 rounds: &lt;ids&gt;</code></td>
+                  <td data-label="When">
+                    The gate came back red for the third time, counted by <code>maxRedRounds</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>Gate report did not change between rounds: &lt;ids&gt;</code></td>
+                  <td data-label="When">A red gate gave the same report as the round before.</td>
+                </tr>
+                <tr>
+                  <td><code>Review still requests changes after 2 fix rounds</code></td>
+                  <td data-label="When">
+                    A third review asked for changes, counted by <code>maxFixRounds</code>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Resolving</h3>
+          <p>
+            <code>fctry task resolve &lt;id&gt; --action &lt;action&gt;</code> answers a task that
+            needs a human. Its description: Resolve a task that needs a human: retry sends it back
+            to its agent stage, override advances past the guards, cancel cancels it.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Action</th>
+                  <th scope="col">Button in the web UI</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>retry</code></td>
+                  <td data-label="Button in the web UI">Send back to build</td>
+                  <td data-label="What it does">
+                    The task becomes active in the earliest agent stage at or before its stage. Red
+                    rounds start at 0 again, and the count of review rounds starts again. A note
+                    becomes feedback for the agent.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>override</code></td>
+                  <td data-label="Button in the web UI">Override and advance</td>
+                  <td data-label="What it does">
+                    The task takes its forward transition without checking the guards. The move is
+                    recorded as forced.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>cancel</code></td>
+                  <td data-label="Button in the web UI">Cancel task</td>
+                  <td data-label="What it does">
+                    The task is cancelled. Its worktree is removed when it is clean; the branch
+                    stays.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry task advance B-1
+<span class="out">conflict: Task needs a human: Gate report did not change between rounds: greeting, proofs</span>
+<span class="prompt">$ </span>fctry task resolve B-1 --action retry --note "Create hello.txt with the line Hello, reader."
+<span class="out">id                  B-1</span>
+<span class="out">…</span>
+<span class="out">stage               building</span>
+<span class="out">status              active</span>
+<span class="out">…</span></code></pre>
+          <p class="callout">
+            Only humans resolve. <code>task resolve</code> is not an MCP tool, so an agent cannot
+            call it. The web UI asks for a note on retry and override.
+          </p>
+        </section>
+
+        <section class="dsec" id="stale" aria-labelledby="stale-title">
+          <h2 id="stale-title">Tasks without an agent</h2>
+          <p>
+            A task is stale when it is active in an agent stage, nothing has happened on it for 30
+            minutes, and no herdr agent is attached to it. Its card then shows
+            <code>No agent attached</code> with Continue task, and the task page says
+            <code>No agent attached. Start or continue the task.</code> The task page says the same
+            when no session of the stage's role is open and no herdr agent is attached.
+          </p>
+          <p>
+            Continue task on such a task gets a new agent working on it, and the agent runs
+            <code>task continue</code> on the active task. It gets a new session and a brief whose
+            <code>next</code> sentence starts with
+            <code>No handover was left. Inspect the worktree first.</code> The new agent reads the
+            worktree, because the old one left no handover.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="areas.html"><span>Previous</span> Areas and processes</a>
+          <a href="specs.html"><span>Next</span> Specs and proof criteria</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

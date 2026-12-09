@@ -1,0 +1,164 @@
+# fctry
+
+fctry is a local software factory: one daemon with a web UI, an MCP server and a CLI through which
+coding agents take on work and report it. Work is organised in four areas (Review, Refine, Build,
+Maintain), each with a board whose columns are the stages of a process. A task moves when its
+guards pass: a green gate, proven criteria, an approving review.
+
+fctry has no model and no agent of its own. Agents reach it from the harness you already use, and
+everything stays on your machine: the daemon listens on 127.0.0.1 only.
+
+> **Status: pre-release.** Version 0.1.0 is not on npm yet. fctry runs from a checkout, see
+> [Quick start](#quick-start).
+
+Documentation: <https://alxbiermann.github.io/fctry/>
+
+## Why
+
+One agent in one terminal is easy to follow. Five agents in three repositories are not:
+
+- **Work is scattered.** Each agent runs in its own terminal and worktree. Nothing lists what is in
+  flight.
+- **Done is a claim.** An agent reports success. Whether the checks pass is somewhere in the
+  scrollback.
+- **A stopped session forgets.** What was done and what comes next ends with the session, unless
+  someone writes it down.
+- **A stuck agent waits.** It keeps waiting until someone happens to look at its terminal.
+
+## How it works
+
+A task in the Build area goes from a frozen spec to a merged pull request. The daemon moves it from
+stage to stage when the guards of the transition pass; a red gate, requested changes and feedback
+on the pull request send it back to Building. Cards on the board cannot be dragged.
+
+```mermaid
+flowchart LR
+  R[Ready] -->|spec.frozen| B[Building]
+  B -->|worktree.present| V{Validating}
+  V -- "gate red" --> B
+  V -- "gate.green, proofs.complete" --> W[Reviewing]
+  W -- "changes requested" --> B
+  W -->|review.approved| P[PR]
+  P -- "feedback.open" --> B
+  P -->|pr.merged| M[Merged]
+```
+
+| Area     | Stages                                             | What it is for                                                                                                                  |
+| -------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Review   | Inbox, Reviewing, Triage, Posting, Posted          | Pull requests of others. An agent reviews in a detached worktree, and you choose which findings are posted.                     |
+| Refine   | Inbox, Grilling, Spec, Approved                    | From ticket to spec. An agent interviews you until the open questions are resolved, then writes goal, scope and proof criteria. |
+| Build    | Ready, Building, Validating, Reviewing, PR, Merged | From spec to merged pull request, through the gate and an independent review.                                                   |
+| Maintain | Inbox, Working, Validating, Ready, Merged          | Dependency updates. An agent validates the pull request of an update and repairs what it breaks.                                |
+| Improve  | Proposed, Working, Validating, Enforced            | A process of the Maintain area: a mistake corrected in two tasks becomes a task that ends with an enforcer.                     |
+
+The gate runs the checks of `.fctry/gate.json` on the task's worktree, the frozen proof criteria
+last. After 3 red gate rounds, a gate report that did not change, or 2 fix rounds, the task stops
+and appears under Needs you.
+
+## Quick start
+
+Requirements: Node 24.15 or newer, pnpm, git.
+
+```sh
+git clone https://github.com/AlxBiermann/fctry.git
+cd fctry
+pnpm install
+pnpm build
+pnpm fctry up            # prints http://127.0.0.1:4780 and opens the web UI
+pnpm fctry project add /path/to/your/repository
+```
+
+The gate of a project is the file `.fctry/gate.json` in its repository, read from the main
+checkout. A minimal one:
+
+```json
+{ "schema": 1, "checks": [{ "id": "lint", "run": "pnpm lint", "fix": "pnpm lint --fix" }] }
+```
+
+[Your first task](https://alxbiermann.github.io/fctry/first-task.html) walks one Build task from
+its spec to the merge.
+
+## Connect an agent
+
+Claude Code: write the fctry plugin, then load or install it with the commands the installer
+prints. The entry skills then run as `/fctry:start <task id>`, `/fctry:pause` and
+`/fctry:continue`.
+
+```sh
+pnpm fctry skills install --harness claude
+```
+
+Other agents: write the entry skills to `~/.agents/skills/fctry-<name>/` and add the MCP server.
+
+```sh
+pnpm fctry skills install --harness agents
+pnpm fctry mcp config
+```
+
+`fctry mcp config` prints both MCP configs. Over HTTP, with the daemon running:
+
+```json
+{
+  "mcpServers": {
+    "fctry": {
+      "type": "http",
+      "url": "http://127.0.0.1:4780/mcp"
+    }
+  }
+}
+```
+
+Over stdio, which starts the daemon when needed and needs a `fctry` command on your PATH:
+
+```json
+{
+  "mcpServers": {
+    "fctry": {
+      "command": "fctry",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## Demo data
+
+```sh
+export FCTRY_HOME=$(mktemp -d)
+node tools/seed.mjs
+pnpm fctry up
+```
+
+The seed creates two projects in temporary git repositories with real diffs, and tasks in every
+stage and every status of every built-in process. The CLI talks to whichever daemon answers on the
+home's port: when another fctry daemon already runs on 4780, start the demo on its own port with
+`pnpm fctry up --port 4781`.
+
+## Repository layout
+
+| Path              | Contents                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `packages/core`   | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
+| `packages/engine` | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
+| `packages/mcp`    | The MCP server built from the command definitions, prompts and skills                                    |
+| `packages/cli`    | The `fctry` command                                                                                      |
+| `apps/web`        | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
+| `plugins/core`    | The built-in plugin: the five processes and their skills                                                 |
+| `tools/`          | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
+| `docs/site/`      | The website, deployed to GitHub Pages                                                                    |
+| `docs/spec.md`    | The original build plan                                                                                  |
+
+## Development
+
+```sh
+pnpm dev            # the web app with hot reload
+pnpm test           # the unit tests (vitest)
+pnpm typecheck      # tsc for every package
+pnpm lint           # eslint
+pnpm format:check   # prettier
+pnpm package        # the npm package in dist/fctry
+```
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE).

@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>fctry: agents do the work, the board shows where it stands</title>
+    <meta
+      name="description"
+      content="fctry is a local software factory: a daemon with a web UI, an MCP server and a CLI through which coding agents take on work, and a board that shows where every task stands."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html">How it works</a>
+        <a href="#process">Process</a>
+        <a href="#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="lead" aria-labelledby="lead-title" data-hero>
+        <div class="lead__grid">
+          <div class="lead__words">
+            <h1 id="lead-title">
+              <span>Agents do the work.</span> <span>The board shows</span>
+              <span>where it stands.</span>
+            </h1>
+          </div>
+          <div class="lead__text">
+            <p class="lead__sentence">
+              fctry is a local software factory. Coding agents take tasks over MCP or the CLI. A
+              gate, frozen proof criteria and a second agent decide when a task moves, and one board
+              shows every task of every project.
+            </p>
+            <p class="lead__links">
+              <a class="button" href="docs.html">Read how it works</a>
+              <a class="link" href="https://github.com/AlxBiermann/fctry">View on GitHub</a>
+            </p>
+            <p class="lead__status">
+              <span>Pre-release: not on npm yet, fctry runs from a checkout.</span>
+              <button class="pause" type="button" data-pause aria-pressed="false" hidden>
+                <svg viewBox="0 0 12 12" aria-hidden="true">
+                  <rect class="pause__bar" x="2" y="1" width="3" height="10" />
+                  <rect class="pause__bar" x="7" y="1" width="3" height="10" />
+                  <path class="pause__play" d="M2 1 L11 6 L2 11 Z" />
+                </svg>
+                <span data-pause-label>Pause animation</span>
+              </button>
+            </p>
+          </div>
+        </div>
+
+        <figure class="line">
+          <figcaption class="visually-hidden">
+            An animation of 22 seconds that repeats: the Build board of fctry with six columns,
+            Ready, Building, Validating, Reviewing, PR and Merged. Task B-14, Retry on timeout,
+            moves from Ready to Building. Then the gate runs its checks, lint fails, the line under
+            the board says gate: RED (lint), and the card goes back to Building. In the second run
+            all four checks pass and turn green, and the card moves on to Reviewing, PR and Merged.
+          </figcaption>
+          <div aria-hidden="true">
+            <ol class="stageline">
+              <li data-p="passed">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">Ready</span>
+              </li>
+              <li data-p="passed">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">Building</span>
+              </li>
+              <li data-p="current">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">Validating</span>
+              </li>
+              <li data-p="later">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">Reviewing</span>
+              </li>
+              <li data-p="later">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">PR</span>
+              </li>
+              <li data-p="later">
+                <span class="stageline__track"><span class="stageline__node"></span></span>
+                <span class="stageline__t">Merged</span>
+              </li>
+            </ol>
+
+            <div class="line__cols">
+              <section class="col" data-col="ready">
+                <h2>Ready<span data-count>1</span></h2>
+                <ul>
+                  <li class="card">
+                    <p class="card__id"><span class="mono">B-15</span></p>
+                    <h3 class="card__title">Jitter for backoff</h3>
+                    <div class="card__body">
+                      <p>2 proof criteria</p>
+                      <p class="q">1 scope glob</p>
+                      <p class="act">Start build</p>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="col" data-col="building">
+                <h2>Building<span data-count>1</span></h2>
+                <ul>
+                  <li class="card">
+                    <p class="card__id"><span class="mono">B-12</span></p>
+                    <h3 class="card__title">Cap total retry time</h3>
+                    <div class="card__body">
+                      <p class="q">claude</p>
+                      <p class="q">2 h in Building</p>
+                      <p><span class="tab">+41 -3</span> in 2 files</p>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="col" data-col="validating" data-current>
+                <h2>Validating<span data-count>2</span></h2>
+                <ul>
+                  <li class="card">
+                    <p class="card__id"><span class="mono">B-13</span></p>
+                    <h3 class="card__title">Retry flow end to end</h3>
+                    <div class="card__body">
+                      <ul class="strip">
+                        <li data-s="ok"></li>
+                        <li data-s="ok"></li>
+                        <li data-s="run"></li>
+                        <li data-s="wait"></li>
+                      </ul>
+                      <p>2 of 3 proofs</p>
+                      <p class="q">Running <span class="mono">e2e</span></p>
+                    </div>
+                  </li>
+                  <li class="card" data-focus data-stage="validating">
+                    <p class="card__id"><span class="mono">B-14</span></p>
+                    <h3 class="card__title">Retry on timeout</h3>
+                    <div data-for="ready">
+                      <p>3 proof criteria</p>
+                      <p class="q">2 scope globs</p>
+                      <p class="act">Start build</p>
+                    </div>
+                    <div data-for="building">
+                      <p class="q">claude</p>
+                      <p class="q"><span data-age>3 min</span> in Building</p>
+                      <p><span class="tab">+86 -9</span> in 4 files</p>
+                    </div>
+                    <div data-for="validating">
+                      <ul class="strip" data-strip>
+                        <li data-s="ok"></li>
+                        <li data-s="ok"></li>
+                        <li data-s="ok"></li>
+                        <li data-s="run"></li>
+                      </ul>
+                      <p data-proofs>2 of 3 proofs</p>
+                      <p class="q" data-running>
+                        Running <span class="mono" data-running-id>proofs</span>
+                      </p>
+                    </div>
+                    <div data-for="reviewing">
+                      <p>Review round 1 of 3</p>
+                      <p class="sev">
+                        <span class="faint">0 blocker</span> <span class="faint">0 major</span>
+                        <span>1 minor</span> <span>1 nit</span>
+                      </p>
+                      <p class="q">0 of 2 answered</p>
+                    </div>
+                    <div data-for="pr">
+                      <p><span class="mono">#413</span></p>
+                      <p>
+                        <span class="lampline">
+                          <span class="lamp" data-s="ok" data-green></span>
+                          <span>checks passing</span>
+                        </span>
+                      </p>
+                    </div>
+                    <div class="row" data-for="merged">
+                      <span class="mono">B-14</span>
+                      <span class="row__title">Retry on timeout</span>
+                      <span>merged 1 min ago</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="col" data-col="reviewing">
+                <h2>Reviewing<span data-count>1</span></h2>
+                <ul>
+                  <li class="card">
+                    <p class="card__id"><span class="mono">B-11</span></p>
+                    <h3 class="card__title">Abort signal support</h3>
+                    <div class="card__body">
+                      <p>Review round 2 of 3</p>
+                      <p class="sev">
+                        <span class="faint">0 blocker</span> <span>1 major</span>
+                        <span class="faint">0 minor</span> <span>1 nit</span>
+                      </p>
+                      <p class="q">1 of 2 answered</p>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="col" data-col="pr">
+                <h2>PR<span data-count>1</span></h2>
+                <ul>
+                  <li class="card">
+                    <p class="card__id"><span class="mono">B-10</span></p>
+                    <h3 class="card__title">Retry banner in the CLI</h3>
+                    <div class="card__body">
+                      <p><span class="mono">#58</span></p>
+                      <p>
+                        <span class="lampline">
+                          <span class="lamp" data-s="ok" data-green></span>
+                          <span>checks passing</span>
+                        </span>
+                      </p>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="col" data-col="merged">
+                <h2>Merged<span data-count>3</span></h2>
+                <ul>
+                  <li class="row">
+                    <span class="mono">B-9</span>
+                    <span class="row__title">Exponential backoff</span>
+                    <span>merged 3 h ago</span>
+                  </li>
+                  <li class="row">
+                    <span class="mono">B-8</span>
+                    <span class="row__title">Max delay option</span>
+                    <span>merged 2 d ago</span>
+                  </li>
+                  <li class="row">
+                    <span class="mono">B-7</span>
+                    <span class="row__title">Retry only idempotent methods</span>
+                    <span>merged 4 d ago</span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+
+            <p class="verdict line__bar" data-verdict>
+              <span class="line__task">
+                <span class="mono">B-14</span>
+                <span>Retry on timeout</span>
+              </span>
+              <span class="verdict__word" data-word>
+                Gate running: <span class="mono">proofs</span>
+              </span>
+            </p>
+          </div>
+        </figure>
+      </section>
+
+      <section class="band band--paper problem" aria-labelledby="problem-title">
+        <div class="wrap">
+          <h2 class="title" id="problem-title">Agents work where nobody is looking.</h2>
+          <p class="standfirst">
+            One agent in one terminal is easy to follow. Five agents in three repositories are not.
+          </p>
+          <ul class="points">
+            <li>
+              <h3>Work is scattered.</h3>
+              <p>
+                Each agent runs in its own terminal and worktree. Nothing lists what is in flight.
+              </p>
+            </li>
+            <li>
+              <h3>Done is a claim.</h3>
+              <p>
+                An agent reports success. Whether the checks pass is somewhere in the scrollback.
+              </p>
+            </li>
+            <li>
+              <h3>A stopped session forgets.</h3>
+              <p>
+                What was done and what comes next ends with the session, unless someone writes it
+                down.
+              </p>
+            </li>
+            <li>
+              <h3>A stuck agent waits.</h3>
+              <p>It keeps waiting until someone happens to look at its terminal.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="band band--ink" id="process" aria-labelledby="areas-title">
+        <div class="wrap">
+          <h2 class="title" id="areas-title">Four areas, one board each.</h2>
+          <p class="standfirst">
+            Each kind of work has its own process. A column is a stage, and a task moves when its
+            guards pass. Cards cannot be dragged.
+          </p>
+          <dl class="areas">
+            <div>
+              <dt>Review</dt>
+              <dd>
+                Pull requests of others. An agent reviews in a detached worktree, and you choose
+                which findings are posted.
+              </dd>
+              <dd>
+                <ol class="flow" aria-label="Stages of Review">
+                  <li><span>Inbox</span></li>
+                  <li><span>Reviewing</span></li>
+                  <li><span>Triage</span></li>
+                  <li><span>Posting</span></li>
+                  <li><span>Posted</span></li>
+                </ol>
+              </dd>
+            </div>
+            <div>
+              <dt>Refine</dt>
+              <dd>
+                From ticket to spec. An agent interviews you until the open questions are resolved,
+                then writes goal, scope and proof criteria.
+              </dd>
+              <dd>
+                <ol class="flow" aria-label="Stages of Refine">
+                  <li><span>Inbox</span></li>
+                  <li><span>Grilling</span></li>
+                  <li><span>Spec</span></li>
+                  <li><span>Approved</span></li>
+                </ol>
+              </dd>
+            </div>
+            <div>
+              <dt>Build</dt>
+              <dd>From spec to merged pull request, through the gate and an independent review.</dd>
+              <dd>
+                <ol class="flow" aria-label="Stages of Build">
+                  <li><span>Ready</span></li>
+                  <li><span>Building</span></li>
+                  <li class="flow__gate"><span>Validating</span></li>
+                  <li><span>Reviewing</span></li>
+                  <li><span>PR</span></li>
+                  <li><span>Merged</span></li>
+                </ol>
+              </dd>
+            </div>
+            <div>
+              <dt>Maintain</dt>
+              <dd>
+                Dependency updates. An agent validates the pull request of an update and repairs
+                what it breaks.
+              </dd>
+              <dd>
+                <ol class="flow" aria-label="Stages of Maintain">
+                  <li><span>Inbox</span></li>
+                  <li><span>Working</span></li>
+                  <li class="flow__gate"><span>Validating</span></li>
+                  <li><span>Ready</span></li>
+                  <li><span>Merged</span></li>
+                </ol>
+              </dd>
+            </div>
+          </dl>
+          <p class="areas__note">
+            Maintain also carries the Improve process: a mistake corrected in two tasks becomes a
+            task that ends with an enforcer. Its stages are Proposed, Working, Validating and
+            Enforced.
+          </p>
+        </div>
+      </section>
+
+      <section class="band band--paper rules" aria-labelledby="rules-title">
+        <div class="wrap">
+          <h2 class="title" id="rules-title">A task moves when its guards pass.</h2>
+          <p class="standfirst">
+            Nobody marks a task as done. Each transition names the guards that must hold, and the
+            daemon checks them.
+          </p>
+          <div class="rules__grid">
+            <div class="rules__text">
+              <h3>The gate</h3>
+              <p>
+                The checks of <code>.fctry/gate.json</code> run on the task's worktree one after
+                another, and the proofs run last. The file is read from the main checkout, so an
+                agent cannot loosen the gate that judges it.
+              </p>
+              <h3>Frozen proof criteria</h3>
+              <p>
+                A spec lists its proof criteria: a command with its exit code, a screenshot or a
+                video. They are frozen when work starts. Changing them afterwards takes a human and
+                a reason.
+              </p>
+              <h3>A second agent</h3>
+              <p>
+                A reviewer session reviews the change. Every blocker and major finding is answered
+                with a fix, a ticket or a refusal with a reason. The session that wrote the change
+                cannot submit its review.
+              </p>
+              <h3>Limits</h3>
+              <p>
+                After 3 red gate rounds, a gate report that did not change, or 2 fix rounds, the
+                task stops and appears under Needs you.
+              </p>
+            </div>
+            <div class="rules__table">
+              <table>
+                <caption>
+                  The Build process, from
+                  <code>plugins/core/processes/build.json</code>
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Transition</th>
+                    <th scope="col">Guards</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Ready to Building</td>
+                    <td><code>spec.frozen</code></td>
+                  </tr>
+                  <tr>
+                    <td>Building to Validating</td>
+                    <td><code>worktree.present</code></td>
+                  </tr>
+                  <tr>
+                    <td>Validating to Reviewing</td>
+                    <td><code>gate.green</code> <code>proofs.complete</code></td>
+                  </tr>
+                  <tr>
+                    <td>Reviewing to PR</td>
+                    <td><code>review.approved</code></td>
+                  </tr>
+                  <tr>
+                    <td>PR to Merged</td>
+                    <td><code>pr.merged</code></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="report">
+                <p class="report__cap">$ fctry gate get B-14</p>
+                <pre class="term-block"><code><span class="report__fail">✖ lint</span>
+<span class="out">src/retry.js:7:      console.log("retry attempt failed", n);</span>
+<span class="out">fix: Remove the console.log calls from src.</span>
+✔ test
+✔ e2e
+✔ proofs
+<span class="report__end">gate: RED (lint)</span></code></pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band--mist modules" aria-labelledby="modules-title">
+        <div class="wrap">
+          <h2 class="title" id="modules-title">What runs today</h2>
+          <p class="standfirst">
+            Version 0.1.0. Everything below runs from the sources in the repository.
+          </p>
+          <dl class="modules__list">
+            <div>
+              <dt>Web UI</dt>
+              <dd>
+                Home lists what needs you. Each area has a board, and each task a page with its
+                ticket, spec, changes, gates, proofs, review and activity.
+              </dd>
+              <dd class="cmds"><code>fctry up</code> <code>fctry open</code></dd>
+            </div>
+            <div>
+              <dt>CLI</dt>
+              <dd>
+                Every command of the daemon as <code>fctry &lt;group&gt; &lt;verb&gt;</code>, with
+                JSON in and out for scripts.
+              </dd>
+              <dd class="cmds">
+                <code>fctry task</code> <code>fctry spec</code> <code>fctry gate</code>
+                <code>fctry proof</code> <code>fctry review</code> <code>fctry pr</code>
+              </dd>
+            </div>
+            <div>
+              <dt>MCP server</dt>
+              <dd>
+                The commands meant for agents, as tools, over HTTP on 127.0.0.1 or over stdio.
+              </dd>
+              <dd class="cmds"><code>fctry mcp</code> <code>fctry mcp config</code></dd>
+            </div>
+            <div>
+              <dt>Skills</dt>
+              <dd>
+                Entry skills start, pause and continue a task. Each stage hands the agent the skill
+                that describes its work.
+              </dd>
+              <dd class="cmds">
+                <code>fctry skills install</code> <code>/fctry:start</code>
+                <code>/fctry:pause</code> <code>/fctry:continue</code>
+              </dd>
+            </div>
+            <div>
+              <dt>Plugins</dt>
+              <dd>
+                A plugin adds processes, skills, gate checks, actions, code in the daemon or views
+                in the UI.
+              </dd>
+              <dd class="cmds">
+                <code>fctry plugin scaffold</code> <code>fctry plugin validate</code>
+              </dd>
+            </div>
+            <div>
+              <dt>Improve and stats</dt>
+              <dd>
+                Corrections are collected per class. Flow statistics show lead time, review and
+                escalation rates.
+              </dd>
+              <dd class="cmds"><code>fctry correction</code> <code>fctry stats get</code></dd>
+            </div>
+            <div>
+              <dt>herdr</dt>
+              <dd>Optional: launches and watches agents in terminal workspaces.</dd>
+              <dd class="cmds"><code>fctry herdr launch</code></dd>
+            </div>
+          </dl>
+          <div class="harnesses">
+            <p>
+              fctry has no model and no agent of its own. Agents reach it from the harness you
+              already use:
+            </p>
+            <ul>
+              <li>Claude Code</li>
+              <li>Any MCP client</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="band band--ink closing" id="status" aria-labelledby="status-title">
+        <div class="wrap">
+          <h2 id="status-title">Pre-release.</h2>
+          <div class="closing__text">
+            <p>
+              Version 0.1.0 is not on npm yet. fctry runs from a checkout, with Node 24.15 or newer
+              and pnpm.
+            </p>
+            <p>
+              The daemon listens on 127.0.0.1 only. Tasks, proofs and transcripts stay in
+              <code>~/.fctry</code> on your machine.
+            </p>
+            <p class="closing__links">
+              <a class="button" href="docs.html">Read how it works</a>
+              <a class="link" href="https://github.com/AlxBiermann/fctry">View on GitHub</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="docs.html">How it works</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

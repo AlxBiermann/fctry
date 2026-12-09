@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Specs and proof criteria: fctry docs</title>
+    <meta
+      name="description"
+      content="The spec format, the three forms of a proof criterion, freezing, proofs and the change key."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html" aria-current="page">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li><a href="plugins.html">Plugins</a></li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#format">The spec</a></li>
+          <li><a href="#criteria">Proof criteria</a></li>
+          <li><a href="#freeze">Freezing</a></li>
+          <li><a href="#change">Changing frozen criteria</a></li>
+          <li><a href="#proofs">Proofs</a></li>
+          <li><a href="#change-key">The change key</a></li>
+          <li><a href="#refine">Where specs come from</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Specs and proof criteria</h1>
+          <p class="doc__lead">
+            A spec says what a task must change and how the change is proven. Its proof criteria are
+            frozen when work starts, and a task leaves Validating only when each of them has a
+            passing proof at the current change.
+          </p>
+        </header>
+
+        <section class="dsec" id="format" aria-labelledby="format-title">
+          <h2 id="format-title">The spec</h2>
+          <p>
+            A spec is Markdown with <code>##</code> sections. Three are required, in this order:
+            <code>## Goal</code>, <code>## Scope</code> and <code>## Proof criteria</code>. Two are
+            optional and follow them: <code>## Decisions</code> and <code>## Glossary</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Section</th>
+                  <th scope="col">What it holds</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>## Goal</code></td>
+                  <td data-label="What it holds">What changes and why. It must not be empty.</td>
+                </tr>
+                <tr>
+                  <td><code>## Scope</code></td>
+                  <td data-label="What it holds">
+                    The paths that may change. Every inline code span in it counts as a scope glob.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>## Proof criteria</code></td>
+                  <td data-label="What it holds">
+                    One criterion per line, at least one. Every line that is not blank must be a
+                    criterion.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>## Decisions</code></td>
+                  <td data-label="What it holds">Optional. The decisions behind the spec.</td>
+                </tr>
+                <tr>
+                  <td><code>## Glossary</code></td>
+                  <td data-label="What it holds">Optional. The terms of the task.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Text before the first section, such as a <code>#</code> title, is ignored. So is any
+            other <code>##</code> section, wherever it stands. A known section that appears twice, a
+            missing required section or required sections out of order make the spec invalid.
+          </p>
+          <p>This is the spec of the task in <a href="first-task.html">Your first task</a>:</p>
+          <pre class="term-block"><code># Greet the reader
+
+## Goal
+
+hello.txt greets the reader.
+
+## Scope
+
+`hello.txt`
+
+## Proof criteria
+
+- **P1** hello.txt greets: `grep -q Hello hello.txt` exits 0</code></pre>
+          <p>
+            <code>fctry spec get</code> shows whether a spec is valid and names each problem. A task
+            can hold an invalid spec, but it cannot be frozen, so a Build task cannot leave Ready
+            with it:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry spec freeze B-2
+<span class="out">conflict: The spec is not valid.
+Missing section: ## Scope
+Proof criteria line 1: - **P1** works: run it</span>
+<span class="prompt">$ </span>fctry task start B-2
+<span class="out">guard_failed: B-2 cannot leave ready.
+building: The spec is not frozen.</span></code></pre>
+        </section>
+
+        <section class="dsec" id="criteria" aria-labelledby="criteria-title">
+          <h2 id="criteria-title">Proof criteria</h2>
+          <p>
+            A criterion is one line in one of three forms. Its id is <code>P1</code>,
+            <code>P2</code> and so on, and no id may appear twice.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Form</th>
+                  <th scope="col">Line</th>
+                  <th scope="col">Proven by</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Command</td>
+                  <td data-label="Line">
+                    <code>- **P1** &lt;claim&gt;: `&lt;command&gt;` exits &lt;code&gt;</code>
+                  </td>
+                  <td data-label="Proven by">The command ends with that exit code.</td>
+                </tr>
+                <tr>
+                  <td>Command with output</td>
+                  <td data-label="Line">
+                    <code
+                      >- **P2** &lt;claim&gt;: `&lt;command&gt;` exits &lt;code&gt; and its output
+                      matches `&lt;regex&gt;`</code
+                    >
+                  </td>
+                  <td data-label="Proven by">
+                    The exit code, and the regex matches the output with colour codes removed.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Screenshot or video</td>
+                  <td data-label="Line">
+                    <code>- **P3** (screenshot) &lt;claim&gt;</code> or
+                    <code>- **P4** (video) &lt;claim&gt;</code>
+                  </td>
+                  <td data-label="Proven by">An attached file of that kind.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>A criteria section with every form:</p>
+          <pre class="term-block"><code>## Proof criteria
+
+- **P1** ok file exists: `test -f ok.txt` exits 0
+- **P2** the CLI prints its version: `fctry --version` exits 0 and its output matches `^\d+\.\d+`
+- **P3** (screenshot) the board shows six columns
+- **P4** (video) a card moves when its stage changes
+- **P5** a missing file fails: `test -f nope` exits 1</code></pre>
+          <p>
+            A line that matches no form makes the spec invalid. The problem names the line by its
+            number within the section.
+          </p>
+        </section>
+
+        <section class="dsec" id="freeze" aria-labelledby="freeze-title">
+          <h2 id="freeze-title">Freezing</h2>
+          <p>
+            Freezing stores the sha256 of the <code>## Proof criteria</code> section, with line
+            endings turned into LF and the text trimmed. Only valid specs can be frozen.
+          </p>
+          <ul class="rests">
+            <li>
+              <code>fctry task start</code> freezes a valid spec when the task leaves its first
+              stage, if it is not frozen yet.
+            </li>
+            <li><code>fctry spec freeze</code> freezes it on its own.</li>
+            <li>
+              The guard <code>spec.frozen</code> holds the move from Ready to Building in the Build
+              process.
+            </li>
+          </ul>
+          <p>
+            The hash covers only the criteria. Goal, Scope and the optional sections can still be
+            edited after freezing. The gate and the <code>proofs.complete</code> guard read the
+            criteria of the frozen spec only; a task without a frozen spec has none.
+          </p>
+        </section>
+
+        <section class="dsec" id="change" aria-labelledby="change-title">
+          <h2 id="change-title">Changing frozen criteria</h2>
+          <p>
+            <code>fctry spec set</code> refuses a spec whose criteria section differs from the
+            frozen one:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry spec set B-1 --markdown @spec2.md
+<span class="out">conflict: Proof criteria are frozen</span></code></pre>
+          <p>
+            A human passes the reason with <code>--criteria-changed</code>. The new criteria are
+            frozen at once, and the reason is kept in the task's activity:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry spec set B-1 --markdown @spec2.md --criteria-changed "Check the greeting text, not only the exit code"
+<span class="out">taskId      B-1
+…
+valid       true
+problems    []
+…
+frozenHash  d46f686446f872c1b24426b24693362cad0907a6b3e5462a5a08088c88b8016f
+frozenAt    2026-12-09T21:17:12.740Z</span></code></pre>
+          <p>
+            Only the web UI and the CLI count as human. An agent that calls
+            <code>spec_set</code> with a reason gets
+            <code>Only a human can change frozen proof criteria.</code> In the web UI, the Spec tab
+            of a task has <code>Edit spec</code>; once the criteria are frozen, the editor asks
+            <code>Why the proof criteria change</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="proofs" aria-labelledby="proofs-title">
+          <h2 id="proofs-title">Proofs</h2>
+          <p>
+            A proof is the record that a criterion held. Each proof stores the change key it was
+            made at.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Kind</th>
+                  <th scope="col">How it is made</th>
+                  <th scope="col">What is kept</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>command</code></td>
+                  <td data-label="How it is made">
+                    <code>fctry proof run</code> runs one command criterion in the task's worktree.
+                    The gate's <code>proofs</code> check runs every command criterion.
+                  </td>
+                  <td data-label="What is kept">
+                    The exit code, whether it passed, and the output in
+                    <code>transcripts/&lt;taskId&gt;/&lt;proofId&gt;.txt</code> under the fctry
+                    home.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>screenshot</code></td>
+                  <td data-label="How it is made">
+                    <code>fctry proof attach</code> with <code>--kind screenshot</code>: png, jpg,
+                    jpeg, webp or gif.
+                  </td>
+                  <td data-label="What is kept">
+                    A copy in <code>artifacts/&lt;taskId&gt;/&lt;sha256&gt;.&lt;ext&gt;</code>
+                    under the fctry home.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>video</code></td>
+                  <td data-label="How it is made">
+                    <code>fctry proof attach</code> with <code>--kind video</code>: mp4, webm or
+                    mov.
+                  </td>
+                  <td data-label="What is kept">The same, as a video.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            An attached file may be at most 200 MB. A relative path names a file in the task's
+            worktree. <code>--criterion</code> ties the file to a screenshot or video criterion of
+            the frozen spec; without it the file is attached to the task alone.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry proof attach B-1 --kind screenshot --path notes.txt
+<span class="out">invalid_input: path: a screenshot must be one of png, jpg, jpeg, webp, gif</span>
+<span class="prompt">$ </span>fctry proof run B-1 P1
+<span class="out">…
+criterionId     P1
+…
+exitCode        0
+passed          true
+transcriptPath  transcripts/B-1/0d805210-3b11-491b-8067-be366afcaacf.txt
+…
+changeKey       e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
+…</span></code></pre>
+          <p>
+            The guard <code>proofs.complete</code> holds when every frozen criterion has a passing
+            proof at the current change key. <code>fctry proof list</code> shows the frozen
+            criteria, the proofs and the current change key.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry proof run</code></td>
+                  <td data-label="What it does">
+                    Run one frozen command criterion in the task's worktree, store its transcript
+                    and the proof.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof attach</code></td>
+                  <td data-label="What it does">
+                    Attach a screenshot (png, jpg, jpeg, webp, gif) or video (mp4, webm, mov) of at
+                    most 200 MB as proof, optionally for a criterion.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof list</code></td>
+                  <td data-label="What it does">
+                    List a task's frozen criteria, its proofs and the current change key.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="change-key" aria-labelledby="change-key-title">
+          <h2 id="change-key-title">The change key</h2>
+          <p>
+            The change key names the state of a task's worktree. It is the sha256 over
+            <code>git diff --no-color --no-ext-diff &lt;merge-base&gt;</code>, followed by one line
+            <code>&lt;path&gt;\t&lt;git hash-object&gt;</code> for each untracked file that git does
+            not ignore, sorted. A task without a worktree has no change key.
+          </p>
+          <p>
+            In a new worktree with no change yet, <code>fctry proof run B-1 P1</code> recorded the
+            change key <code>e3b0c442…</code>. After <code>hello.txt</code> was written, the next
+            run recorded <code>e5063e8f…</code>.
+          </p>
+          <p>Three guards compare against the current change key:</p>
+          <ul class="rests">
+            <li>
+              <code>gate.green</code> fails with
+              <code>The green gate ran on an earlier change.</code>
+            </li>
+            <li><code>proofs.complete</code> counts only proofs made at the current key.</li>
+            <li>
+              <code>review.approved</code> fails with
+              <code>The approval is for an earlier change.</code>
+            </li>
+          </ul>
+          <p>
+            An edit after a green gate therefore needs a new gate run. A commit alone does not
+            change the key; adding a file that was untracked does.
+          </p>
+        </section>
+
+        <section class="dsec" id="refine" aria-labelledby="refine-title">
+          <h2 id="refine-title">Where specs come from</h2>
+          <p>
+            A spec can be passed when a task is created (<code>fctry task create --spec</code>), or
+            written by the Refine process. A Refine task has no worktree and runs through these
+            stages:
+          </p>
+          <ol class="flow">
+            <li><span>Inbox</span></li>
+            <li><span>Grilling</span></li>
+            <li><span>Spec</span></li>
+            <li><span>Approved</span></li>
+          </ol>
+          <p>
+            In Grilling, an agent with the <code>refine</code> skill interviews the human about the
+            ticket. It records each resolved answer with <code>fctry decision add</code> as one of
+            three kinds:
+          </p>
+          <dl class="terms">
+            <dt><code>decision</code></dt>
+            <dd>A resolved question.</dd>
+            <dt><code>term</code></dt>
+            <dd>A glossary term with its definition.</dd>
+            <dt><code>adr</code></dt>
+            <dd>An architecture decision record. It needs its path as <code>ref</code>.</dd>
+          </dl>
+          <p>
+            The agent then writes the spec with <code>spec_set</code> and advances the task. The
+            move to Spec needs the guard <code>spec.valid</code>. In Spec, a human reads it and
+            chooses Approve spec. The move to Approved needs <code>spec.valid</code> and
+            <code>actor.human</code>, and it creates a Build task in the same project with the same
+            title, ticket and spec, in Ready.
+          </p>
+          <p class="doc__note">
+            The stages, drivers and guards of every process are on
+            <a href="areas.html#refine">Areas and processes</a>.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="tasks.html"><span>Previous</span> Tasks, pause and handover</a>
+          <a href="gate.html"><span>Next</span> The gate</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

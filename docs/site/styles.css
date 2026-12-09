@@ -1,0 +1,1947 @@
+/* The fctry site, in the Aletha site's language. Black ground for the hero, the areas and the
+   close; paper and mist for reading. A lit lamp is white. Green is a verdict (gate green, proven,
+   approved, merged) and red is a red check, a held task, a task that needs a human; neither appears
+   for anything else. The mark's orange stays in the mark. Depth comes from steps of flat surface;
+   forms are square. */
+
+/* Self-hosted variable fonts (SIL OFL, licences beside the files in fonts/). Both carry the width
+   axis, so `font-stretch` selects a real width: Archivo 62% to 125%, Martian Mono 75% to 112.5%. */
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("fonts/archivo-latin.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url("fonts/archivo-latin-ext.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Martian Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  src: url("fonts/martian-mono-latin.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Martian Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  src: url("fonts/martian-mono-latin-ext.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+:root {
+  --ink: #000000;
+  --paper: #ffffff;
+  --slab: #141414;
+  --slab-2: #262626;
+  --slate: #3d3d3d;
+  --ash: #8c8c8c;
+  --chalk: #cfcfcf;
+  --go: #2fd47c;
+  --go-ink: #0a7340;
+  --hold: #ff5a3c;
+  --hold-ink: #c22e17;
+  --mist: #f3f3f3;
+  --fog: #e3e3e3;
+  --stone: #bdbdbd;
+  --quiet: #565656;
+  --margin: clamp(20px, 4.4vw, 64px);
+  --max: 1360px;
+  --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  font-stretch: 100%;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+code,
+.mono {
+  font-family: var(--mono);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+code {
+  padding: 0.08em 0.32em;
+  background: var(--mist);
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  top: -5rem;
+  left: var(--margin);
+  z-index: 20;
+  padding: 0.6rem 1rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.skip:focus {
+  top: 0.75rem;
+}
+
+/* ------------------------------------------------------------------ Buttons and links */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.55rem 1.3rem;
+  border: 2px solid var(--paper);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.button:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* Buttons stand on black only: the ring takes the ground's opposite, not the button's ink. */
+.button:focus-visible {
+  outline-color: var(--paper);
+}
+
+.link {
+  font-weight: 700;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
+}
+
+.link:hover {
+  text-decoration-thickness: 4px;
+}
+
+/* ------------------------------------------------------------------ Top bar */
+
+.top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.15rem var(--margin);
+  color: var(--paper);
+}
+
+.mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.75rem;
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.mark img {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.top__nav {
+  display: flex;
+  gap: 1.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.top__nav a {
+  text-decoration: none;
+}
+
+.top__nav a:hover,
+.top__nav a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+
+/* ------------------------------------------------------------------ Hero */
+
+.lead {
+  position: relative;
+  padding-bottom: clamp(3rem, 6vw, 5rem);
+  color: var(--paper);
+}
+
+.lead__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 12fr) minmax(0, 9fr);
+  gap: clamp(2.5rem, 5vw, 5rem);
+  align-items: end;
+  max-width: calc(var(--max) + 2 * var(--margin));
+  margin: 0 auto;
+  padding: clamp(2rem, 5vh, 3.5rem) var(--margin) clamp(2.5rem, 5vw, 4rem);
+}
+
+.lead__words {
+  container-type: inline-size;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 13.6cqi, 7.5rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.86;
+  letter-spacing: -0.005em;
+}
+
+h1 span {
+  display: block;
+}
+
+.lead__sentence {
+  max-width: 33rem;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+}
+
+.lead__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  margin-top: 1.75rem;
+}
+
+.lead__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.5rem;
+  margin-top: 1.5rem;
+  color: var(--ash);
+  font-size: 0.9375rem;
+}
+
+.pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0;
+  border: 0;
+  background: none;
+  color: var(--chalk);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pause[hidden] {
+  display: none;
+}
+
+.pause:hover {
+  color: var(--paper);
+}
+
+.pause svg {
+  width: 0.7rem;
+  height: 0.7rem;
+  fill: currentColor;
+}
+
+.pause__play,
+.pause[aria-pressed="true"] .pause__bar {
+  display: none;
+}
+
+.pause[aria-pressed="true"] .pause__play {
+  display: inline;
+}
+
+/* A lamp board: one lamp per check in three columns. Without a state a lamp shows the payoff. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.42rem 1rem;
+  margin: 1rem 0 1.1rem;
+}
+
+.board li {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  white-space: nowrap;
+  transition: color 120ms ease;
+}
+
+.board li::before {
+  flex: none;
+  width: 0.78em;
+  height: 0.78em;
+  border: 1px solid var(--go);
+  background: var(--go);
+  content: "";
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.board .note {
+  color: var(--ash);
+}
+
+.board li[data-s="wait"],
+.board li[data-s="skip"],
+.board li.board__skip {
+  color: var(--ash);
+}
+
+.board li[data-s="wait"]::before,
+.board li[data-s="skip"]::before,
+.board li.board__skip::before {
+  border-color: var(--slate);
+  background: transparent;
+}
+
+.board li[data-s="skip"]::before,
+.board li.board__skip::before {
+  border-style: dashed;
+  border-color: var(--ash);
+}
+
+.board li[data-s="wait"] .note {
+  visibility: hidden;
+}
+
+.board li[data-s="ok"]::before {
+  border-color: var(--paper);
+  background: var(--paper);
+}
+
+.board li[data-s="fail"] {
+  color: var(--hold);
+}
+
+.board li[data-s="fail"]::before {
+  border-color: var(--hold);
+  background: var(--hold);
+}
+
+.board li[data-s="run"]::before {
+  border: 2px solid var(--paper);
+  background: transparent;
+}
+
+/* On a docs page a lamp board stands on a machine slab, as on the app's Gates tab. */
+.doc .board {
+  margin: 1rem 0 0;
+  padding: 1rem 1.25rem;
+  background: var(--slab);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+/* The verdict: a line across the stage that is always there and fills when the gate has spoken. */
+.verdict {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 1.5rem;
+  padding: 0.85rem 1.25rem 0.9rem;
+  background: var(--slab-2);
+  color: var(--ash);
+  font-family: var(--mono);
+  font-stretch: 80%;
+  transition: color 120ms ease;
+}
+
+.verdict::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--fill, transparent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 140ms ease-in;
+  content: "";
+}
+
+.verdict[data-v] {
+  color: var(--ink);
+}
+
+.verdict[data-v]::before {
+  transform: scaleX(1);
+  transition: transform 420ms cubic-bezier(0.2, 0.7, 0.1, 1);
+}
+
+.verdict[data-v="red"] {
+  --fill: var(--hold);
+}
+
+.verdict[data-v="green"] {
+  --fill: var(--go);
+}
+
+.verdict[data-v="plain"] {
+  --fill: var(--paper);
+}
+
+.verdict__word {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.verdict__why {
+  font-size: 12.5px;
+}
+
+/* ------------------------------------------------------------------ Hero board */
+
+/* The app's build board on black: a column per stage, one card on the move. Its parts mirror the
+   app's Card, Lamp, StageLine and DoneRow, with the app's surface tokens mapped onto the slabs.
+   Without script the board stands at its payoff. */
+.line {
+  max-width: calc(var(--max) + 2 * var(--margin));
+  margin: 0 auto;
+  padding-inline: var(--margin);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.line__cols {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr);
+  gap: 0.75rem;
+  align-items: start;
+  min-height: 22rem;
+}
+
+.col > h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--paper);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.col > h2 span {
+  color: var(--chalk);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.col > ul {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.col[data-col="merged"] > ul {
+  gap: 0;
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--slab);
+}
+
+.card[data-focus] {
+  outline: 1px solid var(--paper);
+  outline-offset: -1px;
+  transition: transform 180ms ease;
+}
+
+.card__id {
+  color: var(--chalk);
+  font-size: 0.75rem;
+}
+
+.card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.3;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.card__body {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.card p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The moving card carries one block per stage; the block of its stage shows. */
+.card [data-for] {
+  display: none;
+}
+
+.card[data-stage="ready"] [data-for="ready"],
+.card[data-stage="building"] [data-for="building"],
+.card[data-stage="validating"] [data-for="validating"],
+.card[data-stage="reviewing"] [data-for="reviewing"],
+.card[data-stage="pr"] [data-for="pr"] {
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* In Merged the card is a row like the others there. */
+.card[data-stage="merged"] {
+  padding: 0;
+  background: none;
+}
+
+.card[data-stage="merged"] > .card__id,
+.card[data-stage="merged"] > .card__title {
+  display: none;
+}
+
+.card[data-stage="merged"] [data-for="merged"] {
+  display: grid;
+}
+
+.card .q {
+  color: var(--chalk);
+  font-size: 0.75rem;
+}
+
+.card .faint {
+  color: var(--ash);
+}
+
+.tab {
+  font-variant-numeric: tabular-nums;
+}
+
+.sev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sev span {
+  white-space: nowrap;
+}
+
+.act {
+  margin-top: 0.25rem;
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+}
+
+.lampline {
+  display: inline-flex;
+  gap: 0.5em;
+  align-items: baseline;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--slate);
+  color: var(--chalk);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.row__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--paper);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+/* Lamps: hollow waits, a thick ring runs, white passed, green when the whole gate is green, red
+   failed, dashed skipped. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.strip li,
+.lamp {
+  display: inline-block;
+  flex: none;
+  width: 0.78em;
+  height: 0.78em;
+  border: 1px solid var(--paper);
+  background: transparent;
+  vertical-align: -0.05em;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+:is(.strip li, .lamp)[data-s="ok"] {
+  background: var(--paper);
+}
+
+:is(.strip li, .lamp)[data-s="ok"][data-green] {
+  border-color: var(--go);
+  background: var(--go);
+}
+
+:is(.strip li, .lamp)[data-s="fail"] {
+  border-color: var(--hold);
+  background: var(--hold);
+}
+
+:is(.strip li, .lamp)[data-s="skip"] {
+  border-style: dashed;
+  border-color: var(--ash);
+}
+
+:is(.strip li, .lamp)[data-s="run"] {
+  border-width: 2px;
+}
+
+/* The verdict line under the board: the task on the left, what holds it on the right. */
+.line__bar {
+  align-items: center;
+  min-height: 3.75rem;
+  margin-top: 0.75rem;
+  color: var(--paper);
+  font-family: var(--sans);
+  font-stretch: 100%;
+}
+
+.line__bar[data-v] {
+  color: var(--ink);
+}
+
+.line__task {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.line__task .mono {
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.line__bar .verdict__word {
+  font-size: 1.25rem;
+}
+
+/* The stage line takes the columns' place at phone width. */
+.stageline {
+  display: none;
+  margin-bottom: 1.25rem;
+}
+
+.stageline li {
+  display: grid;
+  flex: 1 1 0;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.stageline li:last-child {
+  flex: 0 0 auto;
+}
+
+.stageline__track {
+  display: flex;
+  align-items: center;
+  height: 0.75rem;
+}
+
+.stageline__track::after {
+  flex: 1;
+  height: 2px;
+  margin-inline: 0.3rem;
+  background: var(--slate);
+  content: "";
+}
+
+.stageline li[data-p="passed"] .stageline__track::after {
+  background: var(--paper);
+}
+
+.stageline li:last-child .stageline__track::after {
+  display: none;
+}
+
+.stageline__node {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--paper);
+}
+
+.stageline li[data-p="passed"] .stageline__node {
+  background: var(--paper);
+}
+
+.stageline li[data-p="current"] .stageline__node {
+  width: 2.3rem;
+  height: 0.44rem;
+  border: 0;
+  background: var(--paper);
+}
+
+.stageline li[data-p="later"] .stageline__node {
+  border-color: var(--ash);
+}
+
+.stageline__t {
+  overflow: hidden;
+  padding-right: 0.25rem;
+  color: var(--chalk);
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stageline li[data-p="current"] .stageline__t {
+  color: var(--paper);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ Bands of the page */
+
+.band {
+  padding-block: clamp(4.5rem, 9vw, 8.5rem);
+}
+
+.band--paper {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.band--mist {
+  background: var(--mist);
+  color: var(--ink);
+}
+
+.band--mist code {
+  background: var(--fog);
+}
+
+.band--ink {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.band--ink code {
+  background: var(--slab-2);
+}
+
+.wrap {
+  max-width: calc(var(--max) + 2 * var(--margin));
+  margin: 0 auto;
+  padding-inline: var(--margin);
+}
+
+.title {
+  max-width: 12em;
+  font-size: clamp(2.75rem, 6.4vw, 5.75rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.9;
+  text-wrap: balance;
+}
+
+.standfirst {
+  max-width: 38rem;
+  margin-top: 1.5rem;
+  color: var(--quiet);
+  font-size: 1.3125rem;
+  line-height: 1.45;
+}
+
+.band--ink .standfirst {
+  color: var(--chalk);
+}
+
+.band h3 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* ------------------------------------------------------------------ The problem */
+
+.points {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.5rem clamp(1.5rem, 3vw, 3rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.points li {
+  padding-top: 1rem;
+  border-top: 2px solid var(--ink);
+}
+
+.points p {
+  margin-top: 0.5rem;
+  color: var(--quiet);
+}
+
+/* ------------------------------------------------------------------ Areas */
+
+.areas {
+  margin-top: clamp(3rem, 6vw, 5rem);
+  border-bottom: 1px solid var(--slab-2);
+}
+
+.areas > div {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  gap: 0.75rem clamp(1.5rem, 3vw, 3rem);
+  padding: 1.6rem 0 1.8rem;
+  border-top: 1px solid var(--slab-2);
+}
+
+.areas > div:first-child {
+  border-top: 2px solid var(--paper);
+}
+
+.areas dt {
+  grid-row: span 2;
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.areas dd {
+  grid-column: 2;
+  max-width: 44rem;
+}
+
+.areas .flow {
+  margin-top: 1rem;
+  padding: 0.4rem 0 0;
+  background: none;
+}
+
+.areas__note {
+  max-width: 40rem;
+  margin-top: 2rem;
+  color: var(--chalk);
+}
+
+/* ------------------------------------------------------------------ Rules */
+
+.rules__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 3rem clamp(2rem, 5vw, 5.5rem);
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+
+.rules__text h3:not(:first-child) {
+  margin-top: 2.25rem;
+}
+
+.rules__text p {
+  max-width: 31rem;
+  margin-top: 0.6rem;
+}
+
+/* The layers as a pile: architecture carries, prose is an outline on top. */
+.layers {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  max-width: 24rem;
+  margin-top: 1.75rem;
+  font-weight: 600;
+}
+
+.layers li {
+  padding: 0.5rem 0.9rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.layers li:nth-child(2) {
+  width: 88%;
+  background: var(--slate);
+}
+
+.layers li:nth-child(3) {
+  width: 76%;
+  background: var(--ash);
+  color: var(--ink);
+}
+
+.layers li:nth-child(4) {
+  width: 64%;
+  background: var(--fog);
+  color: var(--ink);
+}
+
+.layers li:nth-child(5) {
+  width: 52%;
+  outline: 1px dashed var(--ash);
+  outline-offset: -1px;
+  background: none;
+  color: var(--quiet);
+}
+
+.rules__table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rules__table caption {
+  padding-bottom: 0.9rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+  text-align: left;
+}
+
+.rules__table th {
+  padding: 0 1.25rem 0.6rem 0;
+  border-bottom: 2px solid var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.rules__table td {
+  padding: 0.85rem 1.25rem 0.9rem 0;
+  border-bottom: 1px solid var(--fog);
+  vertical-align: top;
+}
+
+.rules__table td:first-child {
+  width: 54%;
+  font-weight: 600;
+}
+
+.rules__table td code {
+  display: inline-block;
+  margin: 0.1rem 0.2rem 0.1rem 0;
+  white-space: nowrap;
+}
+
+.checks {
+  margin-top: 1.75rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+  line-height: 1.8;
+}
+
+/* A gate report as the CLI prints it, under the guard table. */
+.report {
+  margin-top: 2.25rem;
+}
+
+.report__cap {
+  padding: 0.55rem 1.25rem;
+  background: var(--slab-2);
+  color: var(--chalk);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+.report__fail {
+  color: var(--hold);
+}
+
+.report__end {
+  color: var(--hold);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------------ What runs today */
+
+.modules__list {
+  margin-top: clamp(3rem, 6vw, 5rem);
+  border-bottom: 1px solid var(--fog);
+}
+
+.modules__list > div {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr) minmax(0, 4fr);
+  gap: 0.5rem clamp(1.5rem, 3vw, 3rem);
+  align-items: baseline;
+  padding: 1.35rem 0 1.5rem;
+  border-top: 1px solid var(--fog);
+}
+
+.modules__list > div:first-child {
+  border-top: 2px solid var(--ink);
+}
+
+.modules__list dt {
+  font-size: clamp(1.75rem, 3vw, 2.5rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cmds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+.cmds code {
+  white-space: nowrap;
+}
+
+.modules__later dt,
+.modules__later dd {
+  color: var(--quiet);
+}
+
+.harnesses {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  gap: 1.25rem clamp(1.5rem, 3vw, 3rem);
+  align-items: end;
+  margin-top: clamp(3.5rem, 6vw, 5.5rem);
+}
+
+.harnesses p {
+  color: var(--quiet);
+}
+
+.harnesses ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem clamp(1.5rem, 4vw, 4rem);
+  font-size: clamp(2.25rem, 4.6vw, 4rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+/* ------------------------------------------------------------------ Closing and footer */
+
+/* One line across the column (.wrap's content box) in Archivo's condensed width, about 4.34 em;
+   set in a wider fallback face (no web font, no font-stretch) it breaks after "Pre-" instead of
+   running past the window. */
+.closing h2 {
+  margin-left: -0.03em;
+  font-size: calc(min(100vw - 2 * var(--margin), var(--max)) / 4.4);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.78;
+}
+
+.closing__text {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 0.9rem clamp(2rem, 5vw, 5rem);
+  align-items: end;
+  margin-top: clamp(2.5rem, 5vw, 4.5rem);
+}
+
+.closing__text p {
+  grid-column: 1;
+  max-width: 34rem;
+}
+
+.closing__text .closing__links {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-items: center;
+  gap: 1rem 1.75rem;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding: 1.5rem var(--margin) 2rem;
+  border-top: 1px solid var(--slab-2);
+  background: var(--ink);
+  color: var(--ash);
+  font-size: 0.9375rem;
+}
+
+.foot nav {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.foot a {
+  color: var(--paper);
+}
+
+/* ------------------------------------------------------------------ Docs page */
+
+.docs-page {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.docs-page .top {
+  background: var(--ink);
+}
+
+.docs {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) 12rem;
+  gap: clamp(2rem, 4vw, 4.5rem);
+  max-width: calc(var(--max) + 2 * var(--margin));
+  margin: 0 auto;
+  padding: clamp(2rem, 4vw, 3.5rem) var(--margin) clamp(4rem, 8vw, 7rem);
+}
+
+.side,
+.toc {
+  position: sticky;
+  top: 1.5rem;
+  align-self: start;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.9375rem;
+}
+
+.side summary {
+  display: none;
+}
+
+.side h2,
+.toc h2 {
+  margin-bottom: 0.5rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.side ul + h2 {
+  margin-top: 1.75rem;
+}
+
+.side a,
+.toc a {
+  display: block;
+  padding: 0.3rem 0.75rem;
+  border-left: 3px solid var(--fog);
+  text-decoration: none;
+}
+
+.side a:hover,
+.toc a:hover {
+  border-left-color: var(--ash);
+}
+
+.side a[aria-current],
+.toc a[aria-current] {
+  border-left-color: var(--ink);
+  font-weight: 700;
+}
+
+.side code {
+  background: none;
+  padding: 0;
+}
+
+.toc {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.toc ol {
+  counter-reset: toc;
+}
+
+.toc li {
+  counter-increment: toc;
+}
+
+.toc a::before {
+  display: inline-block;
+  width: 1.4em;
+  color: var(--quiet);
+  content: counter(toc);
+}
+
+.doc {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 47rem;
+}
+
+.doc h1 {
+  font-size: clamp(3.5rem, 8vw, 6.5rem);
+}
+
+.doc__lead {
+  max-width: 40rem;
+  margin-top: 1.5rem;
+  font-size: 1.3125rem;
+  line-height: 1.45;
+}
+
+/* A process as one line of the graph: squares for stations, bars for the stages the system drives.
+   The stages are links in the docs and plain words in the areas band. */
+.flow {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  margin-top: 2.5rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  background: var(--ink);
+  color: var(--paper);
+  counter-reset: flow;
+}
+
+.flow li {
+  position: relative;
+  padding-top: 1.6rem;
+  counter-increment: flow;
+}
+
+.flow li::before {
+  position: absolute;
+  top: 0.4rem;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--paper);
+  content: "";
+}
+
+.flow li:last-child::before {
+  right: 60%;
+}
+
+.flow li::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.8rem;
+  height: 0.8rem;
+  background: var(--paper);
+  outline: 4px solid var(--ink);
+  content: "";
+}
+
+.flow li.flow__gate::after {
+  top: 0.18rem;
+  width: 2.1rem;
+  height: 0.44rem;
+}
+
+.flow :is(a, span) {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.flow a::before {
+  display: block;
+  color: var(--ash);
+  font-weight: 400;
+  content: counter(flow);
+}
+
+.flow a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.doc__note {
+  max-width: 40rem;
+  margin-top: 1.25rem;
+  color: var(--quiet);
+}
+
+.dstep {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 1.1rem 1.5rem;
+  margin-top: clamp(3rem, 6vw, 4.5rem);
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+  scroll-margin-top: 1rem;
+}
+
+.dstep h2 {
+  grid-column: 1 / -1;
+  margin-bottom: 0.4rem;
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 0.95;
+}
+
+.dstep__n {
+  display: inline-block;
+  min-width: 0.9em;
+  color: var(--ash);
+}
+
+.dstep h3 {
+  padding-top: 0.1rem;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.dstep > p,
+.dstep > ul {
+  max-width: 36rem;
+}
+
+.dstep .dstep__why {
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.rests li {
+  position: relative;
+  padding-left: 1.2rem;
+}
+
+.rests li + li {
+  margin-top: 0.35rem;
+}
+
+.rests li::before {
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 0.4rem;
+  height: 0.4rem;
+  background: var(--ink);
+  content: "";
+}
+
+.doc__aside {
+  max-width: 40rem;
+  margin-top: clamp(3rem, 6vw, 4.5rem);
+  padding: 1.1rem 1.25rem;
+  background: var(--mist);
+}
+
+.doc__aside code {
+  background: var(--fog);
+}
+
+.pager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  margin-top: 2.5rem;
+}
+
+.pager a {
+  padding: 1rem 1.25rem 1.1rem;
+  background: var(--mist);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pager a:hover {
+  background: var(--fog);
+}
+
+.pager a + a,
+.pager--next a {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pager a + a:hover,
+.pager--next a:hover {
+  background: var(--slate);
+}
+
+/* The first page has only a Next link; it keeps Next's place on the right. */
+.pager--next a {
+  grid-column: 2;
+}
+
+.pager span {
+  display: block;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.pager code {
+  padding: 0;
+  background: none;
+}
+
+/* Shared parts of every docs page: a section, running text, tables, a terminal block, terms, a
+   note. Docs pages use these and the parts above; they add no page-specific CSS. */
+.dsec {
+  margin-top: clamp(3rem, 6vw, 4.5rem);
+  padding-top: 1.5rem;
+  border-top: 2px solid var(--ink);
+  scroll-margin-top: 1rem;
+}
+
+.dsec h2 {
+  margin-bottom: 1rem;
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-stretch: 66%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.dsec h3 {
+  margin: 1.75rem 0 0.5rem;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.dsec > p,
+.dsec > ul,
+.dsec > ol {
+  max-width: 38rem;
+}
+
+.dsec
+  > :is(p, ul, ol, pre, dl, .table-wrap, .callout)
+  + :is(p, ul, ol, pre, dl, .table-wrap, .callout) {
+  margin-top: 1rem;
+}
+
+.olist {
+  counter-reset: olist;
+}
+
+.olist li {
+  position: relative;
+  padding-left: 2rem;
+  counter-increment: olist;
+}
+
+.olist li + li {
+  margin-top: 0.5rem;
+}
+
+.olist li::before {
+  position: absolute;
+  left: 0;
+  font-stretch: 66%;
+  font-weight: 800;
+  content: counter(olist);
+}
+
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.dtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.dtable th {
+  padding: 0.55rem 1rem 0.55rem 0;
+  border-bottom: 2px solid var(--ink);
+  font-weight: 700;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.dtable td {
+  padding: 0.6rem 1rem 0.6rem 0;
+  border-bottom: 1px solid var(--fog);
+  vertical-align: top;
+}
+
+.dtable td:first-child code {
+  white-space: nowrap;
+}
+
+.term-block {
+  margin: 0;
+  padding: 1rem 1.25rem;
+  overflow-x: auto;
+  background: var(--slab);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+  line-height: 1.65;
+}
+
+.term-block code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+.term-block .prompt {
+  color: var(--ash);
+  user-select: none;
+}
+
+.term-block .out {
+  color: var(--chalk);
+}
+
+.terms {
+  display: grid;
+  grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr);
+}
+
+.terms dt,
+.terms dd {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--fog);
+}
+
+.terms dt {
+  padding-right: 1.25rem;
+  font-weight: 700;
+}
+
+.callout {
+  max-width: 40rem;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--ink);
+  background: var(--mist);
+}
+
+.callout code {
+  background: var(--fog);
+}
+
+@media (max-width: 599px) {
+  .terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .terms dd {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* A table turns into one block per row: the first cell leads, the others carry their column's
+     name, so three columns stay readable at phone width. */
+  .dtable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dtable,
+  .dtable tbody,
+  .dtable tr,
+  .dtable td {
+    display: block;
+  }
+
+  .dtable tr {
+    padding: 0.8rem 0;
+    border-top: 1px solid var(--fog);
+  }
+
+  .dtable tr:first-child {
+    border-top: 2px solid var(--ink);
+  }
+
+  .dtable td {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+
+  .dtable td:first-child {
+    font-weight: 700;
+  }
+
+  .dtable td + td[data-label]::before {
+    display: block;
+    color: var(--quiet);
+    font-size: 0.8125rem;
+    content: attr(data-label);
+  }
+}
+
+/* ------------------------------------------------------------------ Narrower windows */
+
+/* Narrower columns wrap more lines; the board keeps one height through the loop. */
+@media (max-width: 1279px) {
+  .line__cols {
+    min-height: 27rem;
+  }
+}
+
+@media (max-width: 1180px) {
+  .docs {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
+
+  .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 999px) {
+  /* Hero at phone width: the words on plain black, then the board as a slab from window edge to
+     window edge: the stage line, the one card on the move, the verdict line. */
+  .lead__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    padding: 1.5rem var(--margin) 2.5rem;
+  }
+
+  .line {
+    padding: 1.25rem var(--margin);
+    background: var(--slab);
+  }
+
+  .stageline {
+    display: flex;
+  }
+
+  .line__cols {
+    display: block;
+    min-height: 9.5rem;
+  }
+
+  .col:not([data-current]),
+  .col > h2,
+  .col > ul > li:not([data-focus]) {
+    display: none;
+  }
+
+  .col > ul {
+    margin-top: 0;
+  }
+
+  .card {
+    background: var(--slab-2);
+  }
+
+  .card[data-focus] {
+    transition: none;
+  }
+
+  /* The card above names the task; the line keeps the verdict, with room for two lines of it. */
+  .line__task {
+    display: none;
+  }
+
+  .line__bar {
+    min-height: 5.25rem;
+  }
+
+  .points {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rules__grid,
+  .closing__text,
+  .harnesses,
+  .areas > div,
+  .modules__list > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .areas dt {
+    grid-row: auto;
+  }
+
+  .areas dd {
+    grid-column: 1;
+  }
+
+  .closing__text .closing__links {
+    grid-column: 1;
+    grid-row: auto;
+    margin-top: 1rem;
+  }
+}
+
+@media (max-width: 800px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .doc {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .side {
+    position: static;
+    max-height: none;
+    background: var(--mist);
+  }
+
+  .side summary {
+    display: list-item;
+    padding: 0.8rem 1rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .side nav {
+    padding: 0.25rem 1rem 1.25rem;
+  }
+
+  .side a {
+    border-left-color: var(--stone);
+  }
+}
+
+@media (max-width: 719px) {
+  .top__nav {
+    gap: 1.1rem;
+  }
+
+  .top__nav a[href^="#"],
+  .top__nav a[href*="index.html#"] {
+    display: none;
+  }
+
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .board--one {
+    grid-template-columns: 1fr;
+  }
+
+  .verdict__word {
+    font-size: 1.5rem;
+  }
+
+  .verdict__why {
+    width: 100%;
+  }
+
+  .points {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+
+  .rules__table td {
+    display: block;
+    padding-right: 0;
+  }
+
+  .rules__table thead {
+    display: none;
+  }
+
+  .rules__table td:first-child {
+    width: auto;
+    padding-bottom: 0.3rem;
+    border-bottom: 0;
+  }
+
+  .rules__table td + td {
+    padding-top: 0;
+  }
+
+  .flow {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-flow: row;
+    gap: 0;
+    padding: 1.25rem;
+  }
+
+  .flow li {
+    padding: 0 0 1.1rem 2.75rem;
+  }
+
+  .flow li::before {
+    top: 0;
+    right: auto;
+    bottom: 0;
+    left: 0.36rem;
+    width: 2px;
+    height: auto;
+  }
+
+  .flow li:last-child {
+    padding-bottom: 0;
+  }
+
+  .flow li:last-child::before {
+    right: auto;
+    bottom: auto;
+    height: 0.5rem;
+  }
+
+  .flow li::after {
+    top: 0.25rem;
+  }
+
+  .flow li.flow__gate::after {
+    top: 0.45rem;
+    left: -0.3rem;
+    width: 1.5rem;
+  }
+
+  .flow a::before {
+    display: inline;
+    margin-right: 0.6em;
+  }
+
+  .dstep {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+
+  .dstep h3 {
+    margin-top: 0.9rem;
+  }
+
+  .pager {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------------------------ Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
