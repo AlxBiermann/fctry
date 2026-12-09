@@ -1,0 +1,51 @@
+import { z } from "zod";
+import type { TaskStatus } from "../enums.ts";
+import { projectIdSchema } from "../ids.ts";
+import { nonBlankSchema, nonNegativeIntSchema, timestampSchema } from "./common.ts";
+
+/** `projects.settings_json`; missing keys take their defaults. */
+export const projectSettingsSchema = z.strictObject({
+  worktrees: z.boolean().default(true),
+  autoLaunch: z
+    .strictObject({
+      reviewer: z.boolean().default(true),
+      worker: z.boolean().default(false),
+    })
+    .prefault({}),
+});
+export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
+
+/** A partial settings update (`project.update`). */
+export const projectSettingsPatchSchema = z.strictObject({
+  worktrees: z.boolean().optional(),
+  autoLaunch: z
+    .strictObject({ reviewer: z.boolean().optional(), worker: z.boolean().optional() })
+    .optional(),
+});
+export type ProjectSettingsPatch = z.infer<typeof projectSettingsPatchSchema>;
+
+/** A row of `projects`. */
+export const projectSchema = z.strictObject({
+  id: projectIdSchema,
+  name: nonBlankSchema,
+  repoPath: nonBlankSchema,
+  defaultBranch: nonBlankSchema,
+  harness: nonBlankSchema,
+  settings: projectSettingsSchema,
+  createdAt: timestampSchema,
+});
+export type Project = z.infer<typeof projectSchema>;
+
+/** Task counts per status. */
+export const statusCountsSchema = z.strictObject({
+  active: nonNegativeIntSchema,
+  paused: nonNegativeIntSchema,
+  needs_human: nonNegativeIntSchema,
+  done: nonNegativeIntSchema,
+  cancelled: nonNegativeIntSchema,
+});
+export type StatusCounts = Record<TaskStatus, number>;
+
+/** A project with its task counts (`project.list`, the Projects page). */
+export const projectSummarySchema = projectSchema.extend({ taskCounts: statusCountsSchema });
+export type ProjectSummary = z.infer<typeof projectSummarySchema>;

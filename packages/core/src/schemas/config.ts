@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { DEFAULT_PORT } from "../enums.ts";
+import { launcherSchema } from "./plugin.ts";
+import type { Launcher } from "./plugin.ts";
+
+/** The launchers `config.json` holds until a human edits them. */
+export const DEFAULT_LAUNCHERS: readonly Launcher[] = [
+  { id: "start", title: "Start", prompt: "/fctry:start {task.id}" },
+  { id: "continue", title: "Continue", prompt: "/fctry:continue {task.id}" },
+  { id: "review", title: "Review", prompt: "/fctry:start {task.id} reviewer" },
+];
+
+export const portSchema = z.int().min(1).max(65_535);
+
+/** `~/.fctry/config.json`; missing keys take their defaults. */
+export const configSchema = z.strictObject({
+  port: portSchema.default(DEFAULT_PORT),
+  herdr: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+  launchers: z.array(launcherSchema).default(() => [...DEFAULT_LAUNCHERS]),
+});
+export type Config = z.infer<typeof configSchema>;
+
+/** `settings.get`: the config plus what the CLI and the stdio MCP server need to know. */
+export const settingsViewSchema = z.strictObject({
+  config: configSchema,
+  home: z.string(),
+  version: z.string(),
+  /** `<home>/run/skills`: the materialised skills of every enabled plugin. */
+  skillsRoot: z.string(),
+  /** The directory holding the six entry skills (`<skillsRoot>/core`). */
+  entrySkillsDir: z.string(),
+  herdr: z.strictObject({
+    /** `herdr --version` succeeded. */
+    available: z.boolean(),
+    version: z.string().nullable(),
+  }),
+});
+export type SettingsView = z.infer<typeof settingsViewSchema>;
+
+/** `settings.set`: the keys to change. */
+export const settingsPatchSchema = z.strictObject({
+  port: portSchema.optional(),
+  herdr: z.strictObject({ enabled: z.boolean() }).optional(),
+  launchers: z.array(launcherSchema).optional(),
+});
+export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
+
+/** `run/daemon.json`. */
+export const daemonInfoSchema = z.strictObject({
+  pid: z.int().positive(),
+  port: portSchema,
+  url: z.string(),
+  version: z.string(),
+  startedAt: z.string(),
+});
+export type DaemonInfo = z.infer<typeof daemonInfoSchema>;
+
+/** `GET /api/health`. */
+export const healthSchema = z.strictObject({
+  ok: z.literal(true),
+  version: z.string(),
+  pid: z.int().positive(),
+});
+export type Health = z.infer<typeof healthSchema>;
+
+/** The six skills every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
+export const ENTRY_SKILLS = [
+  "start",
+  "pause",
+  "continue",
+  "plugins",
+  "projects",
+  "intake",
+] as const;
+export type EntrySkill = (typeof ENTRY_SKILLS)[number];

@@ -1,0 +1,17 @@
+{
+  "name": "@fctry/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "fctry": "./src/bin.ts"
+  },
+  "dependencies": {
+    "@fctry/core": "workspace:*",
+    "@fctry/mcp": "workspace:*",
+    "commander": "^15.1.0"
+  }
+}

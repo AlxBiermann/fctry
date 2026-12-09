@@ -1,0 +1,154 @@
+import { z } from "zod";
+import type {
+  AgentState,
+  GateTrigger,
+  ProofKind,
+  ResolveAction,
+  SessionEndReason,
+  SessionRole,
+  TaskStatus,
+  Verdict,
+  DecisionKind,
+  CiState,
+  PrState,
+} from "./enums.ts";
+import type { Actor } from "./ids.ts";
+import { actorSchema } from "./ids.ts";
+
+/** The closed list of event types. */
+export const EVENT_TYPES = [
+  "project.added",
+  "project.removed",
+  "task.created",
+  "task.started",
+  "task.stage_changed",
+  "task.status_changed",
+  "task.paused",
+  "task.continued",
+  "task.needs_human",
+  "task.resolved",
+  "task.cancelled",
+  "task.note",
+  "spec.updated",
+  "spec.frozen",
+  "spec.criteria_changed",
+  "decision.added",
+  "gate.started",
+  "gate.check_finished",
+  "gate.finished",
+  "proof.recorded",
+  "review.submitted",
+  "finding.resolved",
+  "feedback.added",
+  "pr.updated",
+  "session.started",
+  "session.ended",
+  "agent.state_changed",
+  "plugin.loaded",
+  "plugin.error",
+  "correction.added",
+  "error.reported",
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+export const eventTypeSchema = z.enum(EVENT_TYPES, { error: "must be a known event type" });
+
+/** A gate check as `gate.check_finished` carries it (the shape of `GateCheckState`). */
+export interface EventCheck {
+  id: string;
+  status: "pass" | "fail" | "skip" | "run" | "wait";
+  lines: string[];
+  fix: string | null;
+  reason: string | null;
+  durationMs: number | null;
+}
+
+/** The `data` of each event type. */
+export interface EventDataMap {
+  "project.added": { name: string; repoPath: string };
+  "project.removed": { name: string };
+  "task.created": {
+    kind: string;
+    process: string;
+    stage: string;
+    title: string;
+    parentTaskId: string | null;
+  };
+  "task.started": { sessionId: string; role: SessionRole };
+  /** `forced` when `task.resolve override` moved the task past its guards. */
+  "task.stage_changed": { from: string; to: string; forced: boolean };
+  "task.status_changed": { from: TaskStatus; to: TaskStatus };
+  "task.paused": { handoverId: string; summary: string };
+  "task.continued": { sessionId: string; handoverId: string | null };
+  "task.needs_human": { reason: string };
+  "task.resolved": { action: ResolveAction; note: string | null };
+  "task.cancelled": { note: string | null };
+  "task.note": { text: string };
+  "spec.updated": { valid: boolean };
+  "spec.frozen": { hash: string };
+  "spec.criteria_changed": { reason: string; hash: string };
+  "decision.added": { decisionId: string; kind: DecisionKind };
+  "gate.started": { runId: string; trigger: GateTrigger; checks: string[] };
+  "gate.check_finished": { runId: string; check: EventCheck };
+  "gate.finished": { runId: string; green: boolean; failed: string[] };
+  "proof.recorded": {
+    proofId: string;
+    criterionId: string | null;
+    kind: ProofKind;
+    passed: boolean;
+  };
+  "review.submitted": { reviewId: string; round: number; verdict: Verdict; sessionId: string };
+  "finding.resolved": { findingId: string; resolution: string };
+  "feedback.added": { feedbackIds: string[] };
+  "pr.updated": { number: number; state: PrState; ci: CiState | null; comments: number | null };
+  "session.started": { sessionId: string; role: SessionRole; agentLabel: string | null };
+  "session.ended": { sessionId: string; reason: SessionEndReason };
+  "agent.state_changed": { name: string; from: AgentState | null; to: AgentState | null };
+  "plugin.loaded": { pluginId: string; version: string };
+  "plugin.error": { pluginId: string; message: string };
+  "correction.added": { correctionId: string; class: string; source: string };
+  "error.reported": { errorId: string; source: string; message: string };
+}
+
+/** A row of `events`; `FactoryEvent` alone is the union over every type, discriminated by `type`. */
+export type FactoryEvent<T extends EventType = EventType> = T extends EventType
+  ? {
+      id: number;
+      ts: string;
+      projectId: string | null;
+      taskId: string | null;
+      type: T;
+      actor: Actor;
+      data: EventDataMap[T];
+    }
+  : never;
+
+/** An event before the store gives it an id and a timestamp. */
+export type NewEvent<T extends EventType = EventType> = {
+  [K in T]: {
+    projectId: string | null;
+    taskId: string | null;
+    type: K;
+    actor: Actor;
+    data: EventDataMap[K];
+  };
+}[T];
+
+/** Any event as it travels over `/api/events` and `task.wait` (data shape not checked). */
+export const factoryEventSchema = z
+  .strictObject({
+    id: z.int().positive(),
+    ts: z.string(),
+    projectId: z.string().nullable(),
+    taskId: z.string().nullable(),
+    type: eventTypeSchema,
+    actor: actorSchema,
+    data: z.record(z.string(), z.unknown()),
+  })
+  .transform((event) => event as FactoryEvent);
+
+export function isEventType<T extends EventType>(
+  event: FactoryEvent,
+  type: T,
+): event is FactoryEvent<T> {
+  return event.type === type;
+}
