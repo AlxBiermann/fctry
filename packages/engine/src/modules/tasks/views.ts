@@ -120,18 +120,22 @@ function refreshDiff(task: Task, project: Project, worktree: string): Promise<Ca
 
 /**
  * `+added -removed in files` of a task's worktree for its card. A cached count is used while the
- * index and HEAD reflog are unchanged and it is younger than `DIFF_CACHE_MS`; an older one is
- * shown while a refresh runs in the background; a refresh already under way is awaited.
+ * index and HEAD reflog are unchanged and it is younger than `DIFF_CACHE_MS`; once older (only
+ * untracked edits can have changed it) it is shown while a refresh runs in the background. A
+ * refresh already under way is awaited first; a changed index or HEAD reflog is then recounted.
  */
 async function diffStats(task: Task, project: Project): Promise<Card["diff"]> {
   const worktree = task.worktree_path;
   if (worktree === null) return null;
-  const running = diffRefreshes.get(task.id);
-  if (running !== undefined) return running;
+  // A refresh under way may have read the worktree before its latest commit: wait for it, then
+  // compare its key with the worktree's like any cached count.
+  await diffRefreshes.get(task.id);
   const hit = diffCache.get(task.id);
   if (hit === undefined) return refreshDiff(task, project, worktree);
   const key = await diffKey(worktree).catch(() => null);
-  if (key === hit.key && Date.now() - hit.at < DIFF_CACHE_MS) return hit.value;
+  // A commit, checkout or staging changed the key: the cached counts are wrong, wait for new ones.
+  if (key !== hit.key) return refreshDiff(task, project, worktree);
+  if (Date.now() - hit.at < DIFF_CACHE_MS) return hit.value;
   void refreshDiff(task, project, worktree);
   return hit.value;
 }
@@ -579,15 +583,15 @@ export async function boardOf(
       cards,
     });
   }
-  const needsYou = attentionRows(view, areaTasks);
-  const processRows = attentionRows(view, processTasks);
+  // The rail and the summary both cover the selected process (the area's first by default).
+  const needsYou = attentionRows(view, processTasks);
   return {
     area: input.area,
     projectId: input.project ?? null,
     processes: infos.map((info) => ({ ref: info.ref, title: info.process.title })),
     process: chosen.ref,
     summary: {
-      needsYou: processRows.length,
+      needsYou: needsYou.length,
       inFlight: processTasks.filter((task) => view.isInFlight(task)).length,
       finishedLast7Days: processTasks.filter((task) => view.finishedRecently(task)).length,
     },
@@ -675,7 +679,12 @@ export async function dashboardOf(
 }
 
 /** What happens next, for a human: no tool names, no skills. */
-function humanNext(engine: Engine, { task, process }: Loaded, gate: GateRun | null): string {
+function humanNext(
+  engine: Engine,
+  { task, process }: Loaded,
+  gate: GateRun | null,
+  stale: boolean,
+): string {
   const stage = stageOf(process, task.stage);
   if (task.status === "needs_human") {
     return `Needs you: ${task.needs_human_reason ?? "the task needs a decision"}.`;
@@ -692,7 +701,7 @@ function humanNext(engine: Engine, { task, process }: Loaded, gate: GateRun | nu
   }
   if (stage.card === "pr") return "Waiting for the pull request to merge.";
   const session = engine.store.sessions.listOpen(task.id, stage.role ?? "worker").at(-1);
-  if (session === undefined && task.agent?.herdrName === undefined) {
+  if (stale || (session === undefined && task.agent?.herdrName === undefined)) {
     return "No agent attached. Start or continue the task.";
   }
   const label = session?.agentLabel ?? task.agent?.label ?? "An agent";
@@ -719,7 +728,7 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     enteredStageAt: view.facts(task).enteredStageAt,
     stale: view.stale(task),
     next: nextFor(engine, loaded, role, false),
-    humanNext: humanNext(engine, loaded, gate),
+    humanNext: humanNext(engine, loaded, gate, view.stale(task)),
     actions: availableActions(view.manifests, task, view.herdrEnabled),
   };
 }

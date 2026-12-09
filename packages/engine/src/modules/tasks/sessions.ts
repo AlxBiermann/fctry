@@ -1,3 +1,5 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { FctryError, freezeHash, isHuman, stageOf } from "@fctry/core";
 import type { Actor, AgentRef, Brief, Handover, SessionRole, Task } from "@fctry/core";
 import {
@@ -113,6 +115,21 @@ function pausingSession(engine: Engine, task: Task, sessionId: string | undefine
   return engine.store.sessions.listOpen(task.id).at(-1) ?? null;
 }
 
+/**
+ * The task whose worktree holds `cwd`. Worktree paths are stored with symlinks resolved (macOS
+ * `/var` is `/private/var`), so `cwd` is resolved the same way; a path as stored by
+ * `task.update` is tried as given too.
+ */
+function taskForDirectory(engine: Engine, cwd: string): Task | null {
+  let real: string;
+  try {
+    real = realpathSync.native(cwd);
+  } catch {
+    real = resolve(cwd);
+  }
+  return engine.store.tasks.findByWorktree(real) ?? engine.store.tasks.findByWorktree(cwd);
+}
+
 export const sessionHandlers: [string, Handler][] = [
   handle("task.start", async (input, { engine, actor }): Promise<Brief> => {
     let loaded = load(engine, input.id);
@@ -156,7 +173,7 @@ export const sessionHandlers: [string, Handler][] = [
   handle("task.pause", async (input, { engine, actor }) => {
     let task: Task | null = null;
     if (input.id !== undefined) task = load(engine, input.id).task;
-    else if (input.cwd !== undefined) task = engine.store.tasks.findByWorktree(input.cwd);
+    else if (input.cwd !== undefined) task = taskForDirectory(engine, input.cwd);
     else if (input.sessionId !== undefined) {
       const session = engine.store.sessions.get(input.sessionId);
       task = session === null ? null : engine.store.tasks.get(session.taskId);

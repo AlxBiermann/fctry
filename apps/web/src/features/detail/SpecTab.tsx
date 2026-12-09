@@ -133,7 +133,12 @@ export function SpecTab({ spec, proofs, onSave }: SpecTabProps) {
           rows={criteria}
           rowKey={(criterion) => criterion.id}
           columns={[
-            { key: "id", header: "Id", machine: true, cell: (criterion) => criterion.id },
+            {
+              key: "id",
+              header: "Id",
+              machine: true,
+              cell: (criterion) => <span className="mono">{criterion.id}</span>,
+            },
             { key: "kind", header: "Kind", cell: (criterion) => criterion.kind },
             { key: "claim", header: "Claim", cell: (criterion) => criterion.claim },
             {

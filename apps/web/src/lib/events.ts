@@ -192,7 +192,11 @@ const RECONNECT_MS = 2000;
  * Follows `/api/events` and applies every event to the cache. The browser resumes a dropped
  * stream with `Last-Event-ID`; when the stream is closed for good (the daemon restarted), a new
  * one starts after the last seen id, or, before any event arrived, every query is refetched.
- * Returns the function that stops following.
+ *
+ * The stream closes on `pagehide`: a page kept in the back/forward cache would otherwise hold its
+ * connection, and after a few reloads Chromium's six connections per host are all old streams
+ * while every request waits. A page restored from that cache (`pageshow` with `persisted`) opens
+ * the stream again after the last seen id. Returns the function that stops following.
  */
 export function followEvents(client: QueryClient): () => void {
   let lastId: number | null = null;
@@ -218,20 +222,39 @@ export function followEvents(client: QueryClient): () => void {
       applyEvent(client, parsed.data);
     };
     stream.onerror = () => {
-      if (stopped || stream.readyState !== EventSource.CLOSED) return;
-      timer = window.setTimeout(() => {
-        timer = undefined;
-        if (stopped) return;
-        if (lastId === null) void client.invalidateQueries();
-        open();
-      }, RECONNECT_MS);
+      if (stopped || source !== stream || stream.readyState !== EventSource.CLOSED) return;
+      reopenLater(RECONNECT_MS);
     };
   }
 
+  function reopenLater(delay: number): void {
+    timer = window.setTimeout(() => {
+      timer = undefined;
+      if (stopped) return;
+      if (lastId === null) void client.invalidateQueries();
+      open();
+    }, delay);
+  }
+
+  function close(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    source?.close();
+    source = null;
+  }
+
+  function onPageShow(event: PageTransitionEvent): void {
+    if (!event.persisted || stopped || source !== null) return;
+    reopenLater(0);
+  }
+
+  window.addEventListener("pagehide", close);
+  window.addEventListener("pageshow", onPageShow);
   open();
   return () => {
     stopped = true;
-    clearTimeout(timer);
-    source?.close();
+    window.removeEventListener("pagehide", close);
+    window.removeEventListener("pageshow", onPageShow);
+    close();
   };
 }

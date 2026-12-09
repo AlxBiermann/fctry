@@ -9,8 +9,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import { TaskDetail, type DetailAction, type DetailTabData } from "../features/detail/index.ts";
 import { useAction, type Action } from "../lib/action.ts";
-import { useLaunch } from "../lib/launch.tsx";
+import { errorSentence, useLaunch, useLaunchControls } from "../features/launch/index.ts";
+import { usePlugins } from "../features/plugin-ui/index.ts";
 import { Loaded } from "../lib/Loaded.tsx";
+import { tabRenderersFor } from "../lib/renderers.ts";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
 
 interface DetailSearch {
@@ -68,9 +70,12 @@ function Detail({ task, area, action }: DetailProps) {
   const navigate = useNavigate();
   const { tab: requested } = Route.useSearch();
   const id = task.id;
-  const tabs = task.process.detailTabs as readonly string[];
+  const { plugins } = usePlugins();
+  const tabRenderers = tabRenderersFor(task, plugins);
+  const tabs = [...(task.process.detailTabs as readonly string[]), ...Object.keys(tabRenderers)];
   const tab = requested !== undefined && tabs.includes(requested) ? requested : tabs[0];
   const agent = useLaunch();
+  const controls = useLaunchControls();
   const [filePath, setFilePath] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
 
@@ -181,10 +186,22 @@ function Detail({ task, area, action }: DetailProps) {
         onSelectFindings={(findings) => {
           action.run(() => rpc("review.select", { id, findings }));
         }}
-        pending={action.pending || agent.pending}
-        error={agent.error ?? action.error}
+        tabRenderers={tabRenderers}
+        launch={
+          <>
+            {controls.status === null ? null : (
+              <span className="t-meta" role="status">
+                {controls.status}
+              </span>
+            )}
+            {controls.detail(task)}
+          </>
+        }
+        pending={action.pending || agent.pending || controls.pending}
+        error={errorSentence(agent.error ?? controls.error) ?? action.error}
       />
       {agent.dialog}
+      {controls.dialog}
     </>
   );
 }

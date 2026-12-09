@@ -16,6 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createApi } from "./api.ts";
 import type { DaemonApi } from "./api.ts";
+import { migrationsDirIn } from "./engine.ts";
 import { createMcpEndpoint } from "./mcp.ts";
 
 const CORE_PLUGIN_DIR = resolve(import.meta.dirname, "../../../../plugins/core");
@@ -505,5 +506,22 @@ describe("/mcp tools/list_changed", () => {
       stop();
       engine.commands.removePlugin("toolprobe");
     }
+  });
+});
+
+describe("migrationsDirIn", () => {
+  it("prefers the package's migrations, then the workspace's, else none", () => {
+    const pkg = join(root, "layout-package");
+    mkdirSync(join(pkg, "migrations"), { recursive: true });
+    mkdirSync(join(pkg, "packages", "engine", "migrations"), { recursive: true });
+    expect(migrationsDirIn(pkg)).toBe(join(pkg, "migrations"));
+
+    const workspace = join(root, "layout-workspace");
+    mkdirSync(join(workspace, "packages", "engine", "migrations"), { recursive: true });
+    expect(migrationsDirIn(workspace)).toBe(join(workspace, "packages", "engine", "migrations"));
+
+    const bare = join(root, "layout-bare");
+    mkdirSync(bare, { recursive: true });
+    expect(migrationsDirIn(bare)).toBeNull();
   });
 });

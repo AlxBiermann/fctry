@@ -5,12 +5,12 @@ import { useState } from "react";
 import { Button } from "../components/index.ts";
 import { AreaBoard } from "../features/board/index.ts";
 import { taskHref, type CardAction } from "../features/cards/index.ts";
-import { ActionError } from "../features/settings/AdminLayout.tsx";
-import { useAction } from "./action.ts";
-import { useLaunch } from "./launch.tsx";
+import { LaunchError, useLaunch, useLaunchControls } from "../features/launch/index.ts";
+import { usePlugins } from "../features/plugin-ui/index.ts";
 import { Loaded } from "./Loaded.tsx";
 import { NewTaskDialog } from "./NewTask.tsx";
-import { rpc, rpcQuery } from "./rpc.ts";
+import { cardRenderersWith } from "./renderers.ts";
+import { rpcQuery } from "./rpc.ts";
 
 /** Search params of an area board besides the root's `project`. */
 export interface AreaSearch {
@@ -43,8 +43,9 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
     }),
   );
   const projects = useQuery(rpcQuery("project.list", {}));
-  const action = useAction([["board.get"], ["dashboard.get"]]);
   const agent = useLaunch();
+  const controls = useLaunchControls();
+  const { plugins } = usePlugins();
   const [creating, setCreating] = useState(false);
 
   function onAction(taskId: string, card: CardAction) {
@@ -65,14 +66,11 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
         const title =
           entry?.actions.find((item) => item.plugin === card.plugin && item.id === card.action)
             ?.title ?? card.action;
-        if (card.confirm && !window.confirm(`${title} for ${taskId}?`)) return;
-        action.run(async () => {
-          const result = await rpc("plugin.action", {
-            plugin: card.plugin,
-            action: card.action,
-            task: taskId,
-          });
-          if (result.message !== null) throw new Error(result.message);
+        controls.requestAction(taskId, {
+          plugin: card.plugin,
+          id: card.action,
+          title,
+          confirm: card.confirm,
         });
         return;
       }
@@ -86,12 +84,24 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
           <AreaBoard
             board={data}
             onAction={onAction}
+            renderers={cardRenderersWith(plugins)}
+            launch={(card) =>
+              controls.card(
+                card,
+                data.columns.find((column) => column.stage.id === card.stage)?.stage.driver ?? null,
+              )
+            }
             onProcessChange={(ref) => {
               void navigate({ to: ".", search: (prev) => ({ ...prev, process: ref }) });
             }}
             actions={
               <>
-                <ActionError message={agent.error ?? action.error} />
+                <LaunchError message={agent.error ?? controls.error} />
+                {controls.status === null ? null : (
+                  <span className="t-meta" role="status">
+                    {controls.status}
+                  </span>
+                )}
                 <Button
                   onClick={() => {
                     setCreating(true);
@@ -103,6 +113,7 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
             }
           />
           {agent.dialog}
+          {controls.dialog}
           {creating ? (
             <NewTaskDialog
               area={area}

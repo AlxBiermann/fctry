@@ -9,8 +9,7 @@ import styles from "./DoneRow.module.css";
  */
 export function DoneRow({ card, stage, area, now }: CardViewProps) {
   const finished = card.finishedAt ?? card.enteredStageAt;
-  const leadTime =
-    card.leadTimeHours === null ? null : `lead time ${formatHours(card.leadTimeHours)}`;
+  const leadTime = card.leadTimeHours === null ? null : `${formatHours(card.leadTimeHours)} lead`;
   return (
     <article className={styles.row}>
       <span className="mono">{card.id}</span>

@@ -136,7 +136,7 @@ describe("card templates", () => {
     const { container } = show(CARD_FIXTURES.done);
     expect(container.querySelector("h3")).toBeNull();
     expect(text(container)).toContain("merged 3 h ago");
-    expect(text(container)).toContain("lead time 26 h");
+    expect(text(container)).toContain("26 h lead");
   });
 
   it("ticket: source and the first 120 characters of the body", () => {

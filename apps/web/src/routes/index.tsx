@@ -1,8 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { HomeView } from "../features/home/index.ts";
-import { ActionError } from "../features/settings/AdminLayout.tsx";
-import { useLaunch } from "../lib/launch.tsx";
+import { LaunchError, useLaunch } from "../features/launch/index.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpcQuery } from "../lib/rpc.ts";
 
@@ -16,7 +15,7 @@ function Home() {
   const agent = useLaunch();
   return (
     <>
-      <ActionError message={agent.error} />
+      <LaunchError message={agent.error} />
       <Loaded query={dashboard}>
         {(data) => (
           <HomeView

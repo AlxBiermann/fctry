@@ -26,11 +26,10 @@
 }
 
 .titleRow {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem 2rem;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: start;
 }
 
 .title {
@@ -82,6 +81,10 @@
 }
 
 @media (max-width: 899.98px) {
+  .titleRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .body {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

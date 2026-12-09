@@ -31,6 +31,7 @@ import { Route as PluginsIdRouteImport } from './routes/plugins.$id'
 import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
+import { Route as ViewsPluginIdViewIdRouteImport } from './routes/views.$pluginId.$viewId'
 import { Route as ApiPluginsIdUiDotmjsRouteImport } from './routes/api/plugins/$id/ui[.]mjs'
 
 const IndexRoute = IndexRouteImport.update({
@@ -143,6 +144,11 @@ const ApiTranscriptsSplatRoute = ApiTranscriptsSplatRouteImport.update({
   path: '/api/transcripts/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ViewsPluginIdViewIdRoute = ViewsPluginIdViewIdRouteImport.update({
+  id: '/views/$pluginId/$viewId',
+  path: '/views/$pluginId/$viewId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPluginsIdUiDotmjsRoute = ApiPluginsIdUiDotmjsRouteImport.update({
   id: '/api/plugins/$id/ui.mjs',
   path: '/api/plugins/$id/ui.mjs',
@@ -172,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
   '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRoutesByTo {
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
   '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRoutesById {
@@ -223,6 +231,7 @@ export interface FileRoutesById {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
   '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
 }
 export interface FileRouteTypes {
@@ -250,6 +259,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/views/$pluginId/$viewId'
     | '/api/plugins/$id/ui.mjs'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -275,6 +285,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/views/$pluginId/$viewId'
     | '/api/plugins/$id/ui.mjs'
   id:
     | '__root__'
@@ -300,6 +311,7 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/views/$pluginId/$viewId'
     | '/api/plugins/$id/ui.mjs'
   fileRoutesById: FileRoutesById
 }
@@ -326,6 +338,7 @@ export interface RootRouteChildren {
   ApiArtifactsSplatRoute: typeof ApiArtifactsSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiTranscriptsSplatRoute: typeof ApiTranscriptsSplatRoute
+  ViewsPluginIdViewIdRoute: typeof ViewsPluginIdViewIdRoute
   ApiPluginsIdUiDotmjsRoute: typeof ApiPluginsIdUiDotmjsRoute
 }
 
@@ -485,6 +498,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTranscriptsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/views/$pluginId/$viewId': {
+      id: '/views/$pluginId/$viewId'
+      path: '/views/$pluginId/$viewId'
+      fullPath: '/views/$pluginId/$viewId'
+      preLoaderRoute: typeof ViewsPluginIdViewIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/plugins/$id/ui.mjs': {
       id: '/api/plugins/$id/ui.mjs'
       path: '/api/plugins/$id/ui.mjs'
@@ -518,6 +538,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiArtifactsSplatRoute: ApiArtifactsSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiTranscriptsSplatRoute: ApiTranscriptsSplatRoute,
+  ViewsPluginIdViewIdRoute: ViewsPluginIdViewIdRoute,
   ApiPluginsIdUiDotmjsRoute: ApiPluginsIdUiDotmjsRoute,
 }
 export const routeTree = rootRouteImport

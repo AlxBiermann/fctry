@@ -28,7 +28,6 @@
 
 .rows {
   gap: 0;
-  container-type: inline-size;
 }
 
 .empty {

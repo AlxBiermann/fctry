@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "fctry": "node packages/cli/src/bin.ts"
+    "fctry": "node packages/cli/src/bin.ts",
+    "package": "node tools/package.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,15 +1,45 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import packageJson from "../package.json" with { type: "json" };
 
-/** The CLI version, also written into the harness plugin manifest. */
+/** The CLI version, also written into the harness plugin manifest and the packaged `package.json`. */
 export const VERSION: string = packageJson.version;
 
-/** The workspace root in a checkout (`packages/cli/src` is three levels below it). */
-const workspaceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-
 type Env = Readonly<Record<string, string | undefined>>;
+
+/** Where the daemon, the core plugin and the migrations live. */
+interface Layout {
+  server: string;
+  corePlugin: string;
+  migrations: string;
+}
+
+/**
+ * The packaged CLI is `<root>/bin/fctry.mjs` beside `<root>/server/index.mjs`; in a checkout this
+ * module is `packages/cli/src/paths.ts`, three levels below the workspace root.
+ */
+function findLayout(): Layout {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const packageRoot = resolve(here, "..");
+  const packagedServer = join(packageRoot, "server", "index.mjs");
+  if (existsSync(packagedServer)) {
+    return {
+      server: packagedServer,
+      corePlugin: join(packageRoot, "plugins", "core"),
+      migrations: join(packageRoot, "migrations"),
+    };
+  }
+  const workspaceRoot = resolve(here, "../../..");
+  return {
+    server: join(workspaceRoot, "apps", "web", ".output", "server", "index.mjs"),
+    corePlugin: join(workspaceRoot, "plugins", "core"),
+    migrations: join(workspaceRoot, "packages", "engine", "migrations"),
+  };
+}
+
+const layout = findLayout();
 
 /** The user's home directory; `HOME` wins so tests and sandboxes can redirect it. */
 export function userHome(env: Env): string {
@@ -23,23 +53,21 @@ export function fctryHome(env: Env): string {
   return home !== undefined && home !== "" ? resolve(home) : join(userHome(env), ".fctry");
 }
 
-/** The built daemon: the Nitro output of `apps/web`. */
+/** The built daemon: `<root>/server/index.mjs` when packaged, else the Nitro output of `apps/web`. */
 export function serverEntry(): string {
-  return join(workspaceRoot, "apps/web/.output/server/index.mjs");
+  return layout.server;
 }
 
-/** The built-in `core` plugin: `FCTRY_CORE_PLUGIN`, else the workspace's `plugins/core`. */
+/** The built-in `core` plugin: `FCTRY_CORE_PLUGIN`, else the package's or workspace's `plugins/core`. */
 export function corePluginDir(env: Env): string {
   const dir = env.FCTRY_CORE_PLUGIN;
-  return dir !== undefined && dir !== "" ? resolve(dir) : join(workspaceRoot, "plugins/core");
+  return dir !== undefined && dir !== "" ? resolve(dir) : layout.corePlugin;
 }
 
-/** The Store's SQL migrations: `FCTRY_MIGRATIONS_DIR`, else the workspace's engine migrations. */
+/** The Store's SQL migrations: `FCTRY_MIGRATIONS_DIR`, else the package's or the engine's migrations. */
 export function migrationsDir(env: Env): string {
   const dir = env.FCTRY_MIGRATIONS_DIR;
-  return dir !== undefined && dir !== ""
-    ? resolve(dir)
-    : join(workspaceRoot, "packages/engine/migrations");
+  return dir !== undefined && dir !== "" ? resolve(dir) : layout.migrations;
 }
 
 /** The files of the home directory the CLI reads and writes. */

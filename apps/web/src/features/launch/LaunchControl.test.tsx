@@ -1,0 +1,115 @@
+import { DEFAULT_LAUNCHERS, type Launcher, type TaskDetail } from "@fctry/core";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DETAIL_FIXTURES } from "../detail/fixtures.ts";
+import type { LoadedPlugin } from "../plugin-ui/index.ts";
+import { LaunchControl } from "./LaunchControl.tsx";
+import { launchersFor } from "./launchers.ts";
+import { copyTarget } from "./TaskLaunch.tsx";
+
+const fixture = DETAIL_FIXTURES.find((entry) => entry.task.worktree_path !== null);
+if (fixture === undefined) throw new Error("no detail fixture with a worktree");
+const task: TaskDetail = fixture.task;
+const worktree = task.worktree_path ?? "";
+
+const pluginLauncher: Launcher = {
+  id: "start-codex",
+  title: "Start with Codex",
+  harness: "codex",
+  prompt: "/fctry:start {task.id} on {task.branch}",
+};
+const launchers: readonly Launcher[] = [...DEFAULT_LAUNCHERS, pluginLauncher];
+
+function control(herdr: boolean, inHerdr = false) {
+  const onLaunch = vi.fn<(launcher: string) => void>();
+  const onFocus = vi.fn<() => void>();
+  render(
+    <LaunchControl
+      taskId={task.id}
+      launchers={launchers}
+      herdr={herdr}
+      inHerdr={inHerdr}
+      preferred="continue"
+      resolveCopy={(launcher) => Promise.resolve(copyTarget(launcher, task))}
+      onLaunch={onLaunch}
+      onFocus={onFocus}
+    />,
+  );
+  return { onLaunch, onFocus };
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("LaunchControl", () => {
+  it("without herdr opens the copy field with the rendered prompt and the working directory", async () => {
+    const { onLaunch } = control(false);
+    expect(screen.queryByText("Focus in herdr")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    const dialog = screen.getByRole("dialog");
+    expect(await within(dialog).findByText(`/fctry:continue ${task.id}`)).toBeTruthy();
+    expect(within(dialog).getByText(worktree)).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByRole("combobox"), {
+      target: { value: "start-codex" },
+    });
+    expect(
+      await within(dialog).findByText(`/fctry:start ${task.id} on ${task.branch ?? ""}`),
+    ).toBeTruthy();
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
+  it("with herdr lists every launcher and launches the chosen one", () => {
+    const { onLaunch, onFocus } = control(true, true);
+    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    const menu = screen.getByRole("list", { name: `Launchers for ${task.id}` });
+    expect(
+      within(menu)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(launchers.map((launcher) => launcher.title));
+    fireEvent.click(within(menu).getByRole("button", { name: "Start with Codex" }));
+    expect(onLaunch).toHaveBeenCalledWith("start-codex");
+    expect(screen.queryByRole("list", { name: `Launchers for ${task.id}` })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Focus in herdr" }));
+    expect(onFocus).toHaveBeenCalledOnce();
+  });
+
+  it("with herdr and no agent there offers no focus", () => {
+    control(true, false);
+    expect(screen.queryByText("Focus in herdr")).toBeNull();
+  });
+});
+
+describe("launchersFor", () => {
+  function plugin(id: string, projectId: string | null, list: Launcher[]): LoadedPlugin {
+    return {
+      id,
+      version: "0.1.0",
+      projectId,
+      approved: true,
+      manifest: { schema: 1, id, name: id, version: "0.1.0", launchers: list },
+    };
+  }
+
+  it("keeps the first launcher of an id and drops other projects' plugins", () => {
+    const config: Launcher[] = [{ id: "start", title: "Start here", prompt: "/x {task.id}" }];
+    const result = launchersFor(
+      config,
+      [
+        plugin("core", null, [...DEFAULT_LAUNCHERS]),
+        plugin("other", "elsewhere", [{ id: "other", title: "Other", prompt: "/o" }]),
+        plugin("codex", "aletha", [pluginLauncher]),
+      ],
+      "aletha",
+    );
+    expect(result.map((launcher) => launcher.title)).toEqual([
+      "Start here",
+      "Continue",
+      "Review",
+      "Start with Codex",
+    ]);
+  });
+});

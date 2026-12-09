@@ -1,0 +1,51 @@
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+/* A surface step above the page, separated by one rule; no shadow. */
+.list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 10;
+  display: grid;
+  min-width: 12rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  list-style: none;
+}
+
+.item {
+  display: block;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 1rem;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-card);
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover {
+  background: var(--surface-2);
+}
+
+.item:focus-visible {
+  border-left-color: var(--text);
+  outline-offset: -3px;
+}
+
+@media (max-width: 900px) {
+  .list {
+    right: auto;
+    left: 0;
+  }
+}

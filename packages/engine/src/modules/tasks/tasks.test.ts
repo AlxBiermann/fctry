@@ -1,6 +1,6 @@
-import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FctryError,
   NO_HANDOVER_NEXT,
@@ -255,6 +255,17 @@ describe("pause and continue", () => {
     });
     expect(f.engine.store.handovers.latest(id)?.consumedAt).not.toBeNull();
     expect(brief.next.startsWith(NO_HANDOVER_NEXT)).toBe(false);
+  });
+
+  it("finds the task through a symlinked path to its worktree", async () => {
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    const link = join(f.root, "linked");
+    symlinkSync(f.root, link);
+    const viaLink = join(link, "demo-worktrees", id);
+    expect(viaLink).not.toBe(worktree);
+    const paused = await f.call<{ id: string }>("task.pause", { cwd: viaLink, handover }, "agent");
+    expect(paused.id).toBe(id);
   });
 
   it("continues an active task without a handover", async () => {
@@ -623,6 +634,14 @@ describe("read models", () => {
     expect(await say()).toBe("Waiting for you in Ready");
     await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
     expect(await say()).toBe("claude-1 is working on Building.");
+    // Half an hour without an event and no herdr agent: stale, like the card says.
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 60_000 });
+    try {
+      expect(detail(await f.call("task.get", { id })).stale).toBe(true);
+      expect(await say()).toBe("No agent attached. Start or continue the task.");
+    } finally {
+      vi.useRealTimers();
+    }
     f.moveTo(id, "validating");
     expect(await say()).toBe("Waiting for the gate.");
     f.moveTo(id, "reviewing");
@@ -633,6 +652,25 @@ describe("read models", () => {
     expect(await say()).toBe("Paused. Continue the task to resume.");
     // A human who pauses is named as the human, not as the agent whose session ended.
     expect(f.engine.store.handovers.latest(id)?.by).toBe("ui");
+  });
+
+  it("shows new diff counts on the Building card right after a commit", async () => {
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    const diffOf = async () =>
+      boardSchema
+        .parse(await f.call("board.get", { area: "build" }))
+        .columns.flatMap((column) => column.cards)
+        .find((candidate) => candidate.id === id)?.diff;
+    writeFileSync(join(worktree, "a.txt"), "one\n");
+    gitIn(worktree, "add", "a.txt");
+    gitIn(worktree, "commit", "-q", "-m", "a");
+    expect(await diffOf()).toEqual({ added: 1, removed: 0, files: 1 });
+    writeFileSync(join(worktree, "b.txt"), "two\nthree\n");
+    gitIn(worktree, "add", "b.txt");
+    gitIn(worktree, "commit", "-q", "-m", "b");
+    // No event was written: the commit alone must invalidate the cached counts.
+    expect(await diffOf()).toEqual({ added: 3, removed: 0, files: 2 });
   });
 
   it("counts the board summary over the selected process only", async () => {
@@ -650,6 +688,16 @@ describe("read models", () => {
       await f.call("board.get", { area: "maintain", process: "core/improve" }),
     );
     expect(improve.summary.inFlight).toBe(1);
+    // The rail follows the selected process like the summary does.
+    f.engine.store.tasks.update(id, { status: "needs_human", needs_human_reason: "Stuck" });
+    const maintainRail = boardSchema.parse(await f.call("board.get", { area: "maintain" }));
+    expect(maintainRail.needsYou).toEqual([]);
+    expect(maintainRail.summary.needsYou).toBe(0);
+    const improveRail = boardSchema.parse(
+      await f.call("board.get", { area: "maintain", process: "core/improve" }),
+    );
+    expect(improveRail.needsYou.map((row) => row.taskId)).toEqual([id]);
+    expect(improveRail.summary.needsYou).toBe(1);
   });
 
   it("shows a stage a project plugin inserted as a column on the all-projects board", async () => {

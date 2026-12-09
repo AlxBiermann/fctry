@@ -59,7 +59,8 @@ function processFile(engine: Engine, id: string, parts: ReadonlySet<ScaffoldPart
   return {
     schema: 1,
     id,
-    kind: id,
+    // Kind build, so its tasks show in the Build area's process control.
+    kind: "build",
     title: title(id),
     idPrefix: freePrefix(engine, id),
     worktree: "branch",
@@ -148,11 +149,12 @@ class Card extends HTMLElement {
     const root = this.shadowRoot;
     root.replaceChildren();
     if (this.#task === null) return;
-    const title = document.createElement("strong");
-    title.textContent = this.#task.title;
-    const stage = document.createElement("p");
-    stage.textContent = \`Stage \${this.#task.stage}\`;
-    root.append(title, stage);
+    // The host card frame already shows the id and title; this line adds the plugin's view.
+    const stages = this.#task.process?.stages ?? [];
+    const stage = stages.find((candidate) => candidate.id === this.#task.stage);
+    const line = document.createElement("p");
+    line.textContent = \`${id}: \${stage?.title ?? this.#task.stage}\`;
+    root.append(line);
   }
 }
 

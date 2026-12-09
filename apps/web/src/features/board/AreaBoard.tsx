@@ -57,7 +57,7 @@ export function AreaBoard({
   const template = board.columns
     .map((column) =>
       column.stage.terminal
-        ? "minmax(var(--terminal-min), 1.6fr)"
+        ? "minmax(var(--terminal-min), 1.8fr)"
         : "minmax(var(--column-min), 1fr)",
     )
     .join(" ");

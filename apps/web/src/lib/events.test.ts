@@ -9,8 +9,8 @@ import type {
   TaskDetail,
 } from "@fctry/core";
 import { QueryClient, type QueryKey } from "@tanstack/react-query";
-import { describe, expect, it } from "vitest";
-import { applyEvent, invalidationKeys } from "./events.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyEvent, followEvents, invalidationKeys } from "./events.ts";
 
 function event<T extends EventType>(
   type: T,
@@ -214,5 +214,71 @@ describe("applyEvent", () => {
       check("lint", "pass"),
       check("proofs", "skip"),
     ]);
+  });
+});
+
+/** An `EventSource` that records its URL and whether it was closed. */
+class FakeEventSource {
+  static readonly CLOSED = 2;
+  static readonly all: FakeEventSource[] = [];
+  readyState = 1;
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  readonly url: string;
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.all.push(this);
+  }
+  close(): void {
+    this.readyState = FakeEventSource.CLOSED;
+  }
+}
+
+function pageEvent(type: "pagehide" | "pageshow", persisted: boolean): Event {
+  const event = new Event(type);
+  Object.defineProperty(event, "persisted", { value: persisted });
+  return event;
+}
+
+describe("followEvents", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    FakeEventSource.all.length = 0;
+  });
+
+  it("closes the stream when the page is hidden and resumes after the last id when it is restored", () => {
+    vi.useFakeTimers();
+    const page = Object.assign(new EventTarget(), { setTimeout: globalThis.setTimeout });
+    vi.stubGlobal("window", page);
+    vi.stubGlobal("EventSource", FakeEventSource);
+    const open = () => FakeEventSource.all.filter((source) => source.readyState !== 2);
+
+    const stop = followEvents(new QueryClient());
+    expect(open().map((source) => source.url)).toEqual(["/api/events"]);
+    FakeEventSource.all[0]?.onmessage?.({
+      data: JSON.stringify(event("task.note", { text: "hello" })),
+    });
+
+    page.dispatchEvent(pageEvent("pagehide", true));
+    vi.runAllTimers();
+    // A page in the back/forward cache holds no connection.
+    expect(open()).toEqual([]);
+
+    page.dispatchEvent(pageEvent("pageshow", true));
+    vi.runAllTimers();
+    expect(open().map((source) => source.url)).toEqual(["/api/events?since=7"]);
+
+    // A normal load's pageshow and a second restore open nothing more.
+    page.dispatchEvent(pageEvent("pageshow", false));
+    page.dispatchEvent(pageEvent("pageshow", true));
+    vi.runAllTimers();
+    expect(open()).toHaveLength(1);
+
+    stop();
+    page.dispatchEvent(pageEvent("pageshow", true));
+    vi.runAllTimers();
+    expect(open()).toEqual([]);
+    expect(FakeEventSource.all).toHaveLength(2);
   });
 });

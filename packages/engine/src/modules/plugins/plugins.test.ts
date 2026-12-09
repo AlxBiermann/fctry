@@ -113,7 +113,8 @@ describe("scaffold, validate and approval", () => {
     const approved = await f.call<PluginSummary>("plugin.approve", { id: "demo" }, "ui");
     expect(approved).toMatchObject({ state: "enabled", enabled: true, approved: true });
     expect(f.engine.guards.has("demo:ready")).toBe(true);
-    expect(f.engine.processes.list().map((info) => info.ref)).toContain("demo/demo");
+    const demoProcess = f.engine.processes.list().find((info) => info.ref === "demo/demo");
+    expect(demoProcess?.process.kind).toBe("build");
     expect(existsSync(join(skillsRoot(f.home), "demo", "demo", "SKILL.md"))).toBe(true);
     expect(f.engine.store.events.list({ types: ["plugin.loaded"] }).at(-1)?.data).toEqual({
       pluginId: "demo",

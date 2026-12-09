@@ -32,9 +32,9 @@
   gap: 0.6rem;
 }
 
-/* A narrow column keeps the row on one line by hiding the lead time from sight only; it stays in
-   the accessible text and in the title's tooltip. */
-@container (max-width: 22rem) {
+/* Below 1300 px, where the board scrolls sideways, the lead time is hidden from sight only; it stays
+   in the accessible text and in the title's tooltip. */
+@media (max-width: 1299.98px) {
   .lead {
     position: absolute;
     width: 1px;

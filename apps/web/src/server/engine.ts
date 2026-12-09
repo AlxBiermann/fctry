@@ -19,16 +19,27 @@ const daemon = globalThis as typeof globalThis & DaemonGlobals;
 const CORE_PLUGIN_MANIFEST = join("plugins", "core", "fctry-plugin.json");
 
 /**
- * The workspace root (the directory holding `plugins/core`), found above this module, which is
- * `apps/web/src/server` under `vite dev` and `apps/web/.output/server/...` once built, or above
- * the working directory; null outside a workspace (the packaged CLI passes the paths by env).
+ * The root holding `plugins/core`, found above this module or above the working directory: the
+ * workspace (`apps/web/src/server` under `vite dev`, `apps/web/.output/server/...` once built) or
+ * the published package (`server/...`); null when there is none (then the env must name the paths).
  */
-function workspaceRoot(): string | null {
+function fctryRoot(): string | null {
   for (const start of [dirname(fileURLToPath(import.meta.url)), process.cwd()]) {
     for (let dir = resolve(start); ; dir = dirname(dir)) {
       if (existsSync(join(dir, CORE_PLUGIN_MANIFEST))) return dir;
       if (dirname(dir) === dir) break;
     }
+  }
+  return null;
+}
+
+/**
+ * The engine's migrations below `root`: `<root>/migrations` in the published package, else
+ * `<root>/packages/engine/migrations` in the workspace; null when neither exists.
+ */
+export function migrationsDirIn(root: string): string | null {
+  for (const dir of [join(root, "migrations"), join(root, "packages", "engine", "migrations")]) {
+    if (existsSync(dir)) return dir;
   }
   return null;
 }
@@ -39,16 +50,16 @@ function envPath(name: string): string | null {
 }
 
 async function openEngine(): Promise<Engine> {
-  const workspace = workspaceRoot();
+  const root = fctryRoot();
   const corePluginDir =
-    envPath("FCTRY_CORE_PLUGIN") ??
-    (workspace === null ? null : join(workspace, "plugins", "core"));
+    envPath("FCTRY_CORE_PLUGIN") ?? (root === null ? null : join(root, "plugins", "core"));
   if (corePluginDir === null) {
     throw new Error("No core plugin found. Set FCTRY_CORE_PLUGIN to the plugins/core directory.");
   }
-  // The bundled server cannot find the migrations next to the engine's source; use the workspace's.
-  if (envPath("FCTRY_MIGRATIONS_DIR") === null && workspace !== null) {
-    process.env.FCTRY_MIGRATIONS_DIR = join(workspace, "packages", "engine", "migrations");
+  // The bundled server cannot find the migrations next to the engine's source; use the root's.
+  const migrations = root === null ? null : migrationsDirIn(root);
+  if (envPath("FCTRY_MIGRATIONS_DIR") === null && migrations !== null) {
+    process.env.FCTRY_MIGRATIONS_DIR = migrations;
   }
   return createEngine({
     home: envPath("FCTRY_HOME") ?? join(homedir(), ".fctry"),

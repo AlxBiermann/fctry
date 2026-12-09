@@ -3,6 +3,7 @@ import type { ChildProcess } from "node:child_process";
 import { stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Script, constants as vmConstants } from "node:vm";
 import {
   CORE_PLUGIN_ID,
   FctryError,
@@ -72,6 +73,16 @@ export const SERVER_LOAD_TIMEOUT_MS = 10_000;
 export function pluginRemovedKey(pluginId: string): string {
   return `plugin:${pluginId}:removed`;
 }
+
+/**
+ * Node's own `import()`. Bundlers and Vite's SSR module runner rewrite an `import()` written in
+ * the source, which then cannot load a plugin file from outside the app. A script compiled at
+ * runtime with Node's default loader keeps the native one (a plain `new Function` gets no import
+ * callback inside a module runner).
+ */
+const nativeImport = new Script("(url) => import(url)", {
+  importModuleDynamically: vmConstants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+}).runInThisContext() as (url: string) => Promise<{ default?: unknown }>;
 
 /**
  * Loads, unloads and tracks the plugins of one engine. Every change goes through `exclusive`,
@@ -367,9 +378,7 @@ export class PluginHost {
     const file = join(record.path, manifest.server ?? "server.mjs");
     const { mtimeMs } = await stat(file);
     // A plugin file chosen at runtime; the `?v=` query makes an edited file import fresh.
-    const module = (await import(`${pathToFileURL(file).href}?v=${String(mtimeMs)}`)) as {
-      default?: unknown;
-    };
+    const module = await nativeImport(`${pathToFileURL(file).href}?v=${String(mtimeMs)}`);
     if (typeof module.default !== "function") {
       throw new Error(`${manifest.server ?? "server.mjs"} has no default export function`);
     }

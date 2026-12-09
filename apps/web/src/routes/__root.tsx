@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { projectIdSchema } from "@fctry/core";
 import { useEffect, useState, type ReactNode } from "react";
 import { NavigateProvider } from "../features/cards/index.ts";
+import { PluginsProvider, useEnabledPlugins, usePluginUi } from "../features/plugin-ui/index.ts";
 import { followEvents } from "../lib/events.ts";
+import { pluginViewLinks } from "../lib/renderers.ts";
 import { RpcError, rpcQuery } from "../lib/rpc.ts";
 import { Shell, Sidebar, THEME_HEAD_SCRIPT } from "../shell/index.ts";
 import appCss from "../styles/app.css?url";
@@ -95,29 +97,34 @@ function App() {
   const { project } = Route.useSearch();
   const projects = useQuery(rpcQuery("project.list", {}));
   const dashboard = useQuery(rpcQuery("dashboard.get", project === undefined ? {} : { project }));
+  const plugins = useEnabledPlugins();
+  usePluginUi(plugins.plugins);
   return (
     <NavigateProvider
       navigate={(href) => {
         void router.navigate({ href });
       }}
     >
-      <Shell
-        sidebar={
-          <Sidebar
-            projects={projects.data ?? []}
-            project={project ?? null}
-            onProjectChange={(value) => {
-              void navigate({
-                to: ".",
-                search: (prev) => ({ ...prev, project: value ?? undefined }),
-              });
-            }}
-            {...(dashboard.data === undefined ? {} : { counts: dashboard.data.areaCounts })}
-          />
-        }
-      >
-        <Outlet />
-      </Shell>
+      <PluginsProvider value={plugins}>
+        <Shell
+          sidebar={
+            <Sidebar
+              projects={projects.data ?? []}
+              project={project ?? null}
+              onProjectChange={(value) => {
+                void navigate({
+                  to: ".",
+                  search: (prev) => ({ ...prev, project: value ?? undefined }),
+                });
+              }}
+              {...(dashboard.data === undefined ? {} : { counts: dashboard.data.areaCounts })}
+              pluginViews={pluginViewLinks(plugins.plugins, project)}
+            />
+          }
+        >
+          <Outlet />
+        </Shell>
+      </PluginsProvider>
     </NavigateProvider>
   );
 }
