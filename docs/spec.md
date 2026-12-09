@@ -1,0 +1,678 @@
+# fctry: local software factory
+
+## Context
+
+Build `fctry` from an empty repository (`/Users/alexanderbiermann/Develop/fctry`, only `.git/`): a local daemon with a web UI, an MCP server and a CLI through which coding agents and scripts delegate and track work across several projects. Work is organised in four areas (Review, Refine, Build, Maintain); Build is a Kanban of the agent's process with a card layout per column and a detail page showing ticket, spec, changes, validation gates and proofs. fctry has no model and almost no third-party connection: agents bring tickets and pull requests in through their own tools; the only optional connector is herdr. Validation follows Aletha (`../trellis`): deterministic gates, frozen proof criteria, an independent review, and a review-fix loop that escalates to a human after two fix rounds. UX, clarity and visual hierarchy are a primary requirement.
+
+Decisions given by the owner: Node backend on TanStack Start; plugins are declarative and may also run JS inside the daemon and ship UI; paper and ink themes with a toggle; UI and skills in English. The main thread only orchestrates: implementation runs in parallel `task` subagents, and every wave is checked by subagents (code review and a design/UX check) before the next one starts.
+
+## Verified facts the plan rests on
+
+- Aletha stack to mirror: pnpm workspace, Node >= 24, ESM, TypeScript ~6 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noEmit`), zod ^4 `z.strictObject`, commander ^15, vitest ^5, ESLint ^10 + typescript-eslint, Prettier ^3.
+- Aletha gate report: `✔ <id>` / `✖ <id>` then output and `fix:`; last line `gate: GREEN` or `gate: RED (<ids>)`. Review severities `blocker | major | minor | nit`; Aletha's resolution regex is `^(fixed|ticket:#[1-9]\d*|wontfix: \S.*)$`, fctry widens the ticket form to `ticket:\S+` because its ticket references are free text.
+- Aletha tokens: `#000000 #ffffff #141414 #262626 #3d3d3d #8c8c8c #cfcfcf #f3f3f3 #e3e3e3 #bdbdbd #565656`, green `#2fd47c` / `#0a7340`, red `#ff5a3c` / `#c22e17`; Archivo variable (display `font-stretch:66%`, weight 800), Martian Mono (`font-stretch:80%`) for machine text only; radius 0, no shadows, no gradients, sentence case.
+- MCP TypeScript SDK v2: `McpServer`, `registerTool(name, {description, inputSchema}, handler)` from `@modelcontextprotocol/server`; `StdioServerTransport` from `@modelcontextprotocol/server/stdio`; `createMcpHandler(factory)` returns a handler with `fetch(request): Promise<Response>` and `notify.resourcesChanged()`; `SkillCatalog.load(files, {prefix})`, `.attach(mcp)`, `.reload()` from `@modelcontextprotocol/server/ext/skills`; `SkillFiles = {list(dir), read(path)}`; a symlink is `unsupported` and drops its skill.
+- Skills over MCP (SEP-2640) is Final but Claude Code, Cursor and OpenCode are not listed as supporting it, so skills must also be reachable through plain tools.
+- Claude Code plugin: `skills/<dir>/SKILL.md` in a plugin named `fctry` runs as `/fctry:<dir>`; `.mcp.json` at the plugin root declares MCP servers.
+- TanStack Start 1.x: server routes `createFileRoute(path)({ server: { handlers: { GET: ({request, params}) => Response } } })`; `createStart(() => ({ defaultSsr: false }))` in `src/start.ts`; Node build with the `nitro()` Vite plugin, started with `node .output/server/index.mjs`.
+- herdr CLI: `workspace create --cwd PATH --label TEXT --no-focus` returns `.result.workspace.workspace_id` and `.result.root_pane.pane_id`; `agent start <name> --kind KIND --pane ID`; `agent prompt <name> <text>`; `agent get <name>`; `pane run <pane> <command>`; `pane wait-output <pane> --regex <pattern> --timeout MS`; `pane read <pane> --source recent-unwrapped --lines N`; `workspace close <id>`; agent names `[a-z][a-z0-9_-]{0,31}`; states `idle | working | blocked | done | unknown`; errors are JSON on stderr with exit 1.
+- grill-with-docs: interview in rounds; a resolved term goes to `GLOSSARY.md` at once; an ADR under `docs/adr/` only when hard to reverse, surprising without context and a real trade-off; every other decision is lost with the conversation.
+- `node:sqlite` is a release candidate in Node 24.15+.
+
+## Design direction
+
+### Tokens
+
+Two themes on one semantic token set, set by `data-theme="paper" | "ink"` on `<html>`.
+
+| Token | paper | ink | Use |
+| --- | --- | --- | --- |
+| `--bg` | `#ffffff` | `#000000` | page ground |
+| `--surface` | `#f3f3f3` | `#141414` | cards, columns |
+| `--surface-2` | `#e3e3e3` | `#262626` | caption bars, hover |
+| `--line` | `#e3e3e3` | `#3d3d3d` | 1px rules |
+| `--text` | `#000000` | `#ffffff` | primary text, 2px strong rules |
+| `--text-quiet` | `#565656` | `#cfcfcf` | meta text |
+| `--text-faint` | `#8c8c8c` | `#8c8c8c` | text >= 1.25rem or non-essential marks only |
+| `--machine-bg` | `#141414` | `#141414` | gate, diff, transcript panels |
+| `--machine-bar` | `#262626` | `#262626` | caption bar of a machine panel |
+| `--machine-text` | `#cfcfcf` | `#cfcfcf` | machine text |
+| `--go` | `#2fd47c` | `#2fd47c` | fills, lamps |
+| `--go-text` | `#0a7340` | `#2fd47c` | green text on `--bg`/`--surface` |
+| `--hold` | `#ff5a3c` | `#ff5a3c` | fills, lamps, attention bar |
+| `--hold-text` | `#c22e17` | `#ff5a3c` | red text on `--bg`/`--surface` |
+| `--nav-bg` | `#000000` | `#000000` | sidebar |
+| `--nav-text` | `#ffffff` | `#ffffff` | sidebar text |
+
+In the ink theme the sidebar is separated from the page by a 1px `--line` right border. Text on a `--go` or `--hold` fill is always `#000000`.
+
+Colour rule, enforced in review of every view: green means green gate, proven, approved or merged; red means red check, held, needs a human or failed. Neither is used for decoration, selection, links or charts. A lit lamp that is neither is `--text`.
+
+### Type
+
+- Archivo variable, self-hosted. Display: `font-stretch: 66%`, weight 800, line-height 0.95, used only for the view title (2rem) and the task title on the detail page (2rem). Text: `font-stretch: 100%`.
+- Martian Mono variable, self-hosted, `font-stretch: 80%`, ligatures off: only for machine text (task ids, branch names, commands, paths, check ids, verdict lines, diffs, transcripts). Never for labels or counts.
+- Scale in rem: 0.75 (machine text), 0.8125 (meta), 0.9375 (card body, tables), 1.0625 (body), 1.25 (object title, weight 700), 2 (view title). No other sizes.
+- Sentence case everywhere. No all-caps, no eyebrow label above a heading, no meta strings joined with middle dots, no arrow glyph on links or buttons.
+
+### Layout
+
+```
++-----------+----------------------------------------------------------------+
+| fctry     | Build                            [aletha v]      [New task]    |
+| [project] | 2 need you    5 in flight    12 merged in 7 days               |
+|           +----------------------------------------------------------------+
+| Home      | Needs you                                                      |
+|           | |B-14  Retry on timeout    Review still requests changes after |
+| Review  1 | |                          2 fix rounds            [Open]      |
+| Refine  1 +--------+----------+------------+-----------+---------+---------+
+| Build   2 | Ready 2| Building2| Validating1| Reviewing1| PR 2    | Merged  |
+| Maintain  | card   | card     | lamp card  | findings  | pr card | row     |
+|           | card   | card     |            |           | pr card | row     |
+| Stats     |        |          |            |           |         | row     |
+| Improve   |        |          |            |           |         |         |
+| Plugins   |        |          |            |           |         |         |
+| Projects  |        |          |            |           |         |         |
+| Settings  |        |          |            |           |         |         |
+| [theme]   |        |          |            |           |         |         |
++-----------+--------+----------+------------+-----------+---------+---------+
+```
+
+- Shell: CSS grid `15rem | minmax(0, 1fr)`. Sidebar is fixed, the content column scrolls. Content padding `clamp(20px, 3vw, 48px)`. All content is left-aligned.
+- Sidebar order: mark `fctry`; project switcher (`All projects` or one project); `Home`; a 1px rule; `Review`, `Refine`, `Build`, `Maintain`; a 1px rule; `Stats`, `Improve`, `Plugins`, `Projects`, `Settings`; plugin views after `Settings`; theme toggle at the bottom. Each link: block, `border-left: 3px solid transparent`; current page: `border-left-color: var(--nav-text)`, weight 700. An area link shows one number on the right: the count of its tasks that need the human; no number when zero.
+- Below 900px the sidebar becomes a top bar with a `Menu` disclosure; board columns scroll horizontally with `scroll-snap-type: x mandatory`; the detail page's fact rail moves under the tabs.
+
+Task detail (`/build/B-14`):
+
+```
++-----------+----------------------------------------------------------------+
+| sidebar   | Build / B-14                                                   |
+|           | Retry on timeout                               [Pause task]    |
+|           | Ready - Building - Validating - Reviewing - PR - Merged        |
+|           | [########## gate: RED (lint, proofs)   fix round 1 of 2 ####]  |
+|           +-----------------------------------------------+----------------+
+|           | Ticket  Spec  Changes  Gates  Proofs  Review  | project aletha |
+|           | Activity                                      | branch  fctry/ |
+|           | --------------------------------------------- | agent   claude |
+|           | tab content                                   | started 2 h    |
+|           |                                               | PR      none   |
++-----------+-----------------------------------------------+----------------+
+```
+
+- Grid `minmax(0, 1fr) | 18rem`. The stage line is a row of square nodes joined by a 2px line (Aletha's trail turned horizontal): passed stages filled `--text`, current stage a 2.3rem by 0.44rem bar, later stages hollow. The verdict bar is the single loudest element of the page.
+
+### Hierarchy rules (binding for every view)
+
+1. Each view answers one question first, in its top region: Home and every board start with `Needs you`; a detail page starts with the verdict bar. Nothing is placed above that region except the view title and the page actions.
+2. At most three text levels per view: view title, object title, body. Everything else is `--text-quiet` meta at 0.8125rem.
+3. Attention is expressed by position and a 4px `--hold` left bar, never by a filled red card.
+4. A card shows only what decides the next action in its column (card anatomy below). Everything else lives on the detail page.
+5. Depth is a surface step (`--bg`, `--surface`, `--surface-2`), never a shadow. One border weight for structure (1px `--line`), 2px `--text` only under table headers and on focus.
+6. Machine output is shown on machine panels (`--machine-bg`) with a caption bar naming the command or file; prose never sits on a machine panel.
+7. One primary action per view, top right, as a filled button (`--text` ground, `--bg` text, min-height 2.75rem, weight 700). Other actions are text buttons with a 2px underline.
+8. The board is a readout: cards cannot be dragged. Stage changes come from guards and commands only.
+
+### Signature element
+
+The lamp board: each gate check is a 0.78em square lamp with a 1px border followed by its id in mono. States through `data-s`: `ok` (filled `--text`), `fail` (filled `--hold`, id in `--hold-text` / on machine panels `--hold`), `skip` (dashed `--text-faint` border), `wait` (hollow), `run` (hollow, 2px border). When the whole gate is green every `ok` lamp turns `--go`. The same component renders as a compact strip (lamps only, no ids) on Validating cards and Home, and as a 3-column board with ids on the Gates tab. Everything around it stays quiet.
+
+### Card anatomy per column
+
+All cards: `--surface` ground, no radius, padding 0.75rem, first line task id (mono 0.75rem, `--text-quiet`) and, when `All projects` is selected, the project name right-aligned; second line title (0.9375rem, weight 700, max 2 lines). A paused card adds a `--surface-2` footer `Paused 2 h ago` plus the first 80 characters of the handover summary. A card whose agent state is `blocked` adds the footer `Agent is waiting for input`. Template ids are in parentheses.
+
+| Column | Template | Below the title |
+| --- | --- | --- |
+| Ready | `ready` | `3 proof criteria`; scope glob count; text button `Start build` |
+| Building | `working` | agent label and harness; elapsed time since stage entry; `+120 -14 in 6 files`; when `fixRound > 0` a line `Fix round 1 of 2` |
+| Validating | `gates` | compact lamp strip; `2 of 3 proofs`; while running, the id of the running check in mono |
+| Reviewing | `findings` | `Review round 2 of 3`; one row of counts `1 blocker  2 major  0 minor  1 nit` (zero counts in `--text-faint`); `3 of 4 answered` |
+| PR | `pr` | `#413` in mono; CI state as one lamp plus word (`checks passing`, `checks failing`, `checks pending`, `checks unknown`); `2 comments to address` when feedback is open |
+| Merged | `done` | single-line row, not a card: id, title, `merged 3 h ago`, lead time |
+| Refine inbox, Review inbox | `ticket` | source string; first 120 characters of the ticket body |
+| Refine grilling | `grill` | `7 decisions  2 terms  1 ADR`; agent label |
+| Refine spec | `spec` | `Goal` first 120 characters; `3 proof criteria`; text button `Review spec` |
+| Maintain inbox | `bump` | package in mono; `1.4.2 to 1.5.0`; `minor`; CI lamp and word; text buttons `Start` and, with herdr enabled, `Approve and merge` |
+
+### Motion
+
+Only state changes animate: lamp colour 120ms ease; verdict bar fill `transform: scaleX` 420ms `cubic-bezier(.2,.7,.1,1)` when the verdict changes; a card changing column moves with a FLIP transform of 180ms ease. `@media (prefers-reduced-motion: reduce)` sets `transition: none` on all three.
+
+### Copy
+
+Plain declarative sentences, actions named by what they do and kept identical through a flow: `Start build`, `Pause task`, `Continue task`, `Send back to build`, `Override and advance`, `Cancel task`, `Approve spec`, `Post review`, `Approve and merge`, `Launch agent`, `Enable plugin`. Empty states give the next step: `Nothing needs you.`; `Ready is empty. Create a build task with "fctry task create --kind build" or approve a spec in Refine.`; `No gate has run. The gate starts when the task moves to Validating.` Errors state what happened and the fix: `herdr is not reachable. Start herdr, then launch again.`
+
+### Review of this direction against generic defaults
+
+- Dashboard as a grid of big-number tiles was dropped: Home is an attention list and one in-flight table, because the question on Home is "what needs me", not "how much".
+- One uniform Kanban card was dropped for per-column anatomy; the Merged column is a list of rows, not cards.
+- Mono for small labels was dropped: mono marks machine text only, so the eye can separate what a machine said from what the UI says.
+- Status pills in several colours were dropped: two signal colours, state otherwise told by position, lamps and words.
+
+## Architecture
+
+### Repository layout
+
+```
+package.json  pnpm-workspace.yaml  tsconfig.base.json  eslint.config.js  .prettierrc.json  .nvmrc  vitest.config.ts
+packages/core/      @fctry/core     pure: zod schemas, ids, process engine, spec parser, gate report, stats maths, command definitions, plugin API types
+packages/engine/    @fctry/engine   Node side: store, command handlers, git reader, gate runner, plugin host, herdr connector, event bus
+packages/mcp/       @fctry/mcp      builds an McpServer from the command definitions, prompts and the skill catalog
+packages/cli/       @fctry/cli      bin `fctry`
+apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
+plugins/core/                       built-in plugin: processes and skills
+tools/seed.mjs                      fills a throwaway FCTRY_HOME with demo data
+tools/package.mjs                   builds the publishable npm package
+```
+
+- Copy Aletha's root config style: `"type": "module"`, `"engines": {"node": ">=24.15"}`, `packageManager` pnpm, the tsconfig flags listed above. `packages/*` run as `.ts` through Node type stripping (`exports: ./src/index.ts`, `bin: ./src/bin.ts`); `apps/web` is built by Vite.
+- `@fctry/core` depends only on zod and never imports `node:*`. `@fctry/engine` depends on core. `@fctry/mcp` depends on core and `@modelcontextprotocol/server`. `@fctry/cli` depends on core and mcp, never on engine. `@fctry/web` depends on core, engine and mcp.
+- Root scripts: `dev` (`pnpm --filter @fctry/web dev`), `build` (`pnpm --filter @fctry/web build`), `test` (`vitest run`), `typecheck` (`tsc --noEmit -p` each package), `lint`, `fctry` (`node packages/cli/src/bin.ts`).
+
+### Runtime shape
+
+One daemon process (the TanStack Start Node server) owns all state. The UI, the CLI and MCP all reach it through one command registry:
+
+```mermaid
+flowchart LR
+  UI[Web UI] -->|POST /api/rpc/name| REG[Command registry]
+  CLI[fctry CLI] -->|POST /api/rpc/name| REG
+  AG[Agent, HTTP MCP] -->|/mcp| MCPS[McpServer]
+  AG2[Agent, stdio] --> STDIO[fctry mcp] -->|POST /api/rpc/name| REG
+  MCPS --> REG
+  REG --> ENG[Engine services]
+  ENG --> DB[(fctry.db)]
+  ENG --> GIT[git in repos and worktrees]
+  ENG --> HERDR[herdr CLI, optional]
+  ENG --> PLUG[Plugin host]
+  ENG -->|events| SSE[/api/events/] --> UI
+```
+
+- Do not add TanStack server functions: the UI calls `/api/rpc` through a typed client, so every surface shares one validation path.
+- The engine is created once per process and stored on `globalThis.__fctryEngine` so Vite HMR in dev does not create a second store.
+- Home directory `~/.fctry` (override with env `FCTRY_HOME`): `config.json`, `fctry.db`, `artifacts/<taskId>/<sha256>.<ext>`, `transcripts/<taskId>/<proofId>.txt`, `plugins/<id>/`, `harness/`, `run/daemon.json`, `run/skills/`, `logs/daemon.log`.
+- Per repository: `<repo>/.fctry/gate.json` and `<repo>/.fctry/plugins/<id>/`.
+- The daemon binds `127.0.0.1` only, default port `4780`. Every `/api/*` and `/mcp` request with an `Origin` header whose host is not `127.0.0.1:<port>` or `localhost:<port>` is answered 403, and a `Host` header other than those two is answered 403.
+
+### Identifiers and enums
+
+- Project id: slug `^[a-z0-9]+(-[a-z0-9]+)*$`, default the repo directory name slugified.
+- Task id: `<prefix>-<n>`; `prefix` is the process's `idPrefix` (1 to 3 uppercase letters); `n` counts per prefix from 1 (`meta` key `counter:<prefix>`).
+- `kind`: `review | refine | build | maintain` or a plugin kind `^[a-z][a-z0-9-]*$`.
+- `status`: `active | paused | needs_human | done | cancelled`. Status is independent of stage: a paused or escalated task stays in its column.
+- Actor: `ui | cli | agent | plugin:<id> | system`. HTTP callers send header `x-fctry-actor: ui` or `cli`; a missing header is `cli`; MCP calls are always `agent`. "Human" means `ui` or `cli`. This is a visibility rule, not a security boundary: an agent can shell out to the CLI, and every event records its actor.
+- Change key: `sha256` over the output of `git diff --no-color --no-ext-diff <merge-base>` run in the worktree, followed by one line `<path>\t<git hash-object>` per path of `git ls-files --others --exclude-standard`, sorted. `<merge-base>` is `git merge-base <baseRef> HEAD`. A task without a worktree has change key `null` and every guard that needs one fails with `task has no worktree`.
+
+### Store
+
+`packages/engine/src/store/`: `node:sqlite` `DatabaseSync` with `PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON`. Migrations are numbered SQL files in `packages/engine/migrations/` applied in order inside a transaction and tracked with `PRAGMA user_version`. No ORM: prepared statements, rows parsed with core zod schemas. Timestamps are ISO 8601 UTC strings.
+
+Tables (first migration):
+
+| Table | Columns |
+| --- | --- |
+| `meta` | `key PK, value` |
+| `projects` | `id PK, name, repo_path UNIQUE, default_branch, harness, settings_json, created_at` |
+| `tasks` | `id PK, project_id FK, kind, process_id, stage, status, title, priority INTEGER DEFAULT 2, ticket_json, input_json, spec_md, spec_frozen_hash, spec_frozen_at, worktree_path, branch, base_ref, pr_json, agent_json, fix_rounds INTEGER DEFAULT 0, red_rounds INTEGER DEFAULT 0, last_red_hash, needs_human_reason, parent_task_id, created_at, updated_at, started_at, finished_at` |
+| `events` | `id INTEGER PK AUTOINCREMENT, ts, project_id, task_id, type, actor, data_json` |
+| `sessions` | `id PK, task_id, role, agent_label, harness, cwd, started_at, ended_at, end_reason` |
+| `handovers` | `id PK, task_id, session_id, by, created_at, body_json, git_json, consumed_at` |
+| `gate_runs` | `id PK, task_id, trigger, started_at, finished_at, change_key, head, config_sha, green INTEGER, checks_json, report` |
+| `proofs` | `id PK, task_id, criterion_id, kind, claim, command, expect_exit, expect_output, exit_code, passed INTEGER, transcript_path, artifact_path, mime, caption, change_key, created_at` |
+| `reviews` | `id PK, task_id, round INTEGER, session_id, reviewer, verdict, change_key, findings_json, created_at` |
+| `feedback` | `id PK, task_id, source, body, file, line INTEGER, created_at, resolved_at` |
+| `decisions` | `id PK, task_id, kind, question, answer, ref, created_at` |
+| `corrections` | `id PK, date, project_id, task_id, class, source, note, rule` |
+| `errors` | `id PK, ts, project_id, task_id, source, message, detail, resolved_at` |
+| `plugins` | `id PK, scope, project_id, path, version, enabled INTEGER, approved INTEGER, state, error, loaded_at` |
+| `plugin_kv` | `plugin_id, key, value_json, PRIMARY KEY (plugin_id, key)` |
+
+`projects.settings_json`: `{worktrees: boolean (default true), autoLaunch: {reviewer: boolean (default true), worker: boolean (default false)}}`. `tasks.agent_json`: `{label, harness, herdrName?, herdrWorkspace?, herdrPane?, state?}`.
+
+Event types (closed list in core): `project.added`, `project.removed`, `task.created`, `task.started`, `task.stage_changed`, `task.status_changed`, `task.paused`, `task.continued`, `task.needs_human`, `task.resolved`, `task.cancelled`, `task.note`, `spec.updated`, `spec.frozen`, `spec.criteria_changed`, `decision.added`, `gate.started`, `gate.check_finished`, `gate.finished`, `proof.recorded`, `review.submitted`, `finding.resolved`, `feedback.added`, `pr.updated`, `session.started`, `session.ended`, `agent.state_changed`, `plugin.loaded`, `plugin.error`, `correction.added`, `error.reported`. Every state change writes its event in the same transaction as the change.
+
+### Processes
+
+A process is JSON validated by `processSchema` (core, strict):
+
+```json
+{
+  "schema": 1,
+  "id": "build",
+  "kind": "build",
+  "title": "Build",
+  "idPrefix": "B",
+  "worktree": "branch",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "spec", "changes", "gates", "proofs", "review", "activity"],
+  "stages": [
+    { "id": "ready", "title": "Ready", "card": "ready", "skill": null, "driver": "human" },
+    { "id": "building", "title": "Building", "card": "working", "skill": "core/build", "driver": "agent" },
+    { "id": "validating", "title": "Validating", "card": "gates", "skill": "core/validate", "driver": "system" },
+    { "id": "reviewing", "title": "Reviewing", "card": "findings", "skill": "core/review", "driver": "agent", "role": "reviewer" },
+    { "id": "pr", "title": "PR", "card": "pr", "skill": "core/ship", "driver": "agent" },
+    { "id": "merged", "title": "Merged", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "ready", "to": "building", "guards": ["spec.frozen"] },
+    { "from": "building", "to": "validating", "guards": ["worktree.present"] },
+    { "from": "validating", "to": "reviewing", "guards": ["gate.green", "proofs.complete"] },
+    { "from": "validating", "to": "building", "guards": [] },
+    { "from": "reviewing", "to": "pr", "guards": ["review.approved"] },
+    { "from": "reviewing", "to": "building", "guards": [] },
+    { "from": "pr", "to": "building", "guards": ["feedback.open"] },
+    { "from": "pr", "to": "merged", "guards": ["pr.merged"] }
+  ]
+}
+```
+
+- A process is addressed as `<pluginId>/<id>` (`core/build`). `worktree`: `branch` (daemon creates branch `fctry/<task-id-lowercase>-<title-slug-max-40>` from the default branch), `detached` (worktree at the default branch, the skill checks out the PR head) or `none`.
+- `driver` says who moves the task out of the stage: `human`, `agent` or `system`. It decides whether a task counts as "in flight" (`agent`, `system`) or as waiting.
+- Built-in guards (core, pure over a loaded task context): `spec.valid`, `spec.frozen`, `worktree.present`, `gate.green` (latest gate run is green and its change key equals the current one), `proofs.complete` (every frozen criterion has a passing proof at the current change key), `review.submitted`, `review.approved` (latest review has verdict `approve`, its change key is current, every blocker and major finding of every round has a resolution), `feedback.open`, `feedback.none`, `pr.open`, `pr.merged`, `actor.human`, `correction.ruled`. A failed guard returns `{ok: false, reason}` with a one-sentence reason shown verbatim in UI and tool errors. Plugin guards are named `<pluginId>:<id>`.
+- `task.advance {id, to?}`: without `to` it takes the first transition from the current stage in file order whose guards all pass; with `to` it requires that transition and returns error `guard_failed` listing every failed reason. Entering a `terminal` stage sets status `done` and `finished_at`. Entering a terminal stage or cancelling a task runs `git worktree remove <path>` without `--force`; when git refuses because the worktree is dirty, the worktree stays and a `task.note` event says so. The branch is never deleted.
+
+Built-in processes in `plugins/core/processes/`:
+
+| Process | Prefix | Worktree | Stages (card) | Transitions and guards |
+| --- | --- | --- | --- | --- |
+| `core/build` | `B` | `branch` | as above | as above |
+| `core/refine` | `F` | `none` | `inbox` (`ticket`, human), `grilling` (`grill`, agent, skill `core/refine`), `spec` (`spec`, human), `approved` (`done`, terminal) | inbox to grilling: none; grilling to spec: `spec.valid`; spec to grilling: `actor.human`; spec to approved: `spec.valid`, `actor.human` |
+| `core/review` | `R` | `detached` | `inbox` (`ticket`, human), `reviewing` (`working`, agent, role `reviewer`, skill `core/review-pr`), `triage` (`findings`, human), `posting` (`working`, agent, skill `core/post-review`), `posted` (`done`, terminal) | inbox to reviewing: none; reviewing to triage: `review.submitted`; triage to posting: `actor.human`; posting to posted: none |
+| `core/maintain` | `M` | `detached` | `inbox` (`bump`, human), `working` (`working`, agent, skill `core/maintain`), `validating` (`gates`, system), `ready` (`pr`, human), `merged` (`done`, terminal) | inbox to working: none; working to validating: `worktree.present`; validating to ready: `gate.green`; validating to working: none; inbox to merged, ready to merged: `pr.merged` |
+| `core/improve` | `I` | `branch` | `proposed` (`ticket`, human), `working` (`working`, agent, skill `core/improve`), `validating` (`gates`, system), `enforced` (`done`, terminal) | proposed to working: none; working to validating: `worktree.present`; validating to enforced: `gate.green`, `correction.ruled`; validating to working: none |
+
+`core/improve` has kind `maintain`. An area view with more than one process shows a segmented control with the process titles (`Maintain`, `Improve`) above the board.
+
+Detail tabs: refine `["ticket", "decisions", "spec", "activity"]`; review `["ticket", "changes", "review", "activity"]`; maintain and improve `["ticket", "changes", "gates", "activity"]`.
+
+Side effects of transitions (engine, `packages/engine/src/flow.ts`):
+
+- Approving a refine task (`spec` to `approved`) creates a `core/build` task in `ready` with the same project, title, ticket and spec and `parent_task_id` set to the refine task.
+- Entering any stage with driver `system` starts a gate run (trigger `stage`).
+- Gate finished while the stage has driver `system`: green and the forward transition's guards pass: advance forward. Otherwise advance back to the agent stage and `red_rounds += 1`; when `red_rounds >= limits.maxRedRounds` or the normalised report hash (durations and clock times replaced by `<t>`) equals `last_red_hash`, set status `needs_human` with reason `Gate is still red after <n> rounds: <ids>` or `Gate report did not change between rounds: <ids>`.
+- `review.submit` on `core/build` in `reviewing`: verdict `approve` advances to `pr` once `review.approved` holds. Verdict `changes-requested`: let `c` be the number of `changes-requested` reviews of this task since the last `task.resolved` or `feedback.added` event, this one included. `c <= limits.maxFixRounds`: `fix_rounds = c`, advance to `building`. `c > limits.maxFixRounds`: status `needs_human`, reason `Review still requests changes after <maxFixRounds> fix rounds`. With the default limit a task gets review, fix, review, fix, review and then a human.
+- `feedback.add` on a task in `pr`: advance to `building`, set `fix_rounds = 0`, `red_rounds = 0`. The task then runs the full loop again.
+- `pr.set` with `state: "merged"` advances to the terminal stage when that transition exists from the current stage.
+- `task.resolve {id, action, note}` (human only, status `needs_human`): `retry` sets status `active`, stage to the process's first agent-driven stage at or before the current one, `red_rounds = 0`, `fix_rounds = limits.maxFixRounds - 1`, and stores `note` as feedback with source `human`; `override` advances along the forward transition ignoring guards and records the note; `cancel` sets status `cancelled`.
+
+### Specs, proofs, gates, reviews
+
+Spec (`tasks.spec_md`, Markdown) parsed by `parseSpec` in core. Required sections in order: `## Goal`, `## Scope`, `## Proof criteria`; optional `## Decisions`, `## Glossary`. Each line in `## Proof criteria` must match one of:
+
+- `- **P<n>** <claim>: \`<command>\` exits <code>` optionally followed by ` and its output matches \`<regex>\``
+- `- **P<n>** (screenshot) <claim>` or `- **P<n>** (video) <claim>`
+
+Any other non-blank line in that section makes the spec invalid with `Proof criteria line <n>: <text>`. Ids must be unique. `spec.valid` needs a non-empty Goal and at least one criterion. `spec.freeze` stores `sha256` of the criteria section (LF endings, trimmed); `task.start` on a `ready` build task freezes automatically. After freezing, `spec.set` with a different criteria section is refused with `Proof criteria are frozen` unless a human passes `criteriaChanged: "<reason>"`, which re-freezes and writes `spec.criteria_changed`.
+
+Gate config `<repo>/.fctry/gate.json`, read from the project's main checkout at `repo_path`, never from the task worktree, so a branch cannot loosen the gate that judges it:
+
+```json
+{ "schema": 1, "budgetSeconds": 600, "checks": [ { "id": "lint", "run": "pnpm lint", "fix": "pnpm lint --fix", "files": ["src/**"] } ] }
+```
+
+`id` matches `^[a-z0-9]+(-[a-z0-9]+)*$`; `fix` and `files` are optional; globs allow `*`, `?`, `**`. A missing file means no project checks; an invalid file makes every gate run red with the single failed check `gate-config` and the parse errors as lines.
+
+Gate run (`packages/engine/src/gate/`), one at a time per task (a second request while one runs returns the running run):
+
+1. Compute the change key and changed files. Checks in order: project checks, manifest checks of enabled plugins (`<pluginId>:<id>`), in-process plugin checks, then the built-in `proofs`.
+2. A project or manifest check runs as `spawn(run, {shell: true, cwd: worktree})` with env `NO_COLOR=1 FORCE_COLOR=0 CI=1 FCTRY_GATE=1 FCTRY_TASK=<id>` and without `GH_TOKEN`, `GITHUB_TOKEN`, `NPM_TOKEN`, `SSH_AUTH_SOCK` and every variable matching `/_(TOKEN|SECRET|PASSWORD)$/`. Exit 0 is `pass`, anything else `fail`. A check with `files` and no changed file matching is `skip` with reason `no changed file matches`. The last 200 output lines are kept.
+3. `proofs`: for every frozen command criterion run its command the same way, write the transcript to `transcripts/<taskId>/<proofId>.txt`, and store a proof row; it passes when the exit code equals the expected one and, when a regex is given, it matches the ANSI-stripped transcript (flag `m`). A screenshot or video criterion passes when a proof row of that kind exists at the current change key. Tasks without a spec skip `proofs` with reason `task has no proof criteria`.
+4. Checks run sequentially. When `budgetSeconds` is exceeded the running check is killed and it and all later checks are `fail` with the line `not run: gate budget of <n> s exceeded`.
+5. Report text: `✔ <id>` for pass and skip, `✖ <id>` followed by its lines and `fix: <text>` for fail; last line `gate: GREEN` or `gate: RED (<ids>)`. Each finished check emits `gate.check_finished` so the lamps update live.
+
+Proof artifacts: `proof.attach {id, criterion?, kind, path, caption?}` copies the file at `path` into `artifacts/<taskId>/<sha256>.<ext>`; allowed extensions `png jpg jpeg webp gif` for `screenshot`, `mp4 webm mov` for `video`, at most 200 MB; anything else is `invalid_input`. A missing file is `not_found`.
+
+Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict: "approve" | "changes-requested"` and findings `{severity: "blocker"|"major"|"minor"|"nit", file, line: number|null, summary}`. Rules: `changes-requested` needs at least one finding; `approve` must not carry a blocker or major; `sessionId` must name an open session of this task with role `reviewer` that was started after the task last entered its current stage, else `forbidden_actor` with `The author does not review its own work`. A session has one role for its lifetime, so a worker session can never submit a review. Finding ids are `R<round>-F<n>`. `review.resolve {id, finding, resolution}` accepts `^(fixed|ticket:\S+|wontfix: \S.*)$`. For `core/review` tasks the same record holds the PR findings, and `review.select {id, findings: [{id, post}]}` stores which ones the human wants posted.
+
+### Sessions, pause, continue
+
+- `task.start {id, role?, agent?: {label, harness}, cwd?}`: role defaults to the current stage's `role` or `worker`. Refused with `conflict` when status is `paused` (`Task is paused. Use continue.`), `done` or `cancelled`. From a human-driven first stage it first advances (`ready` to `building`, `inbox` to the next stage). It creates the worktree when the process wants one and none exists: `git -C <repo> worktree add [-b <branch> | --detach] <dirname(repo)>/<basename(repo)>-worktrees/<taskId> <default_branch>`; a git failure is returned as `conflict` with git's stderr. It ends any open session of the same role with `end_reason: "replaced"`, opens a session and returns the brief.
+- Brief (also returned by `task.continue`): `{task: {id, kind, process, stage, status, title, fixRound, redRound, project: {id, repoPath, defaultBranch}, worktree: {path, branch, baseRef} | null, ticket, spec, criteria, pr, input}, role, sessionId, skill: {uri, name} | null, handover | null, feedback: [...open feedback and unresolved findings], gate: {green, failed: [ids], report} | null, next: "<one sentence>"}`. `next` is produced per stage and state, for example `Fix the findings of review round 1, then advance to validating.`
+- `task.pause {id?, cwd?, sessionId?, handover: {summary, done: string[], next: string[], openQuestions: string[], files: string[]}}`: resolves the task by `id`, else by the task whose `worktree_path` is a prefix of `cwd`, else `not_found` with `No task for this directory. Pass the task id.` Only status `active` can pause. It stores the handover with a git snapshot `{branch, head, dirty}` from the worktree (null without one), ends open sessions with `end_reason: "paused"`, sets status `paused`. The stage does not change.
+- `task.continue {id, role?, agent?}`: status `paused` becomes `active` and the latest handover is returned and marked consumed. Status `active` is also accepted (an agent disappeared without pausing): the brief then has `handover: null` and `next` begins `No handover was left. Inspect the worktree first.` Status `needs_human`, `done`, `cancelled` are refused with `conflict`.
+- `task.wait {id, sinceEvent, timeoutMs}` (`timeoutMs <= 50000`) returns the task's events after `sinceEvent` as soon as one exists, or an empty list at the timeout. `gate.get {id, wait: true}` does the same for the running gate.
+- A task in an agent-driven stage with status `active`, no event for 30 minutes and no live herdr agent is reported with `stale: true`; cards show the footer `No agent attached` and the action `Continue task`.
+
+### Command registry
+
+`packages/core/src/commands/`: one file per group exporting definitions `{name, description, input: ZodType, output: ZodType, mcp: boolean, human?: true, positional?: string[]}`. `packages/engine/src/handlers/` maps each name to `(input, ctx: {actor, engine}) => result`. A test asserts both key sets are equal.
+
+| Group | Commands (`*` = not exposed as MCP tool) |
+| --- | --- |
+| project | `project.list`, `project.add {path, id?, name?, defaultBranch?, harness?}`, `project.get`, `project.update*`, `project.remove` (refused with `conflict` and `Project has <n> open tasks. Cancel them first.` while it has tasks with status `active`, `paused` or `needs_human`; otherwise deletes the project's rows and never touches the repository) |
+| task | `task.create {project, process?, kind?, title, ticket?, spec?, input?, priority?}`, `task.import {project, tasks: [...]}`, `task.list {project?, kind?, process?, stage?, status?}`, `task.get`, `task.start`, `task.advance`, `task.pause`, `task.continue`, `task.wait`, `task.update {id, title?, priority?, ticket?, input?, worktree?: {path?, branch?, baseRef?}}`, `task.note {id, text}`, `task.resolve*`, `task.cancel*` |
+| spec | `spec.get`, `spec.set {id, markdown, criteriaChanged?}`, `spec.freeze`, `decision.add {id, kind: "decision"\|"term"\|"adr", question?, answer, ref?}`, `decision.list` |
+| gate | `gate.run {id}`, `gate.get {id, run?, wait?}`, `gate.config* {project}` |
+| proof | `proof.run {id, criterion}`, `proof.attach`, `proof.list` |
+| review | `review.submit`, `review.resolve`, `review.get`, `review.select*` |
+| feedback | `feedback.add {id, items: [{source, body, file?, line?}]}`, `feedback.resolve {id, feedback}` |
+| pr | `pr.set {id, number, url, state: "open"\|"merged"\|"closed", ci?: "passing"\|"failing"\|"pending"\|"unknown", comments?: number}` |
+| diff | `diff.files* {id}`, `diff.file* {id, path}` |
+| plugin | `plugin.list`, `plugin.get`, `plugin.add {path, scope?: "global"\|"project", project?}`, `plugin.scaffold {id, scope?, project?, with?: ("skill"\|"process"\|"server"\|"ui")[]}`, `plugin.validate {path}`, `plugin.enable`, `plugin.disable`, `plugin.reload`, `plugin.remove`, `plugin.action {plugin, action, task?}`, `plugin.approve*` |
+| skill | `skill.list`, `skill.read {uri}` |
+| improve | `correction.add {project?, task?, class?, source, note}`, `correction.list`, `correction.classify {id, class}`, `correction.report`, `correction.rule {class, rule}`, `error.report {task?, message, detail?}`, `error.list*`, `error.resolve*` |
+| view | `dashboard.get*`, `board.get* {area, project?, process?}`, `stats.get {project?, days?}` |
+| herdr | `herdr.status*`, `herdr.launch* {id, launcher?}`, `herdr.focus* {id}` |
+| settings | `settings.get*`, `settings.set*` |
+
+- A task's `process` defaults from `kind`: the first enabled process of that kind for the project (`core/*` first).
+- `ticket`: `{source, url?, externalId?, title, body, labels?: string[]}`; `source` is free text such as `github:owner/repo#12`, `linear:ABC-1` or `manual`. `task.create` and `task.import` skip a ticket whose `(project, source, externalId)` already exists on a non-cancelled task and return it as `{id, existed: true}`, so intake scripts are idempotent.
+- `input` for `core/review`: `{pr: {number, url, title, author, headRef, baseRef}}`; for `core/maintain`: `{pr: {number, url, headRef, author}, update: {ecosystem, package, from, to, semver: "patch"|"minor"|"major"|"unknown"}}` with `pr.set` carrying CI; for `core/improve`: `{class}`.
+- HTTP: `POST /api/rpc/<name>` with the JSON input as body. Response `{"ok": true, "result": ...}` or `{"ok": false, "error": {"code", "message", "reasons"?: string[]}}`. Codes and HTTP status: `invalid_input` 400, `not_found` 404, `guard_failed` 409, `conflict` 409, `forbidden_actor` 403, `herdr_unavailable` 503, `plugin_error` 500, `internal` 500. `invalid_input` messages are `<dotted.path>: <message>` lines from zod.
+- `GET /api/events?since=<id>`: `text/event-stream`, one `data:` line of JSON per event row, a comment line every 20 s as keep-alive.
+- `GET /api/artifacts/<taskId>/<file>` and `GET /api/transcripts/<taskId>/<file>` serve files from the home directory; the resolved path must stay inside its root, else 404. `GET /api/plugins/<id>/ui.mjs` serves an approved, enabled plugin's UI module with `content-type: text/javascript`.
+- `GET /api/health`: `{ok: true, version, pid}`.
+
+### MCP server and skills
+
+`packages/mcp/src/build.ts` exports `buildServer({invoke, skills, entrySkills}): McpServer` with server name `fctry`:
+
+- One tool per definition with `mcp: true`, named by replacing `.` with `_` (`task_start`). The handler calls `invoke(name, input)` and returns the result as one text content block of JSON; an error becomes `isError: true` with `<code>: <message>` and the reasons one per line.
+- Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `intake`, each with one optional string argument `args`, whose text is the body of the entry skill with the line `Arguments: <args>` appended. Hosts that show MCP prompts as slash commands get the entry points without any install.
+- The Skills extension: a `SkillCatalog` over `run/skills`, attached before connecting.
+
+Daemon: route `apps/web/src/routes/mcp.ts` builds `createMcpHandler(() => buildServer({invoke: engine.invoke as agent, ...}))` once and forwards `GET`, `POST` and `DELETE` to `handler.fetch(request)`. stdio: `fctry mcp` builds the same server with `invoke` posting to `/api/rpc` and the skills root read from `settings.get`, and connects a `StdioServerTransport`; it starts the daemon first when it is not running.
+
+Skill tree: on daemon start and after every plugin change the engine rewrites `run/skills/<pluginId>/<skillName>/` by copying (never symlinking) the `skills/` directories of enabled plugins, then calls `catalog.reload()` and `handler.notify.resourcesChanged()` when `listChanged` is true. URIs are `skill://<pluginId>/<skillName>/SKILL.md`. `skill.list` returns `[{uri, name, description, plugin}]`; `skill.read {uri}` returns the file text and accepts any file URI of a listed skill, else `not_found`.
+
+Skills shipped in `plugins/core/skills/` (Agent Skills format, frontmatter `name` and `description`):
+
+| Skill | Contract |
+| --- | --- |
+| `start` (entry) | Arguments `<task id> [reviewer]`. Call `task_start`; read `brief.skill.uri` with `skill_read`; follow it. Without an id: `task_list` for the project of the current directory, show startable tasks, ask which one. |
+| `pause` (entry) | Write the handover (summary, done, next, open questions, files) from the session, commit nothing, call `task_pause` with the task id or `cwd`. Report the id and `Continue with /fctry:continue <id>`. |
+| `continue` (entry) | Argument `<task id>`. Call `task_continue`; read the handover and the stage skill; verify `handover.git.head` against the worktree and say so when it differs; proceed with `brief.next`. |
+| `plugins` (entry) | Sub-commands `list`, `add <path>`, `change <id>`, `remove <id>`, `enable`, `disable`, `run <plugin> <action> [task]`; `change` and writing a new plugin load `core/author-plugin`. |
+| `projects` (entry) | Sub-commands `list`, `add <path>`, `remove <id>` through the project tools. |
+| `intake` (entry) | Bring work in with the agent's own tools: tickets become `task_create` with kind `refine` (or `build` when the ticket already carries a valid spec), pull requests to review become kind `review`, dependency update PRs become kind `maintain`; lists the `ticket` and `input` shapes; never calls a tracker itself beyond the agent's own tools. |
+| `refine` | The grill-with-docs interview: questions in rounds, each with a recommended answer, wait for the human; answer from the codebase instead of asking when it can; a resolved term is written to `GLOSSARY.md` at once and recorded with `decision_add kind=term`; a decision that is hard to reverse, surprising and a real trade-off becomes an ADR under `docs/adr/` and `decision_add kind=adr ref=<path>`; every other resolved answer is recorded with `decision_add kind=decision`. When no question is left, write the spec from the recorded decisions (`spec_set`), re-read it against `decision_list`, advance to `spec`. |
+| `build` | Work in `brief.task.worktree.path` only. When `brief.feedback` is non-empty, fix every item first and answer each finding with `review_resolve` or `feedback_resolve`. Build in small steps, commit on the task branch, attach a screenshot or video for each visual criterion with `proof_attach`, try command criteria early with `proof_run`. Then `task_advance` and wait with `gate_get wait=true`; on red, read the failed lines and the `fix:` text, repair, advance again. Never edit `.fctry/gate.json`. |
+| `validate` | Read-only description of the gate for an agent that lands in `validating`: wait with `gate_get wait=true`, then follow `brief.next`. |
+| `review` | For role `reviewer` only. Inputs: ticket, spec, `git diff <merge-base>` of the worktree, the gate report. Change nothing. Report each finding with severity, file, line, one-sentence summary; `review_submit`. Checklist in `references/checklist.md` (trust boundary, state and idempotence, validators and tests, process output, boundaries), adapted from Aletha's 17 questions. |
+| `ship` | Push the branch and open the pull request with the agent's own git and gh tools; body from the spec goal, the proof list and the review rounds; `pr_set`. While open: report CI with `pr_set`, bring review comments in with `feedback_add`, and when the PR is merged `pr_set state=merged`. |
+| `review-pr` | Check the PR head out in the detached worktree, `task_update` with branch and base, review with the same checklist, `review_submit` with role `reviewer`. |
+| `post-review` | Post the findings the human selected (`review_get`) as PR comments with the agent's own tools, then `task_advance`. |
+| `maintain` | Check the PR head out, run the gate with `task_advance`, repair breakages caused by the update, push, report CI with `pr_set`. |
+| `improve` | For one correction class: pick the lowest layer that can hold the rule (architecture, types, lint, test, gate check, skill text last), implement the enforcer, show it fails on the earlier mistake and passes on the tree, then `correction_rule`. |
+| `author-plugin` | The plugin layout, manifest schema, server API and UI contract of this plan, with `plugin_scaffold` and `plugin_validate` as the loop. |
+
+Every stage skill ends with the same rule: stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.
+
+`fctry skills install --harness <claude|agents>`:
+
+- `claude`: writes `~/.fctry/harness/claude/fctry/` with `.claude-plugin/plugin.json` (`{"name": "fctry", "version": "<version>", "description": "Delegate and track work in the local fctry factory"}`), `skills/<entry>/SKILL.md` for the six entry skills, and `.mcp.json` (`{"mcpServers": {"fctry": {"type": "http", "url": "http://127.0.0.1:<port>/mcp"}}}`); prints the directory and how to load it. The entry skills then run as `/fctry:start`, `/fctry:pause`, `/fctry:continue`, `/fctry:plugins`, `/fctry:projects`, `/fctry:intake`.
+- `agents`: copies the entry skills to `~/.agents/skills/fctry-<name>/SKILL.md` with frontmatter `name: fctry-<name>` and prints the MCP config snippet.
+- `fctry mcp config` prints the HTTP and the stdio (`{"command": "fctry", "args": ["mcp"]}`) config snippets.
+
+### Plugins
+
+Locations: built-in `plugins/core` (always enabled, cannot be removed); global `~/.fctry/plugins/<id>/` or any directory registered with `plugin.add`; project `<repo>/.fctry/plugins/<id>/`, discovered on `project.add` and `plugin.reload` and applied to that project's tasks only.
+
+```
+<plugin>/
+  fctry-plugin.json
+  skills/<name>/SKILL.md
+  processes/<id>.json
+  server.mjs      optional, runs inside the daemon
+  ui.mjs          optional, browser ES module
+```
+
+Manifest (`pluginManifestSchema`, strict; every key except `schema`, `id`, `name`, `version` optional):
+
+```json
+{
+  "schema": 1,
+  "id": "dependabot",
+  "name": "Dependabot maintenance",
+  "version": "0.1.0",
+  "description": "Triage and merge dependency updates",
+  "minFctryVersion": "0.1.0",
+  "processes": ["processes/security.json"],
+  "patches": [{ "process": "core/build", "stageSkills": { "building": "dependabot/build" }, "limits": { "maxFixRounds": 1 }, "insertStages": [{ "after": "validating", "stage": { "id": "audit", "title": "Audit", "card": "gates", "skill": null, "driver": "system" }, "guards": ["dependabot:audit-clean"] }] }],
+  "gateChecks": [{ "id": "audit", "run": "pnpm audit --audit-level high", "fix": "Update the vulnerable dependency" }],
+  "actions": [{ "id": "approve-merge", "title": "Approve and merge", "appliesTo": { "process": "core/maintain", "stages": ["inbox", "ready"] }, "run": "gh pr review {pr.number} --approve && gh pr merge {pr.number} --squash --delete-branch", "via": "herdr", "confirm": true, "onSuccess": { "prState": "merged" } }],
+  "launchers": [{ "id": "start-claude", "title": "Start with Claude", "harness": "claude", "prompt": "/fctry:start {task.id}" }],
+  "hooks": [{ "on": "task.needs_human", "run": "node hooks/notify.mjs" }],
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "cards": { "advisory": "fctry-dependabot-advisory-card" },
+  "views": [{ "id": "advisories", "title": "Advisories", "element": "fctry-dependabot-advisories" }],
+  "tabs": [{ "id": "advisory", "title": "Advisory", "element": "fctry-dependabot-advisory-tab", "processes": ["dependabot/security"] }]
+}
+```
+
+- Patches apply to the base process in the order plugins were enabled; `insertStages` splits the transition leaving `after`: `after` to the new stage keeps the original guards, the new stage to the original target gets the patch's `guards`. A patch naming an unknown process, stage or guard puts the plugin in state `error`.
+- Templates in `run`, `prompt`: `{task.id}`, `{task.title}`, `{task.branch}`, `{task.worktree}`, `{project.id}`, `{project.repoPath}`, `{pr.number}`, `{pr.url}`; an unresolved placeholder refuses the action with `invalid_input`. Values are shell-quoted when inserted into `run`.
+- Actions run only from an explicit human click or `plugin.action` by a human actor. `via: "daemon"` runs `spawn` in the worktree (or repo when the task has none) with a 120 s timeout; `via: "herdr"` uses the herdr connector. Exit 0 with `onSuccess.prState` calls `pr.set`. The result (exit code, last 40 lines) is stored as a `task.note` event.
+- Hooks are external commands run in the plugin directory with the event JSON on stdin, env `FCTRY_URL`, a 30 s timeout; a failure writes an `errors` row with source `plugin:<id>` and never blocks a transition.
+- Trust: a plugin whose manifest has `server`, `ui`, `hooks` or `patches` needs `approved = 1`, set only by a human through `plugin.approve` (UI button `Approve and enable` on the plugin page, which lists the plugin's files with sizes and sha256). `plugin.enable` by an agent on such a plugin returns `forbidden_actor` with `This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.` A change of the sha256 of `fctry-plugin.json`, `server.mjs` or `ui.mjs` resets `approved`. Plugins with only skills, processes, gate checks, actions and launchers can be enabled by agents.
+
+Server module (`server.mjs`, default export `(fctry) => void | Promise<void>`), API typed as `PluginServerApi` in `packages/core/src/plugin-api.ts`:
+
+```ts
+interface PluginServerApi {
+  z: typeof import('zod/v4');
+  plugin: { id: string; version: string; dir: string };
+  log(message: string, detail?: unknown): void;
+  guards: { register(id: string, fn: (ctx: GuardContext) => GuardResult | Promise<GuardResult>): void };
+  gate: { register(check: { id: string; run(ctx: GateContext): Promise<{ status: 'pass' | 'fail' | 'skip'; lines: string[]; fix?: string }> }): void };
+  commands: { register(def: { name: string; description: string; input: ZodType; mcp?: boolean; handler(input: unknown, ctx: { actor: string }): unknown | Promise<unknown> }): void };
+  on(type: EventType | '*', fn: (event: FactoryEvent) => void | Promise<void>): void;
+  kv: { get(key: string): unknown; set(key: string, value: unknown): void; delete(key: string): void; list(prefix?: string): string[] };
+  call(command: string, input: unknown): Promise<unknown>;
+}
+```
+
+- Guard ids become `<pluginId>:<id>`, gate check ids `<pluginId>:<id>`, command names must be `<pluginId>.<verb>` (else the registration throws). `call` runs a registry command as actor `plugin:<id>`.
+- The host imports the module with `import(pathToFileURL(file).href + '?v=' + mtimeMs)`. Load errors, and any throw during registration, set state `error` with the message and leave the daemon running. A guard that throws or exceeds 5 s fails closed with reason `Guard <id> failed: <message>`. A gate check that throws is `fail` with the message. Event handlers run after the transaction; their errors go to `errors`.
+- `plugin.reload` drops all registrations of the plugin and imports again.
+
+UI module (`ui.mjs`): defines custom elements whose tag starts with `fctry-<pluginId>-`. The web app imports each enabled, approved plugin's module once at start (`import('/api/plugins/<id>/ui.mjs?v=<version>')`) and renders the declared tag for a stage whose `card` names a plugin card, for a plugin tab on the detail page, and at `/views/<pluginId>/<viewId>`. The host sets these properties and sets them again on every change: `task` (the `task.get` result; cards and tabs), `project` (views), `fctry` (`{rpc(name, input): Promise<result>, navigate(path), theme: "paper" | "ink", styles: CSSStyleSheet}`). The token custom properties inherit into shadow roots; `fctry.styles` holds the primitive classes (`lamp`, `verdict`, `kv`, `panel`, `button`) for `adoptedStyleSheets`. An element that is not defined within 3 s of import renders the fallback `Plugin <id> did not define <tag>.` on the generic card.
+
+`plugin.scaffold` writes a working skeleton (manifest, one skill, and per `with` entry a process, a `server.mjs` registering one guard, a `ui.mjs` defining one card element). `plugin.validate` returns `{ok, problems: [{path, message}]}` and checks: manifest schema, id equals directory name, every referenced file exists, each `SKILL.md` has `name` and `description` and its `name` equals its directory, processes parse and reference known cards, guards and skills, prefix and tag rules.
+
+### herdr connector
+
+`packages/engine/src/herdr.ts`; every call is `execFile('herdr', args)` with JSON parsed from stdout and the error JSON from stderr mapped to `herdr_unavailable` (`message` from herdr). Enabled when `config.json` has `herdr.enabled: true` (Settings page toggle; the toggle is disabled with the text `herdr was not found on PATH` when `herdr --version` fails).
+
+- `herdr.launch {id, launcher?}`: ensure the worktree (as `task.start` does); `herdr workspace create --cwd <worktree or repo> --label "<id> <title>" --no-focus`; `herdr agent start <name> --kind <harness> --pane <root pane>` with `name = fctry-<id lowercase without dash>-<w|r>` (`fctry-b14-w`); `herdr agent prompt <name> "<prompt>"`. Store `herdrName`, `herdrWorkspace`, `herdrPane` in `agent_json`. Default launchers in `config.json` `launchers`: `{id: "start", title: "Start", prompt: "/fctry:start {task.id}"}`, `{id: "continue", title: "Continue", prompt: "/fctry:continue {task.id}"}`, `{id: "review", title: "Review", prompt: "/fctry:start {task.id} reviewer"}`; the harness is the project's. Plugins add launchers through their manifest. When an agent with that name is already live, only the prompt is sent.
+- Poll: every 5 s, for each task with a `herdrName`, `herdr agent get <name>`; a changed state updates `agent_json.state` and writes `agent.state_changed`; an error clears the herdr fields.
+- Auto-launch (project setting, herdr enabled): entering a stage with `role: "reviewer"` launches the `review` launcher when `autoLaunch.reviewer`; a task returning to an agent stage from review or gate, or advancing to the next agent stage, prompts the live worker with the `continue` launcher, or launches one when `autoLaunch.worker`.
+- Actions `via: "herdr"`: create a workspace at the repo path labelled `fctry action <task id>`, `herdr pane run <pane> "<command>; echo fctry-exit:$?"`, `herdr pane wait-output <pane> --regex "fctry-exit:[0-9]+" --timeout 120000`, `herdr pane read <pane> --source recent-unwrapped --lines 40`; exit code from the last match; on 0 `herdr workspace close <workspace>`, otherwise the workspace stays open and the UI says `The command failed. Its terminal is still open in herdr.`
+- The built-in `core` plugin declares the action `approve-merge` shown above for `core/maintain`. It is shown only while herdr is enabled.
+- Without herdr every launch control is replaced by a copy field with the launcher prompt and the working directory.
+
+### Improve loop and stats
+
+- Automatic corrections (class `unclassified`): each blocker or major finding of a submitted review (source `task:<id>/review:<round>/<findingId>`, note = summary); each `task.needs_human` (source `task:<id>/escalation`, note = reason); each `task.resolve` with a note (source `task:<id>/human`, note = note). `correction.classify` sets the class (kebab-case; `dismissed` is reserved). `correction.report` lists classes with at least two distinct tasks and no `rule`.
+- When a class first reaches two distinct tasks without a rule, the engine creates a `core/improve` task in `proposed` for the project with the most occurrences, title `Enforce: <class>`, ticket body listing the sources and notes. One open improve task per class.
+- `error.report` and daemon-side failures (plugin, herdr, gate runner crash) write `errors` rows.
+- `stats.get {project?, days = 30}` (pure maths in `packages/core/src/stats.ts` over tasks and events): tasks finished per day; lead time `finished_at - started_at` in hours, nearest-rank p50 and p90 per process; median time per stage from `task.stage_changed` intervals; first-pass review rate (build tasks whose first review approved / build tasks with a review); mean fix rounds of finished build tasks; escalation rate (tasks with a `task.needs_human` event / tasks started); red rate per gate check (runs where it failed / runs containing it); pauses per finished task and median paused duration; proof coverage (criteria with a passing current proof at finish / criteria). A value with a denominator under 5 is `null` and rendered as an empty cell with the title `not measured`, never as zero.
+
+### CLI
+
+`packages/cli/src/bin.ts` (commander). Hand-written commands: `fctry up [--port <n>] [--no-open]`, `fctry down`, `fctry status`, `fctry open`, `fctry mcp`, `fctry mcp config`, `fctry skills install --harness <claude|agents>`, `fctry doctor` (Node version, git, daemon health, herdr, gate file of each project). Every registry command is generated as `fctry <group> <verb>` from its definition: `positional` keys as arguments, top-level scalar keys as `--kebab-case` options, arrays as repeatable options, objects as `--<key> <json>`; `--json <json|@file|->` supplies the input object, and individual options override its keys; a value `@path` reads the file; `--output json|text` (text prints tables for arrays of objects, key and value lines otherwise; default `text` on a TTY, `json` otherwise). Exit codes: 0 success, 1 command error (message on stderr), 2 usage, 3 daemon unreachable.
+
+- `fctry up`: when `run/daemon.json` exists and `/api/health` answers, print the URL. Otherwise spawn the server detached (`node <packageRoot>/server/index.mjs`, env `HOST=127.0.0.1`, `PORT`, `FCTRY_HOME`), stdout and stderr to `logs/daemon.log`, poll `/api/health` for 15 s, write `run/daemon.json` (`{pid, port, url, version, startedAt}`), open the browser unless `--no-open`. A taken port prints `Port <n> is in use. Run "fctry up --port <other>".` and exits 1; the chosen port is saved to `config.json`.
+- Every other command starts the daemon the same way when it is not running, unless `FCTRY_NO_AUTOSTART=1`.
+- `fctry down` sends SIGTERM to the pid and removes `run/daemon.json`; the daemon handles SIGTERM by stopping the gate runner's children, closing the database and exiting 0.
+
+### Web app
+
+`apps/web`: React 19, TanStack Start, TanStack Query, plain CSS (`src/styles/tokens.css`, `base.css`, one CSS module per component; no utility framework, no component library). `src/start.ts` sets `defaultSsr: false`. `src/routes/__root.tsx` renders the shell and an inline head script that sets `data-theme` from `localStorage["fctry.theme"]`, else from `prefers-color-scheme`. The toggle writes that key.
+
+Routes: `/` (Home), `/review`, `/refine`, `/build`, `/maintain` (search `project`, `process`), `/$area/$taskId` (search `tab`), `/stats`, `/improve`, `/plugins`, `/plugins/$id`, `/projects`, `/settings`, `/views/$pluginId/$viewId`; server routes `/mcp`, `/api/rpc/$`, `/api/events`, `/api/artifacts/$`, `/api/transcripts/$`, `/api/plugins/$id/ui[.]mjs`, `/api/health`.
+
+Data: `src/lib/rpc.ts` exports `rpc(name, input)` typed from the core definitions and sending `x-fctry-actor: ui`; queries are keyed `[name, input]`. One `EventSource('/api/events?since=<last id>')` in the root invalidates `board.get`, `dashboard.get` and the `task.get` of the event's task; `gate.check_finished` patches the cached gate so lamps change without a refetch.
+
+Views:
+
+- Home: view title `Home`; region `Needs you` (rows: 4px `--hold` left bar, id, project, title, one-sentence reason, one text button). Sources in this order: status `needs_human` (reason from `needs_human_reason`, button `Open`); agent state `blocked` (`Agent is waiting for input`, `Open`); human-driven stages other than a process's first (`Spec is ready for your approval`, `Findings are ready to triage`, `Ready to merge`; `Open`); status `paused` (`Paused <age> ago: <summary>`, `Continue task`). Region `In flight`: one table, a row per project, a column per area, each cell the count of active tasks in agent or system stages and the count waiting in the first stage as `4 in flight` / `2 waiting` on two lines; a click filters the area view. Region `Last 7 days`: one row of four plain figures with labels (merged, median lead time, first-pass review, escalated) at 1.25rem linking to Stats. Region `Open errors` when any exist, linking to Improve.
+- Area board: title, summary line, `Needs you` rail for this area (same row component, hidden when empty), process control when the area has several, columns from the effective process. Column header: stage title and count at 0.9375rem weight 700 with a 2px `--text` rule beneath. A terminal column shows the 20 most recent rows and a text button `Show all`.
+- Task detail: as wireframed. Verdict bar text by state, first match wins: needs human (`--hold` fill) `Needs you: <reason>`; paused (`--surface-2`) `Paused <age> ago by <agent>`; gate running `Gate running: <check id>`; latest gate red in an agent stage (`--hold`) `gate: RED (<ids>)`; reviewing `Review round <n> of <maxFixRounds + 1>`; terminal (`--go`) `Merged <age> ago` or the terminal stage title; otherwise the stage title and `brief.next`. Primary action by state: `Start build` / `Start`, `Pause task`, `Continue task`, `Approve spec`, `Post review`; needs human shows three buttons `Send back to build`, `Override and advance`, `Cancel task`, the first primary, each asking for a note. With herdr enabled the detail header also has `Launch agent` with the launchers as a menu and `Focus in herdr`.
+- Tabs: `ticket` (source line, title, body as rendered Markdown, labels); `spec` (rendered Markdown; criteria as a table id, kind, claim, command, lamp; `frozen <date>` or `not frozen`; a human can edit the Markdown in a textarea with `Save spec`); `decisions` (table kind, question, answer, ref, newest first); `changes` (file list with status letter and `+n -n`, selected file's unified diff on a machine panel, added lines `--go` text on `rgb(47 212 124 / .12)`, removed lines `--hold` text on `rgb(255 90 60 / .12)`; a file diff over 2000 lines shows the first 2000 and `Show whole diff`; no worktree: `This task has no worktree yet.`); `gates` (verdict bar, lamp board with ids, each check expandable to its lines and `fix:`; below, earlier runs as rows time, verdict, failed ids); `proofs` (one block per criterion: lamp, id, claim; command proofs show command, exit code and a collapsible transcript panel; screenshots as a grid of `<img>` opening full size; videos as `<video controls preload="metadata">`; a proof with an old change key is labelled `stale: the change moved since this proof` with a hollow lamp; uncovered criterion: `No proof yet.`); `review` (one section per round, newest first: verdict line, findings as rows severity, `file:line` in mono, summary, resolution or `open`; for `core/review` in `triage` each row has a checkbox `Post`); `activity` (events newest first as sentences with actor and time; handovers rendered in full with summary, done, next, open questions, files).
+- Stats: tables per section with 60px-wide plain bar cells for rates (bar in `--text`, never green or red); project and period (7, 30, 90 days) selectors.
+- Improve: section `Classes` (class, occurrences, rule or `no enforcer`, linked improve task; classes without a rule first), section `Unclassified` (source, note, a class input with existing classes as suggestions, `Dismiss`), section `Errors` (time, source, message, expandable detail, `Mark resolved`).
+- Plugins: table name, id, scope, version, state (`enabled`, `disabled`, `needs approval`, `error: <message>`); detail page with manifest summary (processes, patches, skills, actions, hooks, code files with sha256), `Approve and enable` / `Enable plugin` / `Disable plugin` / `Reload`.
+- Projects: table name, id, path, default branch, harness, task counts; `Add project` form (path, optional name); per project the settings and the gate checks read from its `gate.json`, or `No .fctry/gate.json in this repository.` with the example file.
+- Settings: theme, port (read-only, with the `fctry up --port` hint), herdr toggle and status, launchers editor, skill install commands, MCP config snippets with copy buttons.
+
+Accessibility floor: visible focus `outline: 3px solid currentColor; outline-offset: 2px`; every lamp has a text alternative (`title` and visually hidden state word); board columns are `<section aria-labelledby>` with lists; tabs follow the WAI-ARIA tabs pattern with arrow keys; `Esc` on a detail page returns to its board; colour is never the only carrier of a state (word or lamp shape accompanies it).
+
+## Approach
+
+### Orchestration rules
+
+The main thread writes no feature code. It spawns `task` subagents in waves, runs the join checks, spawns the reviewers, dispatches fixes and commits. Its only own edits are `docs/spec.md` (first action below) and the composition file `packages/engine/src/modules.ts` (one line per engine module at each join).
+
+1. First action: copy this plan file verbatim to `docs/spec.md` in the repository and commit it. Every subagent brief names `docs/spec.md` and the sections it must read; briefs never restate the spec.
+2. A wave is one `task` call with all its slices in one `tasks[]` batch. Each slice brief has: `# Target` (the files it owns, from the tables below, and "edit nothing else"), `# Read` (spec sections and the contract files), `# Change` (the slice text below), `# Acceptance` (the slice's scoped test command). Subagents run only checks scoped to their own files; they never run the whole suite or a full build.
+3. Join after every wave, by the main thread, in this order: add the wave's engine modules to `modules.ts`; run `pnpm typecheck && pnpm lint && pnpm test && pnpm build`; on red, send the failing output to the slice that owns the failing file (`write agent://<name>`, or a new `task` with the same file ownership when the agent is gone) and repeat.
+4. Review after every green join, two reviewers spawned in parallel, both read-only:
+   - Code review: agent `reviewer`, input `git diff <wave base>..HEAD` and `docs/spec.md`. It checks: behaviour, literals, error codes and messages match the spec section of each slice; every error path named in the spec exists and is tested; tests would fail on a plausible bug (no echo, wiring or source-text tests); no stub, `TODO`, mock or fixture is reachable from a production route; boundaries hold (`@fctry/core` imports no `node:*`, `@fctry/cli` does not import `@fctry/engine`, slices stayed inside their files); file paths served over HTTP cannot leave their root; template values are shell-quoted; origin and host checks cover every `/api/*` and `/mcp` route.
+   - Design and UX check, in every wave that changes `apps/web` (waves 1 to 4): agent `task` instructed to change nothing. It starts the dev server, opens every route the wave added (the `/dev/*` routes in waves 1 and 2, the real routes on the seeded home from wave 3) in a browser in both themes at 1440, 1024 and 390 px, takes a screenshot of each, and judges them against the sections Tokens, Type, Hierarchy rules, Signature element, Card anatomy, Motion, Copy and the accessibility floor: one finding per violated rule with the screenshot path, plus keyboard reachability and focus visibility of every control and `prefers-reduced-motion` behaviour.
+   - Both report findings as `{severity: blocker|major|minor|nit, file or route, line or screenshot, summary}`.
+5. Every blocker and major finding is fixed before the next wave: the main thread groups findings by owning slice and dispatches one fix task per slice in parallel, then repeats join and review on the fix diff only. Minor and nit findings are fixed in the same pass when the owning slice is being touched anyway, otherwise listed in the final report. After two fix rounds with a blocker or major still open, the main thread stops and reports the open findings to the owner instead of starting the next wave.
+6. After a clean review the main thread commits the wave (one commit per wave, plus one per fix round) and starts the next wave.
+
+```mermaid
+flowchart LR
+  W[Wave: parallel task subagents] --> J{Join: typecheck, lint, test, build}
+  J -- red --> F[Fix task to owning slice] --> J
+  J -- green --> R[Code review and UX check in parallel]
+  R -- blocker or major --> F
+  R -- clean --> C[Commit] --> N[Next wave]
+  F -- third round still open --> H[Stop, report to owner]
+```
+
+### Wave 0: foundation and contracts (one subagent)
+
+Nothing else can run in parallel before the contracts exist.
+
+- Scaffold: the root files and the six package skeletons as laid out in Architecture, with Aletha's tsconfig flags, ESLint (`strictTypeChecked`, `noInlineConfig: true`), Prettier and a root vitest config. `apps/web` from the TanStack Start "build from scratch" layout with `vite.config.ts` plugins `[tanstackStart(), nitro(), viteReact()]` and `src/start.ts` `defaultSsr: false`.
+- Contracts in `@fctry/core` (`packages/core/src/`): `enums.ts`, `ids.ts`, `errors.ts` (error codes and `FctryError`), `events.ts`, `schemas/*.ts` (task, ticket, spec criteria, process, plugin manifest, gate config, gate run, proof, review, handover, brief, read models for `dashboard.get`, `board.get`, `stats.get`), `commands/*.ts` (every definition of the registry table with `input` and `output` schemas), `plugin-api.ts`.
+- Contracts in `@fctry/engine` (`packages/engine/src/types.ts`, types only):
+
+```ts
+export type Handler = (input: unknown, ctx: { actor: Actor; engine: Engine }) => unknown | Promise<unknown>;
+export interface EngineModule {
+  name: string;
+  handlers: Partial<Record<CommandName, Handler>>;
+  start?(engine: Engine): void | Promise<void>;
+  stop?(): void | Promise<void>;
+  onEvent?(event: FactoryEvent, engine: Engine): void | Promise<void>;
+}
+export interface Engine {
+  home: string;
+  store: Store;
+  processes: ProcessRegistry;   // effective(projectId, processId), setPatches(pluginId, patches), add(pluginId, process)
+  guards: GuardRegistry;        // register(id, fn), evaluate(ids, ctx)
+  gateChecks: GateCheckRegistry; // register(check), list(projectId)
+  invoke(name: string, input: unknown, actor: Actor): Promise<unknown>;
+  emit(event: NewEvent): FactoryEvent;
+  subscribe(fn: (event: FactoryEvent) => void): () => void;
+  close(): Promise<void>;
+}
+export declare function createEngine(opts: { home: string; corePluginDir: string; modules: EngineModule[] }): Promise<Engine>;
+```
+
+  `Store` lists one repository interface per table with the methods the handlers need. Modules talk to each other only through `engine.invoke`, the registries and events, so they can be written in parallel.
+- Contracts in `@fctry/mcp` (`packages/mcp/src/types.ts`): `BuildServerOptions = {definitions, invoke(name, input): Promise<unknown>, skillsRoot: string, entrySkillsDir: string, version: string}` for `buildServer(opts): Promise<McpServer>` in `build.ts`, and `runStdio(opts: {rpcUrl: string}): Promise<void>` in `stdio.ts`.
+- Acceptance: `pnpm install && pnpm typecheck && pnpm lint && pnpm build` pass; `pnpm dev` serves an empty page. Review for this wave is the code review only, with one extra check: every command, field, enum member and literal of the spec exists in the contracts under the spec's name.
+
+### Wave 1: six parallel slices
+
+| Slice | Owns | Change | Acceptance |
+| --- | --- | --- | --- |
+| CoreLogic | `packages/core/src/{spec,guards,process,flow-rules,gate-report,stats}.ts` and their tests | `parseSpec`, `freezeHash`, built-in guards as pure functions, `resolveProcess(base, patches)`, `nextAfterReview(count, limits)`, `nextAfterGate(...)`, `formatGateReport`, `normalizeReport`, stats maths | `pnpm vitest run packages/core`: every spec line form and each rejection message; each guard true and false; patches including `insertStages` and its error cases; report format and last line; fix-round arithmetic; a denominator of 4 yields `null` |
+| Store | `packages/engine/src/store/**`, `packages/engine/migrations/**` | migration runner on `PRAGMA user_version`, the first migration, one repository per table implementing `Store`, event append and `since` query | `pnpm vitest run packages/engine/src/store`: migrate twice is a no-op; round trip of every repository; events are ordered and written in the caller's transaction |
+| DesignSystem | `apps/web/src/styles/**`, `apps/web/src/components/**`, `apps/web/src/shell/**`, `apps/web/src/routes/__root.tsx`, `apps/web/src/routes/dev/primitives.tsx`, `apps/web/public/fonts/**` | fonts; `tokens.css` for both themes; `base.css`; primitives `Lamp`, `LampBoard`, `VerdictBar`, `MachinePanel`, `Kv`, `Button`, `TextButton`, `AttentionRow`, `StageLine`, `Tabs`, `Table`, `Field`, `Markdown`; the shell (sidebar, project switcher, theme toggle with the inline head script); dev-only route `/dev/primitives` rendering every primitive in every state | the route renders in both themes; component tests for `Tabs` keyboard behaviour and `LampBoard` state mapping |
+| CorePlugin | `plugins/core/**` | `fctry-plugin.json` (with the `approve-merge` action and the default launchers), the five process files, the sixteen skills to their contracts, `skills/review/references/checklist.md` | a test in `plugins/core/core-plugin.test.ts` parses the manifest and every process with the core schemas, checks every stage skill resolves to a skill directory and every `SKILL.md` has `name` equal to its directory and a `description` |
+| Cli | `packages/cli/**` | lifecycle commands, generated commands, `skills install`, `mcp config`, `doctor`, `fctry mcp` calling `runStdio` | `pnpm vitest run packages/cli`: option mapping from a definition, `--json` merged with options, `@file` values, exit codes 1, 2 and 3, all against a stub HTTP server |
+| Mcp | `packages/mcp/**` | `buildServer`, the skills catalog over `skillsRoot`, prompts, `runStdio` | `pnpm vitest run packages/mcp`: an SDK client over stdio against `runStdio` with a stub rpc server sees exactly the `mcp: true` tool names, a tool error as `isError` with `<code>: <message>`, the six prompts, and `skill://core/start/SKILL.md` through `skills/list` and `resources/read` |
+
+### Wave 2: five parallel slices
+
+| Slice | Owns | Change | Acceptance |
+| --- | --- | --- | --- |
+| EngineTasks | `packages/engine/src/{engine,registries,git,worktree,process-loader,skills-tree}.ts`, `packages/engine/src/modules/tasks/**` | `createEngine`; module `tasksModule` with handlers for project, task, spec, decision, feedback, pr, review, skill, settings, view (dashboard and board read models), diff; sessions, pause, continue, wait; the review and feedback side effects; `onEvent` for `gate.finished` applying `nextAfterGate`; worktree create and remove; materialising `run/skills` | `pnpm vitest run packages/engine/src/modules/tasks` with a temp home and temp git repo: project add, task create, idempotent import, start creates the worktree at the stated path, pause by `cwd`, continue with and without handover, every `conflict` case, reviewer-session rule, three `changes-requested` reviews escalate on the third with the stated reason and two do not, `retry`, `override`, `cancel` |
+| Gate | `packages/engine/src/modules/gate/**` | module `gateModule`: config loader from the main checkout, runner, built-in `proofs`, proof and artifact handlers, `gate.run`, `gate.get` with `wait`, `onEvent` starting a run when a task enters a `system` stage | `pnpm vitest run packages/engine/src/modules/gate` against a fake `Engine`: pass, fail, skip by `files`, env scrubbing, budget cut-off text, invalid config yields the `gate-config` check, command proof pass and regex mismatch, visual criterion needs an artifact at the current change key, `proof.attach` extension and size limits, a second `gate.run` returns the running run |
+| UiBoard | `apps/web/src/features/{board,home,cards}/**`, `apps/web/src/routes/dev/board.tsx` | Home and area board as components taking the `dashboard.get` and `board.get` read models as props; every card template of the anatomy table; `cardRenderers: Record<string, Component>` with a generic fallback; a `launch?: ReactNode` slot on cards; typed fixtures in the feature folder; `/dev/board` showing Home and all four boards from fixtures | the dev route renders every card template and the empty states in both themes |
+| UiDetail | `apps/web/src/features/detail/**`, `apps/web/src/routes/dev/detail.tsx` | detail page as a component taking `task.get` plus tab data as props: header, stage line, verdict bar mapping, action bar by state with the note dialog, all tabs including the diff viewer and proofs, a `tabRenderers` map and a `launch?: ReactNode` slot; `/dev/detail` with one fixture per task kind and state | component tests for the verdict mapping (one per rule, first match wins) and the diff truncation at 2000 lines |
+| UiAdmin | `apps/web/src/features/{stats,improve,plugins,projects,settings}/**`, `apps/web/src/routes/dev/admin.tsx` | the five pages as components taking their read models as props, with every table, form and empty state; `/dev/admin` from fixtures | the dev route renders all five pages in both themes; a test that a `null` stat renders an empty cell titled `not measured` |
+
+### Wave 3: six parallel slices
+
+| Slice | Owns | Change | Acceptance |
+| --- | --- | --- | --- |
+| DaemonSurface | `apps/web/src/server/**`, `apps/web/src/routes/api/**`, `apps/web/src/routes/mcp.ts` | the engine singleton on `globalThis.__fctryEngine`; server routes `/api/rpc/$`, `/api/events`, `/api/artifacts/$`, `/api/transcripts/$`, `/api/plugins/$id/ui[.]mjs`, `/api/health`, `/mcp`; origin and host checks; SIGTERM handling | `pnpm vitest run apps/web/src/server` (handlers called with `Request` objects): rpc success and each error code with its HTTP status; a foreign `Origin` gets 403; a traversal path on artifacts gets 404; SSE delivers an event appended after connect |
+| UiWiring | `apps/web/src/lib/**`, `apps/web/src/routes/{index,review,refine,build,maintain,stats,improve,plugins,projects,settings}.tsx`, `apps/web/src/routes/plugins.$id.tsx`, `apps/web/src/routes/$area.$taskId.tsx` | typed `rpc` client, the SSE subscription with query invalidation and the gate-lamp cache patch, every production route wired to rpc, human actions calling their commands, search params `project`, `process`, `tab`, `Esc` back navigation | a test of the invalidation map (event type to query keys) and of the lamp patch on `gate.check_finished` |
+| Loop | `packages/engine/src/loop.test.ts`, `tools/seed.mjs` | the end-to-end build loop test over `tasksModule` and `gateModule` together; the seed script: two projects in temp git repos with real diffs and at least one task in every stage and status of every built-in process, including a red gate, a green gate, three review rounds, a paused task with handover, an escalated task, a screenshot and a video proof | `pnpm vitest run packages/engine/src/loop.test.ts` with a repo whose `gate.json` has the check `test -f ok.txt`: red run sends the task back and counts the round; an identical red report escalates with the stated reason; creating `ok.txt` advances to `reviewing`; a branch-side edit of `.fctry/gate.json` does not change the checks run; approve advances to `pr`; `pr.set merged` finishes the task and removes the worktree. `node tools/seed.mjs` exits 0 on a temp home |
+| Plugins | `packages/engine/src/modules/plugins/**` | module `pluginsModule`: discovery, validation, scaffold, add, enable, approve, disable, reload, remove; process and patch registration; server module loading with the API object; hooks; actions `via: "daemon"`; template rendering with shell quoting | `pnpm vitest run packages/engine/src/modules/plugins`: a scaffolded plugin with `server` and `ui` validates, is refused for an agent `enable`, loads after `plugin.approve`; its guard blocks and then allows a patched transition; a throwing guard fails closed and the engine keeps answering; editing `server.mjs` resets approval; a project plugin's process appears only for its project; an unresolved placeholder refuses the action |
+| Herdr | `packages/engine/src/modules/herdr/**` | module `herdrModule`: connector, launch, poll, auto-launch through `onEvent`, actions `via: "herdr"`, `herdr.status`, `herdr.focus` | `pnpm vitest run packages/engine/src/modules/herdr` with a fake `herdr` script on `PATH` that records its arguments and prints canned JSON: the exact command sequence for a launch and for an action, the state-change event on a poll, `herdr_unavailable` when the fake exits 1, no launch when herdr is disabled |
+| Improve | `packages/engine/src/modules/improve/**` | module `improveModule`: automatic corrections through `onEvent`, classify, report, rule, improve-task creation, errors, `stats.get` over the store | `pnpm vitest run packages/engine/src/modules/improve`: two escalations classified into one class create exactly one `I-` task; `correction.rule` satisfies `correction.ruled`; stats over a fixture event log match hand-computed values |
+
+At this join the main thread also adds `packages/engine/src/registry.test.ts`: the union of all module handler keys equals the set of command definitions.
+
+### Wave 4: two parallel slices, then final verification
+
+| Slice | Owns | Change | Acceptance |
+| --- | --- | --- | --- |
+| UiExtensions | `apps/web/src/features/{plugin-ui,launch}/**`, `apps/web/src/routes/views.$pluginId.$viewId.tsx`, `apps/web/src/lib/renderers.ts`, plus only those lines in the shell and in the wave 3 route files that pass renderers, plugin views and the `launch` slot in | loading plugin UI modules; the custom-element host component with the `task`, `project`, `fctry` properties, the shared stylesheet and the 3 s fallback; plugin cards and tabs registered into `cardRenderers` and `tabRenderers`; plugin views in the sidebar; launch controls (launcher menu, `Focus in herdr`, the copy field without herdr) filled into the `launch` slots; plugin actions as buttons with confirmation | a component test: the host sets the three properties and renders the fallback text for an undefined tag |
+| Package | `tools/package.mjs`, `packages/cli/src/paths.ts` | `dist/fctry/` with `package.json` (`name: "fctry"`, `bin: {"fctry": "bin/fctry.mjs"}`, `engines.node >= 24.15`), the CLI bundled to `bin/fctry.mjs` with rolldown, the Nitro output as `server/`, `plugins/core/`; the CLI passes `FCTRY_CORE_PLUGIN` to the daemon, which falls back to the workspace path in dev | `node tools/package.mjs`, `npm pack` in `dist/fctry`, install the tarball into a temp directory, `npx fctry up --no-open --port <free port>`, `npx fctry status` prints the URL, `npx fctry down` |
+
+After the wave 4 join and reviews, the main thread runs the whole Verification section once. A failed item goes back through rule 5.
+
+## Critical files and anchors
+
+- `/Users/alexanderbiermann/Develop/trellis/docs/site/styles.css`: lines 7-27 tokens, 440-505 lamp board, 509-568 verdict fill, 979-1040 slab panel with caption and badge; copy the mechanics, replace the raw colours with the semantic tokens above.
+- `/Users/alexanderbiermann/Develop/trellis/packages/core/src/gate-config.ts` and `gate-result.ts`: schema style (`z.strictObject`, kebab ids, dotted-path errors) and result shape to model `gateConfigSchema` and `gateRunSchema` on.
+- `/Users/alexanderbiermann/Develop/trellis/packages/core/src/stop-guard.ts`: `normalizeReport` and the "same hash means no progress" rule reused for `red_rounds`.
+- `/Users/alexanderbiermann/Develop/trellis/packages/core/src/review.ts` and `.agents/skills/review-pr/references/checklist.md`: severities, must-resolve rule and the checklist the `review` skill adapts.
+- `/Users/alexanderbiermann/Develop/trellis/tsconfig.base.json`, `eslint.config.js`, `package.json`: config to mirror in wave 0.
+
+## Verification
+
+Prerequisites: Node >= 24.15, pnpm, git; working directory `/Users/alexanderbiermann/Develop/fctry`; every command below uses a throwaway home: `export FCTRY_HOME=$(mktemp -d)`.
+
+1. Static and unit: `pnpm typecheck && pnpm lint && pnpm test` exit 0.
+2. Build loop through the CLI against the real daemon, in a temp repo `R` with one commit and `.fctry/gate.json` containing the check `{"id": "ok-file", "run": "test -f ok.txt"}`:
+   - `pnpm fctry up --no-open` prints `http://127.0.0.1:4780`.
+   - `pnpm fctry project add $R` prints the project id.
+   - `pnpm fctry task create --project <id> --kind build --title "Demo" --spec @spec.md` (spec with Goal, Scope and `- **P1** ok file exists: \`test -f ok.txt\` exits 0`) prints `B-1`.
+   - `pnpm fctry task start B-1 --output json` returns a brief with `task.stage: "building"`, a `worktree.path` ending in `-worktrees/B-1`, and `skill.uri: "skill://core/build/SKILL.md"`.
+   - `pnpm fctry task advance B-1` then `pnpm fctry gate get B-1 --wait` prints a report ending `gate: RED (ok-file, proofs)`; `pnpm fctry task get B-1 --output json` shows `stage: "building"`, `red_rounds: 1`.
+   - `touch <worktree>/ok.txt`, advance again: report ends `gate: GREEN`, stage is `reviewing`.
+   - `pnpm fctry task start B-1 --role reviewer --output json` gives a second session id; `pnpm fctry review submit B-1 --session-id <it> --verdict changes-requested --json @findings.json` moves the stage to `building` with `fix_rounds: 1`. Repeating the fix and review twice more leaves status `needs_human` and `needs_human_reason` equal to `Review still requests changes after 2 fix rounds`.
+3. Pause and continue: on a fresh task in `building`, `pnpm fctry task pause --cwd <worktree> --json @handover.json` sets status `paused`; `pnpm fctry task continue <id> --output json` returns that handover and status `active`.
+4. MCP against the running daemon of item 2: a throwaway script with the SDK client on `http://127.0.0.1:4780/mcp` lists exactly the `mcp: true` tools, calls `task_start` on a fresh build task and reads the returned `skill.uri` through `skill_read` and through `resources/read`; the same script over `pnpm fctry mcp` (stdio) gets the same tool list. Manually: add the HTTP config from `pnpm fctry mcp config` to an agent, run the `start` prompt for a seeded task and observe the session appear on the task's Activity tab.
+5. UI: `node tools/seed.mjs` then `pnpm fctry up`; open `http://127.0.0.1:4780`. Check in both themes at 1440, 1024 and 390 px wide: Home lists the escalated, the spec-approval, and the paused task under `Needs you` before anything else; the Build board shows six columns with the six card anatomies of the table above; the escalated task's detail page shows a red verdict bar with its reason and three resolution buttons; the Gates tab shows the lamp board with the failed check in red and its `fix:` line; the Proofs tab plays the seeded video and opens the screenshot; with `prefers-reduced-motion` nothing animates; tabbing reaches every control with a visible focus ring. Run a gate on a seeded task from the CLI and watch its lamps change on the open board without a reload.
+6. Plugins: `pnpm fctry plugin scaffold demo --with server --with ui`, `pnpm fctry plugin validate ~/.fctry/plugins/demo` prints `ok`; an MCP `plugin_enable` is refused with the approval sentence; after `Approve and enable` in the UI the plugin's card renders on its stage and `skill_list` includes its skill.
+7. herdr (only with herdr installed and running): enable herdr in Settings, click `Launch agent` on a Ready build task; a workspace labelled with the task id appears in herdr with the agent started and the prompt `/fctry:start <id>` submitted; the card shows the agent state within 5 s. Without herdr the same place shows the copy field.
+8. Package: the acceptance of the Package slice passes on a clean clone.
+
+Items 5 to 7 are carried out by the design and UX check subagent of the last wave with a browser, and its screenshots are the record; the main thread runs items 1 to 4 and 8 itself.
+
+## Assumptions and contingencies
+
+Owner-overridable decisions:
+
+- The daemon is the only process that touches `fctry.db`; the CLI needs the daemon and starts it on demand.
+- Worktrees are created by the daemon beside the repository at `<parent>/<repo>-worktrees/<taskId>`; branches are named `fctry/<id>-<slug>`.
+- Gate checks come from the main checkout's `.fctry/gate.json`; a task cannot change the gate that judges it until that change is merged.
+- Plugins that run code or patch a process need a human's approval; purely additive plugins can be enabled by agents.
+- PR state, CI state and review comments reach fctry only when an agent or script reports them (`pr_set`, `feedback_add`); fctry never calls GitHub itself. The one exception is a human-triggered action run through herdr.
+- Default port 4780; fonts are bundled so the UI works offline.
+- An approved refine task creates its build task automatically.
+
+Unverified points with the fallback already decided:
+
+- Nitro's Node server reading `HOST` and `PORT` (unverified, the Cli slice confirms in the Nitro docs): if it uses other names, set `NITRO_HOST` and `NITRO_PORT` as well.
+- The exact install line for the Nitro Vite plugin (the TanStack deployment skill shows `nitro@npm:nitro-nightly@latest`; unverified whether a stable `nitro` now ships the `nitro/vite` entry): the wave 0 subagent reads `docs/start/framework/react/guide/hosting.md` of TanStack Router and uses what it states.
+- `nodeSkillFiles` export path and whether a catalog root may hold skills two levels deep (`<plugin>/<skill>/SKILL.md`) (unverified): if not, implement the `SkillFiles` interface (`list`, `read`) over `run/skills` in `packages/mcp/src/skill-files.ts`; if nested paths are refused, build one `SkillCatalog` per plugin with `prefix: <pluginId>` and serve them through one `SkillsExtension` built from a `SkillSource` that merges their entries.
+- `McpServer.registerPrompt` signature and the SDK client's stdio transport import path (unverified): the Mcp slice reads `docs/servers/prompts.md` and `docs/clients/connect.md` of the SDK first.
+- A native `import()` of a `file:` URL from inside the Nitro bundle (unverified): if the bundler rewrites it, load plugins through `new Function('u', 'return import(u)')`.
+- How Claude Code loads a local plugin directory (unverified): the Cli slice runs `claude plugin --help` and prints the matching command from `fctry skills install`; if only marketplaces are supported, it also writes `~/.fctry/harness/claude/.claude-plugin/marketplace.json` listing the plugin.
+- Self-hosted variable fonts with the `wdth` axis through `@fontsource-variable/archivo` and `@fontsource-variable/martian-mono` (unverified): if the packages lack the width axis, download the variable woff2 files of both families into `apps/web/public/fonts/` and declare them with `@font-face` (`font-stretch: 62% 125%` and `75% 112.5%`).
+- JSON field names of `herdr agent get` (unverified): the Herdr slice runs `herdr api schema --json` and reads the agent state from the field it documents; without herdr installed it reads https://herdr.dev/docs/socket-api/.
+- Subagents reading `docs/spec.md`: if a subagent cannot hold the whole file, its brief names the line ranges of its sections; the spec is never split into per-slice copies.
+- A `reviewer` or UX-check subagent without a usable browser: the main thread opens the routes itself with the eval `browser` namespace, saves the screenshots under `local://shots/` and hands their paths to the UX-check subagent.
