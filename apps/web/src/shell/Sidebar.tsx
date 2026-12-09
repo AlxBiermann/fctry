@@ -62,6 +62,7 @@ export function Sidebar({
     >
       <div className={styles.bar}>
         <NavLink href="/" className={styles.mark} onNavigate={close} markCurrent={false}>
+          <img className={styles.markIcon} src="/fctry-mark.png" alt="" width={32} height={32} />
           fctry
         </NavLink>
         <button

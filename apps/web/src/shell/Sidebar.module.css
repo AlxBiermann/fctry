@@ -26,12 +26,21 @@
 }
 
 .mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   color: var(--nav-text);
   font-size: var(--fs-object);
   font-stretch: 100%;
   font-weight: 800;
   line-height: 1;
   text-decoration: none;
+}
+
+.markIcon {
+  display: block;
+  width: 2rem;
+  height: 2rem;
 }
 
 .menu {
