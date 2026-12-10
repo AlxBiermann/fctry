@@ -1,8 +1,9 @@
 pnpm-lock.yaml
 apps/web/src/routeTree.gen.ts
 docs/spec.md
-# Written by release-please on every release: the changelog in its own Markdown style, the plugin
-# manifests re-serialized with JSON.stringify when their version changes.
+# Written by release-please on every release: the changelog in its own Markdown style, its manifest
+# and the plugin manifests re-serialized with JSON.stringify when their version changes.
 CHANGELOG.md
+.release-please-manifest.json
 plugins/core/fctry-plugin.json
 plugins/github/fctry-plugin.json
