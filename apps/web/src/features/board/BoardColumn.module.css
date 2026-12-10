@@ -17,12 +17,17 @@
   font-weight: 700;
 }
 
+.header > span:first-child {
+  min-width: 0;
+}
+
 .count {
   font-variant-numeric: tabular-nums;
 }
 
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 

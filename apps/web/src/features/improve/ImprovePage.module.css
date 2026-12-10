@@ -5,6 +5,8 @@
 
 .row {
   display: grid;
+  /* One track that may shrink: an implicit `auto` track would grow to the widest machine panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   min-width: 0;
   padding: 0.9rem 0 0.9rem 1rem;
@@ -56,6 +58,7 @@
 
 .text {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   min-width: 0;
 }

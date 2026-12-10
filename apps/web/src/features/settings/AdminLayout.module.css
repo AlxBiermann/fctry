@@ -1,5 +1,7 @@
 .page {
   display: grid;
+  /* One track that may shrink: an implicit `auto` track would grow to the widest table or panel. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 2.5rem;
   max-width: 72rem;
 }
@@ -14,6 +16,7 @@
 
 .heading {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   min-width: 0;
 }
@@ -27,6 +30,7 @@
 
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
 }
@@ -79,6 +83,7 @@
 
 .copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.5rem;
   min-width: 0;

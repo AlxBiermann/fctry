@@ -57,3 +57,11 @@
   gap: 0.25rem 1.25rem;
   margin-top: 0.25rem;
 }
+
+/* A long action label wraps inside the card instead of widening it. */
+.actions > button {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}

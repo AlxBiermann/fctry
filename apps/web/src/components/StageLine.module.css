@@ -12,12 +12,15 @@
   position: relative;
   display: grid;
   flex: 1 0 5.5rem;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
   min-width: 0;
 }
 
 .stage:last-child {
   flex: 0 0 auto;
+  /* A very long title truncates instead of widening the last stage. */
+  max-width: 14rem;
 }
 
 /* The track holds the node and the 2px line that joins it to the next stage. */
@@ -67,9 +70,13 @@
 }
 
 .title {
+  /* Contains the absolutely placed visually-hidden text, so the ellipsis clips it too. */
+  position: relative;
   padding-right: 0.5rem;
   color: var(--text-quiet);
   font-size: var(--fs-meta);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

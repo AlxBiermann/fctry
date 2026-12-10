@@ -18,6 +18,11 @@ body {
   font-size: var(--fs-body);
   font-stretch: 100%;
   line-height: 1.5;
+  /* A long unbroken run (a path, a URL, a branch) breaks where its line ends instead of running
+     out of its box. `break-word`, not `anywhere`: `anywhere` shrinks min-content to one letter and
+     so squeezes table columns and flex items. A flex or grid item that holds such a run still
+     needs `min-width: 0` (or a `minmax(0, …)` track) to become narrower than the run. */
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 

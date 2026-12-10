@@ -1,4 +1,6 @@
 .scroll {
+  /* Contains the absolutely placed visually-hidden text, so it scrolls with the table. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
 }

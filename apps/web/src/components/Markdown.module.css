@@ -1,6 +1,7 @@
 /* Rendered Markdown stays inside the type scale: headings become object titles or bold body. */
 .md {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
   min-width: 0;
   max-width: 46rem;
@@ -37,6 +38,7 @@
 .md ul,
 .md ol {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.3rem;
   padding-left: 1.25rem;
 }

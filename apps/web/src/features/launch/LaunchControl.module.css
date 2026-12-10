@@ -9,6 +9,7 @@
   right: var(--menu-right);
   z-index: 10;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 12rem;
   margin: 0;
   padding: 0.25rem 0;
@@ -24,6 +25,7 @@
 .item {
   display: block;
   flex: 1;
+  min-width: 0;
   width: 100%;
   min-height: var(--target);
   padding: 0 1rem;

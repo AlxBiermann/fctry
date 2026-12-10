@@ -131,6 +131,7 @@
 
 .nav {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .group {
@@ -168,7 +169,12 @@
   outline-offset: -3px;
 }
 
+.label {
+  min-width: 0;
+}
+
 .count {
+  flex: none;
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   font-weight: 700;

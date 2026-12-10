@@ -19,11 +19,17 @@
 
 .ident {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   color: var(--text-quiet);
 }
 
+.ident > :first-child {
+  flex: none;
+}
+
 .project {
+  min-width: 0;
   overflow: hidden;
   font-size: var(--fs-meta);
   text-overflow: ellipsis;

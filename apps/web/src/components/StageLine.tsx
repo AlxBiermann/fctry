@@ -36,7 +36,7 @@ export function StageLine({ stages, current }: StageLineProps) {
             <span className={styles.track} aria-hidden="true">
               <span className={styles.node} />
             </span>
-            <span className={styles.title}>
+            <span className={styles.title} title={stage.title}>
               {stage.title}
               <span className="visually-hidden">, {POSITION_WORDS[position]}</span>
             </span>

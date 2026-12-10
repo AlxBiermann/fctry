@@ -7,6 +7,9 @@
 }
 
 .segment {
+  /* A long process title wraps inside its segment. */
+  min-width: 0;
+  text-align: start;
   min-height: var(--target);
   padding: 0;
   border: 0;

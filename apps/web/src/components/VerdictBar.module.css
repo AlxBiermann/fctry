@@ -63,6 +63,7 @@
 }
 
 .aside {
+  min-width: 0;
   font-size: var(--fs-meta);
   font-weight: 700;
 }

@@ -122,12 +122,15 @@
     overflow: visible;
   }
 
+  /* A stage never gets narrower than its node, so a long current title cannot push nodes out. */
   .stages li[data-p] {
     flex: 1 1 0;
+    min-width: 0.75rem;
   }
 
   .stages li[aria-current] {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 2.3rem;
   }
 
   .stages li[data-p]:not([aria-current]) > span + span {

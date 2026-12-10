@@ -15,6 +15,7 @@ import { FIXTURE_NOW } from "../../features/cards/fixtures.ts";
 import { NavigateProvider, type CardAction } from "../../features/cards/index.ts";
 import { DASHBOARD_FIXTURE, EMPTY_DASHBOARD_FIXTURE } from "../../features/home/fixtures.ts";
 import { HomeView } from "../../features/home/index.ts";
+import { stressOf, stressed, type Stress } from "./-stress.ts";
 
 const VIEWS = ["home", "build", "refine", "review", "maintain", "empty"] as const;
 type View = (typeof VIEWS)[number];
@@ -33,8 +34,9 @@ export const Route = createFileRoute("/dev/board")({
   beforeLoad: () => {
     if (!import.meta.env.DEV) notFound({ throw: true });
   },
-  validateSearch: (search: Record<string, unknown>): { view: View } => ({
+  validateSearch: (search: Record<string, unknown>): { view: View; stress?: Stress } => ({
     view: VIEWS.find((view) => view === search.view) ?? "home",
+    ...stressOf(search),
   }),
   component: DevBoard,
 });
@@ -47,7 +49,7 @@ function describeAction(taskId: string, action: CardAction): string {
 
 function DevBoard() {
   const router = useRouter();
-  const { view } = Route.useSearch();
+  const { view, stress } = Route.useSearch();
   const [maintainProcess, setMaintainProcess] = useState("core/maintain");
   const [lastAction, setLastAction] = useState<string | null>(null);
 
@@ -93,7 +95,11 @@ function DevBoard() {
         </nav>
 
         {view === "home" ? (
-          <HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} onAction={onAction} />
+          <HomeView
+            dashboard={stressed(DASHBOARD_FIXTURE, stress)}
+            now={FIXTURE_NOW}
+            onAction={onAction}
+          />
         ) : view === "empty" ? (
           <>
             <HomeView dashboard={EMPTY_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />
@@ -101,7 +107,7 @@ function DevBoard() {
           </>
         ) : (
           <AreaBoard
-            board={boards[view]}
+            board={stressed(boards[view], stress)}
             now={FIXTURE_NOW}
             onAction={onAction}
             onProcessChange={setMaintainProcess}

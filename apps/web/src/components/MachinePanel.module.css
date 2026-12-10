@@ -34,6 +34,8 @@
 }
 
 .badge {
+  /* A badge is a few words and keeps them; the caption beside it truncates. */
+  flex: none;
   color: var(--machine-text);
   font-family: var(--sans);
   font-size: var(--fs-meta);

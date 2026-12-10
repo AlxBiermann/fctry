@@ -41,6 +41,18 @@
 .meta {
   display: flex;
   gap: 0.6rem;
+  min-width: 0;
+}
+
+/* The finish age truncates before it can widen the row; the lead time keeps its text. */
+.meta > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meta > :not(:first-child) {
+  flex: none;
 }
 
 /* Below 1300 px, where the board scrolls sideways, the lead time is hidden from sight only; it stays

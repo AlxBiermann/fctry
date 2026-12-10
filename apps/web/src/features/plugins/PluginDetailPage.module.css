@@ -1,5 +1,6 @@
 .top {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
   max-width: 44rem;
 }
@@ -32,6 +33,7 @@
 
 .machineList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
 }
 

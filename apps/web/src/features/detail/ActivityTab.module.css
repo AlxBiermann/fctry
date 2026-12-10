@@ -78,6 +78,12 @@
   font-size: var(--fs-meta);
 }
 
+/* A branch name is one unbroken run; anywhere lets it shrink to the row instead of widening it. */
+.git > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .more {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

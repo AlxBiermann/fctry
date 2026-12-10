@@ -8,10 +8,12 @@ import {
   fixtureTranscript,
 } from "../../features/detail/fixtures.ts";
 import { DAEMON_FILES, TaskDetail, type FileAccess } from "../../features/detail/index.ts";
+import { stressOf, stressed, type Stress } from "./-stress.ts";
 
 interface DetailSearch {
   fixture?: string;
   tab?: string;
+  stress?: Stress;
 }
 
 // Development only: the task detail page for one fixture per task kind and state.
@@ -22,6 +24,7 @@ export const Route = createFileRoute("/dev/detail")({
   validateSearch: (search: Record<string, unknown>): DetailSearch => ({
     ...(typeof search.fixture === "string" ? { fixture: search.fixture } : {}),
     ...(typeof search.tab === "string" ? { tab: search.tab } : {}),
+    ...stressOf(search),
   }),
   component: DevDetail,
 });
@@ -37,8 +40,14 @@ function DevDetail() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const [last, setLast] = useState("No action yet.");
-  const fixture =
-    DETAIL_FIXTURES.find((entry) => entry.id === search.fixture) ?? DETAIL_FIXTURES[0];
+  const { stress } = search;
+  const fixture = useMemo(() => {
+    const found =
+      DETAIL_FIXTURES.find((entry) => entry.id === search.fixture) ?? DETAIL_FIXTURES[0];
+    return found === undefined
+      ? undefined
+      : { ...found, task: stressed(found.task, stress), data: stressed(found.data, stress) };
+  }, [search.fixture, stress]);
   const diffFiles = fixture?.data.diffFiles;
   const files = useMemo<FileAccess>(
     () => ({
@@ -67,7 +76,7 @@ function DevDetail() {
             key={entry.id}
             aria-pressed={entry.id === fixture.id}
             onClick={() => {
-              void navigate({ search: { fixture: entry.id } });
+              void navigate({ search: { fixture: entry.id, ...(stress ? { stress } : {}) } });
             }}
           >
             {entry.label}
@@ -83,7 +92,10 @@ function DevDetail() {
         data={fixture.data}
         tab={search.tab}
         onTabChange={(tab) => {
-          void navigate({ search: { fixture: fixture.id, tab }, replace: true });
+          void navigate({
+            search: { fixture: fixture.id, tab, ...(stress ? { stress } : {}) },
+            replace: true,
+          });
         }}
         onAction={(action, note) => {
           setLast(`Action ${action}${note === null ? "" : ` with the note "${note}"`}.`);
