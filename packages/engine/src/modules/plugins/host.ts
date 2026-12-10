@@ -297,6 +297,7 @@ export class PluginHost {
     this.engine.guards.removePlugin(id);
     this.engine.gateChecks.removePlugin(id);
     this.engine.commands.removePlugin(id);
+    this.engine.briefNotes.removePlugin(id);
   }
 
   /**
@@ -503,6 +504,14 @@ export class PluginHost {
         list: (prefix) => engine.store.pluginKv.list(id, prefix),
       },
       call: (command, input) => engine.invoke(command, input, pluginActor(id)),
+      home: engine.home,
+      error: (code, message) => new FctryError(code, message),
+      brief: {
+        register(fn) {
+          live();
+          engine.briefNotes.register({ pluginId: id, projectId: record.projectId, fn });
+        },
+      },
     };
   }
 

@@ -144,6 +144,23 @@ fctry plugin approve github   # or Approve and enable on the Plugins page
 Then save the token on the GitHub page of the web UI. See
 [The GitHub connector](https://alxbiermann.github.io/fctry/plugins.html#github).
 
+## Knowledge base
+
+The plugin `knowledge` ships with fctry and is optional. It keeps what agents learn while they
+work, what you tell them to remember and the documents you hand them as Markdown files under
+`~/.fctry/knowledge/`: one space per project, and shared spaces about you, your organisation and
+other topics. Agents search it before they plan (`knowledge_search`), record into it
+(`knowledge_add`) and are told so in every task brief; only you delete entries. The Knowledge page
+of the web UI searches, shows and edits the same files, and so can any editor.
+
+```sh
+fctry plugin approve knowledge           # or Approve and enable on the Plugins page
+fctry skills install --harness claude    # again, to get /fctry:knowledge in your agent
+```
+
+Then `/fctry:knowledge ingest <file, link or text>` puts a document in, and
+`/fctry:knowledge <question>` looks something up.
+
 ## From a checkout
 
 To work on fctry itself, run it from the repository; this also needs pnpm. In the checkout,
@@ -174,18 +191,19 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 
 ## Repository layout
 
-| Path              | Contents                                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `packages/core`   | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
-| `packages/engine` | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
-| `packages/mcp`    | The MCP server built from the command definitions, prompts and skills                                    |
-| `packages/cli`    | The `fctry` command                                                                                      |
-| `apps/web`        | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
-| `plugins/core`    | The built-in plugin: the five processes and their skills                                                 |
-| `plugins/github`  | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
-| `tools/`          | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
-| `docs/site/`      | The website, deployed to GitHub Pages                                                                    |
-| `docs/spec.md`    | The original build plan                                                                                  |
+| Path                | Contents                                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| `packages/core`     | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
+| `packages/engine`   | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
+| `packages/mcp`      | The MCP server built from the command definitions, prompts and skills                                    |
+| `packages/cli`      | The `fctry` command                                                                                      |
+| `apps/web`          | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
+| `plugins/core`      | The built-in plugin: the five processes and their skills                                                 |
+| `plugins/github`    | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
+| `plugins/knowledge` | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |
+| `tools/`            | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
+| `docs/site/`        | The website, deployed to GitHub Pages                                                                    |
+| `docs/spec.md`      | The original build plan                                                                                  |
 
 ## Development
 

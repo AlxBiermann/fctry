@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { ENTRY_SKILLS } from "@fctry/core";
+import { ENTRY_SKILLS, pluginIdSchema } from "@fctry/core";
 import type { InstallHarness } from "@fctry/core";
+import { z } from "zod";
 import { configuredPort, readDaemonInfo } from "./daemon.ts";
 import { commandError } from "./io.ts";
 import { VERSION, corePluginDir, fctryHome, homeFiles, userHome } from "./paths.ts";
@@ -39,10 +40,23 @@ function shellWord(path: string): string {
   return /^[\w@%+=:,./-]+$/.test(path) ? path : `'${path.replaceAll("'", `'\\''`)}'`;
 }
 
-/** The entry skill directories of the core plugin; every one must exist. */
-function entrySkillDirs(env: Env): { name: string; dir: string }[] {
+/** The ids in the engine's index of plugin entry skills; none when it is missing or not valid. */
+async function pluginEntrySkills(home: string): Promise<string[]> {
+  try {
+    const text = await readFile(homeFiles(home).entrySkills, "utf8");
+    return z.array(pluginIdSchema).parse(JSON.parse(text));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The entry skill directories: the six of the core plugin, every one of which must exist, then
+ * the entry skill of each enabled plugin as the engine materialised it.
+ */
+async function entrySkillDirs(env: Env): Promise<{ name: string; dir: string }[]> {
   const skills = join(corePluginDir(env), "skills");
-  return ENTRY_SKILLS.map((name) => {
+  const dirs: { name: string; dir: string }[] = ENTRY_SKILLS.map((name) => {
     const dir = join(skills, name);
     if (!existsSync(join(dir, "SKILL.md"))) {
       throw commandError(
@@ -51,6 +65,12 @@ function entrySkillDirs(env: Env): { name: string; dir: string }[] {
     }
     return { name, dir };
   });
+  const home = fctryHome(env);
+  for (const id of await pluginEntrySkills(home)) {
+    const dir = join(homeFiles(home).skills, id, id);
+    if (existsSync(join(dir, "SKILL.md"))) dirs.push({ name: id, dir });
+  }
+  return dirs;
 }
 
 /** `text` with its frontmatter `name` set to `name` (frontmatter added when missing). */
@@ -68,13 +88,15 @@ export function renameSkill(text: string, name: string): string {
 export interface ClaudePlugin {
   root: string;
   dir: string;
+  /** The names of the entry skills written, each run as `/fctry:<name>`. */
+  skills: string[];
 }
 
 /** Writes the fctry plugin for Claude Code: manifest, entry skills, MCP config, marketplace. */
 export async function writeClaudePlugin(env: Env): Promise<ClaudePlugin> {
   const root = join(homeFiles(fctryHome(env)).harness, "claude");
   const dir = join(root, "fctry");
-  const skills = entrySkillDirs(env);
+  const skills = await entrySkillDirs(env);
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, ".claude-plugin"), { recursive: true });
   await writeFile(
@@ -101,7 +123,7 @@ export async function writeClaudePlugin(env: Env): Promise<ClaudePlugin> {
       ],
     }),
   );
-  return { root, dir };
+  return { root, dir, skills: skills.map((skill) => skill.name) };
 }
 
 /** The two `claude plugin` commands that install the plugin for every session. */
@@ -127,14 +149,14 @@ async function installClaude(env: Env): Promise<string> {
     "Install it for every session:",
     ...claudeInstallCommands(plugin).map((argv) => `  ${shellLine(argv)}`),
     "",
-    `The entry skills then run as ${ENTRY_SKILLS.map((name) => `/fctry:${name}`).join(", ")}.`,
+    `The entry skills then run as ${plugin.skills.map((name) => `/fctry:${name}`).join(", ")}.`,
   ].join("\n");
 }
 
 /** Writes the entry skills as `fctry-<name>` to `~/.agents/skills`; returns the SKILL.md files. */
 export async function writeAgentSkills(env: Env): Promise<{ root: string; files: string[] }> {
   const root = join(userHome(env), ".agents/skills");
-  const skills = entrySkillDirs(env);
+  const skills = await entrySkillDirs(env);
   const files: string[] = [];
   for (const skill of skills) {
     const name = `fctry-${skill.name}`;

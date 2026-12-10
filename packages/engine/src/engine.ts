@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   CORE_PLUGIN_ID,
@@ -11,8 +11,9 @@ import {
 } from "@fctry/core";
 import type { Actor, AnyCommandDefinition, FactoryEvent, NewEvent } from "@fctry/core";
 import { z } from "zod";
-import { loadCoreProcesses } from "./process-loader.ts";
+import { loadCoreProcesses, readManifest } from "./process-loader.ts";
 import {
+  createBriefNoteRegistry,
   createCommandRegistry,
   createGateCheckRegistry,
   createGuardRegistry,
@@ -25,6 +26,24 @@ import type { CreateEngineOptions, Engine, EngineModule, Handler, Store } from "
 
 /** Directories of the home every part of the daemon expects. */
 const HOME_DIRS = ["artifacts", "transcripts", "plugins", "harness", "run", "logs"] as const;
+
+/**
+ * The ids of the enabled plugins with an entry skill, a sorted JSON array. The skill tree writes
+ * it; the CLI and the `/mcp` route read it.
+ */
+export function entrySkillsFile(home: string): string {
+  return join(home, "run", "entry-skills.json");
+}
+
+/** What `entrySkillsFile` holds; nothing when it is missing or cannot be parsed. */
+export async function readPluginEntrySkills(home: string): Promise<string[]> {
+  try {
+    const text = await readFile(entrySkillsFile(home), "utf8");
+    return z.array(z.string()).parse(JSON.parse(text));
+  } catch {
+    return [];
+  }
+}
 
 /** The materialised skill tree below the home. */
 export function skillsRoot(home: string): string {
@@ -158,15 +177,18 @@ export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
     recordError(engine, "daemon", error);
   });
 
-  const skillSources = (): SkillSource[] => [
-    { pluginId: CORE_PLUGIN_ID, dir: opts.corePluginDir },
-    ...store.plugins
-      .list()
-      .filter(
-        (plugin) => plugin.id !== CORE_PLUGIN_ID && plugin.enabled && plugin.state === "enabled",
-      )
-      .map((plugin) => ({ pluginId: plugin.id, dir: plugin.path })),
-  ];
+  const skillSources = async (): Promise<SkillSource[]> => {
+    const sources: SkillSource[] = [{ pluginId: CORE_PLUGIN_ID, dir: opts.corePluginDir }];
+    for (const plugin of store.plugins.list()) {
+      if (plugin.id === CORE_PLUGIN_ID || !plugin.enabled || plugin.state !== "enabled") continue;
+      const entry = await readManifest(plugin.path).then(
+        (manifest) => manifest.entrySkill === true,
+        () => false,
+      );
+      sources.push({ pluginId: plugin.id, dir: plugin.path, entry });
+    }
+    return sources;
+  };
 
   const engine: Engine = {
     home: opts.home,
@@ -176,10 +198,16 @@ export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
     processes,
     guards,
     gateChecks: createGateCheckRegistry(),
+    briefNotes: createBriefNoteRegistry(),
     commands,
-    skills: createSkillsTree(skillsRoot(opts.home), skillSources, (error) => {
-      recordError(engine, "daemon", error);
-    }),
+    skills: createSkillsTree(
+      skillsRoot(opts.home),
+      entrySkillsFile(opts.home),
+      skillSources,
+      (error) => {
+        recordError(engine, "daemon", error);
+      },
+    ),
     async invoke(name: string, input: unknown, actor: Actor): Promise<unknown> {
       const plugin = isCommandName(name) ? null : commands.get(name);
       const definition: AnyCommandDefinition | undefined = isCommandName(name)

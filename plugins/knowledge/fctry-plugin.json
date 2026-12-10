@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "knowledge",
+  "name": "Knowledge base",
+  "version": "0.1.0",
+  "description": "A searchable knowledge base of Markdown files, with one space per project and shared spaces about you, your organisation and other topics, filled by agents and by you",
+  "entrySkill": true,
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "views": [{ "id": "library", "title": "Knowledge", "element": "fctry-knowledge-library" }]
+}

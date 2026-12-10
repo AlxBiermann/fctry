@@ -32,6 +32,9 @@ const errorResponse = z.object({ error: z.object({ code: z.string(), message: z.
 const resultResponse = z.object({ result: z.unknown() });
 const eventShape = z.object({ id: z.number(), type: z.string() });
 const toolList = z.object({ result: z.object({ tools: z.array(z.object({ name: z.string() })) }) });
+const promptList = z.object({
+  result: z.object({ prompts: z.array(z.object({ name: z.string() })) }),
+});
 
 function bodyReader(response: Response): ReadableStreamDefaultReader<Uint8Array> {
   if (response.body === null) throw new Error("the response has no body");
@@ -453,6 +456,55 @@ describe("/mcp", () => {
     const names = toolList.parse(await jsonRpc(list)).result.tools.map((tool) => tool.name);
     expect(names).toContain("task_start");
     expect(names).not.toContain("plugin_approve");
+  });
+
+  it("offers the entry skill of an enabled plugin as a prompt", async () => {
+    const dir = join(root, "handbook");
+    mkdirSync(join(dir, "skills", "handbook"), { recursive: true });
+    writeFileSync(
+      join(dir, "fctry-plugin.json"),
+      JSON.stringify({
+        schema: 1,
+        id: "handbook",
+        name: "Handbook",
+        version: "1",
+        entrySkill: true,
+      }),
+    );
+    writeFileSync(
+      join(dir, "skills", "handbook", "SKILL.md"),
+      "---\nname: handbook\ndescription: Read the handbook\n---\n\n# Handbook\n\nOpen it.\n",
+    );
+    const promptNames = async () => {
+      const list = await post({ jsonrpc: "2.0", id: 4, method: "prompts/list", params: {} });
+      return promptList.parse(await jsonRpc(list)).result.prompts.map((prompt) => prompt.name);
+    };
+    expect(await promptNames()).not.toContain("handbook");
+    await engine.invoke("plugin.add", { path: dir }, "cli");
+    await engine.invoke("plugin.enable", { id: "handbook" }, "cli");
+    try {
+      expect(await promptNames()).toEqual(expect.arrayContaining(["start", "handbook"]));
+      const got = await post({
+        jsonrpc: "2.0",
+        id: 5,
+        method: "prompts/get",
+        params: { name: "handbook", arguments: { args: "chapter 2" } },
+      });
+      expect(await jsonRpc(got)).toMatchObject({
+        result: {
+          description: "Read the handbook",
+          messages: [
+            {
+              role: "user",
+              content: { type: "text", text: "# Handbook\n\nOpen it.\n\nArguments: chapter 2" },
+            },
+          ],
+        },
+      });
+    } finally {
+      await engine.invoke("plugin.remove", { id: "handbook" }, "cli");
+    }
+    expect(await promptNames()).not.toContain("handbook");
   });
 
   it("runs tools as the agent", async () => {

@@ -225,7 +225,7 @@ export const sessionHandlers: [string, Handler][] = [
       return { id: after.id, status: after.status, handoverId: handover.id };
     });
   }),
-  handle("task.continue", (input, { engine, actor }): Brief => {
+  handle("task.continue", async (input, { engine, actor }): Promise<Brief> => {
     const loaded = load(engine, input.id);
     const { task } = loaded;
     if (task.status !== "paused" && task.status !== "active") {

@@ -7,7 +7,7 @@ import {
   isFctryError,
   toolName,
 } from "@fctry/core";
-import type { AnyCommandDefinition, EntrySkill } from "@fctry/core";
+import type { AnyCommandDefinition } from "@fctry/core";
 import { McpServer } from "@modelcontextprotocol/server";
 import type {
   CallToolResult,
@@ -75,7 +75,7 @@ interface EntrySkillText {
 }
 
 /** An entry skill's `description` and its Markdown body without the frontmatter. */
-async function readEntrySkill(dir: string, name: EntrySkill): Promise<EntrySkillText> {
+async function readEntrySkill(dir: string, name: string): Promise<EntrySkillText> {
   const text = await readFile(join(dir, name, "SKILL.md"), "utf8");
   const match = FRONTMATTER.exec(text);
   const frontmatter = match?.[1] ?? "";
@@ -114,11 +114,18 @@ export const buildServer: BuildServer = async (opts: BuildServerOptions) => {
     );
   }
 
-  const entries = await Promise.all(
+  const entries: (readonly [string, EntrySkillText])[] = await Promise.all(
     ENTRY_SKILLS.map(
       async (name) => [name, await readEntrySkill(opts.entrySkillsDir, name)] as const,
     ),
   );
+  for (const id of opts.pluginEntrySkills) {
+    try {
+      entries.push([id, await readEntrySkill(join(opts.skillsRoot, id), id)]);
+    } catch {
+      // The tree may be mid-rewrite; the prompt is back with the next server built.
+    }
+  }
   for (const [name, skill] of entries) {
     server.registerPrompt(
       name,

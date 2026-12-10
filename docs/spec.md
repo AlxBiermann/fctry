@@ -165,6 +165,7 @@ packages/cli/       @fctry/cli      bin `fctry`
 apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
 plugins/core/                       built-in plugin: processes and skills
 plugins/github/                     optional plugin shipped with fctry: the GitHub connector
+plugins/knowledge/                  optional plugin shipped with fctry: the knowledge base
 tools/seed.mjs                      fills a throwaway FCTRY_HOME with demo data
 tools/package.mjs                   builds the publishable npm package
 ```
@@ -333,6 +334,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 
 - `task.start {id, role?, agent?: {label, harness}, cwd?}`: role defaults to the current stage's `role` or `worker`. Refused with `conflict` when status is `paused` (`Task is paused. Use continue.`), `done` or `cancelled`. From a human-driven first stage it first advances (`ready` to `building`, `inbox` to the next stage). It creates the worktree when the process wants one and none exists: `git -C <repo> worktree add [-b <branch> | --detach] <dirname(repo)>/<basename(repo)>-worktrees/<taskId> <default_branch>`; a git failure is returned as `conflict` with git's stderr. It ends any open session of the same role with `end_reason: "replaced"`, opens a session and returns the brief.
 - Brief (also returned by `task.continue`): `{task: {id, kind, process, stage, status, title, fixRound, redRound, project: {id, repoPath, defaultBranch}, worktree: {path, branch, baseRef} | null, ticket, spec, criteria, pr, input}, role, sessionId, skill: {uri, name} | null, handover | null, feedback: [...open feedback and unresolved findings], gate: {green, failed: [ids], report} | null, next: "<one sentence>"}`. `next` is produced per stage and state, for example `Fix the findings of review round 1, then advance to validating.`
+- The brief also has `notes: [{plugin, text}]`: one instruction per enabled plugin that registered a brief note (`fctry.brief.register`), in registration order. A note function that throws or takes over 2 s is left out and written to `errors` with source `plugin:<id>`.
 - `task.pause {id?, cwd?, sessionId?, handover: {summary, done: string[], next: string[], openQuestions: string[], files: string[]}}`: resolves the task by `id`, else by the task whose `worktree_path` is a prefix of `cwd`, else `not_found` with `No task for this directory. Pass the task id.` Only status `active` can pause. It stores the handover with a git snapshot `{branch, head, dirty}` from the worktree (null without one), ends open sessions with `end_reason: "paused"`, sets status `paused`. The stage does not change.
 - `task.continue {id, role?, agent?}`: status `paused` becomes `active` and the latest handover is returned and marked consumed. Status `active` is also accepted (an agent disappeared without pausing): the brief then has `handover: null` and `next` begins `No handover was left. Inspect the worktree first.` Status `needs_human`, `done`, `cancelled` are refused with `conflict`.
 - `task.wait {id, sinceEvent, timeoutMs}` (`timeoutMs <= 50000`) returns the task's events after `sinceEvent` as soon as one exists, or an empty list at the timeout. `gate.get {id, wait: true}` does the same for the running gate.
@@ -374,6 +376,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 
 - One tool per definition with `mcp: true`, named by replacing `.` with `_` (`task_start`). The handler calls `invoke(name, input)` and returns the result as one text content block of JSON; an error becomes `isError: true` with `<code>: <message>` and the reasons one per line.
 - Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `intake`, each with one optional string argument `args`, whose text is the body of the entry skill with the line `Arguments: <args>` appended. Hosts that show MCP prompts as slash commands get the entry points without any install.
+- One more prompt per enabled plugin whose manifest has `entrySkill: true`, named like the plugin, with the body of `run/skills/<id>/<id>/SKILL.md`. The stdio server has none: it carries the core registry only.
 - The Skills extension: a `SkillCatalog` over `run/skills`, attached before connecting.
 
 Daemon: route `apps/web/src/routes/mcp.ts` builds `createMcpHandler(() => buildServer({invoke: engine.invoke as agent, ...}))` once and forwards `GET`, `POST` and `DELETE` to `handler.fetch(request)`. stdio: `fctry mcp` builds the same server with `invoke` posting to `/api/rpc` and the skills root read from `settings.get`, and connects a `StdioServerTransport`; it starts the daemon first when it is not running.
@@ -407,6 +410,7 @@ Every stage skill ends with the same rule: stop work only through `task_pause`, 
 
 - `claude`: writes `~/.fctry/harness/claude/fctry/` with `.claude-plugin/plugin.json` (`{"name": "fctry", "version": "<version>", "description": "Delegate and track work in the local fctry factory"}`), `skills/<entry>/SKILL.md` for the six entry skills, and `.mcp.json` (`{"mcpServers": {"fctry": {"type": "http", "url": "http://127.0.0.1:<port>/mcp"}}}`); prints the directory and how to load it. The entry skills then run as `/fctry:start`, `/fctry:pause`, `/fctry:continue`, `/fctry:plugins`, `/fctry:projects`, `/fctry:intake`.
 - `agents`: copies the entry skills to `~/.agents/skills/fctry-<name>/SKILL.md` with frontmatter `name: fctry-<name>` and prints the MCP config snippet.
+- Both also write the entry skill of every enabled plugin whose manifest has `entrySkill: true` (`/fctry:<pluginId>`, `fctry-<pluginId>`). The engine keeps the ids of these plugins in `~/.fctry/run/entry-skills.json`, which the CLI reads.
 - `fctry mcp config` prints the HTTP and the stdio (`{"command": "fctry", "args": ["mcp"]}`) config snippets.
 
 ### Plugins
@@ -451,6 +455,7 @@ Manifest (`pluginManifestSchema`, strict; every key except `schema`, `id`, `name
 - Actions run only from an explicit human click or `plugin.action` by a human actor. `via: "daemon"` runs `spawn` in the worktree (or repo when the task has none) with a 120 s timeout; `via: "herdr"` uses the herdr connector; `via: "command"` calls the command of the same plugin that `run` names (`<pluginId>.<verb>`) with `{id: <task id>}` as the acting human, expects `{ok, message?, lines?}` back (`ok: false` is exit code 1 with `message` as the error), and is offered only while that command is registered. Exit 0 with `onSuccess.prState` calls `pr.set`. The result (exit code, last 40 lines) is stored as a `task.note` event.
 - Hooks are external commands run in the plugin directory with the event JSON on stdin, env `FCTRY_URL`, a 30 s timeout; a failure writes an `errors` row with source `plugin:<id>` and never blocks a transition.
 - Trust: a plugin whose manifest has `server`, `ui`, `hooks` or `patches` needs `approved = 1`, set only by a human through `plugin.approve` (UI button `Approve and enable` on the plugin page, which lists the plugin's files with sizes and sha256). `plugin.enable` by an agent on such a plugin returns `forbidden_actor` with `This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.` A change of the sha256 of `fctry-plugin.json`, `server.mjs` or `ui.mjs` resets `approved`. Plugins with only skills, processes, gate checks, actions and launchers can be enabled by agents.
+- `entrySkill: true` makes the skill `skills/<id>/SKILL.md` an entry skill: `/fctry:<id>` after `fctry skills install`, and the MCP prompt `<id>`. A plugin named like one of the six entry skills of fctry cannot set it.
 
 Server module (`server.mjs`, default export `(fctry) => void | Promise<void>`), API typed as `PluginServerApi` in `packages/core/src/plugin-api.ts`:
 
@@ -466,10 +471,14 @@ interface PluginServerApi {
   onUnload(fn: () => void): void;
   kv: { get(key: string): unknown; set(key: string, value: unknown): void; delete(key: string): void; list(prefix?: string): string[] };
   call(command: string, input: unknown): Promise<unknown>;
+  home: string;
+  error(code: 'invalid_input' | 'not_found' | 'conflict', message: string): Error;
+  brief: { register(fn: (ctx: { task: Task; project: Project; role: SessionRole }) => string | null | Promise<string | null>): void };
 }
 ```
 
 - Guard ids become `<pluginId>:<id>`, gate check ids `<pluginId>:<id>`, command names must be `<pluginId>.<verb>` (else the registration throws). A command with `human: true` answers `forbidden_actor` to every actor but `ui` and `cli`. `call` runs a registry command as actor `plugin:<id>`. `onUnload` functions run when the plugin is disabled, reloaded or removed and when the daemon stops; a module ends its timers there.
+- `home` is the fctry home directory; a plugin keeps its own files below it. A command that throws `fctry.error(code, message)` answers `<code>: <message>` and writes no `errors` row; any other throw is `internal` and is recorded. A function given to `brief.register` runs for every `task.start` and `task.continue`; the string it returns becomes an entry of `brief.notes`, `null` or a blank string none.
 - The host imports the module with `import(pathToFileURL(file).href + '?v=' + mtimeMs)`. Load errors, and any throw during registration, set state `error` with the message and leave the daemon running. A guard that throws or exceeds 5 s fails closed with reason `Guard <id> failed: <message>`. A gate check that throws is `fail` with the message. Event handlers run after the transaction; their errors go to `errors`.
 - `plugin.reload` drops all registrations of the plugin and imports again.
 

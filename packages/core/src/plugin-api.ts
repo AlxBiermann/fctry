@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 import type * as zodV4 from "zod/v4";
-import type { CheckResult, Theme } from "./enums.ts";
+import type { CheckResult, SessionRole, Theme } from "./enums.ts";
 import type { EventType, FactoryEvent } from "./events.ts";
 import type { Actor } from "./ids.ts";
 import type { GateRun } from "./schemas/gate.ts";
@@ -85,6 +85,15 @@ export interface PluginKv {
   list(prefix?: string): string[];
 }
 
+/** What a brief note function receives: the task being started or continued. */
+export interface BriefNoteContext {
+  task: Task;
+  project: Project;
+  role: SessionRole;
+}
+
+export type BriefNoteFn = (ctx: BriefNoteContext) => string | null | Promise<string | null>;
+
 /** The argument of a plugin's `server.mjs` default export. */
 export interface PluginServerApi {
   z: typeof zodV4;
@@ -109,6 +118,12 @@ export interface PluginServerApi {
   kv: PluginKv;
   /** Runs a registry command as actor `plugin:<id>`. */
   call(command: string, input: unknown): Promise<unknown>;
+  /** The fctry home directory (`~/.fctry`); a plugin keeps its own files below it. */
+  home: string;
+  /** An error for `throw`: reported as `<code>: <message>` and never written to the errors table. */
+  error(code: "invalid_input" | "not_found" | "conflict", message: string): Error;
+  /** `fn` runs for every `task.start` and `task.continue`; a non-blank string becomes a note of the brief. */
+  brief: { register(fn: BriefNoteFn): void };
 }
 
 /** The default export of `server.mjs`. */
@@ -122,6 +137,8 @@ export const PLUGIN_HOOK_TIMEOUT_MS = 30_000;
 export const PLUGIN_ACTION_TIMEOUT_MS = 120_000;
 /** How long the UI waits for a plugin element to be defined before it shows the fallback. */
 export const PLUGIN_ELEMENT_TIMEOUT_MS = 3_000;
+/** How long a brief note function may take before its note is left out. */
+export const PLUGIN_BRIEF_NOTE_TIMEOUT_MS = 2_000;
 
 /** The `fctry` property the web app sets on every plugin element. */
 export interface PluginUiHost {

@@ -227,7 +227,14 @@ export function PluginDetailPage({
             />
           </AdminSection>
 
-          <AdminSection title="Skills">
+          <AdminSection
+            title="Skills"
+            note={
+              manifest.entrySkill === true
+                ? `The skill ${plugin.id} is an entry skill. Run "fctry skills install" again to get /fctry:${plugin.id} in your agent.`
+                : undefined
+            }
+          >
             <MachineList
               items={plugin.skills.map((skill) => `skill://${plugin.id}/${skill}/SKILL.md`)}
               empty="Ships no skill."

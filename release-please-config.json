@@ -46,6 +46,11 @@
           "path": "plugins/github/fctry-plugin.json",
           "jsonpath": "$.version"
         },
+        {
+          "type": "json",
+          "path": "plugins/knowledge/fctry-plugin.json",
+          "jsonpath": "$.version"
+        },
         "README.md",
         "docs/site/index.html",
         "docs/site/install.html",

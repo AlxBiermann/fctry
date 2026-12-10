@@ -77,5 +77,9 @@ export function homeFiles(home: string) {
     daemon: join(home, "run/daemon.json"),
     log: join(home, "logs/daemon.log"),
     harness: join(home, "harness"),
+    /** The engine's materialised skill tree, `<pluginId>/<skillName>/`. */
+    skills: join(home, "run/skills"),
+    /** The ids of the enabled plugins with an entry skill, written by the engine. */
+    entrySkills: join(home, "run/entry-skills.json"),
   };
 }

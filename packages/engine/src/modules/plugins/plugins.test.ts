@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FctryError, isEventType } from "@fctry/core";
-import type { PluginDetail, PluginSummary, PluginValidation, Task } from "@fctry/core";
+import type { Brief, PluginDetail, PluginSummary, PluginValidation, Task } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { skillsRoot } from "../../engine.ts";
 import { tasksModule } from "../tasks/index.ts";
@@ -499,5 +499,106 @@ describe("review fixes", () => {
       error: "server.mjs did not finish loading within 0.1 s",
     });
     expect((await f.call<PluginSummary[]>("plugin.list", {})).length).toBeGreaterThan(1);
+  });
+});
+
+describe("entry skills", () => {
+  it("needs the skill named like the plugin and mirrors enabled entry skills for the CLI", async () => {
+    const index = () => readFileSync(join(f.home, "run", "entry-skills.json"), "utf8");
+    expect(index()).toBe("[]\n");
+    const dir = writePlugin(join(f.root, "handbook"), {
+      "fctry-plugin.json": manifest("handbook", { entrySkill: true }),
+    });
+    expect(await f.call<PluginValidation>("plugin.validate", { path: dir })).toEqual({
+      ok: false,
+      problems: [
+        {
+          path: "skills/handbook/SKILL.md",
+          message: "does not exist; entrySkill needs the skill named like the plugin",
+        },
+      ],
+    });
+    writePlugin(dir, {
+      "skills/handbook/SKILL.md":
+        "---\nname: handbook\ndescription: Read the handbook\n---\n\n# Handbook\n",
+    });
+    expect(await f.call<PluginValidation>("plugin.validate", { path: dir })).toEqual({
+      ok: true,
+      problems: [],
+    });
+
+    await f.call("plugin.add", { path: dir });
+    expect(index()).toBe("[]\n");
+    await f.call("plugin.enable", { id: "handbook" }, "agent");
+    expect(index()).toBe('["handbook"]\n');
+    await f.call("plugin.disable", { id: "handbook" });
+    expect(index()).toBe("[]\n");
+  });
+});
+
+describe("home, error and brief notes", () => {
+  const noter = (id: string, note: string) =>
+    writePlugin(join(f.root, id), {
+      "fctry-plugin.json": manifest(id, { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.commands.register({
+    name: "${id}.claim",
+    description: "Always refused.",
+    input: fctry.z.strictObject({}),
+    handler() {
+      throw fctry.error("conflict", "taken");
+    },
+  });
+  fctry.brief.register((ctx) => ${note});
+}
+`,
+    });
+
+  it("answers a plugin refusal by its code and puts plugin notes into the brief", async () => {
+    await f.call("project.add", { path: f.repo });
+    await f.call("plugin.add", {
+      path: noter("noter", "`home ${fctry.home} role ${ctx.role} task ${ctx.task.id}`"),
+    });
+    await f.call("plugin.approve", { id: "noter" });
+
+    const refused = await refusal(f.call("noter.claim", {}, "agent"));
+    expect(refused.code).toBe("conflict");
+    expect(refused.message).toBe("taken");
+    expect(f.engine.store.errors.list()).toEqual([]);
+
+    const first = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "First",
+      spec: SPEC,
+    });
+    const brief = await f.call<Brief>("task.start", { id: first.id }, "agent");
+    expect(brief.notes).toEqual([
+      { plugin: "noter", text: `home ${f.home} role worker task ${first.id}` },
+    ]);
+
+    // A second plugin whose note throws leaves the first note in place and is recorded.
+    await f.call("plugin.add", {
+      path: noter("thrower", '(() => { throw new Error("no note"); })()'),
+    });
+    await f.call("plugin.approve", { id: "thrower" });
+    const handover = { summary: "Half done", done: [], next: [], openQuestions: [], files: [] };
+    await f.call("task.pause", { id: first.id, handover }, "agent");
+    const continued = await f.call<Brief>("task.continue", { id: first.id }, "agent");
+    expect(continued.notes).toEqual(brief.notes);
+    const errors = f.engine.store.errors.list();
+    expect(errors.map((row) => [row.source, row.message, row.taskId])).toEqual([
+      ["plugin:thrower", "no note", first.id],
+    ]);
+
+    await f.call("plugin.disable", { id: "noter" });
+    await f.call("plugin.disable", { id: "thrower" });
+    const second = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "Second",
+      spec: SPEC,
+    });
+    expect((await f.call<Brief>("task.start", { id: second.id }, "agent")).notes).toEqual([]);
   });
 });

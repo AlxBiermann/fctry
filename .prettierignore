@@ -7,3 +7,4 @@ CHANGELOG.md
 .release-please-manifest.json
 plugins/core/fctry-plugin.json
 plugins/github/fctry-plugin.json
+plugins/knowledge/fctry-plugin.json

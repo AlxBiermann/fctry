@@ -122,7 +122,7 @@ export function SettingsPage({
 
       <AdminSection
         title="Skills"
-        note="Install the six entry skills, start, pause, continue, plugins, projects and intake, into an agent."
+        note="Install the entry skills into an agent: start, pause, continue, plugins, projects, intake and the entry skill of each enabled plugin."
       >
         <div className={styles.blocks}>
           <CopyBlock

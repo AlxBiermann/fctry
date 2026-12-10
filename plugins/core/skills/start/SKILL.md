@@ -15,8 +15,9 @@ Arguments: `<task id> [reviewer]`.
    - `agent`: `{label, harness}` naming yourself, for example `{"label": "claude", "harness": "claude"}`;
    - `cwd`: your current working directory.
 2. Keep the returned brief. `brief.sessionId` identifies your session; pass it as `sessionId` to `task_pause` and, as a reviewer, to `review_submit`.
-3. When `brief.skill` is not null, read `brief.skill.uri` with `skill_read` (`{uri}`) and follow that skill to the letter. It is the instruction for this stage.
-4. When `brief.skill` is null, the stage is not worked by an agent. Tell the user `brief.next` and stop.
+3. Read `brief.notes`: each entry (`plugin`, `text`) is an instruction of an enabled plugin, for example a knowledge base to search before you work and to record into. Follow every note while you work the task.
+4. When `brief.skill` is not null, read `brief.skill.uri` with `skill_read` (`{uri}`) and follow that skill to the letter. It is the instruction for this stage.
+5. When `brief.skill` is null, the stage is not worked by an agent. Tell the user `brief.next` and stop.
 
 ## Without a task id
 

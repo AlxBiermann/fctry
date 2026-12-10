@@ -496,6 +496,35 @@ describe("skills install", () => {
     expect(result.stdout).toContain(`"url": "${url}/mcp"`);
   });
 
+  it("adds the entry skill of each enabled plugin the engine listed", async () => {
+    const skill = join(home, "run/skills/knowledge/knowledge");
+    await mkdir(skill, { recursive: true });
+    await writeFile(
+      join(skill, "SKILL.md"),
+      "---\nname: knowledge\ndescription: The knowledge base\n---\n\n# knowledge\n",
+    );
+    // An id without its skill in the tree is left out.
+    await writeFile(join(home, "run/entry-skills.json"), '["gone","knowledge"]\n');
+
+    const claude = await run(["skills", "install", "--harness", "claude"], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin },
+    });
+    expect(claude.code).toBe(0);
+    const skills = (await tree(join(home, "harness/claude/fctry/skills"))).filter((file) =>
+      file.endsWith("/SKILL.md"),
+    );
+    expect(skills).toEqual([...ENTRY_SKILLS, "knowledge"].map((name) => `${name}/SKILL.md`).sort());
+    expect(claude.stdout).toContain("/fctry:intake, /fctry:knowledge.");
+
+    const agents = await run(["skills", "install", "--harness", "agents"], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin },
+    });
+    expect(agents.code).toBe(0);
+    expect(await readFile(join(userHome, ".agents/skills/fctry-knowledge/SKILL.md"), "utf8")).toBe(
+      "---\nname: fctry-knowledge\ndescription: The knowledge base\n---\n\n# knowledge\n",
+    );
+  });
+
   it("exits 1 when the core plugin lacks an entry skill", async () => {
     await rm(join(corePlugin, "skills/intake"), { recursive: true });
     const result = await run(["skills", "install", "--harness", "agents"], {

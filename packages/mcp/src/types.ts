@@ -10,6 +10,8 @@ export interface BuildServerOptions {
   skillsRoot: string;
   /** The directory with the six entry skills whose bodies become the prompts. */
   entrySkillsDir: string;
+  /** Ids of enabled plugins with an entry skill; each is the prompt <id> read from <skillsRoot>/<id>/<id>/SKILL.md. */
+  pluginEntrySkills: readonly string[];
   version: string;
 }
 

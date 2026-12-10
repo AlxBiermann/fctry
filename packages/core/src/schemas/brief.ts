@@ -60,6 +60,8 @@ export const briefSchema = z.strictObject({
   skill: z.strictObject({ uri: z.string(), name: z.string() }).nullable(),
   handover: handoverSchema.nullable(),
   feedback: z.array(briefFeedbackSchema),
+  /** Instructions of enabled plugins for the agent, in registration order. */
+  notes: z.array(z.strictObject({ plugin: z.string(), text: z.string() })),
   gate: z
     .strictObject({ green: z.boolean(), failed: z.array(z.string()), report: z.string() })
     .nullable(),

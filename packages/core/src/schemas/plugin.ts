@@ -74,6 +74,17 @@ export const pluginTabSchema = z.strictObject({
 });
 export type PluginTab = z.infer<typeof pluginTabSchema>;
 
+/** The six skills of fctry itself every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
+export const ENTRY_SKILLS = [
+  "start",
+  "pause",
+  "continue",
+  "plugins",
+  "projects",
+  "intake",
+] as const;
+export type EntrySkill = (typeof ENTRY_SKILLS)[number];
+
 /** `fctry-plugin.json`. */
 export const pluginManifestSchema = z
   .strictObject({
@@ -96,6 +107,8 @@ export const pluginManifestSchema = z
     cards: z.record(slugSchema, elementSchema).optional(),
     views: z.array(pluginViewSchema).optional(),
     tabs: z.array(pluginTabSchema).optional(),
+    /** The skill `skills/<id>/SKILL.md` is an entry skill: `/fctry:<id>` in a harness and the MCP prompt `<id>`. */
+    entrySkill: z.literal(true).optional(),
   })
   .superRefine((manifest, ctx) => {
     const prefix = `fctry-${manifest.id}-`;
@@ -122,6 +135,13 @@ export const pluginManifestSchema = z
         });
       }
     });
+    if (manifest.entrySkill === true && (ENTRY_SKILLS as readonly string[]).includes(manifest.id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["entrySkill"],
+        message: `${manifest.id} is an entry skill of fctry itself`,
+      });
+    }
   });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 

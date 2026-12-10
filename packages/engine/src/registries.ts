@@ -19,11 +19,13 @@ import type {
   ProcessPatch,
 } from "@fctry/core";
 import type {
+  BriefNoteRegistry,
   CommandRegistry,
   GateCheckRegistry,
   GuardRegistry,
   ProcessRegistry,
   RegisteredCommand,
+  RegisteredBriefNote,
   RegisteredGateCheck,
   Store,
 } from "./types.ts";
@@ -204,6 +206,21 @@ export function createGateCheckRegistry(): GateCheckRegistry {
     },
     removePlugin(pluginId) {
       checks = checks.filter((check) => check.pluginId !== pluginId);
+    },
+  };
+}
+
+export function createBriefNoteRegistry(): BriefNoteRegistry {
+  let notes: RegisteredBriefNote[] = [];
+  return {
+    register(note) {
+      notes = [...notes, note];
+    },
+    list(projectId) {
+      return notes.filter((note) => note.projectId === null || note.projectId === projectId);
+    },
+    removePlugin(pluginId) {
+      notes = notes.filter((note) => note.pluginId !== pluginId);
     },
   };
 }

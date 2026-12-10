@@ -79,14 +79,3 @@ export const healthSchema = z.strictObject({
   pid: z.int().positive(),
 });
 export type Health = z.infer<typeof healthSchema>;
-
-/** The six skills every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
-export const ENTRY_SKILLS = [
-  "start",
-  "pause",
-  "continue",
-  "plugins",
-  "projects",
-  "intake",
-] as const;
-export type EntrySkill = (typeof ENTRY_SKILLS)[number];

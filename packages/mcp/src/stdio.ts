@@ -41,6 +41,8 @@ export const runStdio: RunStdio = async ({ rpcUrl }: RunStdioOptions) => {
     invoke: (name, input) => invokeRpc(rpcUrl, name, input),
     skillsRoot: settings.skillsRoot,
     entrySkillsDir: settings.entrySkillsDir,
+    // The stdio server carries the core registry only: no plugin tools, so no plugin prompts.
+    pluginEntrySkills: [],
     version: settings.version,
   });
   await server.connect(new StdioServerTransport());

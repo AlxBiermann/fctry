@@ -7,6 +7,8 @@ export interface SkillSource {
   pluginId: string;
   /** The plugin directory (holding `skills/`). */
   dir: string;
+  /** The skill `skills/<pluginId>/SKILL.md` is an entry skill (the manifest's `entrySkill`). */
+  entry?: boolean;
 }
 
 export interface SkillsTree {
@@ -53,11 +55,14 @@ function digest(files: Map<string, Buffer>): string {
 
 /**
  * The materialised skill tree at `root` (`<home>/run/skills`): `<pluginId>/<skillName>/...`
- * copied, never symlinked, from each source's `skills/` directory. A rebuild that changes
- * nothing leaves the tree alone; one that changes something calls the `onChange` listeners.
+ * copied, never symlinked, from each source's `skills/` directory. `indexFile` holds the ids of
+ * the sources with an entry skill as a sorted JSON array, for the CLI, which reads the home and
+ * never asks the engine. A rebuild that changes neither leaves both alone; one that changes the
+ * tree or the index calls the `onChange` listeners.
  */
 export function createSkillsTree(
   root: string,
+  indexFile: string,
   sources: () => SkillSource[] | Promise<SkillSource[]>,
   onListenerError: (error: unknown) => void,
 ): SkillsTree {
@@ -66,22 +71,43 @@ export function createSkillsTree(
 
   async function build(): Promise<{ changed: boolean }> {
     const wanted = new Map<string, Buffer>();
-    for (const source of await sources()) {
+    const all = await sources();
+    for (const source of all) {
       const files = await listFiles(join(source.dir, "skills"), true);
       for (const [path, content] of files ?? []) wanted.set(`${source.pluginId}/${path}`, content);
     }
+    const entries = all
+      .filter(
+        (source) =>
+          source.entry === true && wanted.has(`${source.pluginId}/${source.pluginId}/SKILL.md`),
+      )
+      .map((source) => source.pluginId)
+      .sort();
+    const indexText = `${JSON.stringify(entries)}\n`;
+
     const current = await listFiles(root, false);
-    if (current !== null && digest(current) === digest(wanted)) return { changed: false };
-    const staging = `${root}.staging-${String(process.pid)}`;
-    await rm(staging, { recursive: true, force: true });
-    await mkdir(staging, { recursive: true });
-    for (const [path, content] of wanted) {
-      const target = join(staging, path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content);
+    const treeChanged = current === null || digest(current) !== digest(wanted);
+    if (treeChanged) {
+      const staging = `${root}.staging-${String(process.pid)}`;
+      await rm(staging, { recursive: true, force: true });
+      await mkdir(staging, { recursive: true });
+      for (const [path, content] of wanted) {
+        const target = join(staging, path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, content);
+      }
+      await rm(root, { recursive: true, force: true });
+      await rename(staging, root);
     }
-    await rm(root, { recursive: true, force: true });
-    await rename(staging, root);
+    // After the tree, so an id in the index always has its skill in the tree.
+    const indexChanged = (await readFile(indexFile, "utf8").catch(() => null)) !== indexText;
+    if (indexChanged) {
+      const staging = `${indexFile}.staging-${String(process.pid)}`;
+      await mkdir(dirname(indexFile), { recursive: true });
+      await writeFile(staging, indexText);
+      await rename(staging, indexFile);
+    }
+    if (!treeChanged && !indexChanged) return { changed: false };
     for (const listener of listeners) {
       try {
         listener();

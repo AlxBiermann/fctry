@@ -90,6 +90,13 @@ export async function validatePlugin(engine: Engine, path: string): Promise<Plug
     }
   }
 
+  if (manifest.entrySkill === true && !ownSkills.has(id)) {
+    add(
+      `skills/${id}/SKILL.md`,
+      "does not exist; entrySkill needs the skill named like the plugin",
+    );
+  }
+
   const knownCard = (card: string) =>
     (CARD_TEMPLATES as readonly string[]).includes(card) ||
     Object.hasOwn(manifest.cards ?? {}, card);

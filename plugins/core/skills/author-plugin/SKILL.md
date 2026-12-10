@@ -45,6 +45,7 @@ Strict JSON: unknown keys are errors. Required: `schema` (`1`), `id`, `name`, `v
 | `cards`           | `{<card name>: <element tag>}`                                                                                            |
 | `views`           | `[{id, title, element}]`, shown at `/views/<pluginId>/<viewId>` and in the sidebar                                        |
 | `tabs`            | `[{id, title, element, processes?}]`, extra tabs on the task detail page                                                  |
+| `entrySkill`      | `true`: the skill named like the plugin becomes `/fctry:<id>` and an MCP prompt after `fctry skills install`              |
 
 Ids are kebab-case (`a-z`, `0-9`, `-`). Element tags start with `fctry-<pluginId>-`. Globs in `files` allow only `*`, `?` and `**`.
 
@@ -165,6 +166,9 @@ The API (`PluginServerApi`):
 - `onUnload(fn)`: runs when the plugin is disabled, reloaded or removed and when the daemon stops. A timer or connection the module opens must end here; nothing else stops it.
 - `kv`: `get`, `set`, `delete`, `list(prefix?)`, persistent per plugin.
 - `call(command, input)`: runs a registry command as actor `plugin:<id>`.
+- `home`: the fctry home directory (`~/.fctry`); keep the plugin's own files below it.
+- `error(code, message)`: an error to `throw` from a command, with `code` one of `invalid_input`, `not_found`, `conflict`. Throw it for a refusal the caller can act on; any other throw is `internal` and is recorded as an error.
+- `brief.register(fn)`: `fn({task, project, role})` runs for every `task_start` and `task_continue` and returns one instruction for the agent or `null`; it becomes an entry of `brief.notes`. A function that throws or takes over 2 s is recorded as an error and its note is left out.
 
 A throw while loading puts the plugin in state `error` and leaves the daemon running. `plugin_reload` drops every registration and imports again.
 

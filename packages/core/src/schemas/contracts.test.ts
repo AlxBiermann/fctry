@@ -141,6 +141,22 @@ describe("pluginManifestSchema", () => {
     expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["cards.advisory"]);
   });
 
+  it("refuses entrySkill for a plugin named like an entry skill of fctry", () => {
+    const result = pluginManifestSchema.safeParse({ ...MANIFEST, id: "plugins", entrySkill: true });
+    expect(
+      result.error?.issues.map((issue) => [issue.path.join("."), issue.message]),
+    ).toContainEqual(["entrySkill", "plugins is an entry skill of fctry itself"]);
+    expect(
+      pluginManifestSchema.safeParse({
+        schema: 1,
+        id: "handbook",
+        name: "H",
+        version: "1",
+        entrySkill: true,
+      }).success,
+    ).toBe(true);
+  });
+
   it("refuses an unknown key", () => {
     expect(pluginManifestSchema.safeParse({ ...MANIFEST, extra: true }).success).toBe(false);
   });

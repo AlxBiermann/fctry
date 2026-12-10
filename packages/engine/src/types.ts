@@ -1,6 +1,7 @@
 import type {
   Actor,
   AnyCommandDefinition,
+  BriefNoteFn,
   CommandName,
   Correction,
   Decision,
@@ -290,6 +291,21 @@ export interface GateCheckRegistry {
   removePlugin(pluginId: string): void;
 }
 
+/** A plugin's note for the brief of `task.start` and `task.continue`. */
+export interface RegisteredBriefNote {
+  pluginId: string;
+  /** The project of a project plugin; null for every project. */
+  projectId: string | null;
+  fn: BriefNoteFn;
+}
+
+export interface BriefNoteRegistry {
+  register(note: RegisteredBriefNote): void;
+  /** The notes that apply to a project, in registration order. */
+  list(projectId: string): RegisteredBriefNote[];
+  removePlugin(pluginId: string): void;
+}
+
 /** A command a plugin registered (`<pluginId>.<verb>`). */
 export interface RegisteredCommand {
   pluginId: string;
@@ -321,13 +337,15 @@ export interface Engine {
   processes: ProcessRegistry;
   guards: GuardRegistry;
   gateChecks: GateCheckRegistry;
+  briefNotes: BriefNoteRegistry;
   /** Commands plugins registered; the built-in ones come from the core `definitions`. */
   commands: CommandRegistry;
   /**
    * The materialised skill tree: `rebuild` rewrites `<home>/run/skills/<pluginId>/<skillName>/`
-   * by copying (never symlinking) the `skills/` directories of the enabled plugins and reports
-   * whether anything changed; `onChange` listeners run after a rebuild that changed something
-   * (the `/mcp` route reloads its catalog and sends `resourcesChanged`).
+   * by copying (never symlinking) the `skills/` directories of the enabled plugins, writes the
+   * ids of those with an entry skill to `<home>/run/entry-skills.json`, and reports whether
+   * either changed; `onChange` listeners run after a rebuild that changed something (the `/mcp`
+   * route reloads its catalog and sends `resourcesChanged` and `promptsChanged`).
    */
   skills: {
     rebuild(): Promise<{ changed: boolean }>;

@@ -1,8 +1,10 @@
 import {
+  PLUGIN_BRIEF_NOTE_TIMEOUT_MS,
   backTransition,
   failedCheckIds,
   nextSentence,
   parseRef,
+  pluginActor,
   skillUri,
   stageOf,
 } from "@fctry/core";
@@ -15,6 +17,7 @@ import type {
   Review,
   SessionRole,
 } from "@fctry/core";
+import { recordError } from "../../engine.ts";
 import { parsedSpec } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
 import type { Engine } from "../../types.ts";
@@ -97,21 +100,59 @@ export function nextFor(
   });
 }
 
+/**
+ * The notes of the enabled plugins. A note function that throws or gives no answer in time is
+ * recorded as an error of its plugin and its note is left out.
+ */
+async function briefNotes(
+  engine: Engine,
+  loaded: Loaded,
+  role: SessionRole,
+): Promise<Brief["notes"]> {
+  const { task, project } = loaded;
+  const notes: Brief["notes"] = [];
+  for (const { pluginId, fn } of engine.briefNotes.list(project.id)) {
+    const { promise: timeout, reject } = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `Brief note of ${pluginId} gave no answer within ${String(PLUGIN_BRIEF_NOTE_TIMEOUT_MS / 1000)} s`,
+        ),
+      );
+    }, PLUGIN_BRIEF_NOTE_TIMEOUT_MS);
+    try {
+      const text: unknown = await Promise.race([
+        Promise.resolve().then(() => fn({ task, project, role })),
+        timeout,
+      ]);
+      if (typeof text === "string" && text.trim() !== "") {
+        notes.push({ plugin: pluginId, text: text.trim() });
+      }
+    } catch (error) {
+      recordError(engine, pluginActor(pluginId), error, { projectId: project.id, taskId: task.id });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return notes;
+}
+
 /** What `task.start` and `task.continue` return. */
-export function buildBrief(
+export async function buildBrief(
   engine: Engine,
   loaded: Loaded,
   role: SessionRole,
   sessionId: string,
   handover: Handover | null,
   noHandover: boolean,
-): Brief {
+): Promise<Brief> {
   const { task, project, process } = loaded;
   const spec = parsedSpec(task);
   const skillRef = stageOf(process, task.stage)?.skill ?? null;
   const skill = skillRef === null ? null : parseRef(skillRef);
   const gate = engine.store.gateRuns.latest(task.id);
   const feedback = briefFeedback(engine, loaded);
+  const notes = await briefNotes(engine, loaded, role);
   return {
     task: {
       id: task.id,
@@ -138,6 +179,7 @@ export function buildBrief(
     skill: skill === null ? null : { uri: skillUri(skill.pluginId, skill.id), name: skill.id },
     handover,
     feedback,
+    notes,
     gate:
       gate?.report == null || gate.green === null
         ? null
