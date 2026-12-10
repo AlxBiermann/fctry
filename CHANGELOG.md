@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.5](https://github.com/AlxBiermann/fctry/compare/v0.1.4...v0.1.5) (2026-12-10)
+
+
+### Features
+
+* agent harness as a command line, agents per process role and model hints per stage ([c480fcb](https://github.com/AlxBiermann/fctry/commit/c480fcbd3edbdc0360e5504189d1a48739d63c44))
+* **site:** hero board with one lit card and the install command as the way in ([0b10110](https://github.com/AlxBiermann/fctry/commit/0b10110b99f01915018b36bd94da62187890976d))
+
 ## [0.1.4](https://github.com/AlxBiermann/fctry/compare/v0.1.3...v0.1.4) (2026-12-10)
 
 
