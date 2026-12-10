@@ -4,13 +4,44 @@
   min-height: 100dvh;
 }
 
+/* The content and the footer under it: the footer stays at the bottom of a short page. */
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .content {
+  flex: 1;
   min-width: 0;
   padding: var(--pad);
 }
 
 .content:focus {
   outline: none;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.4rem var(--pad);
+  border-top: 1px solid var(--line);
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.repo {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-height: 1.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.repo:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .skip {
