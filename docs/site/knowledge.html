@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knowledge base: fctry docs</title>
+    <meta
+      name="description"
+      content="The optional knowledge base of fctry: Markdown entries per project and shared, which agents search before they plan and fill while they work."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html" aria-current="page">Knowledge base</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#does">What it does</a></li>
+          <li><a href="#on">Turn it on</a></li>
+          <li><a href="#spaces">Spaces</a></li>
+          <li><a href="#files">Entries are files</a></li>
+          <li><a href="#agents">What agents do with it</a></li>
+          <li><a href="#command">/fctry:knowledge</a></li>
+          <li><a href="#search">Search</a></li>
+          <li><a href="#page">The Knowledge page</a></li>
+          <li><a href="#limits">Limits</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Knowledge base</h1>
+          <p class="doc__lead">
+            The plugin <code>knowledge</code> keeps what agents learn while they work, what you tell
+            them to remember and the documents you hand them, as Markdown files on your machine.
+            Agents search it before they plan and record into it while they work.
+          </p>
+        </header>
+
+        <section class="dsec" id="does" aria-labelledby="does-title">
+          <h2 id="does-title">What it does</h2>
+          <p>
+            An agent starts every task without memory. What an earlier task found out, why a
+            decision was taken, how the project is deployed: unless it stands in the code, the next
+            agent asks you again or guesses. The knowledge base is the place for it.
+          </p>
+          <ul class="rests">
+            <li>
+              Agents look things up with a search over every entry, limited to a project and the
+              shared spaces when they work on one.
+            </li>
+            <li>
+              Agents record what a later task needs and cannot read from the code: decisions with
+              their reason, conventions, how to run and deploy, pitfalls.
+            </li>
+            <li>
+              You hand it documents: a file, a link or a text, which an agent cuts into entries.
+            </li>
+            <li>
+              Knowledge has a place: one space per project, and shared spaces about you, your
+              organisation, projects without a repository and other topics.
+            </li>
+            <li>
+              Every entry is a Markdown file you can read, edit, move and put under git. Nothing
+              leaves your machine.
+            </li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="on" aria-labelledby="on-title">
+          <h2 id="on-title">Turn it on</h2>
+          <p>
+            The knowledge base ships with fctry and is optional. It waits in
+            <code>needs_approval</code> until you approve it, on the Plugins page or in the
+            terminal. See <a href="plugins.html#trust">Approval</a>.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry plugin approve knowledge
+<span class="prompt">$ </span>fctry skills install --harness claude</code></pre>
+          <p>
+            The second command writes the entry skills again, now with
+            <code>/fctry:knowledge</code>; <code>agents</code> is the other harness. From then on
+            the sidebar shows the Knowledge page, the agents have the
+            <code>knowledge_*</code> tools, and every task brief says that the knowledge base
+            exists. The tools reach agents that connect to the daemon over HTTP, which is what
+            <code>fctry setup</code> configures; the stdio server <code>fctry mcp</code> carries the
+            tools of the core registry only. Disable the plugin and the page, the tools and the note
+            are gone again; the files stay.
+          </p>
+        </section>
+
+        <section class="dsec" id="spaces" aria-labelledby="spaces-title">
+          <h2 id="spaces-title">Spaces</h2>
+          <p>
+            Every entry lies in a space. Inside a space, folders group entries, up to four levels
+            deep.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Space</th>
+                  <th scope="col">What belongs there</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>repository</code></td>
+                  <td data-label="Space"><code>projects/&lt;project id&gt;</code></td>
+                  <td data-label="What belongs there">
+                    What is known about one fctry project. Every project has its space without
+                    anyone creating it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>user</code></td>
+                  <td data-label="Space"><code>shared/me</code>, About me</td>
+                  <td data-label="What belongs there">
+                    Who you are, how you work and what you prefer.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>organisation</code></td>
+                  <td data-label="Space"><code>shared/organisation</code>, Organisation</td>
+                  <td data-label="What belongs there">
+                    The company or team: products, people, conventions and tools.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>project</code></td>
+                  <td data-label="Space"><code>shared/&lt;id&gt;</code>, created when needed</td>
+                  <td data-label="What belongs there">
+                    A project that has no repository in fctry: a pitch, a move, a client.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>topic</code></td>
+                  <td data-label="Space"><code>shared/&lt;id&gt;</code>, created when needed</td>
+                  <td data-label="What belongs there">Anything else.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            <code>shared/me</code> and <code>shared/organisation</code> exist from the start. You
+            and your agents create further shared spaces. A project you remove from fctry keeps its
+            space: it is marked not registered and can still be read and searched, and nothing new
+            is added to it.
+          </p>
+        </section>
+
+        <section class="dsec" id="files" aria-labelledby="files-title">
+          <h2 id="files-title">Entries are files</h2>
+          <p>
+            The entries lie under <code>~/.fctry/knowledge/</code>. The id of an entry is its path
+            without <code>.md</code>, for example
+            <code>projects/aletha/deploy/deploy-with-coolify</code>. A new title does not change it.
+          </p>
+          <pre class="term-block"><code>~/.fctry/knowledge/
+  projects/
+    aletha/
+      why-sqlite-and-not-postgres.md
+      deploy/
+        deploy-with-coolify.md
+  shared/
+    me/
+      space.json
+      editor.md
+    organisation/
+      space.json</code></pre>
+          <p>
+            An entry is Markdown under a short head with the title, the tags, where it comes from,
+            when it was created and changed, and by whom:
+          </p>
+          <pre class="term-block"><code>---
+title: "Deploy with Coolify"
+tags: [deploy, coolify]
+source: "task:B-12"
+created: 2026-12-10T12:17:35.102Z
+updated: 2026-12-10T12:17:35.102Z
+by: agent
+---
+
+We deploy through Coolify on Hetzner. Merging to `main` builds the image.</code></pre>
+          <p>
+            The files are the truth; the search index is built from them in memory. So you can work
+            on them with any editor: a file you change, add, move or delete shows with the next
+            search. A file without a head counts too: its title is its first heading, else its file
+            name. Lines of the head that fctry does not write stay as they are. Files and folders
+            whose name starts with a dot are left out, and so are symlinks. To share the knowledge
+            with a team, put <code>~/.fctry/knowledge</code> under git.
+          </p>
+        </section>
+
+        <section class="dsec" id="agents" aria-labelledby="agents-title">
+          <h2 id="agents-title">What agents do with it</h2>
+          <p>
+            An agent learns in three places that the knowledge base exists, and only while the
+            plugin is enabled: the descriptions of its tools, the skills, and a note in the brief of
+            every task it starts or continues. The note names the project's space with the number of
+            entries in it and in the shared spaces. It tells a worker to search before it plans or
+            changes anything and to record what a later task needs; a reviewer is told to search for
+            the conventions and decisions the change must follow.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>knowledge_search</code></td>
+                  <td data-label="What it does">
+                    Finds entries by key words, in one project and the shared spaces
+                    (<code>project</code>), in one space (<code>space</code>) or everywhere. Returns
+                    the best entries with a snippet.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_get</code></td>
+                  <td data-label="What it does">Reads one entry in full by its id.</td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_spaces</code></td>
+                  <td data-label="What it does">
+                    Shows the spaces with their folders and entry counts.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_list</code></td>
+                  <td data-label="What it does">
+                    Lists the entries of a space or folder, newest change first.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_add</code></td>
+                  <td data-label="What it does">
+                    Records a new entry: <code>space</code>, <code>title</code>, <code>body</code>,
+                    and optionally <code>folder</code>, <code>tags</code> and <code>source</code>.
+                    An entry of that name in that place is refused, so nothing is overwritten.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_update</code></td>
+                  <td data-label="What it does">
+                    Replaces the title, body, tags or source of an entry, or appends to its body.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>knowledge_space</code></td>
+                  <td data-label="What it does">
+                    Creates a shared space or changes its title, kind or description.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Agents add and change entries directly; no approval stands between. Only a human deletes
+            an entry or removes a space. Two skills tell an agent how to work with the base:
+            <code>skill://knowledge/lookup/SKILL.md</code> for finding things, and
+            <code>skill://knowledge/ingest/SKILL.md</code> for recording. The second one also says
+            what never to record: secrets, what the code or the git log already says, and state that
+            ends with the task.
+          </p>
+        </section>
+
+        <section class="dsec" id="command" aria-labelledby="command-title">
+          <h2 id="command-title">/fctry:knowledge</h2>
+          <p>
+            The entry skill of the plugin. In your agent it runs as
+            <code>/fctry:knowledge</code>; hosts that show MCP prompts as slash commands offer it as
+            the prompt <code>knowledge</code>. Without a sub-command it takes its arguments as a
+            question and searches.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Sub-command</th>
+                  <th scope="col">What the agent does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>search &lt;words&gt;</code></td>
+                  <td data-label="What the agent does">
+                    Searches, reads the hits in full and answers with the ids of the entries it
+                    relied on.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>ingest &lt;file, link or text&gt;</code></td>
+                  <td data-label="What the agent does">
+                    Reads the file or fetches the link with its own tools, picks the space, checks
+                    for an entry that exists already, and cuts the content into entries: one topic
+                    each, a long document as one entry per section in a folder of its own. Each
+                    entry gets a title, tags and its source.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>show</code></td>
+                  <td data-label="What the agent does">
+                    Prints the spaces with their folders and counts.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>list &lt;space&gt; [folder]</code></td>
+                  <td data-label="What the agent does">Lists the entries of a space or folder.</td>
+                </tr>
+                <tr>
+                  <td><code>get &lt;id&gt;</code></td>
+                  <td data-label="What the agent does">Shows one entry.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <pre class="term-block"><code>/fctry:knowledge ingest docs/architecture.md
+/fctry:knowledge ingest https://example.com/handbook/vacation
+/fctry:knowledge how do we deploy aletha?</code></pre>
+          <p>
+            The knowledge base stores text. A PDF or an Office file goes in through an agent that
+            converts it to text first.
+          </p>
+        </section>
+
+        <section class="dsec" id="search" aria-labelledby="search-title">
+          <h2 id="search-title">Search</h2>
+          <p>
+            The search is a full-text search on your machine. It needs no model and no network, and
+            it finds words, not meanings: two to four key words work better than a sentence.
+          </p>
+          <ul class="rests">
+            <li>Every word must occur in the entry: in its title, its tags or its body.</li>
+            <li>
+              A word also matches the beginning of a longer one: <code>deploy</code> finds
+              <code>deployment</code>.
+            </li>
+            <li>Accents and case do not count: <code>uber</code> finds <code>über</code>.</li>
+            <li>
+              A hit in the title weighs more than one in the tags, and that more than the body.
+            </li>
+            <li>
+              When no entry holds every word, the entries that hold at least one are returned, and
+              the result says so with <code>matched: "any"</code>.
+            </li>
+          </ul>
+          <p>Every command of the plugin also answers over HTTP:</p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>curl -d '{"query":"helix"}' http://127.0.0.1:4780/api/rpc/knowledge.search
+<span class="out">{"ok":true,"result":{"query":"helix","matched":"all","results":[{"id":"shared/me/editor","space":"shared/me","title":"Editor","tags":[],"updated":"2026-12-10T12:17:34.967Z","snippet":"Ich nutze Helix.","marks":[[10,15]]}]}}</span></code></pre>
+          <p>
+            <code>marks</code> are the character ranges of the snippet that matched. The Knowledge
+            page shows them in bold.
+          </p>
+        </section>
+
+        <section class="dsec" id="page" aria-labelledby="page-title">
+          <h2 id="page-title">The Knowledge page</h2>
+          <p>
+            The sidebar of the web UI shows Knowledge while the plugin is enabled. The page works on
+            the same files as the agents:
+          </p>
+          <ul class="rests">
+            <li>
+              The first line is the search. With a project chosen in the sidebar it stays in that
+              project and the shared spaces, unless you untick the box above the hits.
+            </li>
+            <li>
+              Beside it stands the structure: the projects, You, Organisation, Other projects and
+              Topics, each space with its folders and the number of entries.
+            </li>
+            <li>
+              An entry opens with its Markdown rendered, its tags, its source and who changed it.
+            </li>
+            <li>
+              Add entry writes a new one. Fill from a text file takes the body, the title and the
+              source from a Markdown or text file.
+            </li>
+            <li>Edit entry changes one. Delete entry asks first and then removes the file.</li>
+            <li>
+              New shared space creates a space; a shared space can be edited, and removed once it is
+              empty.
+            </li>
+          </ul>
+          <p>Copy path gives you the directory of the files, to open it in your editor.</p>
+        </section>
+
+        <section class="dsec" id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">Limits</h2>
+          <ul class="rests">
+            <li>
+              A title has up to 160 characters, a body up to 100,000, an entry up to 8 tags. Tags
+              and folders are lowercase words with dashes.
+            </li>
+            <li>
+              There is no command to move or rename an entry. Move the file: the id follows the
+              path.
+            </li>
+            <li>
+              The knowledge of every project lies in <code>~/.fctry/knowledge</code>, not in the
+              repository, so every worktree and every task sees the same entries at once.
+            </li>
+            <li>
+              An entry skill written to an agent stays there when the plugin is disabled. It then
+              tells the agent to send you to the Plugins page.
+            </li>
+          </ul>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="github.html"><span>Previous</span> GitHub connector</a>
+          <a href="files.html"><span>Next</span> Files and settings</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub connector: fctry docs</title>
+    <meta
+      name="description"
+      content="The optional GitHub connector of fctry: review requests and Dependabot pull requests become tasks, with CI steps on the card and Approve and merge on request."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="github.html" aria-current="page">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#on">Turn it on</a></li>
+          <li><a href="#intake">What comes in</a></li>
+          <li><a href="#token">The token</a></li>
+          <li><a href="#merge">Approve and merge</a></li>
+          <li><a href="#sync">Syncing</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>GitHub connector</h1>
+          <p class="doc__lead">
+            The plugin <code>github</code> reads the GitHub API with a personal access token. A pull
+            request that waits for your review becomes a Review task, a Dependabot pull request a
+            Maintain task that shows its CI steps.
+          </p>
+        </header>
+
+        <section class="dsec" id="on" aria-labelledby="on-title">
+          <h2 id="on-title">Turn it on</h2>
+          <p>
+            The connector ships with fctry and is optional. It waits in
+            <code>needs_approval</code> until you approve it, on the Plugins page or in the
+            terminal. See <a href="plugins.html#trust">Approval</a>.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry plugin approve github</code></pre>
+          <p>
+            Once it is enabled, the sidebar shows the GitHub page. Save a
+            <a href="#token">token</a> there. The connector then reads every project whose remote
+            <code>origin</code> is a github.com repository. It reads only, unless you switch on
+            <a href="#merge">Approve and merge</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="intake" aria-labelledby="intake-title">
+          <h2 id="intake-title">What comes in</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">What it reads</th>
+                  <th scope="col">What it creates</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    Open pull requests that request a review from the owner of the token. Drafts and
+                    requests to a team are left out.
+                  </td>
+                  <td data-label="What it creates">
+                    A Review task with the pull request as its input.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Open pull requests of Dependabot.</td>
+                  <td data-label="What it creates">
+                    A Maintain task with the update (ecosystem, package, versions, semver step). Its
+                    card shows the CI steps, merge conflicts and how far the pull request is behind
+                    its base.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A pull request comes in once: a task you cancel is not created again while its pull
+            request is open. Every sync updates the open Maintain tasks: one lamp per CI step with
+            the failing and pending steps named, <code>Merge conflicts</code>, and
+            <code>Stale: 3 commits behind its base</code> when the base moved on. The task page
+            lists every CI step with its state and a link to its run, and shows the description of
+            the pull request with its release notes and commits. When a Dependabot pull request is
+            merged on GitHub, its task moves to Merged; a closed one is reported as closed. A Review
+            task whose pull request was merged or closed gets a note.
+          </p>
+        </section>
+
+        <section class="dsec" id="token" aria-labelledby="token-title">
+          <h2 id="token-title">The token</h2>
+          <p>
+            Save the token on the GitHub page. A fine-grained token needs the repository permissions
+            Pull requests, Checks, Commit statuses and Contents, each read-only; a classic token
+            needs the <code>repo</code> scope. Without the web UI:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>curl -d '{"token":"github_pat_…"}' http://127.0.0.1:4780/api/rpc/github.connect</code></pre>
+          <p>
+            The token lies in plain text in <code>~/.fctry/fctry.db</code> and is sent to
+            <code>api.github.com</code> only. No command returns it, and only a human can save or
+            delete it. Disconnect on the GitHub page deletes it, and so does
+            <code>fctry plugin remove github</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="merge" aria-labelledby="merge-title">
+          <h2 id="merge-title">Approve and merge</h2>
+          <p>
+            Off by default. Switched on on the GitHub page, Maintain cards in Inbox and Ready offer
+            Approve and merge via API: after a confirmation the connector approves the pull request
+            and merges it with the chosen method (squash, merge commit or rebase), and the task
+            moves to Merged. Only a human can switch it on and run it. It is refused, with the
+            reason, while the pull request has merge conflicts or its CI is failing or still
+            running. The token then needs write access: the repository permissions Pull requests and
+            Contents for a fine-grained token, the <code>repo</code> scope for a classic one.
+          </p>
+        </section>
+
+        <section class="dsec" id="sync" aria-labelledby="sync-title">
+          <h2 id="sync-title">Syncing</h2>
+          <p>
+            The connector syncs every 15 minutes; the GitHub page sets the interval (0 turns the
+            automatic sync off), chooses which of the two kinds come in, and has Sync now. An agent
+            syncs with the MCP tool <code>github_sync</code> and reads the state with
+            <code>github_status</code>. A sync that fails, for example because the token expired or
+            cannot read a repository, is recorded as an error once and shown on the GitHub page.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="plugins.html"><span>Previous</span> Plugins</a>
+          <a href="knowledge.html"><span>Next</span> Knowledge base</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

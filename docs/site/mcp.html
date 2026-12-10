@@ -55,7 +55,13 @@
           <ul>
             <li><a href="cli.html">CLI</a></li>
             <li><a href="mcp.html" aria-current="page">MCP and skills</a></li>
-            <li><a href="plugins.html">Plugins</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+              </ul>
+            </li>
             <li><a href="files.html">Files and settings</a></li>
             <li><a href="glossary.html">Glossary</a></li>
           </ul>
@@ -385,7 +391,10 @@
             <code>pause</code>, <code>continue</code>, <code>plugins</code>,
             <code>projects</code> and <code>intake</code>. Each prompt takes one optional argument,
             <code>args</code>. Its text is the body of the skill, followed by the line
-            <code>Arguments: &lt;args&gt;</code>.
+            <code>Arguments: &lt;args&gt;</code>. An enabled plugin whose manifest has
+            <code>entrySkill</code> adds one more prompt under its id, such as
+            <code>knowledge</code> of the <a href="knowledge.html">knowledge base</a>, and
+            <code>fctry skills install</code> writes that skill beside the six.
           </p>
         </section>
 

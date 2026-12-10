@@ -1436,6 +1436,11 @@ h1 span {
   font-weight: 700;
 }
 
+/* A page below another one: a plugin shipped with fctry, under Plugins. */
+.side ul ul a {
+  padding-left: 1.75rem;
+}
+
 .side code {
   background: none;
   padding: 0;

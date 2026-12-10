@@ -142,7 +142,7 @@ fctry plugin approve github   # or Approve and enable on the Plugins page
 ```
 
 Then save the token on the GitHub page of the web UI. See
-[The GitHub connector](https://alxbiermann.github.io/fctry/plugins.html#github).
+[The GitHub connector](https://alxbiermann.github.io/fctry/github.html).
 
 ## Knowledge base
 
@@ -159,7 +159,8 @@ fctry skills install --harness claude    # again, to get /fctry:knowledge in you
 ```
 
 Then `/fctry:knowledge ingest <file, link or text>` puts a document in, and
-`/fctry:knowledge <question>` looks something up.
+`/fctry:knowledge <question>` looks something up. See
+[The knowledge base](https://alxbiermann.github.io/fctry/knowledge.html).
 
 ## From a checkout
 
