@@ -14,6 +14,7 @@ export const Route = createFileRoute("/projects")({
 
 function ProjectsRoute() {
   const projects = useQuery(rpcQuery("project.list", {}));
+  const settings = useQuery(rpcQuery("settings.get", {}));
   const configs = useQueries({
     queries: (projects.data ?? []).map((project) =>
       rpcQuery("gate.config", { project: project.id }),
@@ -24,22 +25,35 @@ function ProjectsRoute() {
     const config = configs[index]?.data;
     if (config !== undefined) gateConfigs[project.id] = config;
   });
-  const action = useAction([["project.list"], ["gate.config"], ["dashboard.get"]]);
+  const action = useAction([
+    ["project.list"],
+    ["gate.config"],
+    ["dashboard.get"],
+    ["settings.get"],
+  ]);
   return (
     <Loaded query={projects}>
       {(data) => (
-        <ProjectsPage
-          projects={data}
-          gateConfigs={gateConfigs}
-          onAdd={({ path, name }) =>
-            action.runAsync(() =>
-              rpc("project.add", name === undefined ? { path } : { path, name }),
-            )
-          }
-          onSettingsChange={(id, settings) =>
-            action.runAsync(() => rpc("project.update", { id, settings }))
-          }
-        />
+        <Loaded query={settings}>
+          {(view) => (
+            <ProjectsPage
+              projects={data}
+              gateConfigs={gateConfigs}
+              defaults={view.config.projectDefaults}
+              onDefaultsChange={(patch) =>
+                action.runAsync(() => rpc("settings.set", { projectDefaults: patch }))
+              }
+              onAdd={({ path, name }) =>
+                action.runAsync(() =>
+                  rpc("project.add", name === undefined ? { path } : { path, name }),
+                )
+              }
+              onSettingsChange={(id, settings) =>
+                action.runAsync(() => rpc("project.update", { id, settings }))
+              }
+            />
+          )}
+        </Loaded>
       )}
     </Loaded>
   );

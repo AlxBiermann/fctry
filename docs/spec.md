@@ -195,6 +195,7 @@ flowchart LR
 - Do not add TanStack server functions: the UI calls `/api/rpc` through a typed client, so every surface shares one validation path.
 - The engine is created once per process and stored on `globalThis.__fctryEngine` so Vite HMR in dev does not create a second store.
 - Home directory `~/.fctry` (override with env `FCTRY_HOME`): `config.json`, `fctry.db`, `artifacts/<taskId>/<sha256>.<ext>`, `transcripts/<taskId>/<proofId>.txt`, `plugins/<id>/`, `harness/`, `run/daemon.json`, `run/skills/`, `logs/daemon.log`.
+- `config.json` keys, each taking its default when missing: `port` (`4780`), `herdr: {enabled (false), client ("herdr")}`, `launchers` (the three defaults below), `projectDefaults` (the shape and defaults of `projects.settings_json`: the settings `project.add` gives a new project; a change applies to projects added afterwards only).
 - Per repository: `<repo>/.fctry/gate.json` and `<repo>/.fctry/plugins/<id>/`.
 - The daemon binds `127.0.0.1` only, default port `4780`. Every `/api/*` and `/mcp` request with an `Origin` header whose host is not `127.0.0.1:<port>` or `localhost:<port>` is answered 403, and a `Host` header other than those two is answered 403.
 
@@ -343,7 +344,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 
 | Group | Commands (`*` = not exposed as MCP tool) |
 | --- | --- |
-| project | `project.list`, `project.add {path, id?, name?, defaultBranch?, harness?}`, `project.get`, `project.update*`, `project.remove` (refused with `conflict` and `Project has <n> open tasks. Cancel them first.` while it has tasks with status `active`, `paused` or `needs_human`; otherwise deletes the project's rows and never touches the repository) |
+| project | `project.list`, `project.add {path, id?, name?, defaultBranch?, harness?}` (settings from `config.json` `projectDefaults`), `project.get`, `project.update*`, `project.remove` (refused with `conflict` and `Project has <n> open tasks. Cancel them first.` while it has tasks with status `active`, `paused` or `needs_human`; otherwise deletes the project's rows and never touches the repository) |
 | task | `task.create {project, process?, kind?, title, ticket?, spec?, input?, priority?}`, `task.import {project, tasks: [...]}`, `task.list {project?, kind?, process?, stage?, status?}`, `task.get`, `task.start`, `task.advance`, `task.pause`, `task.continue`, `task.wait`, `task.update {id, title?, priority?, ticket?, input?, worktree?: {path?, branch?, baseRef?}}`, `task.note {id, text}`, `task.resolve*`, `task.cancel*` |
 | spec | `spec.get`, `spec.set {id, markdown, criteriaChanged?}`, `spec.freeze`, `decision.add {id, kind: "decision"\|"term"\|"adr", question?, answer, ref?}`, `decision.list` |
 | gate | `gate.run {id}`, `gate.get {id, run?, wait?}`, `gate.config* {project}` |
@@ -357,7 +358,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 | improve | `correction.add {project?, task?, class?, source, note}`, `correction.list`, `correction.classify {id, class}`, `correction.report`, `correction.rule {class, rule}`, `error.report {task?, message, detail?}`, `error.list*`, `error.resolve*` |
 | view | `dashboard.get*`, `board.get* {area, project?, process?}`, `stats.get {project?, days?}` |
 | herdr | `herdr.status*`, `herdr.launch* {id, launcher?}`, `herdr.focus* {id}` |
-| settings | `settings.get*`, `settings.set*` |
+| settings | `settings.get*`, `settings.set* {port?, herdr?: {enabled?, client?}, launchers?, projectDefaults?: {worktrees?, autoLaunch?: {reviewer?, worker?}}}` (a key left out keeps its value) |
 
 - A task's `process` defaults from `kind`: the first enabled process of that kind for the project (`core/*` first).
 - `ticket`: `{source, url?, externalId?, title, body, labels?: string[]}`; `source` is free text such as `github:owner/repo#12`, `linear:ABC-1` or `manual`. `task.create` and `task.import` skip a ticket whose `(project, source, externalId)` already exists on a non-cancelled task and return it as `{id, existed: true}`, so intake scripts are idempotent.
@@ -522,7 +523,7 @@ Views:
 - Stats: tables per section, capped at 52rem, with 60px-wide plain bar cells for rates (bar in `--text`, never green or red); a period selector (7, 30, 90 days); the project comes from the sidebar switcher. Processes are named by title, by id in mono when they have none; in `Time per stage` the process is shown once per group.
 - Corrections (`/corrections`; named so because `Improve` is the process on the Maintain board): section `Classes` (class, occurrences, rule or `no enforcer`, linked improve task; classes without a rule first), section `Unclassified` (one row per correction: source with the task id linked when its area follows from the id prefix, date, note, and on the right a class input under a `Class` column heading with existing classes as suggestions, `Classify`, `Dismiss`; stacked below 900px), section `Errors` (time, source, message, expandable detail, `Mark resolved`).
 - Plugins: table name, id, scope, version, state (`enabled`, `disabled`, `needs approval`, `error: <message>`); detail page with manifest summary (processes and skills as plain lists, patches, actions, hooks, code files with sha256, every other file in a closed disclosure `n other files`), `Approve and enable` / `Enable plugin` / `Disable plugin` / `Reload`.
-- Projects: table name, id, path, default branch, harness, task counts; `Add project` form (path, optional name); per project the settings and the gate checks read from its `gate.json` (the file named relative to the repository, the `Fix` column in the text face), or `No .fctry/gate.json in this repository.` with the example file.
+- Projects: `Add project` form (path, optional name); a list of projects, one row each with name, id, path, default branch, harness and task counts, aligned in columns like a table and stacked on a narrow screen; each row has a `Show options` button that opens a panel under the row with the project's three settings and the gate checks read from its `gate.json` (the file named relative to the repository, the `Fix` column in the text face), or `No .fctry/gate.json in this repository.` with the example file; rows start closed and several can be open. Under the list `Default project settings`: the same three settings for `config.projectDefaults`, which new projects start with; projects already added keep their own. Every setting saves when it changes.
 - Settings: port (read-only, with the `fctry up --port` hint), herdr toggle and status, launchers editor (`Save launchers` is disabled until something changed, with `Unsaved changes.` beside it), skill install commands, MCP config snippets with copy buttons. The theme is set with the toggle in the sidebar only.
 - Every page has its own document title, `<View> – fctry`; the task page `<task id> <task title> – fctry`. An unknown address shows `Page not found` inside the shell with a link to Home.
 

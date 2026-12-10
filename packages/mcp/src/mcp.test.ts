@@ -59,7 +59,12 @@ describe("fctry MCP server over stdio", () => {
       answer(res, 200, {
         ok: true,
         result: {
-          config: { port: 4780, herdr: { enabled: false, client: "herdr" }, launchers: [] },
+          config: {
+            port: 4780,
+            herdr: { enabled: false, client: "herdr" },
+            launchers: [],
+            projectDefaults: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+          },
           home,
           version: "9.9.9",
           skillsRoot,

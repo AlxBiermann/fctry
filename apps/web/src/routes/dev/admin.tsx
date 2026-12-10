@@ -1,5 +1,12 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import type { Launcher, ProjectSummary, SettingsView, Stats } from "@fctry/core";
+import type {
+  Launcher,
+  ProjectSettings,
+  ProjectSettingsPatch,
+  ProjectSummary,
+  SettingsView,
+  Stats,
+} from "@fctry/core";
 import { useState } from "react";
 import { Field, Select } from "../../components/index.ts";
 import { ImprovePage } from "../../features/improve/ImprovePage.tsx";
@@ -23,6 +30,7 @@ import { SettingsPage } from "../../features/settings/SettingsPage.tsx";
 import { noHerdrSettingsFixture, settingsFixture } from "../../features/settings/fixtures.ts";
 import { StatsPage } from "../../features/stats/StatsPage.tsx";
 import { emptyStatsFixture, statsFixture } from "../../features/stats/fixtures.ts";
+import { stressOf, stressed, type Stress } from "./-stress.ts";
 
 const PAGES = [
   { id: "stats", title: "Stats" },
@@ -47,8 +55,10 @@ function isPage(value: unknown): value is PageId {
 
 // Development only: the admin views from fixtures, for design review.
 export const Route = createFileRoute("/dev/admin")({
-  validateSearch: (search: Record<string, unknown>): { page?: PageId } =>
-    isPage(search.page) ? { page: search.page } : {},
+  validateSearch: (search: Record<string, unknown>): { page?: PageId; stress?: Stress } => ({
+    ...(isPage(search.page) ? { page: search.page } : {}),
+    ...stressOf(search),
+  }),
   beforeLoad: () => {
     if (!import.meta.env.DEV) notFound({ throw: true });
   },
@@ -64,7 +74,7 @@ function pause(): Promise<void> {
 }
 
 function Admin() {
-  const { page = "stats" } = Route.useSearch();
+  const { page = "stats", stress } = Route.useSearch();
   const navigate = useNavigate({ from: "/dev/admin" });
   return (
     <div style={{ display: "grid", gap: "2rem" }}>
@@ -76,7 +86,9 @@ function Admin() {
               value={page}
               onChange={(event) => {
                 const value = event.currentTarget.value;
-                if (isPage(value)) void navigate({ search: { page: value } });
+                if (isPage(value)) {
+                  void navigate({ search: { page: value, ...(stress ? { stress } : {}) } });
+                }
               }}
             >
               {PAGES.map((option) => (
@@ -88,19 +100,19 @@ function Admin() {
           )}
         </Field>
       </div>
-      <AdminView key={page} page={page} />
+      <AdminView key={`${page} ${stress ?? ""}`} page={page} stress={stress} />
     </div>
   );
 }
 
-function AdminView({ page }: { page: PageId }) {
+function AdminView({ page, stress }: { page: PageId; stress: Stress | undefined }) {
   switch (page) {
     case "stats":
-      return <StatsDemo initial={statsFixture} />;
+      return <StatsDemo initial={stressed(statsFixture, stress)} />;
     case "stats-empty":
       return <StatsDemo initial={emptyStatsFixture} />;
     case "improve":
-      return <ImproveDemo />;
+      return <ImproveDemo stress={stress} />;
     case "improve-empty":
       return (
         <ImprovePage
@@ -112,17 +124,19 @@ function AdminView({ page }: { page: PageId }) {
         />
       );
     case "plugins":
-      return <PluginsPage plugins={pluginListFixture} pluginHref={pluginHref} />;
+      return <PluginsPage plugins={stressed(pluginListFixture, stress)} pluginHref={pluginHref} />;
     case "plugin-approval":
-      return <PluginDetailPage plugin={dependabotPluginFixture} onAction={pause} />;
+      return (
+        <PluginDetailPage plugin={stressed(dependabotPluginFixture, stress)} onAction={pause} />
+      );
     case "plugin-core":
-      return <PluginDetailPage plugin={corePluginFixture} onAction={pause} />;
+      return <PluginDetailPage plugin={stressed(corePluginFixture, stress)} onAction={pause} />;
     case "plugin-disabled":
-      return <PluginDetailPage plugin={docsPluginFixture} onAction={pause} />;
+      return <PluginDetailPage plugin={stressed(docsPluginFixture, stress)} onAction={pause} />;
     case "plugin-error":
       return (
         <PluginDetailPage
-          plugin={brokenPluginFixture}
+          plugin={stressed(brokenPluginFixture, stress)}
           onAction={() =>
             Promise.reject(
               new Error("plugin_error: views.0.element: must start with fctry-release-notes-"),
@@ -131,13 +145,13 @@ function AdminView({ page }: { page: PageId }) {
         />
       );
     case "projects":
-      return <ProjectsDemo initial={projectsFixture} />;
+      return <ProjectsDemo initial={stressed(projectsFixture, stress)} stress={stress} />;
     case "projects-empty":
-      return <ProjectsDemo initial={[]} />;
+      return <ProjectsDemo initial={[]} stress={stress} />;
     case "settings":
-      return <SettingsDemo initial={settingsFixture} />;
+      return <SettingsDemo initial={stressed(settingsFixture, stress)} />;
     case "settings-no-herdr":
-      return <SettingsDemo initial={noHerdrSettingsFixture} />;
+      return <SettingsDemo initial={stressed(noHerdrSettingsFixture, stress)} />;
   }
 }
 
@@ -163,12 +177,12 @@ function StatsDemo({ initial }: { initial: Stats }) {
   );
 }
 
-function ImproveDemo() {
-  const [unclassified, setUnclassified] = useState(unclassifiedFixture);
-  const [errors, setErrors] = useState(errorsFixture);
+function ImproveDemo({ stress }: { stress: Stress | undefined }) {
+  const [unclassified, setUnclassified] = useState(() => stressed(unclassifiedFixture, stress));
+  const [errors, setErrors] = useState(() => stressed(errorsFixture, stress));
   return (
     <ImprovePage
-      report={correctionReportFixture}
+      report={stressed(correctionReportFixture, stress)}
       unclassified={unclassified}
       errors={errors}
       onClassify={async (id) => {
@@ -187,12 +201,24 @@ function ImproveDemo() {
   );
 }
 
-function ProjectsDemo({ initial }: { initial: ProjectSummary[] }) {
+function ProjectsDemo({
+  initial,
+  stress,
+}: {
+  initial: ProjectSummary[];
+  stress: Stress | undefined;
+}) {
   const [projects, setProjects] = useState(initial);
+  const [defaults, setDefaults] = useState(settingsFixture.config.projectDefaults);
   return (
     <ProjectsPage
       projects={projects}
-      gateConfigs={gateConfigsFixture}
+      defaults={defaults}
+      onDefaultsChange={async (patch) => {
+        await pause();
+        setDefaults((current) => mergeSettings(current, patch));
+      }}
+      gateConfigs={stressed(gateConfigsFixture, stress)}
       onAdd={async ({ path, name }) => {
         await pause();
         if (!path.startsWith("/")) throw new Error("invalid_input: path: must be an absolute path");
@@ -205,7 +231,7 @@ function ProjectsDemo({ initial }: { initial: ProjectSummary[] }) {
             repoPath: path,
             defaultBranch: "main",
             harness: "claude",
-            settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+            settings: defaults,
             createdAt: new Date().toISOString(),
             taskCounts: { active: 0, paused: 0, needs_human: 0, done: 0, cancelled: 0 },
           },
@@ -215,23 +241,23 @@ function ProjectsDemo({ initial }: { initial: ProjectSummary[] }) {
         await pause();
         setProjects((rows) =>
           rows.map((row) =>
-            row.id === id
-              ? {
-                  ...row,
-                  settings: {
-                    worktrees: patch.worktrees ?? row.settings.worktrees,
-                    autoLaunch: {
-                      reviewer: patch.autoLaunch?.reviewer ?? row.settings.autoLaunch.reviewer,
-                      worker: patch.autoLaunch?.worker ?? row.settings.autoLaunch.worker,
-                    },
-                  },
-                }
-              : row,
+            row.id === id ? { ...row, settings: mergeSettings(row.settings, patch) } : row,
           ),
         );
       }}
     />
   );
+}
+
+/** Settings with a patch applied: values the patch leaves out keep their value. */
+function mergeSettings(settings: ProjectSettings, patch: ProjectSettingsPatch): ProjectSettings {
+  return {
+    worktrees: patch.worktrees ?? settings.worktrees,
+    autoLaunch: {
+      reviewer: patch.autoLaunch?.reviewer ?? settings.autoLaunch.reviewer,
+      worker: patch.autoLaunch?.worker ?? settings.autoLaunch.worker,
+    },
+  };
 }
 
 function SettingsDemo({ initial }: { initial: SettingsView }) {

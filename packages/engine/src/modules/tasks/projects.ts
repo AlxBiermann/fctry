@@ -12,6 +12,7 @@ import type { Project, ProjectSummary, StatusCounts } from "@fctry/core";
 import { getProject } from "../../flow.ts";
 import { defaultBranch, topLevel } from "../../git.ts";
 import type { Engine, Handler } from "../../types.ts";
+import { readConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 
 function summary(engine: Engine, project: Project): ProjectSummary {
@@ -45,6 +46,7 @@ export const projectHandlers: [string, Handler][] = [
       throw new FctryError("invalid_input", "id: the directory name gives no id. Pass an id.");
     }
     const branch = input.defaultBranch ?? (await defaultBranch(repoPath));
+    const { projectDefaults } = await readConfig(engine.home);
     return engine.store.transaction(() => {
       const byPath = engine.store.projects.getByPath(repoPath);
       if (byPath !== null) {
@@ -59,7 +61,7 @@ export const projectHandlers: [string, Handler][] = [
         repoPath,
         defaultBranch: branch,
         harness: input.harness ?? DEFAULT_HARNESS,
-        settings: projectSettingsSchema.parse({}),
+        settings: projectDefaults,
       });
       engine.emit({
         projectId: project.id,

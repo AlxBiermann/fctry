@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { configSchema } from "./config.ts";
 import { pluginManifestSchema } from "./plugin.ts";
 import { processSchema } from "./process.ts";
 
@@ -142,5 +143,14 @@ describe("pluginManifestSchema", () => {
 
   it("refuses an unknown key", () => {
     expect(pluginManifestSchema.safeParse({ ...MANIFEST, extra: true }).success).toBe(false);
+  });
+});
+
+describe("configSchema", () => {
+  it("gives a config without projectDefaults the default project settings", () => {
+    expect(configSchema.parse({ port: 4780 }).projectDefaults).toEqual({
+      worktrees: true,
+      autoLaunch: { reviewer: true, worker: false },
+    });
   });
 });

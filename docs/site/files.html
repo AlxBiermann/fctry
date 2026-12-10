@@ -182,7 +182,7 @@
         <section class="dsec" id="config" aria-labelledby="config-title">
           <h2 id="config-title"><code>config.json</code></h2>
           <p>
-            <code>config.json</code> holds three keys. A missing key takes its default; an unknown
+            <code>config.json</code> holds four keys. A missing key takes its default; an unknown
             key is refused.
           </p>
           <div class="table-wrap">
@@ -227,6 +227,30 @@
                     <a href="plugins.html#actions">Actions, launchers and hooks</a>.
                   </td>
                 </tr>
+                <tr>
+                  <td><code>projectDefaults.worktrees</code></td>
+                  <td data-label="Default"><code>true</code></td>
+                  <td data-label="What it sets">
+                    Whether a new project gives a task its own worktree when an agent is launched
+                    for it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>projectDefaults.autoLaunch.reviewer</code></td>
+                  <td data-label="Default"><code>true</code></td>
+                  <td data-label="What it sets">
+                    Whether a new project launches a reviewer through herdr when a task enters a
+                    review stage.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>projectDefaults.autoLaunch.worker</code></td>
+                  <td data-label="Default"><code>false</code></td>
+                  <td data-label="What it sets">
+                    Whether a new project launches a worker through herdr when a task enters an
+                    agent stage and no worker is live.
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -265,6 +289,11 @@
               </tbody>
             </table>
           </div>
+          <p>
+            <code>projectDefaults</code> holds the settings <code>fctry project add</code> gives a
+            new project. A change applies to projects added afterwards only; a project added before
+            keeps its own settings.
+          </p>
           <p>
             The Settings page of the web UI changes the same keys, and so does
             <code>fctry settings set</code>.

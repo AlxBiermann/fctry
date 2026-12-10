@@ -1,7 +1,14 @@
-import type { GateConfigView, ProjectSettingsPatch, ProjectSummary, TaskStatus } from "@fctry/core";
-import { useId, useState, type SyntheticEvent } from "react";
+import type {
+  GateConfigView,
+  ProjectSettings,
+  ProjectSettingsPatch,
+  ProjectSummary,
+  TaskStatus,
+} from "@fctry/core";
+import { useId, useState, type ReactNode, type SyntheticEvent } from "react";
 import {
   Button,
+  cx,
   Field,
   Input,
   Kv,
@@ -54,15 +61,24 @@ export interface ProjectsPageProps {
   onAdd: (input: AddProjectInput) => void | Promise<void>;
   /** Runs `project.update` with a settings patch. A rejection shows its message. */
   onSettingsChange: (project: string, patch: ProjectSettingsPatch) => void | Promise<void>;
+  /** The settings a project gets when it is added: `config.projectDefaults`. */
+  defaults: ProjectSettings;
+  /** Runs `settings.set` with a `projectDefaults` patch. A rejection shows its message. */
+  onDefaultsChange: (patch: ProjectSettingsPatch) => void | Promise<void>;
   copy?: CopyText;
 }
 
-/** Projects: the table, the `Add project` form, and per project its settings and gate checks. */
+/**
+ * Projects: the `Add project` form, the list whose rows open to a project's settings and gate
+ * checks, and the settings new projects start with.
+ */
 export function ProjectsPage({
   projects,
   gateConfigs,
   onAdd,
   onSettingsChange,
+  defaults,
+  onDefaultsChange,
   copy,
 }: ProjectsPageProps) {
   const [adding, setAdding] = useState(projects.length === 0);
@@ -102,41 +118,28 @@ export function ProjectsPage({
       ) : null}
 
       <AdminSection title="All projects">
-        <Table
-          caption="Projects"
-          rows={projects}
-          rowKey={(row) => row.id}
-          empty="No project yet. Add a git repository by its path."
-          columns={[
-            { key: "name", header: "Name", cell: (row) => <strong>{row.name}</strong> },
-            { key: "id", header: "Id", machine: true, cell: (row) => row.id },
-            {
-              key: "path",
-              header: "Path",
-              machine: true,
-              cell: (row) => <span className={styles.pathCell}>{row.repoPath}</span>,
-            },
-            {
-              key: "branch",
-              header: "Default branch",
-              machine: true,
-              cell: (row) => row.defaultBranch,
-            },
-            { key: "harness", header: "Harness", cell: (row) => row.harness },
-            { key: "tasks", header: "Tasks", cell: (row) => <TaskCounts project={row} /> },
-          ]}
-        />
+        {projects.length === 0 ? (
+          <p className={styles.empty}>No project yet. Add a git repository by its path.</p>
+        ) : (
+          <ProjectList
+            projects={projects}
+            gateConfigs={gateConfigs}
+            onSettingsChange={onSettingsChange}
+            copy={copy}
+          />
+        )}
       </AdminSection>
 
-      {projects.map((project) => (
-        <ProjectSection
-          key={project.id}
-          project={project}
-          gate={gateConfigs[project.id]}
-          onSettingsChange={onSettingsChange}
-          copy={copy}
+      <AdminSection
+        title="Default project settings"
+        note="New projects start with these settings; projects already added keep their own."
+      >
+        <SettingsFields
+          label="Default project settings"
+          settings={defaults}
+          onChange={onDefaultsChange}
         />
-      ))}
+      </AdminSection>
     </AdminPage>
   );
 }
@@ -254,7 +257,45 @@ function AddProjectForm({
   );
 }
 
-function ProjectSection({
+const COLUMNS = ["Name", "Id", "Path", "Default branch", "Harness", "Tasks"] as const;
+
+/** The projects as rows that each open to the project's options below them. */
+function ProjectList({
+  projects,
+  gateConfigs,
+  onSettingsChange,
+  copy,
+}: {
+  projects: readonly ProjectSummary[];
+  gateConfigs: ProjectsPageProps["gateConfigs"];
+  onSettingsChange: ProjectsPageProps["onSettingsChange"];
+  copy: CopyText | undefined;
+}) {
+  return (
+    <div className={styles.list}>
+      {/* Each cell names its column again for assistive technology and on a narrow screen. */}
+      <div className={styles.head} aria-hidden="true">
+        {COLUMNS.map((column) => (
+          <span key={column}>{column}</span>
+        ))}
+      </div>
+      <ul className={styles.rows}>
+        {projects.map((project) => (
+          <ProjectRow
+            key={project.id}
+            project={project}
+            gate={gateConfigs[project.id]}
+            onSettingsChange={onSettingsChange}
+            copy={copy}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** One project: its facts in a row, and its settings and gate checks in a panel under it. */
+function ProjectRow({
   project,
   gate,
   onSettingsChange,
@@ -265,14 +306,98 @@ function ProjectSection({
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
   copy: CopyText | undefined;
 }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+
+  return (
+    <li className={styles.item}>
+      <div className={styles.row}>
+        <h3 className={styles.name}>{project.name}</h3>
+        <Cell label="Id" machine>
+          {project.id}
+        </Cell>
+        <Cell label="Path" machine>
+          {project.repoPath}
+        </Cell>
+        <Cell label="Default branch" machine>
+          {project.defaultBranch}
+        </Cell>
+        <Cell label="Harness">{project.harness}</Cell>
+        <Cell label="Tasks">
+          <TaskCounts project={project} />
+        </Cell>
+        <div className={styles.toggle}>
+          <TextButton
+            aria-expanded={open}
+            aria-controls={panelId}
+            aria-label={`${open ? "Hide" : "Show"} options of ${project.name}`}
+            onClick={() => {
+              setOpen(!open);
+            }}
+          >
+            {open ? "Hide options" : "Show options"}
+          </TextButton>
+        </div>
+      </div>
+      <div id={panelId} className={styles.panel} hidden={!open}>
+        {open ? (
+          <div className={styles.project}>
+            <div className={styles.settings}>
+              <h4 className={styles.subhead}>Settings</h4>
+              <p className="t-meta">The two launch settings take effect while herdr is enabled.</p>
+              <SettingsFields
+                label={`Settings of ${project.name}`}
+                settings={project.settings}
+                onChange={(patch) => onSettingsChange(project.id, patch)}
+              />
+            </div>
+            <div className={styles.gate}>
+              <h4 className={styles.subhead}>Gate checks</h4>
+              <GateChecks gate={gate} repoPath={project.repoPath} copy={copy} />
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+/** A fact of a project row, with its column name before it. */
+function Cell({
+  label,
+  machine = false,
+  children,
+}: {
+  label: string;
+  machine?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <p className={styles.cell}>
+      <span className={styles.label}>{label} </span>
+      <span className={cx(machine && "mono", styles.wrap)}>{children}</span>
+    </p>
+  );
+}
+
+/** The three settings of a project, or of new projects; each change is saved at once. */
+function SettingsFields({
+  label,
+  settings,
+  onChange,
+}: {
+  /** Names the group for assistive technology. */
+  label: string;
+  settings: ProjectSettings;
+  onChange: (patch: ProjectSettingsPatch) => void | Promise<void>;
+}) {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { settings } = project;
 
   function change(patch: ProjectSettingsPatch) {
     setBusy(true);
     setFailure(null);
-    Promise.resolve(onSettingsChange(project.id, patch))
+    Promise.resolve(onChange(patch))
       .catch((reason: unknown) => {
         setFailure(errorMessage(reason));
       })
@@ -282,44 +407,34 @@ function ProjectSection({
   }
 
   return (
-    <AdminSection title={project.name}>
-      <div className={styles.project}>
-        <div className={styles.settings}>
-          <h3 className={styles.subhead}>Settings</h3>
-          <p className="t-meta">The two launch settings take effect while herdr is enabled.</p>
-          <Checkbox
-            label="Create a worktree per task"
-            checked={settings.worktrees}
-            disabled={busy}
-            onChange={(event) => {
-              change({ worktrees: event.currentTarget.checked });
-            }}
-          />
-          <Checkbox
-            label="Launch a reviewer when a task enters review"
-            checked={settings.autoLaunch.reviewer}
-            disabled={busy}
-            onChange={(event) => {
-              change({ autoLaunch: { reviewer: event.currentTarget.checked } });
-            }}
-          />
-          <Checkbox
-            label="Launch a worker when a task returns to an agent stage"
-            hint="Otherwise a live worker only gets the continue prompt."
-            checked={settings.autoLaunch.worker}
-            disabled={busy}
-            onChange={(event) => {
-              change({ autoLaunch: { worker: event.currentTarget.checked } });
-            }}
-          />
-          <ActionError message={failure} />
-        </div>
-        <div className={styles.gate}>
-          <h3 className={styles.subhead}>Gate checks</h3>
-          <GateChecks gate={gate} repoPath={project.repoPath} copy={copy} />
-        </div>
-      </div>
-    </AdminSection>
+    <div className={styles.fields} role="group" aria-label={label}>
+      <Checkbox
+        label="Create a worktree per task"
+        checked={settings.worktrees}
+        disabled={busy}
+        onChange={(event) => {
+          change({ worktrees: event.currentTarget.checked });
+        }}
+      />
+      <Checkbox
+        label="Launch a reviewer when a task enters review"
+        checked={settings.autoLaunch.reviewer}
+        disabled={busy}
+        onChange={(event) => {
+          change({ autoLaunch: { reviewer: event.currentTarget.checked } });
+        }}
+      />
+      <Checkbox
+        label="Launch a worker when a task returns to an agent stage"
+        hint="Otherwise a live worker only gets the continue prompt."
+        checked={settings.autoLaunch.worker}
+        disabled={busy}
+        onChange={(event) => {
+          change({ autoLaunch: { worker: event.currentTarget.checked } });
+        }}
+      />
+      <ActionError message={failure} />
+    </div>
   );
 }
 

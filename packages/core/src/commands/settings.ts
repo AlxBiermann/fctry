@@ -12,7 +12,8 @@ export const settingsCommands = commandGroup(
   }),
   defineCommand({
     name: "settings.set",
-    description: "Change the port, the herdr toggle or the launchers in config.json.",
+    description:
+      "Change the port, the herdr toggle, the launchers or the settings of new projects in config.json.",
     input: settingsPatchSchema,
     output: configSchema,
     mcp: false,

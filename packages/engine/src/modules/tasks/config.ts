@@ -42,6 +42,17 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
           },
         }),
     ...(patch.launchers === undefined ? {} : { launchers: patch.launchers }),
+    ...(patch.projectDefaults === undefined
+      ? {}
+      : {
+          projectDefaults: {
+            worktrees: patch.projectDefaults.worktrees ?? current.projectDefaults.worktrees,
+            autoLaunch: {
+              ...current.projectDefaults.autoLaunch,
+              ...patch.projectDefaults.autoLaunch,
+            },
+          },
+        }),
   });
   await writeFile(configPath(home), `${JSON.stringify(next, null, 2)}\n`);
   return next;

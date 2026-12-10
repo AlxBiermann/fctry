@@ -9,7 +9,7 @@ import {
   dashboardSchema,
   taskDetailSchema,
 } from "@fctry/core";
-import type { Brief, Project, Review, Task, TaskDetail } from "@fctry/core";
+import type { Brief, Config, Project, Review, SettingsView, Task, TaskDetail } from "@fctry/core";
 import { settled } from "../../engine.ts";
 import { SPEC, fixture, gitIn } from "./test-helpers.ts";
 import type { Fixture } from "./test-helpers.ts";
@@ -92,6 +92,37 @@ describe("projects", () => {
     });
     await rejects(f.call("project.add", { path: f.repo, id: "other" }), "conflict");
     await rejects(f.call("project.add", { path: f.root }), "invalid_input");
+  });
+
+  it("gives a new project the projectDefaults of config.json", async () => {
+    await f.call<Config>("settings.set", {
+      projectDefaults: { worktrees: false, autoLaunch: { worker: true } },
+    });
+    const project = await addProject();
+    expect(project.settings).toEqual({
+      worktrees: false,
+      autoLaunch: { reviewer: true, worker: true },
+    });
+  });
+
+  it("keeps the other project defaults on a partial settings.set", async () => {
+    await f.call<Config>("settings.set", { projectDefaults: { autoLaunch: { reviewer: false } } });
+    const config = await f.call<Config>("settings.set", {
+      projectDefaults: { autoLaunch: { worker: true } },
+    });
+    expect(config.projectDefaults).toEqual({
+      worktrees: true,
+      autoLaunch: { reviewer: false, worker: true },
+    });
+  });
+
+  it("reads a config.json without projectDefaults as the default project settings", async () => {
+    writeFileSync(join(f.home, "config.json"), JSON.stringify({ port: 4790 }));
+    const { config } = await f.call<SettingsView>("settings.get", {});
+    expect(config.projectDefaults).toEqual({
+      worktrees: true,
+      autoLaunch: { reviewer: true, worker: false },
+    });
   });
 
   it("refuses to remove a project with open tasks, then removes it once they are cancelled", async () => {

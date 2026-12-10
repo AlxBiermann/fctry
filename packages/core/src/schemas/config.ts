@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_PORT, herdrClientSchema } from "../enums.ts";
 import { launcherSchema } from "./plugin.ts";
+import { projectSettingsPatchSchema, projectSettingsSchema } from "./project.ts";
 import type { Launcher } from "./plugin.ts";
 
 /** The launchers `config.json` holds until a human edits them. */
@@ -22,6 +23,8 @@ export const configSchema = z.strictObject({
     })
     .prefault({}),
   launchers: z.array(launcherSchema).default(() => [...DEFAULT_LAUNCHERS]),
+  /** The settings `project.add` gives a new project. */
+  projectDefaults: projectSettingsSchema.prefault({}),
 });
 export type Config = z.infer<typeof configSchema>;
 
@@ -55,6 +58,7 @@ export const settingsPatchSchema = z.strictObject({
     .strictObject({ enabled: z.boolean().optional(), client: herdrClientSchema.optional() })
     .optional(),
   launchers: z.array(launcherSchema).optional(),
+  projectDefaults: projectSettingsPatchSchema.optional(),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
