@@ -1,7 +1,31 @@
-// Page behavior: the hero's board, the docs page's contents that follow the reader, and the docs
-// sidebar.
-const { document, window, IntersectionObserver } = globalThis;
+// Page behavior: the hero's board, the copy button of the install command, the docs page's
+// contents that follow the reader, and the docs sidebar.
+const { document, window, navigator, setTimeout, clearTimeout, IntersectionObserver } = globalThis;
 import { startBoard } from "./board.js";
+
+/** The button copies the command and says so for two seconds. Without a clipboard it stays hidden. */
+function startCopy(box) {
+  const button = box.querySelector("[data-copy]");
+  const label = box.querySelector("[data-copy-label]");
+  const command = box.querySelector("[data-copy-text]");
+  const idle = label.textContent;
+  let timer = 0;
+  button.hidden = false;
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+    } catch {
+      // The browser refused: select the command, so the next copy shortcut takes it.
+      window.getSelection().selectAllChildren(command);
+      return;
+    }
+    label.textContent = "Copied";
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      label.textContent = idle;
+    }, 2000);
+  });
+}
 
 function startToc(toc) {
   const links = new Map(
@@ -42,5 +66,7 @@ if (side) {
 
 const hero = document.querySelector("[data-hero]");
 if (hero) startBoard(hero);
+if (navigator.clipboard)
+  for (const box of document.querySelectorAll("[data-start]")) startCopy(box);
 const toc = document.querySelector("[data-toc]");
 if (toc) startToc(toc);
