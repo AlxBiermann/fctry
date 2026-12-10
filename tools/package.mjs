@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the publishable npm package in dist/fctry/:
-//   package.json        name "fctry", bin fctry -> bin/fctry.mjs, no runtime dependencies
+//   package.json        name "@alxbiermann/fctry", bin fctry -> bin/fctry.mjs, no runtime dependencies
 //   bin/fctry.mjs       the CLI bundled with rolldown (core, mcp, MCP SDK, zod, commander inlined)
 //   server/             the Nitro node-server output of apps/web (entry server/index.mjs)
 //   public/             the static assets, beside server/ where Nitro looks for them (../public)
@@ -86,7 +86,7 @@ for (const name of ["README.md", "LICENSE", "LICENSE.md", "NOTICE"]) {
 }
 
 const manifest = {
-  name: "fctry",
+  name: "@alxbiermann/fctry",
   version,
   description: "Local software factory: daemon, web UI, MCP server and CLI",
   license: "Apache-2.0",
@@ -96,6 +96,7 @@ const manifest = {
   bin: { fctry: "bin/fctry.mjs" },
   engines: { node: rootPackage.engines?.node ?? ">=24.15" },
   files: ["bin", "server", "public", "plugins", "migrations", "NOTICE"],
+  publishConfig: { access: "public" },
 };
 writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
