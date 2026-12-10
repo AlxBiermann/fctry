@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_PORT } from "../enums.ts";
+import { DEFAULT_PORT, herdrClientSchema } from "../enums.ts";
 import { launcherSchema } from "./plugin.ts";
 import type { Launcher } from "./plugin.ts";
 
@@ -15,7 +15,12 @@ export const portSchema = z.int().min(1).max(65_535);
 /** `~/.fctry/config.json`; missing keys take their defaults. */
 export const configSchema = z.strictObject({
   port: portSchema.default(DEFAULT_PORT),
-  herdr: z.strictObject({ enabled: z.boolean().default(false) }).prefault({}),
+  herdr: z
+    .strictObject({
+      enabled: z.boolean().default(false),
+      client: herdrClientSchema.default("herdr"),
+    })
+    .prefault({}),
   launchers: z.array(launcherSchema).default(() => [...DEFAULT_LAUNCHERS]),
 });
 export type Config = z.infer<typeof configSchema>;
@@ -34,13 +39,21 @@ export const settingsViewSchema = z.strictObject({
     available: z.boolean(),
     version: z.string().nullable(),
   }),
+  herdrApp: z.strictObject({
+    /** `herdr-app --version` and `hc --version` both succeeded. */
+    available: z.boolean(),
+    /** `herdr-app 0.1.20 with hc 0.1.23`. */
+    version: z.string().nullable(),
+  }),
 });
 export type SettingsView = z.infer<typeof settingsViewSchema>;
 
 /** `settings.set`: the keys to change. */
 export const settingsPatchSchema = z.strictObject({
   port: portSchema.optional(),
-  herdr: z.strictObject({ enabled: z.boolean() }).optional(),
+  herdr: z
+    .strictObject({ enabled: z.boolean().optional(), client: herdrClientSchema.optional() })
+    .optional(),
   launchers: z.array(launcherSchema).optional(),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

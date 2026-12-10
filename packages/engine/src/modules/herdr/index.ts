@@ -2,11 +2,13 @@ import { FctryError, isEventType, stageOf } from "@fctry/core";
 import type { CommandName, CommandOutput, CommandParsedInput, FactoryEvent } from "@fctry/core";
 import { recordError } from "../../engine.ts";
 import type { Engine, EngineModule, Handler } from "../../types.ts";
-import { herdr, herdrVersion, readConfig, requireEnabled } from "./connector.ts";
+import { readConfig } from "../tasks/config.ts";
+import { clientFor } from "./client.ts";
+import { requireEnabled } from "./connector.ts";
 import { launch, pollAgents } from "./launch.ts";
 
 export { runHerdrAction, ACTION_FAILED_OPEN } from "./actions.ts";
-export type { HerdrActionResult } from "./actions.ts";
+export type { HerdrActionResult } from "./client.ts";
 export { pollAgents } from "./launch.ts";
 
 /** How often the state of every task's herdr agent is read. */
@@ -62,8 +64,9 @@ export const herdrModule: EngineModule = {
   name: "herdr",
   handlers: Object.fromEntries([
     handle("herdr.status", async ({}, { engine }) => {
-      const [version, config] = await Promise.all([herdrVersion(), readConfig(engine.home)]);
-      return { ...version, enabled: config.herdr.enabled };
+      const config = await readConfig(engine.home);
+      const version = await clientFor(config).version();
+      return { ...version, enabled: config.herdr.enabled, client: config.herdr.client };
     }),
     handle("herdr.launch", async ({ id, launcher }, { engine }) => {
       const config = await requireEnabled(engine.home);
@@ -72,14 +75,13 @@ export const herdrModule: EngineModule = {
       return result;
     }),
     handle("herdr.focus", async ({ id }, { engine }) => {
-      await requireEnabled(engine.home);
+      const config = await requireEnabled(engine.home);
       const task = engine.store.tasks.get(id);
       if (task === null) throw new FctryError("not_found", `Task ${id} not found`);
-      const workspace = task.agent?.herdrWorkspace;
-      if (workspace === undefined) {
+      const workspace = task.agent === null ? null : await clientFor(config).focus(task.agent);
+      if (workspace === null) {
         throw new FctryError("not_found", `Task ${id} has no agent in herdr. Launch one first.`);
       }
-      await herdr(["workspace", "focus", workspace]);
       return { workspace };
     }),
   ]),
@@ -90,7 +92,8 @@ export const herdrModule: EngineModule = {
       running = true;
       void (async () => {
         try {
-          if ((await readConfig(engine.home)).herdr.enabled) await pollAgents(engine);
+          const config = await readConfig(engine.home);
+          if (config.herdr.enabled) await pollAgents(engine, clientFor(config));
         } catch (error) {
           recordError(engine, "herdr", error);
         } finally {

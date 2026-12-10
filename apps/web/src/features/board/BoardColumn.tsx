@@ -16,6 +16,7 @@ export interface BoardColumnProps {
   now: number;
   renderers?: Readonly<Record<string, CardRenderer>> | undefined;
   onAction?: OnCardAction | undefined;
+  copyPrompt?: boolean | undefined;
   launch?: ((card: Card) => ReactNode) | undefined;
 }
 
@@ -28,6 +29,7 @@ export function BoardColumn({
   now,
   renderers,
   onAction,
+  copyPrompt,
   launch,
 }: BoardColumnProps) {
   const [showAll, setShowAll] = useState(false);
@@ -57,6 +59,7 @@ export function BoardColumn({
                   showProject={showProject}
                   now={now}
                   onAction={onAction}
+                  copyPrompt={copyPrompt}
                   {...(slot === undefined || slot === null ? {} : { launch: slot })}
                 />
               </li>

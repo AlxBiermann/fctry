@@ -76,6 +76,8 @@ export interface TaskDetailProps {
   onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
   /** Launch controls (herdr launchers or the copy field), placed before the header actions. */
   launch?: ReactNode;
+  /** herdr is on: `Copy prompt` beside `Start` and `Continue task`, the prompt instead of a launch. */
+  onCopyPrompt?: ((launcher: "start" | "continue") => void) | undefined;
   /** Plugin tabs, and replacements of built-in ones, by tab id. */
   tabRenderers?: TabRenderers;
   /** An action is in flight: the header buttons are disabled. */
@@ -213,6 +215,8 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const verdict = verdictOf(task, now);
   const actions = actionsOf(task);
+  const copyLauncher =
+    actions.primary === "start" || actions.primary === "continue" ? actions.primary : null;
   const crumb = task.area === null ? task.process.title : areaTitle(task.area);
 
   const tabs: TabItem[] = task.process.detailTabs.map((id) => ({
@@ -326,6 +330,16 @@ export function TaskDetail(props: TaskDetailProps) {
                 {actionLabel(action, task)}
               </TextButton>
             ))}
+            {copyLauncher === null || props.onCopyPrompt === undefined ? null : (
+              <TextButton
+                disabled={disabled}
+                onClick={() => {
+                  props.onCopyPrompt?.(copyLauncher);
+                }}
+              >
+                Copy prompt
+              </TextButton>
+            )}
             {actions.primary === null ? null : (
               <Button
                 disabled={disabled}

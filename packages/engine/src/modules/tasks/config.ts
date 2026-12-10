@@ -1,4 +1,3 @@
-import { execFile } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FctryError, configSchema, zodIssueLines } from "@fctry/core";
@@ -34,22 +33,16 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
   const next = configSchema.parse({
     ...current,
     ...(patch.port === undefined ? {} : { port: patch.port }),
-    ...(patch.herdr === undefined ? {} : { herdr: patch.herdr }),
+    ...(patch.herdr === undefined
+      ? {}
+      : {
+          herdr: {
+            enabled: patch.herdr.enabled ?? current.herdr.enabled,
+            client: patch.herdr.client ?? current.herdr.client,
+          },
+        }),
     ...(patch.launchers === undefined ? {} : { launchers: patch.launchers }),
   });
   await writeFile(configPath(home), `${JSON.stringify(next, null, 2)}\n`);
   return next;
-}
-
-/** `herdr --version`: whether herdr is on PATH, and its version line. */
-export function herdrVersion(): Promise<{ available: boolean; version: string | null }> {
-  const { promise, resolve } = Promise.withResolvers<{
-    available: boolean;
-    version: string | null;
-  }>();
-  execFile("herdr", ["--version"], { timeout: 5000, encoding: "utf8" }, (error, stdout) => {
-    if (error === null) resolve({ available: true, version: stdout.trim() || null });
-    else resolve({ available: false, version: null });
-  });
-  return promise;
 }

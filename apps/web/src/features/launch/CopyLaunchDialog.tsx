@@ -17,6 +17,10 @@ export type ResolveCopy = (launcher: Launcher) => Promise<CopyTarget>;
 export const COPY_LAUNCH_SENTENCE =
   "herdr is off, so fctry does not start the agent. Open your agent in the working directory and give it this prompt.";
 
+/** The sentence of the copy field while herdr is on: `Copy prompt` was chosen over a launch. */
+export const COPY_PROMPT_SENTENCE =
+  "fctry starts no agent here. Open your agent in the working directory and give it this prompt.";
+
 export interface CopyLaunchDialogProps {
   taskId: string;
   launchers: readonly Launcher[];
@@ -24,17 +28,23 @@ export interface CopyLaunchDialogProps {
   initial: string;
   /** Must keep its identity while the dialog is open. */
   resolve: ResolveCopy;
+  /** herdr is enabled: the dialog is the copy field of `Copy prompt`, not of a launch. */
+  herdr?: boolean;
   onClose: () => void;
 }
 
 type Resolved = { launcher: Launcher } & ({ target: CopyTarget } | { error: string });
 
-/** The copy field that replaces a launch without herdr: launcher choice, prompt and directory. */
+/**
+ * The copy field: launcher choice, prompt and directory. It replaces a launch without herdr, and
+ * with herdr it shows a prompt `Copy prompt` could not put on the clipboard.
+ */
 export function CopyLaunchDialog({
   taskId,
   launchers,
   initial,
   resolve,
+  herdr = false,
   onClose,
 }: CopyLaunchDialogProps) {
   const [chosen, setChosen] = useState(initial);
@@ -61,9 +71,9 @@ export function CopyLaunchDialog({
 
   return (
     <Modal
-      title={`Launch agent for ${taskId}`}
+      title={herdr ? `Copy prompt for ${taskId}` : `Launch agent for ${taskId}`}
       wide
-      sentence={COPY_LAUNCH_SENTENCE}
+      sentence={herdr ? COPY_PROMPT_SENTENCE : COPY_LAUNCH_SENTENCE}
       onClose={onClose}
     >
       {launchers.length > 1 && launcher !== undefined ? (

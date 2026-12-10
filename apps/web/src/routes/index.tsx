@@ -18,12 +18,19 @@ function Home() {
   return (
     <>
       <LaunchError message={agent.error} />
+      {agent.status === null ? null : (
+        <p className="t-meta" role="status">
+          {agent.status}
+        </p>
+      )}
       <Loaded query={dashboard}>
         {(data) => (
           <HomeView
             dashboard={data}
+            copyPrompt={agent.herdr}
             onAction={(taskId, card) => {
               if (card.type === "continue") agent.launch(taskId, "continue");
+              if (card.type === "copy-prompt") agent.copy(taskId, card.launcher);
             }}
           />
         )}

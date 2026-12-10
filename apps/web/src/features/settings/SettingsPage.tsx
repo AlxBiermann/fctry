@@ -1,6 +1,13 @@
-import { DEFAULT_LAUNCHERS, launcherSchema, type Launcher, type SettingsView } from "@fctry/core";
+import {
+  DEFAULT_LAUNCHERS,
+  HERDR_CLIENTS,
+  launcherSchema,
+  type HerdrClientId,
+  type Launcher,
+  type SettingsView,
+} from "@fctry/core";
 import { useId, useState } from "react";
-import { Field, Input, Kv, TextButton } from "../../components/index.ts";
+import { Field, Input, Kv, Select, TextButton } from "../../components/index.ts";
 import {
   ActionError,
   AdminPage,
@@ -13,6 +20,7 @@ import {
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
+export const HERDR_APP_MISSING = "herdr-app or hc was not found on PATH";
 
 /** The placeholders a launcher prompt may use. */
 const PROMPT_PLACEHOLDERS = [
@@ -45,6 +53,8 @@ export interface SettingsPageProps {
   settings: SettingsView;
   /** Runs `settings.set` with `herdr.enabled`. A rejection shows its message. */
   onHerdrChange: (enabled: boolean) => void | Promise<void>;
+  /** Runs `settings.set` with `herdr.client`. A rejection shows its message. */
+  onHerdrClientChange: (client: HerdrClientId) => void | Promise<void>;
   /** Runs `settings.set` with `launchers`. A rejection shows its message. */
   onLaunchersChange: (launchers: Launcher[]) => void | Promise<void>;
   copy?: CopyText;
@@ -54,10 +64,13 @@ export interface SettingsPageProps {
 export function SettingsPage({
   settings,
   onHerdrChange,
+  onHerdrClientChange,
   onLaunchersChange,
   copy,
 }: SettingsPageProps) {
-  const { config, herdr } = settings;
+  const { config } = settings;
+  const clients = { herdr: settings.herdr, "herdr-app": settings.herdrApp };
+  const client = clients[config.herdr.client];
   const copyProp = copy === undefined ? {} : { copy };
   return (
     <AdminPage title="Settings" summary={`fctry ${settings.version}`}>
@@ -84,14 +97,25 @@ export function SettingsPage({
 
       <AdminSection
         title="herdr"
-        note="herdr runs agents in terminal workspaces. With it, tasks get Launch agent and Focus in herdr."
+        note="herdr runs agents in terminals that stay alive. With it, tasks get Launch agent and Focus in herdr."
       >
-        <HerdrToggle
-          available={herdr.available}
-          version={herdr.version}
-          enabled={config.herdr.enabled}
-          onChange={onHerdrChange}
-        />
+        <div className={styles.herdr}>
+          <HerdrClientField
+            client={config.herdr.client}
+            available={{
+              herdr: clients.herdr.available,
+              "herdr-app": clients["herdr-app"].available,
+            }}
+            onChange={onHerdrClientChange}
+          />
+          <HerdrToggle
+            client={config.herdr.client}
+            available={client.available}
+            version={client.version}
+            enabled={config.herdr.enabled}
+            onChange={onHerdrChange}
+          />
+        </div>
       </AdminSection>
 
       <LaunchersEditor launchers={config.launchers} onSave={onLaunchersChange} />
@@ -147,28 +171,92 @@ export function SettingsPage({
   );
 }
 
+/** Follows a settings change: `busy` while it runs, `failure` with the message of a rejection. */
+function useSaving() {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  function save(change: void | Promise<void>) {
+    setBusy(true);
+    setFailure(null);
+    Promise.resolve(change)
+      .catch((reason: unknown) => {
+        setFailure(errorMessage(reason));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }
+  return { busy, failure, save };
+}
+
+const CLIENT_TITLES: Record<HerdrClientId, string> = {
+  herdr: "herdr, the terminal multiplexer",
+  "herdr-app": "herdr-app, the desktop app",
+};
+
+export interface HerdrClientFieldProps {
+  client: HerdrClientId;
+  /** Whether each client's binaries are on PATH; a missing client cannot be chosen. */
+  available: Record<HerdrClientId, boolean>;
+  onChange: (client: HerdrClientId) => void | Promise<void>;
+}
+
+/** Which herdr fctry drives: the `herdr` CLI, or herdr-app through its runtime `hc`. */
+export function HerdrClientField({ client, available, onChange }: HerdrClientFieldProps) {
+  const { busy, failure, save } = useSaving();
+  return (
+    <>
+      <Field
+        label="Client"
+        hint="Agents started through one client do not show in the other. herdr-app needs hc, its runtime, on PATH."
+      >
+        {(control) => (
+          <Select
+            {...control}
+            value={client}
+            disabled={busy}
+            onChange={(event) => {
+              const next = HERDR_CLIENTS.find((id) => id === event.target.value);
+              if (next !== undefined) save(onChange(next));
+            }}
+          >
+            {HERDR_CLIENTS.map((id) => (
+              <option key={id} value={id} disabled={!available[id] && id !== client}>
+                {available[id] ? CLIENT_TITLES[id] : `${CLIENT_TITLES[id]} (not on PATH)`}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <ActionError message={failure} />
+    </>
+  );
+}
+
 export interface HerdrToggleProps {
-  /** `herdr --version` succeeded. */
+  client: HerdrClientId;
+  /** The client's `--version` succeeded. */
   available: boolean;
   version: string | null;
   enabled: boolean;
   onChange: (enabled: boolean) => void | Promise<void>;
 }
 
-/** The herdr switch; disabled with `herdr was not found on PATH` when herdr is missing. */
-export function HerdrToggle({ available, version, enabled, onChange }: HerdrToggleProps) {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+/** The herdr switch; disabled with `herdr was not found on PATH` when the client is missing. */
+export function HerdrToggle({ client, available, version, enabled, onChange }: HerdrToggleProps) {
+  const { busy, failure, save } = useSaving();
   // `herdr --version` prints `herdr 0.9.3`; a bare number still gets the name.
   const named =
-    version === null ? "herdr" : version.startsWith("herdr") ? version : `herdr ${version}`;
+    version === null ? client : version.startsWith(client) ? version : `${client} ${version}`;
   const found = `${named} is on PATH.`;
   const status = available
     ? `${found} ${enabled ? "Launch controls are shown on tasks." : "Tasks show a copy field with the launcher prompt instead."}`
-    : HERDR_MISSING;
+    : client === "herdr"
+      ? HERDR_MISSING
+      : HERDR_APP_MISSING;
 
   return (
-    <div className={styles.herdr}>
+    <>
       <Checkbox
         switchRole
         label="Use herdr to launch agents"
@@ -176,20 +264,11 @@ export function HerdrToggle({ available, version, enabled, onChange }: HerdrTogg
         checked={available && enabled}
         disabled={!available || busy}
         onChange={(event) => {
-          const next = event.currentTarget.checked;
-          setBusy(true);
-          setFailure(null);
-          Promise.resolve(onChange(next))
-            .catch((reason: unknown) => {
-              setFailure(errorMessage(reason));
-            })
-            .finally(() => {
-              setBusy(false);
-            });
+          save(onChange(event.currentTarget.checked));
         }}
       />
       <ActionError message={failure} />
-    </div>
+    </>
   );
 }
 

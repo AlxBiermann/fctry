@@ -2,18 +2,25 @@ import { settingsViewSchema } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { noHerdrSettingsFixture, settingsFixture } from "./fixtures.ts";
-import { HERDR_MISSING, httpMcpConfig, parseLaunchers, SettingsPage } from "./SettingsPage.tsx";
+import {
+  HERDR_APP_MISSING,
+  HERDR_MISSING,
+  httpMcpConfig,
+  parseLaunchers,
+  SettingsPage,
+} from "./SettingsPage.tsx";
 
 afterEach(cleanup);
 
 function renderSettings(
   settings = settingsFixture,
-  overrides: { onHerdrChange?: () => void } = {},
+  overrides: { onHerdrChange?: () => void; onHerdrClientChange?: () => void } = {},
 ) {
   return render(
     <SettingsPage
       settings={settings}
       onHerdrChange={overrides.onHerdrChange ?? (() => undefined)}
+      onHerdrClientChange={overrides.onHerdrClientChange ?? (() => undefined)}
       onLaunchersChange={() => undefined}
       copy={() => Promise.resolve()}
     />,
@@ -48,6 +55,35 @@ describe("SettingsPage", () => {
     expect(onHerdrChange).toHaveBeenCalledWith(false);
   });
 
+  it("chooses herdr-app as the client, and not a client that is missing", () => {
+    const onHerdrClientChange = vi.fn();
+    renderSettings(settingsFixture, { onHerdrClientChange });
+    fireEvent.change(screen.getByRole("combobox", { name: "Client" }), {
+      target: { value: "herdr-app" },
+    });
+    expect(onHerdrClientChange).toHaveBeenCalledWith("herdr-app");
+
+    cleanup();
+    renderSettings({ ...settingsFixture, herdrApp: { available: false, version: null } });
+    const option = screen.getByRole<HTMLOptionElement>("option", { name: /^herdr-app/ });
+    expect(option.disabled).toBe(true);
+    expect(option.textContent).toContain("not on PATH");
+  });
+
+  it("judges the toggle by the chosen client", () => {
+    renderSettings({
+      ...settingsFixture,
+      config: { ...settingsFixture.config, herdr: { enabled: true, client: "herdr-app" } },
+      herdrApp: { available: false, version: null },
+    });
+    const toggle = screen.getByRole<HTMLInputElement>("switch", {
+      name: "Use herdr to launch agents",
+    });
+    expect(toggle.disabled).toBe(true);
+    const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");
+    expect(hint?.textContent).toBe(HERDR_APP_MISSING);
+  });
+
   it("shows the MCP snippet for the configured port", () => {
     renderSettings(noHerdrSettingsFixture);
     expect(httpMcpConfig(4791)).toContain('"url": "http://127.0.0.1:4791/mcp"');
@@ -60,6 +96,7 @@ describe("SettingsPage", () => {
       <SettingsPage
         settings={settingsFixture}
         onHerdrChange={() => undefined}
+        onHerdrClientChange={() => undefined}
         onLaunchersChange={() => undefined}
         copy={copy}
       />,
@@ -94,6 +131,7 @@ describe("SettingsPage", () => {
       <SettingsPage
         settings={noHerdrSettingsFixture}
         onHerdrChange={() => undefined}
+        onHerdrClientChange={() => undefined}
         onLaunchersChange={onLaunchersChange}
       />,
     );

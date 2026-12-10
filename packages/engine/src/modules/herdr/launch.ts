@@ -1,15 +1,10 @@
 import { CORE_PLUGIN_ID, FctryError, herdrAgentName, stageOf } from "@fctry/core";
-import type { AgentState, Config, Launcher, Project, Task, TaskAgent } from "@fctry/core";
+import type { Config, Launcher, Project, Task, TaskAgent } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
 import { createWorktree } from "../../worktree.ts";
-import {
-  HERDR_NOT_FOUND,
-  agentInfoSchema,
-  herdr,
-  parseResult,
-  workspaceCreatedSchema,
-} from "./connector.ts";
+import { clientFor } from "./client.ts";
+import type { HerdrClient, LiveAgent } from "./client.ts";
 
 /** The launchers of `config.json`, then those of the core plugin and the enabled plugins of the project. */
 export async function launchersFor(
@@ -59,20 +54,6 @@ export function renderPrompt(template: string, task: Task, project: Project): st
     }
     return value;
   });
-}
-
-/** `herdr agent get <name>`: the live agent, or null when herdr does not know it. */
-async function liveAgent(name: string) {
-  try {
-    return parseResult(agentInfoSchema, await herdr(["agent", "get", name]), "agent get");
-  } catch (error) {
-    const unknownAgent =
-      error instanceof FctryError &&
-      error.code === "herdr_unavailable" &&
-      error.message !== HERDR_NOT_FOUND;
-    if (unknownAgent) return null;
-    throw error;
-  }
 }
 
 /** Creates the worktree a process wants when the task has none, as `task.start` does. */
@@ -150,9 +131,9 @@ export interface LaunchResult {
 
 /**
  * `herdr.launch`: sends the launcher's prompt to the task's live agent of the current stage's
- * role, or ensures the worktree and starts one in a new workspace (`workspace create`,
- * `agent start`, `agent prompt`). With `onlyIfLive` nothing is started and null is returned when
- * no agent is live.
+ * role, or ensures the worktree and starts one with the prompt, in a workspace of its own (herdr)
+ * or in the task's space (herdr-app). With `onlyIfLive` nothing is started and null is returned
+ * when no agent is live.
  */
 export async function launch(
   engine: Engine,
@@ -176,60 +157,50 @@ export async function launch(
   const name = herdrAgentName(task.id, role);
   const harness = launcher.harness ?? project.harness;
 
-  const live = await liveAgent(name);
+  const client = clientFor(config);
+  const live = await client.agent(name);
   if (live === null && opts.onlyIfLive === true) return null;
   if (live === null) task = await ensureWorktree(engine, task, project);
   const prompt = renderPrompt(launcher.prompt, task, project);
 
-  let workspace: string;
-  let pane: string;
-  let state: AgentState;
-  if (live !== null) {
-    ({ workspace_id: workspace, pane_id: pane, agent_status: state } = live.agent);
+  let agent: LiveAgent;
+  if (live === null) {
+    agent = await client.start({
+      name,
+      harness,
+      cwd: task.worktree_path ?? project.repoPath,
+      taskId: task.id,
+      label: `${task.id} ${task.title}`,
+      prompt,
+    });
   } else {
-    const created = parseResult(
-      workspaceCreatedSchema,
-      await herdr([
-        "workspace",
-        "create",
-        "--cwd",
-        task.worktree_path ?? project.repoPath,
-        "--label",
-        `${task.id} ${task.title}`,
-        "--no-focus",
-      ]),
-      "workspace create",
-    );
-    workspace = created.workspace.workspace_id;
-    pane = created.root_pane.pane_id;
-    // `agent start` waits up to 30 s for the agent to be ready for input.
-    const started = await herdr(["agent", "start", name, "--kind", harness, "--pane", pane]);
-    const info = agentInfoSchema.safeParse(started);
-    state = info.success ? info.data.agent.agent_status : "unknown";
+    await client.prompt(name, prompt);
+    agent = live;
   }
-  await herdr(["agent", "prompt", name, prompt]);
 
   recordAgent(engine, task.id, name, {
     label: task.agent?.label ?? name,
     harness: live === null ? harness : (task.agent?.harness ?? harness),
     herdrName: name,
-    herdrWorkspace: workspace,
-    herdrPane: pane,
-    state,
+    herdrWorkspace: agent.workspace,
+    herdrPane: agent.pane,
+    state: agent.state,
   });
-  return { name, workspace, pane, prompt, reused: live !== null };
+  return { name, workspace: agent.workspace, pane: agent.pane, prompt, reused: live !== null };
 }
 
-/** One poll round: refreshes the state of every task's herdr agent; an error clears its herdr fields. */
-export async function pollAgents(engine: Engine): Promise<void> {
+/**
+ * One poll round: refreshes the state of every task's herdr agent; an agent the client no longer
+ * knows, or an error, clears its herdr fields.
+ */
+export async function pollAgents(engine: Engine, client: HerdrClient): Promise<void> {
   for (const task of engine.store.tasks.list()) {
     const agent = task.agent;
     const name = agent?.herdrName;
     if (agent === null || name === undefined) continue;
-    let state: AgentState | null;
+    let state: LiveAgent["state"] | null;
     try {
-      state = parseResult(agentInfoSchema, await herdr(["agent", "get", name]), "agent get").agent
-        .agent_status;
+      state = (await client.agent(name))?.state ?? null;
     } catch (error) {
       if (!(error instanceof FctryError && error.code === "herdr_unavailable")) throw error;
       state = null;

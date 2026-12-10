@@ -21,7 +21,10 @@ const STAGE_TITLES: Readonly<Record<string, string>> = {
   spec: "Spec",
 };
 
-function show(card: Card, options: { showProject?: boolean; onAction?: OnCardAction } = {}) {
+function show(
+  card: Card,
+  options: { showProject?: boolean; onAction?: OnCardAction; copyPrompt?: boolean } = {},
+) {
   const Renderer = rendererFor(card.card);
   return render(
     <Renderer
@@ -31,6 +34,7 @@ function show(card: Card, options: { showProject?: boolean; onAction?: OnCardAct
       showProject={options.showProject ?? false}
       now={FIXTURE_NOW}
       onAction={options.onAction}
+      copyPrompt={options.copyPrompt}
     />,
   );
 }
@@ -291,6 +295,23 @@ describe("card footers and id line", () => {
     expect(screen.getByText("No agent attached")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
     expect(onAction).toHaveBeenCalledWith("B-20", { type: "continue" });
+  });
+
+  it("with herdr on, Start build and Continue task come with Copy prompt for their launcher", () => {
+    const onAction = vi.fn<OnCardAction>();
+    show(CARD_FIXTURES.ready, { onAction, copyPrompt: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    expect(onAction).toHaveBeenCalledWith("B-21", { type: "copy-prompt", launcher: "start" });
+    cleanup();
+    show(CARD_FIXTURES.stale, { onAction, copyPrompt: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    expect(onAction).toHaveBeenLastCalledWith("B-20", {
+      type: "copy-prompt",
+      launcher: "continue",
+    });
+    cleanup();
+    show(CARD_FIXTURES.ready, { onAction });
+    expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
   });
 
   it("an active card has no footer", () => {

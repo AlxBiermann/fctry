@@ -1,6 +1,7 @@
 import type { Launcher } from "@fctry/core";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { TextButton, textButtonClassName } from "../../components/index.ts";
+import type { CopyText } from "../settings/AdminLayout.tsx";
 import { CopyLaunchDialog, type ResolveCopy } from "./CopyLaunchDialog.tsx";
 import styles from "./LaunchControl.module.css";
 
@@ -14,8 +15,10 @@ export interface LaunchControlProps {
   inHerdr: boolean;
   /** The launcher the copy field opens with. */
   preferred: string;
-  /** Renders a launcher for the copy field; must keep its identity. */
+  /** Renders a launcher for the copy field and `Copy prompt`; must keep its identity. */
   resolveCopy: ResolveCopy;
+  /** Writes a prompt to the clipboard; the default is the browser's. */
+  copy?: CopyText;
   onLaunch: (launcher: string) => void;
   onFocus: () => void;
   disabled?: boolean;
@@ -23,13 +26,17 @@ export interface LaunchControlProps {
 
 /**
  * `Launch agent` for a task. With herdr enabled a menu of the launchers, each starting an agent
- * (or prompting the live one), and `Focus in herdr` when the task has an agent there. Without
+ * (or prompting the live one) and each with `Copy prompt`, which starts nothing and puts the
+ * rendered prompt on the clipboard; and `Focus in herdr` when the task has an agent there. Without
  * herdr the same button opens the copy field: the launcher's prompt and the working directory.
  */
 export function LaunchControl(props: LaunchControlProps) {
   const { taskId, launchers, herdr, disabled = false } = props;
+  const copy = props.copy ?? ((text: string) => navigator.clipboard.writeText(text));
   const [open, setOpen] = useState(false);
-  const [copying, setCopying] = useState(false);
+  /** The launcher the copy field is open with; null while it is closed. */
+  const [copying, setCopying] = useState<string | null>(null);
+  const [copied, setCopied] = useState("");
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -74,30 +81,50 @@ export function LaunchControl(props: LaunchControlProps) {
     };
   }, [open]);
 
+  const dialog =
+    copying === null ? null : (
+      <CopyLaunchDialog
+        taskId={taskId}
+        launchers={launchers}
+        initial={copying}
+        resolve={props.resolveCopy}
+        herdr={herdr}
+        onClose={() => {
+          setCopying(null);
+        }}
+      />
+    );
+
   if (!herdr) {
     return (
       <>
         <TextButton
           disabled={disabled}
           onClick={() => {
-            setCopying(true);
+            setCopying(props.preferred);
           }}
         >
           Launch agent
         </TextButton>
-        {copying ? (
-          <CopyLaunchDialog
-            taskId={taskId}
-            launchers={launchers}
-            initial={props.preferred}
-            resolve={props.resolveCopy}
-            onClose={() => {
-              setCopying(false);
-            }}
-          />
-        ) : null}
+        {dialog}
       </>
     );
+  }
+
+  // A prompt that cannot be rendered or copied opens the copy field, which shows why or the text.
+  function copyPrompt(launcher: Launcher) {
+    props
+      .resolveCopy(launcher)
+      .then((target) => copy(target.prompt))
+      .then(
+        () => {
+          setCopied(`Prompt of ${launcher.title} copied.`);
+        },
+        () => {
+          setOpen(false);
+          setCopying(launcher.id);
+        },
+      );
   }
 
   return (
@@ -120,6 +147,7 @@ export function LaunchControl(props: LaunchControlProps) {
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => {
+            setCopied("");
             setOpen(!open);
           }}
         >
@@ -134,7 +162,7 @@ export function LaunchControl(props: LaunchControlProps) {
             aria-label={`Launchers for ${taskId}`}
           >
             {launchers.map((launcher) => (
-              <li key={launcher.id}>
+              <li key={launcher.id} className={styles.row}>
                 <button
                   type="button"
                   className={styles.item}
@@ -145,8 +173,21 @@ export function LaunchControl(props: LaunchControlProps) {
                 >
                   {launcher.title}
                 </button>
+                <button
+                  type="button"
+                  className={styles.copy}
+                  aria-label={`Copy prompt of ${launcher.title}`}
+                  onClick={() => {
+                    copyPrompt(launcher);
+                  }}
+                >
+                  Copy prompt
+                </button>
               </li>
             ))}
+            <li className={styles.status} role="status">
+              {copied}
+            </li>
           </ul>
         ) : null}
       </div>
@@ -155,6 +196,7 @@ export function LaunchControl(props: LaunchControlProps) {
           Focus in herdr
         </TextButton>
       ) : null}
+      {dialog}
     </>
   );
 }

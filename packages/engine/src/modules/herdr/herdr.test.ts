@@ -9,6 +9,7 @@ import { SPEC, fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
 import { HERDR_DISABLED, HERDR_NOT_FOUND } from "./connector.ts";
 import { herdrModule, pollAgents, runHerdrAction } from "./index.ts";
+import { tuiClient } from "./tui.ts";
 
 /** A canned herdr answer: `result` printed as `{id, result}` on stdout, or `error` on stderr with exit 1. */
 type Canned = { result: unknown } | { error: { code: string; message: string } };
@@ -243,16 +244,16 @@ describe("poll", () => {
       },
     });
     respond({ "agent get": agentInfo("fctry-b1-w", "idle") });
-    await pollAgents(f.engine);
+    await pollAgents(f.engine, tuiClient);
     expect(agentEvents(task.id)).toEqual([]);
 
     respond({ "agent get": agentInfo("fctry-b1-w", "blocked") });
-    await pollAgents(f.engine);
+    await pollAgents(f.engine, tuiClient);
     expect(f.engine.store.tasks.get(task.id)?.agent?.state).toBe("blocked");
     expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: "idle", to: "blocked" }]);
 
     respond({ "agent get": NOT_FOUND });
-    await pollAgents(f.engine);
+    await pollAgents(f.engine, tuiClient);
     expect(f.engine.store.tasks.get(task.id)?.agent).toEqual({ label: "agent", harness: "claude" });
     expect(agentEvents(task.id).at(-1)).toEqual({ name: "fctry-b1-w", from: "blocked", to: null });
   });

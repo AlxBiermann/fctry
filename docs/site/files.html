@@ -210,6 +210,14 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>herdr.client</code></td>
+                  <td data-label="Default"><code>herdr</code></td>
+                  <td data-label="What it sets">
+                    Which herdr fctry drives: <code>herdr</code>, the terminal multiplexer, or
+                    <code>herdr-app</code>, the desktop app. See <a href="#herdr">herdr</a>.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>launchers</code></td>
                   <td data-label="Default">
                     <code>start</code>, <code>continue</code>, <code>review</code>
@@ -381,21 +389,33 @@
         <section class="dsec" id="herdr" aria-labelledby="herdr-title">
           <h2 id="herdr-title">herdr</h2>
           <p>
-            herdr runs agents in terminal workspaces. fctry works without it. With herdr on
+            herdr runs agents in terminals that stay alive. fctry works without it. With herdr on
             <code>PATH</code>, the switch <code>Use herdr to launch agents</code> on the Settings
             page sets <code>herdr.enabled</code>.
           </p>
           <p>
+            <code>Client</code> on the same page sets <code>herdr.client</code>:
+            <code>herdr</code> is the terminal multiplexer, <code>herdr-app</code> the desktop app.
+            The app needs <code>herdr-app</code> and its runtime <code>hc</code> on
+            <code>PATH</code>. The two keep separate terminals: an agent started through one does
+            not show in the other.
+          </p>
+          <p>
             With herdr enabled, Launch agent on a task offers the launchers. A launcher sends its
-            prompt to the live agent of the task's stage role, or creates the worktree if needed,
-            opens a new herdr workspace in it and starts an agent there with the prompt.
-            <code>Focus in herdr</code> brings that workspace to the front. Without herdr, Launch
-            agent shows the prompt and the working directory to copy.
+            prompt to the live agent of the task's stage role, or creates the worktree if needed and
+            starts an agent there with the prompt: in a new herdr workspace, or with herdr-app in a
+            space of the task named <code>fctry-&lt;task id&gt;</code>.
+            <code>Focus in herdr</code> brings that agent to the front; herdr-app needs its window
+            open for that, while its agents keep running without one.
+            <code>Copy prompt</code> beside a launcher, and beside Start build and Continue task,
+            starts nothing and copies the prompt for the task. Without herdr, Launch agent shows the
+            prompt and the working directory to copy.
           </p>
           <p>
             Every 5 seconds the daemon reads the state of each task's herdr agent:
             <code>idle</code>, <code>working</code>, <code>blocked</code>, <code>done</code> or
-            <code>unknown</code>.
+            <code>unknown</code>. herdr-app shows only what the agent itself reports; an agent that
+            reports nothing stays <code>unknown</code>.
           </p>
           <p>
             When herdr is enabled, two project settings launch agents on their own when a task

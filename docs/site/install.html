@@ -115,7 +115,8 @@
             </li>
             <li>
               <strong>herdr</strong>, optional. With herdr enabled in Settings, fctry launches and
-              watches agents in terminal workspaces.
+              watches agents in terminals: through the terminal multiplexer <code>herdr</code>, or
+              through the desktop app <code>herdr-app</code> with its runtime <code>hc</code>.
             </li>
             <li>
               <strong><code>gh</code></strong
@@ -193,13 +194,15 @@
 <span class="out">✔ git version 2.54.0 (Apple Git-157)</span>
 <span class="out">✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 50118)</span>
 <span class="out">✔ herdr 0.9.3</span>
+<span class="out">✔ herdr-app 0.1.20 with hc 0.1.23</span>
 <span class="prompt">$ </span>fctry status
 <span class="out">http://127.0.0.1:4780</span></code></pre>
           <p>
             A line with <code>✖</code> is a problem, and <code>fctry doctor</code> then exits with
             1. Without herdr the herdr line starts with <code>-</code> and says
-            <code>herdr was not found on PATH (optional)</code>; that does not fail the doctor. Each
-            project you add gets a line for its gate file.
+            <code>herdr was not found on PATH (optional)</code>, and without the desktop app its
+            line says <code>herdr-app or hc was not found on PATH (optional)</code>; neither fails
+            the doctor. Each project you add gets a line for its gate file.
           </p>
           <p>
             <code>fctry status</code> prints the daemon's URL, or exits with 3 when the daemon is

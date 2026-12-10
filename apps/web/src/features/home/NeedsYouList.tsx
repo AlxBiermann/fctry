@@ -3,9 +3,10 @@ import {
   AttentionList,
   AttentionRow,
   TextButton,
+  cx,
   textButtonClassName,
 } from "../../components/index.ts";
-import { AppLink, ageOf, taskHref, type OnCardAction } from "../cards/index.ts";
+import { AppLink, CopyPrompt, ageOf, taskHref, type OnCardAction } from "../cards/index.ts";
 import styles from "./NeedsYouList.module.css";
 
 /** Rows in the order Home lists them: needs human, blocked, awaiting a human, paused. */
@@ -21,10 +22,12 @@ export interface NeedsYouListProps {
   showProject: boolean;
   now: number;
   onAction?: OnCardAction | undefined;
+  /** herdr is on: `Continue task` comes with `Copy prompt`. */
+  copyPrompt?: boolean | undefined;
 }
 
 /** The `Needs you` rows of Home and of an area board. */
-export function NeedsYouList({ rows, showProject, now, onAction }: NeedsYouListProps) {
+export function NeedsYouList({ rows, showProject, now, onAction, copyPrompt }: NeedsYouListProps) {
   return (
     <AttentionList label="Needs you">
       {orderNeedsYou(rows).map((row) => {
@@ -43,11 +46,16 @@ export function NeedsYouList({ rows, showProject, now, onAction }: NeedsYouListP
             }
             // A fixed-width action cell keeps every row's columns aligned, whatever its button says.
             action={
-              <span className={styles.action}>
+              <span className={cx(styles.action, copyPrompt === true && styles.pair)}>
                 {row.action === "continue" ? (
-                  <TextButton onClick={() => onAction?.(row.taskId, { type: "continue" })}>
-                    Continue task
-                  </TextButton>
+                  <>
+                    {copyPrompt === true ? (
+                      <CopyPrompt taskId={row.taskId} launcher="continue" onAction={onAction} />
+                    ) : null}
+                    <TextButton onClick={() => onAction?.(row.taskId, { type: "continue" })}>
+                      Continue task
+                    </TextButton>
+                  </>
                 ) : (
                   <AppLink href={href} className={textButtonClassName}>
                     Open

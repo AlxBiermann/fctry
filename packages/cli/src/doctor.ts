@@ -95,6 +95,12 @@ export async function doctor(env: Env): Promise<{ text: string; ok: boolean }> {
       ? { state: "info", text: "herdr was not found on PATH (optional)" }
       : { state: "ok", text: `herdr ${herdr.replace(/^herdr\s+/i, "")}` },
   );
+  const [app, core] = await Promise.all([versionOf("herdr-app", env), versionOf("hc", env)]);
+  lines.push(
+    app === null || core === null
+      ? { state: "info", text: "herdr-app or hc was not found on PATH (optional)" }
+      : { state: "ok", text: `${app || "herdr-app"} with ${core || "hc"}` },
+  );
   if (daemon !== null) lines.push(...(await gateLines(daemon.url)));
   return {
     text: lines.map((line) => `${MARK[line.state]} ${line.text}`).join("\n"),

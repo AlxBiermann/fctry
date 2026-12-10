@@ -109,7 +109,10 @@ export const taskPrSchema = z.strictObject({
 });
 export type TaskPr = z.infer<typeof taskPrSchema>;
 
-/** The agent working a task (`tasks.agent_json`). */
+/**
+ * The agent working a task (`tasks.agent_json`). `herdrWorkspace` and `herdrPane` are herdr's
+ * workspace and pane ids; with herdr-app the space id and the terminal address (`t7`).
+ */
 export const taskAgentSchema = z.strictObject({
   label: z.string(),
   harness: z.string(),

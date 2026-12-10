@@ -241,7 +241,17 @@ function SettingsDemo({ initial }: { initial: SettingsView }) {
       settings={settings}
       onHerdrChange={async (enabled) => {
         await pause();
-        setSettings((view) => ({ ...view, config: { ...view.config, herdr: { enabled } } }));
+        setSettings((view) => ({
+          ...view,
+          config: { ...view.config, herdr: { ...view.config.herdr, enabled } },
+        }));
+      }}
+      onHerdrClientChange={async (client) => {
+        await pause();
+        setSettings((view) => ({
+          ...view,
+          config: { ...view.config, herdr: { ...view.config.herdr, client } },
+        }));
       }}
       onLaunchersChange={async (launchers: Launcher[]) => {
         await pause();

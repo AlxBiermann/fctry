@@ -4,7 +4,7 @@ import { DEFAULT_LAUNCHERS, type SettingsView } from "@fctry/core";
 export const settingsFixture: SettingsView = {
   config: {
     port: 4780,
-    herdr: { enabled: true },
+    herdr: { enabled: true, client: "herdr" },
     launchers: [
       ...DEFAULT_LAUNCHERS,
       {
@@ -20,11 +20,17 @@ export const settingsFixture: SettingsView = {
   skillsRoot: "/Users/you/.fctry/run/skills",
   entrySkillsDir: "/Users/you/.fctry/run/skills/core",
   herdr: { available: true, version: "herdr 0.9.3" },
+  herdrApp: { available: true, version: "herdr-app 0.1.20 with hc 0.1.23" },
 };
 
 /** herdr not on PATH: the toggle is disabled with its sentence. */
 export const noHerdrSettingsFixture: SettingsView = {
   ...settingsFixture,
-  config: { port: 4791, herdr: { enabled: false }, launchers: [...DEFAULT_LAUNCHERS] },
+  config: {
+    port: 4791,
+    herdr: { enabled: false, client: "herdr" },
+    launchers: [...DEFAULT_LAUNCHERS],
+  },
   herdr: { available: false, version: null },
+  herdrApp: { available: false, version: null },
 };

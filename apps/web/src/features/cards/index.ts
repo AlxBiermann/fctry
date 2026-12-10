@@ -1,4 +1,5 @@
 export { CardFrame } from "./CardFrame.tsx";
+export { CopyPrompt, type CopyPromptProps } from "./CopyPrompt.tsx";
 export { DoneRow } from "./DoneRow.tsx";
 export { ageOf, counted, formatDuration, formatHours, percent, truncate } from "./format.ts";
 export { useNow } from "./useNow.ts";

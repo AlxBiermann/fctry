@@ -110,6 +110,16 @@ export const agentStateSchema = z.enum(AGENT_STATES, {
   error: `must be one of ${AGENT_STATES.join(", ")}`,
 });
 
+/**
+ * What fctry drives when herdr is enabled: `herdr`, the terminal multiplexer, or `herdr-app`,
+ * the desktop app with its runtime herdr-core (`hc`).
+ */
+export const HERDR_CLIENTS = ["herdr", "herdr-app"] as const;
+export type HerdrClientId = (typeof HERDR_CLIENTS)[number];
+export const herdrClientSchema = z.enum(HERDR_CLIENTS, {
+  error: `must be one of ${HERDR_CLIENTS.join(", ")}`,
+});
+
 export const DECISION_KINDS = ["decision", "term", "adr"] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 export const decisionKindSchema = z.enum(DECISION_KINDS, {

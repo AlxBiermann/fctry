@@ -4,7 +4,8 @@ import { FctryError, skillUri } from "@fctry/core";
 import type { SettingsView, SkillEntry } from "@fctry/core";
 import { skillsRoot } from "../../engine.ts";
 import type { Handler } from "../../types.ts";
-import { herdrVersion, readConfig, writeConfig } from "./config.ts";
+import { herdrAppVersion, herdrVersion } from "../herdr/connector.ts";
+import { readConfig, writeConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 
 /** `name` and `description` of a `SKILL.md` frontmatter (single-line `key: value` entries). */
@@ -83,13 +84,19 @@ export const skillHandlers: [string, Handler][] = [
   })),
   handle("settings.get", async (_input, { engine }): Promise<SettingsView> => {
     const root = skillsRoot(engine.home);
+    const [config, herdr, herdrApp] = await Promise.all([
+      readConfig(engine.home),
+      herdrVersion(),
+      herdrAppVersion(),
+    ]);
     return {
-      config: await readConfig(engine.home),
+      config,
       home: engine.home,
       version: engine.version,
       skillsRoot: root,
       entrySkillsDir: join(root, "core"),
-      herdr: await herdrVersion(),
+      herdr,
+      herdrApp,
     };
   }),
   handle("settings.set", (patch, { engine }) => writeConfig(engine.home, patch)),

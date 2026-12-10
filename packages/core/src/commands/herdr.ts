@@ -1,23 +1,25 @@
 import { z } from "zod";
+import { herdrClientSchema } from "../enums.ts";
 import { slugSchema, taskIdSchema } from "../ids.ts";
 import { commandGroup, defineCommand } from "./define.ts";
 
 export const herdrCommands = commandGroup(
   defineCommand({
     name: "herdr.status",
-    description: "Whether herdr is on PATH and enabled.",
+    description: "Whether the configured herdr client is on PATH and enabled.",
     input: z.strictObject({}),
     output: z.strictObject({
       available: z.boolean(),
       version: z.string().nullable(),
       enabled: z.boolean(),
+      client: herdrClientSchema,
     }),
     mcp: false,
   }),
   defineCommand({
     name: "herdr.launch",
     description:
-      "Launch an agent for a task in a new herdr workspace with a launcher's prompt (default start); a live agent only gets the prompt.",
+      "Launch an agent for a task in a new herdr workspace (a herdr-app space) with a launcher's prompt (default start); a live agent only gets the prompt.",
     input: z.strictObject({ id: taskIdSchema, launcher: slugSchema.optional() }),
     output: z.strictObject({
       name: z.string(),
@@ -32,7 +34,7 @@ export const herdrCommands = commandGroup(
   }),
   defineCommand({
     name: "herdr.focus",
-    description: "Focus the herdr workspace of a task's agent.",
+    description: "Focus the herdr workspace (in herdr-app the terminal) of a task's agent.",
     input: z.strictObject({ id: taskIdSchema }),
     output: z.strictObject({ workspace: z.string() }),
     mcp: false,

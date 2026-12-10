@@ -56,6 +56,9 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
       case "continue":
         agent.launch(taskId, "continue");
         return;
+      case "copy-prompt":
+        agent.copy(taskId, card.launcher);
+        return;
       case "review-spec":
         void navigate({ href: `${taskHref(area, taskId)}?tab=spec` });
         return;
@@ -84,6 +87,7 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
           <AreaBoard
             board={data}
             onAction={onAction}
+            copyPrompt={agent.herdr}
             renderers={cardRenderersWith(plugins)}
             launch={(card) =>
               controls.card(
@@ -97,9 +101,9 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
             actions={
               <>
                 <LaunchError message={agent.error ?? controls.error} />
-                {controls.status === null ? null : (
+                {(agent.status ?? controls.status) === null ? null : (
                   <span className="t-meta" role="status">
-                    {controls.status}
+                    {agent.status ?? controls.status}
                   </span>
                 )}
                 <Button

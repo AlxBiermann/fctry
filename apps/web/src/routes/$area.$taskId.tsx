@@ -188,11 +188,18 @@ function Detail({ task, area, action }: DetailProps) {
           action.run(() => rpc("review.select", { id, findings }));
         }}
         tabRenderers={tabRenderers}
+        onCopyPrompt={
+          agent.herdr
+            ? (launcher) => {
+                agent.copy(id, launcher);
+              }
+            : undefined
+        }
         launch={
           <>
-            {controls.status === null ? null : (
+            {(agent.status ?? controls.status) === null ? null : (
               <span className="t-meta" role="status">
-                {controls.status}
+                {agent.status ?? controls.status}
               </span>
             )}
             {controls.detail(task)}

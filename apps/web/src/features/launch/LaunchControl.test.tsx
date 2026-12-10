@@ -21,7 +21,7 @@ const pluginLauncher: Launcher = {
 };
 const launchers: readonly Launcher[] = [...DEFAULT_LAUNCHERS, pluginLauncher];
 
-function control(herdr: boolean, inHerdr = false) {
+function control(herdr: boolean, inHerdr = false, copy = vi.fn(() => Promise.resolve())) {
   const onLaunch = vi.fn<(launcher: string) => void>();
   const onFocus = vi.fn<() => void>();
   render(
@@ -32,11 +32,12 @@ function control(herdr: boolean, inHerdr = false) {
       inHerdr={inHerdr}
       preferred="continue"
       resolveCopy={(launcher) => Promise.resolve(copyTarget(launcher, task))}
+      copy={copy}
       onLaunch={onLaunch}
       onFocus={onFocus}
     />,
   );
-  return { onLaunch, onFocus };
+  return { onLaunch, onFocus, copy };
 }
 
 afterEach(() => {
@@ -68,7 +69,8 @@ describe("LaunchControl", () => {
     expect(
       within(menu)
         .getAllByRole("button")
-        .map((button) => button.textContent),
+        .map((button) => button.textContent)
+        .filter((text) => text !== "Copy prompt"),
     ).toEqual(launchers.map((launcher) => launcher.title));
     fireEvent.click(within(menu).getByRole("button", { name: "Start with Codex" }));
     expect(onLaunch).toHaveBeenCalledWith("start-codex");
@@ -76,6 +78,28 @@ describe("LaunchControl", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Focus in herdr" }));
     expect(onFocus).toHaveBeenCalledOnce();
+  });
+
+  it("with herdr copies a launcher's prompt instead of launching it", async () => {
+    const { onLaunch, copy } = control(true);
+    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt of Start with Codex" }));
+    expect(await screen.findByText("Prompt of Start with Codex copied.")).toBeTruthy();
+    expect(copy).toHaveBeenCalledWith(`/fctry:start ${task.id} on ${task.branch ?? ""}`);
+    expect(onLaunch).not.toHaveBeenCalled();
+  });
+
+  it("with herdr shows the prompt in the copy field when the clipboard refuses it", async () => {
+    control(
+      true,
+      false,
+      vi.fn(() => Promise.reject(new Error("denied"))),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt of Continue" }));
+    const dialog = await screen.findByRole("dialog", { name: `Copy prompt for ${task.id}` });
+    expect(await within(dialog).findByText(`/fctry:continue ${task.id}`)).toBeTruthy();
+    expect(within(dialog).getByText(worktree)).toBeTruthy();
   });
 
   it("with herdr and no agent there offers no focus", () => {

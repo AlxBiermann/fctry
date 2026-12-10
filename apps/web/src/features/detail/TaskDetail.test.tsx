@@ -106,6 +106,23 @@ describe("TaskDetail", () => {
     expect(props.onAction).toHaveBeenCalledWith("continue", null);
   });
 
+  it("offers Copy prompt beside Start build and Continue task only, and only when the page copies", () => {
+    const onCopyPrompt = vi.fn();
+    renderFixture("ready", { onCopyPrompt });
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    expect(onCopyPrompt).toHaveBeenCalledWith("start");
+    cleanup();
+    renderFixture("stale", { onCopyPrompt });
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
+    expect(onCopyPrompt).toHaveBeenLastCalledWith("continue");
+    cleanup();
+    renderFixture("reviewing", { onCopyPrompt });
+    expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
+    cleanup();
+    renderFixture("ready");
+    expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
+  });
+
   it("tells a missing worktree of a finished task apart from one not created yet", () => {
     renderFixture("merged", { tab: "changes" });
     expect(screen.getByText("The worktree was removed when the task finished.")).toBeTruthy();

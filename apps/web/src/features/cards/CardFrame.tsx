@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card as CardBase, TextButton } from "../../components/index.ts";
+import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, truncate } from "./format.ts";
 import { AppLink, taskHref } from "./link.tsx";
 import type { CardViewProps } from "./types.ts";
@@ -17,6 +18,7 @@ export function CardFrame({
   showProject,
   now,
   onAction,
+  copyPrompt,
   launch,
   children,
 }: CardFrameProps) {
@@ -37,9 +39,14 @@ export function CardFrame({
     footers.push(
       <p key="stale" className={styles.footerRow}>
         <span>No agent attached</span>
-        <TextButton onClick={() => onAction?.(card.id, { type: "continue" })}>
-          Continue task
-        </TextButton>
+        <span className={styles.footerActions}>
+          {copyPrompt === true ? (
+            <CopyPrompt taskId={card.id} launcher="continue" onAction={onAction} />
+          ) : null}
+          <TextButton onClick={() => onAction?.(card.id, { type: "continue" })}>
+            Continue task
+          </TextButton>
+        </span>
       </p>,
     );
   }

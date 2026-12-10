@@ -10,6 +10,12 @@
   font-size: var(--fs-meta);
 }
 
+.footerActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
 .launch {
   margin-top: 0.25rem;
 }

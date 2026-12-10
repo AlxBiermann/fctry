@@ -3,13 +3,15 @@ import type { ComponentType, ReactNode } from "react";
 
 /**
  * What a text button on a card or a `Needs you` row asks for. `start` is `Start build` and
- * `Start`; `plugin` is a plugin action (`Approve and merge`), which asks for confirmation first
- * when `confirm` is set.
+ * `Start`; `copy-prompt` is `Copy prompt` beside `Start` or `Continue task`: the launcher's
+ * prompt instead of a launch; `plugin` is a plugin action (`Approve and merge`), which asks for
+ * confirmation first when `confirm` is set.
  */
 export type CardAction =
   | { type: "start" }
   | { type: "review-spec" }
   | { type: "continue" }
+  | { type: "copy-prompt"; launcher: "start" | "continue" }
   | { type: "plugin"; plugin: string; action: string; confirm: boolean };
 
 export type OnCardAction = (taskId: string, action: CardAction) => void;
@@ -25,6 +27,8 @@ export interface CardViewProps {
   /** Clock for ages (`Paused 2 h ago`), as epoch milliseconds. */
   now: number;
   onAction?: OnCardAction | undefined;
+  /** herdr is on, so `Start` and `Continue task` start an agent: they come with `Copy prompt`. */
+  copyPrompt?: boolean | undefined;
   /** Launch controls (launcher menu or copy field), filled in by the launch feature. */
   launch?: ReactNode;
 }

@@ -59,12 +59,13 @@ describe("fctry MCP server over stdio", () => {
       answer(res, 200, {
         ok: true,
         result: {
-          config: { port: 4780, herdr: { enabled: false }, launchers: [] },
+          config: { port: 4780, herdr: { enabled: false, client: "herdr" }, launchers: [] },
           home,
           version: "9.9.9",
           skillsRoot,
           entrySkillsDir: join(skillsRoot, "core"),
           herdr: { available: false, version: null },
+          herdrApp: { available: false, version: null },
         },
       });
     } else if (name === "task.get") {

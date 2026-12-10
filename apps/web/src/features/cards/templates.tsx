@@ -2,6 +2,7 @@ import { SEVERITIES, type Card, type CiState, type LampState } from "@fctry/core
 import type { ReactNode } from "react";
 import { Lamp, LampBoard, TextButton, cx } from "../../components/index.ts";
 import { CardFrame } from "./CardFrame.tsx";
+import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, counted, truncate } from "./format.ts";
 import type { CardViewProps } from "./types.ts";
 import styles from "./templates.module.css";
@@ -94,7 +95,7 @@ function PrHealth({ id, pr }: { id: string; pr: NonNullable<Card["pr"]> }) {
 
 /** Ready (`ready`): proof criteria, scope globs, `Start build`. */
 export function ReadyCard(props: CardViewProps) {
-  const { card, onAction } = props;
+  const { card, onAction, copyPrompt } = props;
   return (
     <CardFrame {...props}>
       {card.spec === null ? (
@@ -110,6 +111,9 @@ export function ReadyCard(props: CardViewProps) {
           <TextButton onClick={() => onAction?.(card.id, { type: "start" })}>
             Start build
           </TextButton>
+          {copyPrompt === true ? (
+            <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />
+          ) : null}
         </Actions>
       ) : null}
     </CardFrame>
@@ -353,6 +357,9 @@ export function BumpCard(props: CardViewProps) {
         <Actions>
           {canStart ? (
             <TextButton onClick={() => onAction?.(card.id, { type: "start" })}>Start</TextButton>
+          ) : null}
+          {canStart && props.copyPrompt === true ? (
+            <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />
           ) : null}
           <PluginActions card={card} onAction={onAction} />
         </Actions>

@@ -3,3 +3,12 @@
   min-width: 8rem;
   text-align: end;
 }
+
+/* `Copy prompt` beside `Continue task`: every row's cell fits the two, so the columns stay aligned. */
+.pair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  justify-content: flex-end;
+  min-width: 15rem;
+}

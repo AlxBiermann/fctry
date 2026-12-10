@@ -121,9 +121,14 @@ export function taskBranch(taskId: string, title: string): string {
   return slug === "" ? `fctry/${taskId.toLowerCase()}` : `fctry/${taskId.toLowerCase()}-${slug}`;
 }
 
+/** The herdr-app space of a task's agents and actions: `fctry-b14`. */
+export function herdrSpaceId(taskId: string): string {
+  return `fctry-${taskId.toLowerCase().replace("-", "")}`;
+}
+
 /** The herdr agent of a task's role: `fctry-b14-w`, `fctry-b14-r`. */
 export function herdrAgentName(taskId: string, role: SessionRole): string {
-  return `fctry-${taskId.toLowerCase().replace("-", "")}-${role === "reviewer" ? "r" : "w"}`;
+  return `${herdrSpaceId(taskId)}-${role === "reviewer" ? "r" : "w"}`;
 }
 
 export function formatRef(pluginId: string, id: string): string {

@@ -23,6 +23,9 @@ function SettingsRoute() {
           onHerdrChange={(enabled) =>
             action.runAsync(() => rpc("settings.set", { herdr: { enabled } }))
           }
+          onHerdrClientChange={(client) =>
+            action.runAsync(() => rpc("settings.set", { herdr: { client } }))
+          }
           onLaunchersChange={(launchers) =>
             action.runAsync(() => rpc("settings.set", { launchers }))
           }

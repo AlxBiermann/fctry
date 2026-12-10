@@ -27,6 +27,8 @@ export interface HomeViewProps {
   now?: number;
   /** `Continue task` on a paused row. */
   onAction?: OnCardAction;
+  /** herdr is on: `Continue task` comes with `Copy prompt`. */
+  copyPrompt?: boolean;
 }
 
 type InFlightRow = Dashboard["inFlight"][number];
@@ -58,7 +60,7 @@ function Region({ id, title, children }: { id: string; title: string; children: 
 }
 
 /** Home: what needs the human first, then the work in flight, then the last days in figures. */
-export function HomeView({ dashboard, now: nowProp, onAction }: HomeViewProps) {
+export function HomeView({ dashboard, now: nowProp, onAction, copyPrompt }: HomeViewProps) {
   const clock = useNow();
   const now = nowProp ?? clock;
   const showProject = dashboard.projectId === null;
@@ -77,6 +79,7 @@ export function HomeView({ dashboard, now: nowProp, onAction }: HomeViewProps) {
             showProject={showProject}
             now={now}
             onAction={onAction}
+            copyPrompt={copyPrompt}
           />
         )}
       </Region>
