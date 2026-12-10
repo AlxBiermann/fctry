@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { ENTRY_SKILLS } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { VERSION } from "./paths.ts";
 import { main } from "./program.ts";
 
 interface Call {
@@ -466,7 +467,7 @@ describe("skills install", () => {
     );
     expect(JSON.parse(await readFile(join(dir, ".claude-plugin/plugin.json"), "utf8"))).toEqual({
       name: "fctry",
-      version: "0.1.0",
+      version: VERSION,
       description: "Delegate and track work in the local fctry factory",
     });
     expect(JSON.parse(await readFile(join(dir, ".mcp.json"), "utf8"))).toEqual({
