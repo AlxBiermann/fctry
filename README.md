@@ -8,7 +8,8 @@ guards pass: a green gate, proven criteria, an approving review.
 fctry has no model and no agent of its own. Agents reach it from the harness you already use, and
 everything stays on your machine: the daemon listens on 127.0.0.1 only.
 
-> **Status: pre-release.** Version 0.1.0 is not on npm yet. fctry runs from a checkout, see
+> **Status: pre-release.** Version 0.1.0 is on npm as
+> [`@alxbiermann/fctry`](https://www.npmjs.com/package/@alxbiermann/fctry), see
 > [Quick start](#quick-start).
 
 Documentation: <https://alxbiermann.github.io/fctry/>
@@ -57,16 +58,16 @@ and appears under Needs you.
 
 ## Quick start
 
-Requirements: Node 24.15 or newer, pnpm, git.
+Requirements: Node 24.15 or newer, git.
 
 ```sh
-git clone https://github.com/AlxBiermann/fctry.git
-cd fctry
-pnpm install
-pnpm build
-pnpm fctry up            # prints http://127.0.0.1:4780 and opens the web UI
-pnpm fctry project add /path/to/your/repository
+npm install -g @alxbiermann/fctry
+fctry up                 # prints http://127.0.0.1:4780 and opens the web UI
+fctry project add /path/to/your/repository
 ```
+
+The package installs the `fctry` command: CLI, daemon, web UI and MCP server in one, without
+runtime dependencies.
 
 The gate of a project is the file `.fctry/gate.json` in its repository, read from the main
 checkout. A minimal one:
@@ -85,14 +86,14 @@ prints. The entry skills then run as `/fctry:start <task id>`, `/fctry:pause` an
 `/fctry:continue`.
 
 ```sh
-pnpm fctry skills install --harness claude
+fctry skills install --harness claude
 ```
 
 Other agents: write the entry skills to `~/.agents/skills/fctry-<name>/` and add the MCP server.
 
 ```sh
-pnpm fctry skills install --harness agents
-pnpm fctry mcp config
+fctry skills install --harness agents
+fctry mcp config
 ```
 
 `fctry mcp config` prints both MCP configs. Over HTTP, with the daemon running:
@@ -121,7 +122,22 @@ Over stdio, which starts the daemon when needed and needs a `fctry` command on y
 }
 ```
 
+## From a checkout
+
+To work on fctry itself, run it from the repository; this also needs pnpm. In the checkout,
+`pnpm fctry …` runs the same CLI as `fctry …`.
+
+```sh
+git clone https://github.com/AlxBiermann/fctry.git
+cd fctry
+pnpm install
+pnpm build
+pnpm fctry up
+```
+
 ## Demo data
+
+In a checkout:
 
 ```sh
 export FCTRY_HOME=$(mktemp -d)

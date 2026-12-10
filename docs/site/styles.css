@@ -845,7 +845,8 @@ h1 span {
   color: var(--paper);
 }
 
-.band--ink code {
+.band--ink code,
+.lead code {
   background: var(--slab-2);
 }
 

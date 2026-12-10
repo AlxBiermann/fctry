@@ -6,7 +6,7 @@
     <title>Install (pre-release): fctry docs</title>
     <meta
       name="description"
-      content="fctry 0.1.0 is not on npm yet. Run it from a checkout, or pack it into a fctry command, and load demo data."
+      content="fctry 0.1.0 is on npm as @alxbiermann/fctry. Install it with npm or run it from a checkout, check it, and load demo data."
     />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
@@ -67,8 +67,8 @@
         <ol>
           <li><a href="#status">Status</a></li>
           <li><a href="#requirements">Requirements</a></li>
-          <li><a href="#checkout">From a checkout</a></li>
           <li><a href="#package">A fctry command in every directory</a></li>
+          <li><a href="#checkout">From a checkout</a></li>
           <li><a href="#check">Check it</a></li>
           <li><a href="#home">Where data lives</a></li>
           <li><a href="#demo">Demo data</a></li>
@@ -79,18 +79,19 @@
         <header class="doc__head">
           <h1>Install (pre-release)</h1>
           <p class="doc__lead">
-            fctry is not on npm yet. It runs from a checkout of its repository, and the checkout can
-            pack itself into an npm package that gives you a <code>fctry</code> command in every
-            directory.
+            fctry is on npm as <code>@alxbiermann/fctry</code>. One global install gives you a
+            <code>fctry</code> command in every directory. To work on fctry itself, run it from a
+            checkout of its repository.
           </p>
         </header>
 
         <section class="dsec" id="status" aria-labelledby="status-title">
           <h2 id="status-title">Status</h2>
           <ul class="rests">
-            <li>The version is <code>0.1.0</code>.</li>
+            <li>The version is <code>0.1.0</code>, a pre-release.</li>
             <li>
-              No package named <code>fctry</code> is published on npm. Install it from a checkout.
+              The npm package is <code>@alxbiermann/fctry</code>; the command it installs is
+              <code>fctry</code>.
             </li>
             <li>
               The code is licensed under Apache-2.0, and the repository is on
@@ -107,7 +108,7 @@
               TypeScript sources through Node's type stripping. <code>fctry doctor</code> fails on
               an older Node.
             </li>
-            <li><strong>pnpm</strong>, to install and build the checkout.</li>
+            <li><strong>pnpm</strong>, only to install and build a checkout.</li>
             <li>
               <strong>git</strong>. Every project is a git repository, and Build tasks run in
               worktrees.
@@ -125,6 +126,33 @@
           </ul>
         </section>
 
+        <section class="dsec" id="package" aria-labelledby="package-title">
+          <h2 id="package-title">A fctry command in every directory</h2>
+          <p>Install the package globally and start the daemon:</p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>npm install -g @alxbiermann/fctry
+<span class="out">added 1 package in 610ms</span>
+<span class="prompt">$ </span>fctry --version
+<span class="out">0.1.0</span>
+<span class="prompt">$ </span>fctry up
+<span class="out">http://127.0.0.1:4780</span></code></pre>
+          <p>
+            The package holds the CLI as one bundled file, the daemon, the static assets, the
+            built-in plugin and the database migrations. It has no runtime dependencies.
+          </p>
+          <p>
+            <code>fctry up</code> starts the daemon, prints its URL,
+            <code>http://127.0.0.1:4780</code>, and opens the web UI in your browser. With
+            <code>--no-open</code> it only prints the URL. With <code>--port &lt;n&gt;</code> it
+            starts on another port and saves that port in <code>config.json</code>.
+          </p>
+          <p>
+            The <code>fctry</code> command on your <code>PATH</code> is also what the stdio MCP
+            config runs. See <a href="mcp.html#connect">MCP and skills</a>.
+          </p>
+        </section>
+
         <section class="dsec" id="checkout" aria-labelledby="checkout-title">
           <h2 id="checkout-title">From a checkout</h2>
           <p>Clone the repository, install its dependencies and build the daemon:</p>
@@ -140,43 +168,14 @@
             <code>fctry up</code> stops with
             <code>The daemon is not built: … is missing. Run "pnpm build".</code>
           </p>
-          <p>
-            <code>pnpm fctry up</code> starts the daemon, prints its URL,
-            <code>http://127.0.0.1:4780</code>, and opens the web UI in your browser. With
-            <code>--no-open</code> it only prints the URL. With <code>--port &lt;n&gt;</code> it
-            starts on another port and saves that port in <code>config.json</code>.
-          </p>
           <p class="callout">
             In the checkout, <code>pnpm fctry …</code> runs the same CLI as <code>fctry …</code>:
-            the script is <code>node packages/cli/src/bin.ts</code>. These docs write commands as
-            <code>fctry …</code>. <code>pnpm fctry</code> works only inside the checkout, so give
-            paths to other repositories as absolute paths.
+            the script is <code>node packages/cli/src/bin.ts</code>. <code>pnpm fctry</code> works
+            only inside the checkout, so give paths to other repositories as absolute paths.
           </p>
-        </section>
-
-        <section class="dsec" id="package" aria-labelledby="package-title">
-          <h2 id="package-title">A fctry command in every directory</h2>
           <p>
-            <code>pnpm package</code> builds the npm package in <code>dist/fctry</code>: the CLI as
-            one bundled file, the daemon, the static assets, the built-in plugin and the database
-            migrations. The package has no runtime dependencies. Pack it and install the tarball
-            globally:
-          </p>
-          <pre class="term-block"><code><span class="prompt">$ </span>pnpm package
-<span class="out">package: building the web app</span>
-<span class="out">…</span>
-<span class="out">package: bundling the CLI</span>
-<span class="out">package: copying the daemon, the core plugin and the migrations</span>
-<span class="out">package: done: ~/src/fctry/dist/fctry</span>
-<span class="prompt">$ </span>cd dist/fctry
-<span class="prompt">$ </span>npm pack
-<span class="out">…</span>
-<span class="out">fctry-0.1.0.tgz</span>
-<span class="prompt">$ </span>npm install -g ./fctry-0.1.0.tgz</code></pre>
-          <p>
-            The package needs Node 24.15 or newer as well. A <code>fctry</code> command on your
-            <code>PATH</code> is what the stdio MCP config runs; from a checkout, connect agents
-            over HTTP instead. See <a href="mcp.html#connect">MCP and skills</a>.
+            <code>pnpm package</code> builds the npm package from the checkout into
+            <code>dist/fctry</code>.
           </p>
         </section>
 
@@ -227,8 +226,8 @@
           <p>
             <code>tools/seed.mjs</code> fills a throwaway home with demo data: two projects in
             temporary git repositories with real diffs, and tasks in every stage and every status of
-            every built-in process. Run it in the checkout, then start the daemon with the same
-            home:
+            every built-in process. The script is part of the repository, not of the npm package:
+            run it in a checkout, then start the daemon with the same home:
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>export FCTRY_HOME=$(mktemp -d)
 <span class="prompt">$ </span>node tools/seed.mjs
