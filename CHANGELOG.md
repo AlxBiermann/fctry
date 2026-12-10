@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.2.0](https://github.com/AlxBiermann/fctry/compare/v0.1.5...v0.2.0) (2026-12-10)
+
+
+### Features
+
+* fix process, open questions, plugin SDK, notify and sessions plugins, board filter, palette ([876662e](https://github.com/AlxBiermann/fctry/commit/876662e411bf6e0879f16f0398de0fafcc201974))
+* Notifications tab in Settings with the desktop notifications of the notify plugin ([4f394a4](https://github.com/AlxBiermann/fctry/commit/4f394a499a336fd0176224436a846c20152f0cd7))
+* plugin buttons: a plugin declares buttons for its page that run its own commands ([38caf1b](https://github.com/AlxBiermann/fctry/commit/38caf1b451b0779b6f8987cb64deab0355d2f678))
+
+
+### Bug Fixes
+
+* a task that was cancelled or paused meanwhile no longer moves, and an agent cannot change the base ref of the gate ([0753a66](https://github.com/AlxBiermann/fctry/commit/0753a6603fec9d941354d95b8596d45654947168))
+* CLI calls from an agent or a script count as agent, not as human ([b88af05](https://github.com/AlxBiermann/fctry/commit/b88af05e465e98fded090d8fb9627136000f72b7))
+* the plugin page offers Approve for an enabled plugin whose files changed ([fb6befb](https://github.com/AlxBiermann/fctry/commit/fb6befbcce8684f86fc6c2e3a36fae5148b146da))
+
+
+### Miscellaneous Chores
+
+* release 0.2.0 ([6ca4541](https://github.com/AlxBiermann/fctry/commit/6ca4541de6e94909b2d91deebd76a256124a6fba))
+
 ## [0.1.5](https://github.com/AlxBiermann/fctry/compare/v0.1.4...v0.1.5) (2026-12-10)
 
 
