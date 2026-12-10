@@ -22,17 +22,20 @@ const VIEWS: readonly KeyPrefix[] = [["board.get"], ["dashboard.get"]];
 
 /** Task-scoped reads an event type changes besides `task.get`, the boards and Home. */
 const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
-  "task.stage_changed": ["diff.files", "stats.get"],
-  "task.status_changed": ["project.list", "stats.get"],
+  "task.stage_changed": ["diff.files", "stats.get", "task.list"],
+  "task.status_changed": ["project.list", "stats.get", "task.list"],
   "task.needs_human": ["stats.get"],
   "task.paused": ["stats.get"],
   "task.continued": ["stats.get"],
-  "task.created": ["project.list"],
-  "task.cancelled": ["project.list"],
+  "task.created": ["project.list", "task.list"],
+  "task.cancelled": ["project.list", "stats.get", "task.list"],
+  "task.reopened": ["project.list", "stats.get", "task.list"],
   "spec.updated": ["spec.get", "proof.list"],
   "spec.frozen": ["spec.get", "proof.list"],
   "spec.criteria_changed": ["spec.get", "proof.list"],
   "decision.added": ["decision.list"],
+  "decision.asked": ["decision.list"],
+  "decision.answered": ["decision.list"],
   "gate.started": ["gate.get", "diff.files", "diff.file"],
   "gate.finished": ["gate.get", "proof.list", "stats.get"],
   "proof.recorded": ["proof.list"],
@@ -41,7 +44,11 @@ const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
 };
 
 /** Commands whose input is not the task id; their keys are invalidated whole. */
-const UNSCOPED: Partial<Record<CommandName, true>> = { "stats.get": true, "project.list": true };
+const UNSCOPED: Partial<Record<CommandName, true>> = {
+  "stats.get": true,
+  "project.list": true,
+  "task.list": true,
+};
 
 /**
  * The queries an event makes stale. Task events touch the boards, Home, the task's `task.get` and
@@ -84,6 +91,7 @@ export function invalidationKeys(event: FactoryEvent): KeyPrefix[] {
       return [
         ...VIEWS,
         ["task.get", { id }],
+        ["task.events", { id }],
         ...tabs.map((name): KeyPrefix => (UNSCOPED[name] === true ? [name] : [name, { id }])),
       ];
     }
@@ -188,6 +196,15 @@ export function applyEvent(client: QueryClient, event: FactoryEvent): void {
 /** Delay before opening a new stream after the daemon closed the last one. */
 const RECONNECT_MS = 2000;
 
+/** The window event `followEvents` dispatches right before it opens a stream again. */
+export const EVENTS_REOPENED = "fctry:events-reopened";
+
+/**
+ * The window event that carries every factory event the page receives (detail: the
+ * FactoryEvent); plugin elements listen to it.
+ */
+export const FACTORY_EVENT = "fctry:event";
+
 /**
  * Follows `/api/events` and applies every event to the cache. The browser resumes a dropped
  * stream with `Last-Event-ID`; when the stream is closed for good (the daemon restarted), a new
@@ -220,6 +237,7 @@ export function followEvents(client: QueryClient): () => void {
       if (!parsed.success) return;
       lastId = parsed.data.id;
       applyEvent(client, parsed.data);
+      window.dispatchEvent(new CustomEvent(FACTORY_EVENT, { detail: parsed.data }));
     };
     stream.onerror = () => {
       if (stopped || source !== stream || stream.readyState !== EventSource.CLOSED) return;
@@ -232,6 +250,7 @@ export function followEvents(client: QueryClient): () => void {
       timer = undefined;
       if (stopped) return;
       if (lastId === null) void client.invalidateQueries();
+      window.dispatchEvent(new Event(EVENTS_REOPENED));
       open();
     }, delay);
   }

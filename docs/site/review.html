@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -319,11 +322,13 @@ post</span></code></pre>
               In Triage, a human reads the findings on the Review tab of the task and ticks
               <code>Post</code> for each one that should go out. The CLI equivalent is
               <code>fctry review select</code>: Choose which findings of a pull request review are
-              posted.
+              posted. The tab says how many are chosen, such as <code>2 of 4 selected</code>, and
+              offers Select all.
             </li>
             <li>
-              Post review moves the task to Posting. The move needs the guard
-              <code>actor.human</code>.
+              Post review asks first how many findings go to which pull request, then moves the task
+              to Posting. With no finding chosen it is disabled; Post without findings posts the
+              review on purpose. The move needs the guard <code>actor.human</code>.
             </li>
             <li>
               In Posting, an agent with the <code>post-review</code> skill posts exactly the chosen

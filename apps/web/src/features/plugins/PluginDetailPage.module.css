@@ -7,9 +7,16 @@
 
 /* A plugin waiting for approval needs a human: the attention bar, never a red card. */
 .approval {
+  display: grid;
+  gap: 0.5rem;
   padding-left: 1rem;
   border-left: 4px solid var(--hold);
   font-size: var(--fs-body);
+}
+
+.trust {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
 }
 
 .actions {
@@ -41,27 +48,116 @@
   overflow-wrap: anywhere;
 }
 
-[open] > .summary {
-  margin-bottom: 1rem;
-}
-
-.summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-  font-size: var(--fs-object);
-  font-weight: 700;
-  text-decoration: underline 2px;
-  text-underline-offset: 0.25em;
-  cursor: pointer;
-  list-style: none;
-}
-
-.summary::-webkit-details-marker {
-  display: none;
-}
-
 .empty {
   color: var(--text-quiet);
   font-size: var(--fs-card);
+}
+
+.quiet {
+  color: var(--text-quiet);
+}
+
+.declared {
+  display: grid;
+  gap: 0.4rem;
+  max-width: 44rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: var(--fs-card);
+}
+
+.settingsForm,
+.projectSettings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 32rem;
+}
+
+.projectSettings {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.setting > :first-child {
+  justify-self: stretch;
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+}
+
+/* A failed job run is a failure: hold text, never a red fill. */
+.jobError {
+  color: var(--hold-text);
+}
+
+.files {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--text);
+  list-style: none;
+}
+
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-card);
+}
+
+.fileHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.filePath {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+.fileSize {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fileMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.fileMeta .hash {
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+}
+
+/* A long file scrolls in its own box instead of stretching the page. */
+.viewer {
+  max-height: 36rem;
+  margin-top: 0.5rem;
+  overflow-y: auto;
 }

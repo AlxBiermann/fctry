@@ -28,11 +28,14 @@ export const EVENT_TYPES = [
   "task.needs_human",
   "task.resolved",
   "task.cancelled",
+  "task.reopened",
   "task.note",
   "spec.updated",
   "spec.frozen",
   "spec.criteria_changed",
   "decision.added",
+  "decision.asked",
+  "decision.answered",
   "gate.started",
   "gate.check_finished",
   "gate.finished",
@@ -82,11 +85,16 @@ export interface EventDataMap {
   "task.needs_human": { reason: string };
   "task.resolved": { action: ResolveAction; note: string | null };
   "task.cancelled": { note: string | null };
+  /** A cancelled task is active again in `stage`, the first stage of its process. */
+  "task.reopened": { stage: string };
   "task.note": { text: string };
   "spec.updated": { valid: boolean };
   "spec.frozen": { hash: string };
   "spec.criteria_changed": { reason: string; hash: string };
   "decision.added": { decisionId: string; kind: DecisionKind };
+  /** An open question waits for a human's answer (`decision.ask`). */
+  "decision.asked": { decisionId: string; question: string };
+  "decision.answered": { decisionId: string };
   "gate.started": { runId: string; trigger: GateTrigger; checks: string[] };
   "gate.check_finished": { runId: string; check: EventCheck };
   "gate.finished": { runId: string; green: boolean; failed: string[] };

@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "id": "notify",
+  "name": "Desktop notifications",
+  "version": "0.1.4",
+  "description": "The daemon tells you on the desktop when a task newly needs you, also when no fctry tab is open: terminal-notifier or osascript on macOS, notify-send on Linux",
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "settings": [
+    {
+      "key": "needsHuman",
+      "type": "boolean",
+      "label": "Stopped tasks that need a decision",
+      "help": "A gate, a review or an agent stopped the task and handed it to you.",
+      "default": true
+    },
+    {
+      "key": "blocked",
+      "type": "boolean",
+      "label": "Agents waiting for input",
+      "default": true
+    },
+    {
+      "key": "awaitingHuman",
+      "type": "boolean",
+      "label": "Questions, approvals and failing CI",
+      "help": "Open questions, a stage that waits for you such as spec approval, triage or merge, and a pull request whose CI fails.",
+      "default": true
+    },
+    {
+      "key": "paused",
+      "type": "boolean",
+      "label": "Paused tasks",
+      "help": "A task paused with a handover, waiting for someone to continue it.",
+      "default": false
+    },
+    {
+      "key": "quietFrom",
+      "type": "string",
+      "label": "Quiet hours from",
+      "help": "Local time like 22:00. During quiet hours notifications are dropped, not saved for later. Leave both times empty for none.",
+      "default": ""
+    },
+    {
+      "key": "quietTo",
+      "type": "string",
+      "label": "Quiet hours until",
+      "help": "Local time like 07:00; earlier than the start means the quiet hours span midnight.",
+      "default": ""
+    }
+  ],
+  "views": [
+    {
+      "id": "status",
+      "title": "Notifications",
+      "element": "fctry-notify-status"
+    }
+  ]
+}

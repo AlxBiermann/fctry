@@ -1,8 +1,28 @@
 .activity {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
+  gap: 1.5rem;
   min-width: 0;
+}
+
+.filter {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: var(--fs-meta);
+}
+
+/* A stage pass: its heading on the meta level, its events below. */
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+.groupHeading {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-weight: 700;
 }
 
 .quiet {
@@ -27,6 +47,60 @@
 .sentence {
   font-size: var(--fs-card);
   overflow-wrap: anywhere;
+}
+
+/* A stage change, a human needed, a verdict: what changed where the task stands. */
+.sentence[data-important] {
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.gateSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  align-items: baseline;
+  cursor: pointer;
+  list-style: none;
+}
+
+.gateSummary::-webkit-details-marker {
+  display: none;
+}
+
+.toggle {
+  font-size: var(--fs-meta);
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: 0.4rem 0.2rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+}
+
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding-block: 0.15rem;
+  font-size: var(--fs-card);
+}
+
+.duration {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.older {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
 }
 
 .meta {

@@ -1,13 +1,18 @@
 import { stageOf, type TaskDetail } from "@fctry/core";
 import type { VerdictFill } from "../../components/index.ts";
+import { specProblems } from "./actions.ts";
 import { ageOf } from "./format.ts";
 
 /** The rules of the verdict bar, in the order they are tried; the first that matches wins. */
 export const VERDICT_RULES = [
   "needs_human",
+  "cancelled",
   "paused",
   "gate_running",
   "gate_red",
+  "ci_failing",
+  "spec_invalid",
+  "attention",
   "reviewing",
   "terminal",
   "stage",
@@ -17,6 +22,8 @@ export type VerdictRule = (typeof VERDICT_RULES)[number];
 export interface DetailVerdict {
   rule: VerdictRule;
   fill: VerdictFill;
+  /** The task waits for the human without a red signal: the bar gets the 4px hold edge. */
+  edge: boolean;
   /** The sentence of the bar, without `code`. */
   text: string;
   /** Machine text that ends the sentence (the running check id), set in mono. */
@@ -33,10 +40,18 @@ function fixRoundAside(task: TaskDetail): string | null {
     : null;
 }
 
+/**
+ * `Spec: Spec is ready…` and `Ready: Waiting for you in Ready` say the stage twice; a sentence
+ * that names the stage stands alone.
+ */
+function withStage(title: string, sentence: string): string {
+  return sentence.toLowerCase().includes(title.toLowerCase()) ? sentence : `${title}: ${sentence}`;
+}
+
 /** The verdict bar of a task detail page; `now` is the clock the ages are measured against. */
 export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
   const stage = stageOf(task.process, task.stage);
-  const base = { code: null, machine: false, aside: null };
+  const base = { edge: false, code: null, machine: false, aside: null };
 
   if (task.status === "needs_human") {
     return {
@@ -44,6 +59,14 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
       rule: "needs_human",
       fill: "hold",
       text: `Needs you: ${task.needs_human_reason ?? "This task needs a human."}`,
+    };
+  }
+  if (task.status === "cancelled") {
+    return {
+      ...base,
+      rule: "cancelled",
+      fill: "neutral",
+      text: `Cancelled ${ageOf(task.finished_at ?? task.updated_at, now)} ago in ${stage?.title ?? task.stage}`,
     };
   }
   if (task.status === "paused") {
@@ -82,6 +105,44 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
       aside: fixRoundAside(task),
     };
   }
+  const pr = task.pr;
+  if (pr?.ci === "failing" && stage?.terminal !== true && task.status === "active") {
+    const failing = (pr.checks ?? []).filter((check) => check.state === "failing");
+    const text = `Checks failing on pull request #${String(pr.number)}`;
+    return failing.length === 0
+      ? { ...base, rule: "ci_failing", fill: "hold", text }
+      : {
+          ...base,
+          rule: "ci_failing",
+          fill: "hold",
+          text: `${text}: `,
+          code: failing.map((check) => check.name).join(", "),
+        };
+  }
+  const problems =
+    stage?.driver === "human" && task.status === "active" ? specProblems(task) : null;
+  if (problems !== null) {
+    const first = task.process.stages[0]?.id === task.stage;
+    return {
+      ...base,
+      rule: "spec_invalid",
+      fill: "neutral",
+      edge: true,
+      text: first
+        ? "Write a spec with Goal, Scope and Proof criteria before starting."
+        : `The spec is not valid yet: ${problems.join("; ")}`,
+    };
+  }
+  if (task.attention !== null && task.status === "active") {
+    return {
+      ...base,
+      rule: "attention",
+      fill: "neutral",
+      edge: true,
+      text: task.attention.reason,
+      aside: fixRoundAside(task),
+    };
+  }
   if (stage?.role === "reviewer") {
     return {
       ...base,
@@ -101,7 +162,7 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
     ...base,
     rule: "stage",
     fill: "neutral",
-    text: `${stage?.title ?? task.stage}: ${task.humanNext}`,
+    text: withStage(stage?.title ?? task.stage, task.humanNext),
     aside: fixRoundAside(task),
   };
 }

@@ -13,10 +13,11 @@ export interface NavLinkProps {
   markCurrent?: boolean;
 }
 
-/** True when `pathname` is `href` or lies below it (`/build/B-14` is under `/build`). */
+/** True when `pathname` is the path of `href` or lies below it (`/build/B-14` is under `/build`). */
 export function isCurrentPath(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const path = href.split(/[?#]/, 1)[0] ?? href;
+  if (path === "/") return pathname === "/";
+  return pathname === path || pathname.startsWith(`${path}/`);
 }
 
 /**

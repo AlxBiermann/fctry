@@ -1,5 +1,13 @@
-import { FctryError, INPUT_SCHEMAS, zodIssueLines } from "@fctry/core";
-import type { Actor, FactoryEvent, Project, TaskInput, Ticket } from "@fctry/core";
+import { FctryError, INPUT_SCHEMAS, TASK_EVENTS_PAGE, zodIssueLines } from "@fctry/core";
+import type {
+  Actor,
+  FactoryEvent,
+  Project,
+  Task,
+  TaskInput,
+  TaskSummary,
+  Ticket,
+} from "@fctry/core";
 import {
   advance,
   cancelTask,
@@ -7,6 +15,7 @@ import {
   getProject,
   insertTask,
   load,
+  reopenTask,
   resolveTask,
 } from "../../flow.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
@@ -78,6 +87,16 @@ function createOne(
   return { id: task.id, existed: false };
 }
 
+/** A task as `task.list` returns it: no spec Markdown, no ticket body. */
+function summaryOf(task: Task): TaskSummary {
+  const { ticket, ...row }: Omit<Task, "spec_md"> & { spec_md?: string | null } = task;
+  delete row.spec_md;
+  if (ticket === null) return { ...row, ticket: null };
+  const head: Omit<Ticket, "body"> & { body?: string } = { ...ticket };
+  delete head.body;
+  return { ...row, ticket: head };
+}
+
 /** Waits for events of a task after `since`; an empty list at the timeout. */
 function waitForEvents(
   engine: Engine,
@@ -115,15 +134,25 @@ export const taskHandlers: [string, Handler][] = [
     }),
   ),
   handle("task.list", (input, { engine }) =>
-    engine.store.tasks.list({
-      ...(input.project === undefined ? {} : { projectId: input.project }),
-      ...(input.kind === undefined ? {} : { kind: input.kind }),
-      ...(input.process === undefined ? {} : { processId: input.process }),
-      ...(input.stage === undefined ? {} : { stage: input.stage }),
-      ...(input.status === undefined ? {} : { status: input.status }),
-    }),
+    engine.store.tasks
+      .list({
+        ...(input.project === undefined ? {} : { projectId: input.project }),
+        ...(input.kind === undefined ? {} : { kind: input.kind }),
+        ...(input.process === undefined ? {} : { processId: input.process }),
+        ...(input.stage === undefined ? {} : { stage: input.stage }),
+        ...(input.status === undefined ? {} : { status: input.status }),
+        ...(input.limit === undefined ? {} : { limit: input.limit }),
+      })
+      .map(summaryOf),
   ),
   handle("task.get", ({ id }, { engine }) => taskDetail(engine, id)),
+  handle("task.events", ({ id, before, limit }, { engine }) => {
+    load(engine, id);
+    const size = limit ?? TASK_EVENTS_PAGE;
+    // One more than the page says whether older events exist.
+    const events = engine.store.events.pageByTask(id, size + 1, before);
+    return { events: events.slice(0, size), hasMore: events.length > size };
+  }),
   handle("task.advance", ({ id, to }, { engine, actor }) => advance(engine, id, to, actor)),
   handle("task.wait", async ({ id, sinceEvent, timeoutMs }, { engine }) => {
     load(engine, id);
@@ -160,4 +189,5 @@ export const taskHandlers: [string, Handler][] = [
   handle("task.cancel", ({ id, note }, { engine, actor }) =>
     cancelTask(engine, id, note === undefined || note.trim() === "" ? null : note, actor),
   ),
+  handle("task.reopen", ({ id }, { engine, actor }) => reopenTask(engine, id, actor)),
 ];

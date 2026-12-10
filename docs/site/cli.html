@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -121,6 +124,22 @@
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry --help
 <span class="prompt">$ </span>fctry gate get --help</code></pre>
+          <p>
+            <code>fctry</code> without arguments prints the same help and points to
+            <code>fctry setup</code>. The help of a command describes each option and each
+            positional argument, and lists the allowed values of an option that has a fixed set.
+          </p>
+          <h3>Shell completion</h3>
+          <p>
+            <code>fctry completion &lt;bash|zsh|fish&gt;</code> prints a completion script for the
+            commands, their options and the allowed values of each option. Load it in the current
+            shell, or add the line to your shell's startup file:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>source &lt;(fctry completion bash)
+<span class="prompt">$ </span>source &lt;(fctry completion zsh)
+<span class="prompt">$ </span>fctry completion fish | source</code></pre>
         </section>
 
         <section class="dsec" id="daemon" aria-labelledby="daemon-title">
@@ -157,7 +176,8 @@
                 <tr>
                   <td><code>fctry doctor</code></td>
                   <td data-label="What it does">
-                    Check Node, git, the daemon, herdr and each project's gate file
+                    Check Node, git, the daemon, the agent harnesses, plugins, open errors and each
+                    project's gate file
                   </td>
                 </tr>
               </tbody>
@@ -168,8 +188,18 @@
             the daemon; <code>--no-open</code> leaves the browser closed.
             <code>--port &lt;n&gt;</code> saves the port to <code>config.json</code> and, when the
             daemon is not running, starts it on that port. <code>fctry status</code> never starts
-            the daemon. <code>fctry doctor</code> prints one line per check and exits 1 when a check
-            fails.
+            the daemon.
+          </p>
+          <p>
+            <code>fctry doctor</code> prints one line per check: <code>✔</code> passed,
+            <code>✖</code> failed, <code>-</code> worth a look. A line with <code>✖</code> or
+            <code>-</code> ends with the next step. Besides Node, git, the daemon and herdr, it
+            checks each agent harness it finds: are the fctry entry skills there, is the fctry MCP
+            server registered, and does its URL match the port the daemon serves (after
+            <code>fctry up --port</code>, run <code>fctry setup</code> again). With the daemon
+            running it also lists plugins that failed to load or wait for approval, the open errors,
+            and the gate file of each project, or says that there is no project yet. It exits 1 when
+            a check fails.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
 <span class="out">http://127.0.0.1:4780</span>
@@ -178,7 +208,12 @@
 ✔ git version 2.54.0 (Apple Git-157)
 ✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 31554)
 ✔ herdr 0.9.3
-✔ herdr-app 0.1.20 with hc 0.1.23</span></code></pre>
+✔ herdr-app 0.1.20 with hc 0.1.23
+✔ Codex: entry skills and the MCP server http://127.0.0.1:4780/mcp
+✖ Cursor: the MCP server points to http://127.0.0.1:4790/mcp, the daemon serves http://127.0.0.1:4780/mcp. Run "fctry setup --harness cursor".
+- plugin github waits for approval. Check its files on the Plugins page, then approve it there or with "fctry plugin approve github".
+✔ no open errors
+- No project yet. Add a repository: "fctry project add &lt;path&gt;".</span></code></pre>
         </section>
 
         <section class="dsec" id="setup" aria-labelledby="setup-title">
@@ -223,16 +258,37 @@
             <code>~/.agents/skills</code> and get the HTTP MCP server: Codex, Gemini CLI and
             OpenCode through their own <code>mcp add</code> command, Cursor in
             <code>~/.cursor/mcp.json</code>, omp in <code>~/.omp/agent/mcp.json</code>. Other keys
-            in those files stay as they are. Other agents get the skills and the MCP config to add
-            by hand.
+            in those files stay as they are, and before changing one it copies it beside itself as
+            <code>mcp.json.fctry-&lt;time&gt;.bak</code>. A file it cannot read as plain JSON, for
+            example one with comments, stays untouched; setup then prints the entry to add by hand.
+            Other agents get the skills and the MCP config to add by hand.
           </p>
           <p>
             In a terminal it asks which harnesses to set up, whether to add the MCP server now, and
             whether to start the daemon. Without a terminal it needs <code>--yes</code>, which takes
             the harnesses it finds, or those of <code>--harness &lt;id...&gt;</code>.
             <code>--no-register</code> leaves the MCP server to you and prints what to run,
-            <code>--no-start</code> leaves the daemon stopped. It exits 1 when a step failed.
+            <code>--no-start</code> leaves the daemon stopped. <code>--dry-run</code> asks nothing,
+            changes nothing and prints what setup would write and run, with the new content of each
+            MCP config file. It exits 1 when a step failed.
           </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry setup --dry-run --harness codex omp
+<span class="out">→ Would write the entry skills to ~/.agents/skills for Codex, omp
+→ Codex: would run codex mcp add fctry --url http://127.0.0.1:4780/mcp
+→ omp: would write ~/.omp/agent/mcp.json (backup: ~/.omp/agent/mcp.json.fctry-20261210T171140Z.bak):
+    {
+      "mcpServers": {
+        "fctry": {
+          "type": "http",
+          "url": "http://127.0.0.1:4780/mcp"
+        }
+      }
+    }
+✔ The daemon runs at http://127.0.0.1:4780
+
+Dry run: nothing was written or run.</span></code></pre>
           <p>
             <code>skills install</code> takes the harness <code>claude</code> or
             <code>agents</code>. <a href="mcp.html#connect">Connect</a> shows both MCP snippets,
@@ -272,6 +328,9 @@
             On a terminal a command prints text, otherwise JSON. <code>--output json</code> or
             <code>--output text</code> forces one. In text, a command prints its own format where it
             has one, a table for a list of records, and one line per key otherwise.
+            <code>task list</code> prints id, project, stage, status and title;
+            <code>dashboard get</code> prints Needs you, the tasks in flight per project and area,
+            and the last days; <code>board get</code> prints each column with its cards.
           </p>
           <h3>Exit codes</h3>
           <div class="table-wrap">
@@ -297,8 +356,8 @@
                 <tr>
                   <td><code>2</code></td>
                   <td data-label="Meaning">
-                    Usage error: an unknown option, a missing positional argument or a value of the
-                    wrong kind.
+                    Usage error: an unknown option, a missing positional argument, a value of the
+                    wrong kind, or input the daemon refuses as <code>invalid_input</code>.
                   </td>
                 </tr>
                 <tr>
@@ -319,6 +378,18 @@
             configured port. When none answers, they start it on the configured port and wait up to
             15 seconds for it. With <code>FCTRY_NO_AUTOSTART=1</code> they exit 3 instead.
           </p>
+          <p>
+            The CLI talks only to the daemon of its own home (<code>FCTRY_HOME</code>, else
+            <code>~/.fctry</code>): <code>/api/health</code> reports the daemon's home. When the
+            configured port is taken by the daemon of another home, a command exits 3 and says which
+            home owns the port; start this home's daemon on another port with
+            <code>fctry up --port &lt;n&gt;</code>. A daemon of an older release that does not
+            report its home counts as this home's only when <code>run/daemon.json</code> names it.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>FCTRY_HOME=/tmp/demo fctry task list
+<span class="out">Port 4780 is used by the fctry daemon of /Users/me/.fctry. Start this home's daemon on another port: "fctry up --port &lt;n&gt;".</span></code></pre>
           <pre
             class="term-block"
           ><code><span class="prompt">$ </span>FCTRY_NO_AUTOSTART=1 fctry task list
@@ -376,7 +447,7 @@
                     Change a project's name, default branch, harness or settings.
                   </td>
                   <td data-label="For agents">no</td>
-                  <td data-label="Humans only">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
                   <td><code>fctry project remove &lt;id&gt;</code></td>
@@ -384,8 +455,8 @@
                     Remove a project and its tasks from fctry. Refused while it has active, paused
                     or escalated tasks. The repository is never touched.
                   </td>
-                  <td data-label="For agents">yes</td>
-                  <td data-label="Humans only">no</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
               </tbody>
             </table>
@@ -441,6 +512,15 @@
                   <td data-label="What it does">
                     Get a task with its process, sessions, handovers, feedback, events and latest
                     gate.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry task events &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Page a task's events, newest first: the page before an event id, and whether
+                    older ones exist.
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>
@@ -521,6 +601,15 @@
                   <td data-label="For agents">no</td>
                   <td data-label="Humans only">no</td>
                 </tr>
+                <tr>
+                  <td><code>fctry task reopen &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Reopen a cancelled task: it is active again in the first stage of its process,
+                    its rounds counted from zero.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -578,6 +667,22 @@
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry decision ask &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Ask a human one open question of a refine interview. The task shows it under
+                    Needs you until a human answers; wait with task.wait and read the answer with
+                    decision.list.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry decision answer &lt;id&gt;</code></td>
+                  <td data-label="What it does">Answer an open question of a task.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
                   <td><code>fctry decision list &lt;id&gt;</code></td>
@@ -896,7 +1001,7 @@
                   <td data-label="What it does">
                     Run a plugin action on a task. Actions run only for a human caller.
                   </td>
-                  <td data-label="For agents">yes</td>
+                  <td data-label="For agents">no</td>
                   <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
@@ -904,6 +1009,42 @@
                   <td data-label="What it does">
                     Approve a plugin that runs code in the daemon or changes a process, and enable
                     it.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin file &lt;id&gt; &lt;path&gt;</code></td>
+                  <td data-label="What it does">
+                    Show one file of a plugin as text, to read it before approving the plugin. Long
+                    files are cut.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin settings &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Show the values of a plugin's declared settings; a secret only says whether it
+                    is set.
+                  </td>
+                  <td data-label="For agents">yes</td>
+                  <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin configure &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Change declared settings of a plugin. Each value is checked against the
+                    manifest; null resets a setting to its default.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry plugin run &lt;id&gt; &lt;job&gt;</code></td>
+                  <td data-label="What it does">
+                    Run a scheduled job of a loaded plugin now, or wait for the run in flight, and
+                    show its state.
                   </td>
                   <td data-label="For agents">no</td>
                   <td data-label="Humans only">yes</td>
@@ -1153,8 +1294,17 @@
                 <tr>
                   <td><code>fctry settings set</code></td>
                   <td data-label="What it does">
-                    Change the port, the herdr toggle, the launchers or the settings of new projects
-                    in config.json.
+                    Change the port, the herdr toggle, the launchers, the agents or the settings of
+                    new projects in config.json.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry settings agents</code></td>
+                  <td data-label="What it does">
+                    List the processes with the harness of each role and the model hints of each
+                    stage, for all projects or for one project.
                   </td>
                   <td data-label="For agents">no</td>
                   <td data-label="Humans only">no</td>

@@ -17,6 +17,7 @@ import {
   errorMessage,
   type CopyText,
 } from "./AdminLayout.tsx";
+import { NotificationsSection } from "../notify/index.ts";
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
@@ -123,6 +124,8 @@ export function SettingsPage({
 
       <LaunchersEditor launchers={config.launchers} onSave={onLaunchersChange} />
 
+      <NotificationsSection />
+
       <AdminSection
         title="Skills"
         note="Install the entry skills into an agent: start, pause, continue, plugins, projects, intake and the entry skill of each enabled plugin."
@@ -130,14 +133,24 @@ export function SettingsPage({
         <div className={styles.blocks}>
           <CopyBlock
             label="Claude Code"
-            note="Writes a Claude Code plugin; the skills then run as /fctry:start and so on."
+            note={
+              <>
+                Writes a Claude Code plugin; the skills then run as <code>/fctry:start</code> and so
+                on.
+              </>
+            }
             caption="shell"
             text="fctry skills install --harness claude"
             {...copyProp}
           />
           <CopyBlock
             label="Other agents"
-            note="Copies the skills to ~/.agents/skills as fctry-start and so on."
+            note={
+              <>
+                Copies the skills to <code>~/.agents/skills</code> as <code>fctry-start</code> and
+                so on.
+              </>
+            }
             caption="shell"
             text="fctry skills install --harness agents"
             {...copyProp}
@@ -347,15 +360,24 @@ function LaunchersEditor({
   launchers: readonly Launcher[];
   onSave: (launchers: Launcher[]) => void | Promise<void>;
 }) {
-  const [baseline, setBaseline] = useState(launchers);
   const [drafts, setDrafts] = useState(() => toDrafts(launchers, 0));
   const [nextKey, setNextKey] = useState(launchers.length);
+  // The server's launchers are the baseline. When they change (another tab, the CLI, an agent)
+  // while nothing is edited, the drafts follow them; edited drafts stay and compare against them.
+  const [seen, setSeen] = useState(launchers);
+  if (seen !== launchers) {
+    setSeen(launchers);
+    if (matchesLaunchers(drafts, seen)) {
+      setDrafts(toDrafts(launchers, nextKey));
+      setNextKey(nextKey + launchers.length);
+    }
+  }
   const [problems, setProblems] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const headingId = useId();
-  const dirty = !matchesLaunchers(drafts, baseline);
+  const dirty = !matchesLaunchers(drafts, launchers);
 
   function update(key: number, patch: Partial<Omit<Draft, "key">>) {
     setDrafts(drafts.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)));
@@ -372,7 +394,6 @@ function LaunchersEditor({
     setBusy(true);
     Promise.resolve(onSave(result.launchers))
       .then(() => {
-        setBaseline(result.launchers);
         setSaved("Launchers saved.");
       })
       .catch((reason: unknown) => {
@@ -415,7 +436,7 @@ function LaunchersEditor({
     >
       {drafts.length === 0 ? (
         <p className={styles.empty}>
-          No launcher. Tasks can still be started by hand with /fctry:start.
+          No launcher. Tasks can still be started by hand with <code>/fctry:start</code>.
         </p>
       ) : (
         <ul role="list" className={styles.launchers}>

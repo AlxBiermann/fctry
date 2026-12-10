@@ -71,14 +71,24 @@ export type SettingsView = z.infer<typeof settingsViewSchema>;
 
 /** `settings.set`: the keys to change. */
 export const settingsPatchSchema = z.strictObject({
-  port: portSchema.optional(),
+  port: portSchema.optional().describe("The daemon's port from the next start, 1 to 65535"),
   herdr: z
     .strictObject({ enabled: z.boolean().optional(), client: herdrClientSchema.optional() })
-    .optional(),
-  launchers: z.array(launcherSchema).optional(),
-  projectDefaults: projectDefaultsPatchSchema.optional(),
+    .optional()
+    .describe(
+      "herdr settings as a JSON object: enabled (true or false), client (herdr or herdr-app)",
+    ),
+  launchers: z
+    .array(launcherSchema)
+    .optional()
+    .describe("Every launcher, each a JSON object with id, title, prompt and optionally harness"),
+  projectDefaults: projectDefaultsPatchSchema
+    .optional()
+    .describe("What new projects get, as a JSON object (harness, worktrees, autoLaunch)"),
   /** Per process: its new agent values, or null to remove them. */
-  agents: agentsPatchSchema.optional(),
+  agents: agentsPatchSchema
+    .optional()
+    .describe("Agent values per process ref as a JSON object; null for a process removes them"),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 
@@ -97,5 +107,10 @@ export const healthSchema = z.strictObject({
   ok: z.literal(true),
   version: z.string(),
   pid: z.int().positive(),
+  /**
+   * The daemon's home directory; the CLI talks only to the daemon of its own home. Optional so
+   * the CLI still recognises (and can stop) a daemon of a release before it was reported.
+   */
+  home: z.string().optional(),
 });
 export type Health = z.infer<typeof healthSchema>;

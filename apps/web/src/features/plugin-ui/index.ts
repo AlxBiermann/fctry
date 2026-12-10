@@ -1,5 +1,12 @@
 export { PluginsProvider, usePlugins, type PluginsState } from "./context.tsx";
-export { usePluginFctry, type PluginFctry } from "./host.ts";
+export {
+  el,
+  markdown,
+  onFactoryEvent,
+  pluginRpc,
+  usePluginFctry,
+  type PluginFctry,
+} from "./host.ts";
 export { PluginCard, cardElementFor } from "./PluginCard.tsx";
 export {
   PLUGIN_DEFINE_TIMEOUT_MS,

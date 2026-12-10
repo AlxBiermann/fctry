@@ -19,12 +19,17 @@ export const settingsCommands = commandGroup(
     input: settingsPatchSchema,
     output: configSchema,
     mcp: false,
+    human: true,
   }),
   defineCommand({
     name: "settings.agents",
     description:
       "List the processes with the harness of each role and the model hints of each stage, for all projects or for one project.",
-    input: z.strictObject({ project: projectIdSchema.optional() }),
+    input: z.strictObject({
+      project: projectIdSchema
+        .optional()
+        .describe("A project id to show its effective values; all projects without it"),
+    }),
     output: agentsViewSchema,
     mcp: false,
   }),

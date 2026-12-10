@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -243,9 +246,15 @@
             <dt>Maintain</dt>
             <dd>
               Dependency updates. An agent validates the pull request of an update and repairs what
-              it breaks. Stages: Inbox, Working, Validating, Ready, Merged.
+              it breaks. Stages: Inbox, Working, Validating, Mergeable, Merged.
             </dd>
           </dl>
+          <p>
+            Build also carries the Fix process: a clear defect, such as a stack trace or a red CI
+            job, goes without an interview. The agent reproduces it, writes a small spec whose first
+            proof criterion is the reproduction, and fixes it. Its stages are Inbox, Fixing,
+            Validating, Reviewing, PR and Merged.
+          </p>
           <p>
             Maintain also carries the Improve process: a mistake corrected in two tasks becomes a
             task that ends with an enforcer. Its stages are Proposed, Working, Validating and

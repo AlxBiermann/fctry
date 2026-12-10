@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -78,6 +81,7 @@
           <li><a href="#pause">Pause with a handover</a></li>
           <li><a href="#continue">Continue</a></li>
           <li><a href="#needs-you">Needs you</a></li>
+          <li><a href="#reopen">Cancel and reopen</a></li>
           <li><a href="#stale">Tasks without an agent</a></li>
         </ol>
       </nav>
@@ -98,9 +102,9 @@
             A task id is <code>&lt;prefix&gt;-&lt;n&gt;</code>. The prefix is the
             <code>idPrefix</code> of the task's process, one to three capital letters:
             <code>R</code> for Review, <code>F</code> for Refine, <code>B</code> for Build,
-            <code>M</code> for Maintain and <code>I</code> for Improve. The number counts up from 1,
-            with one counter per prefix that all projects share. Two processes cannot share a
-            prefix.
+            <code>X</code> for Fix, <code>M</code> for Maintain and <code>I</code> for Improve. The
+            number counts up from 1, with one counter per prefix that all projects share. Two
+            processes cannot share a prefix.
           </p>
           <p>
             Inside a task, proof criteria are numbered <code>P1</code>, <code>P2</code> and so on,
@@ -190,7 +194,7 @@
                     created from the default branch. The slug comes from the title, at most 40
                     characters.
                   </td>
-                  <td data-label="Processes">Build, Improve</td>
+                  <td data-label="Processes">Build, Fix, Improve</td>
                 </tr>
                 <tr>
                   <td><code>detached</code></td>
@@ -224,7 +228,11 @@
             process wants one and the task has none, opens a session and returns the brief. In the
             web UI, Start build (Start outside Build) gets an agent working on the task: herdr
             launches one when it is on, else the UI shows the prompt
-            <code>/fctry:start &lt;id&gt;</code> to give an agent by hand.
+            <code>/fctry:start &lt;id&gt;</code> to give an agent by hand. When the way out of the
+            first stage needs a spec (<code>spec.valid</code> or <code>spec.frozen</code>) and the
+            task has no valid one, the task page offers Write spec instead, which opens the spec
+            editor, and says
+            <code>Write a spec with Goal, Scope and Proof criteria before starting.</code>
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task start B-1
 <span class="out">…</span>
@@ -235,6 +243,8 @@
 <span class="out">handover</span>
 <span class="out">feedback   []</span>
 <span class="out">gate</span>
+<span class="out">checks     [{"id":"greeting","run":"grep -q Hello hello.txt","files":null}]</span>
+<span class="out">limits     {"maxRedRounds":3,"maxFixRounds":2,"redRoundsLeft":3,"fixRoundsLeft":2}</span>
 <span class="out">next       Follow the Building skill, then advance to validating.</span></code></pre>
           <div class="table-wrap">
             <table class="dtable">
@@ -300,6 +310,21 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>checks</code></td>
+                  <td data-label="What it holds">
+                    The checks of the project's <code>.fctry/gate.json</code>: id, the command it
+                    runs and the globs it is limited to, so the agent runs them before the gate
+                    does. Empty without a valid gate file.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>limits</code></td>
+                  <td data-label="What it holds">
+                    <code>maxRedRounds</code> and <code>maxFixRounds</code> of the process, and how
+                    many red gate runs and change requests are left before a human is asked.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>next</code></td>
                   <td data-label="What it holds">One sentence on what to do now.</td>
                 </tr>
@@ -308,7 +333,15 @@
           </div>
           <p>
             A paused task does not start: <code>task start</code> fails with
-            <code>Task is paused. Use continue.</code>
+            <code>Task is paused. Use continue.</code> Neither does a task that needs a human:
+            <code>Task needs a human: &lt;reason&gt;. It is resolved on its detail page.</code>
+          </p>
+          <p>
+            <code>fctry task get &lt;id&gt;</code> shows the newest 30 events of a task and their
+            total as <code>eventCount</code>;
+            <code>fctry task events &lt;id&gt; --before &lt;event id&gt;</code> pages the older
+            ones. <code>fctry task list</code> leaves out the spec and the ticket body and takes
+            <code>--limit</code> for the newest tasks.
           </p>
         </section>
 
@@ -408,7 +441,7 @@
 <span class="out">next       No handover was left. Inspect the worktree first. Fix the failed gate checks greeting, proofs, then advance to validating.</span></code></pre>
           <p>
             A task that needs a human does not continue: the command fails with
-            <code>Task needs a human. Resolve it first.</code>
+            <code>Task needs a human: &lt;reason&gt;. It is resolved on its detail page.</code>
           </p>
         </section>
 
@@ -416,10 +449,28 @@
           <h2 id="needs-you-title">Needs you</h2>
           <p>
             Home and every area board list what waits for a person under Needs you, in this order:
-            tasks that need a human, agents waiting for input, tasks in a human stage other than the
-            first, and paused tasks. A task in a later human stage shows why it waits, for example
-            <code>Spec is ready for your approval</code>,
-            <code>Findings are ready to triage</code> or <code>Ready to merge</code>.
+            tasks that need a human, agents waiting for input, tasks that wait for your answer (open
+            questions, a human stage other than the first, a pull request whose CI fails), and
+            paused tasks. Each task shows why it waits, for example
+            <code>1 question waits for your answer</code>,
+            <code>Spec is ready for your approval</code>, <code>Findings are ready to triage</code>,
+            <code>Ready to merge</code> or <code>CI fails on pull request #12</code>. Its card shows
+            the same reason, and its page opens on the tab that shows it.
+          </p>
+          <h3>Getting notified</h3>
+          <p>
+            The tab title carries the number of tasks under Needs you across all projects, for
+            example <code>(3) Build – fctry</code>, and so does the app badge where the browser has
+            one. Under Settings, Notifications, you can let the browser show a notification when a
+            task starts to need you while the page is in the background:
+            <code>B-8 needs you</code> with the reason and the project. A click opens the task.
+            Tasks that appear within a second come as one notification, such as
+            <code>3 tasks need you</code>, and with several fctry tabs open only one of them
+            notifies. The browser asks for permission only when you choose Allow notifications; the
+            switch beside it turns fctry's notifications off in this browser and leaves the
+            permission as it is. These notifications need an open fctry tab; to be told also without
+            one, use the optional <a href="notify.html">desktop notifications</a> of the daemon
+            instead.
           </p>
           <h3>What escalates</h3>
           <p>
@@ -499,7 +550,7 @@
             </table>
           </div>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task advance B-1
-<span class="out">conflict: Task needs a human: Gate report did not change between rounds: greeting, proofs</span>
+<span class="out">conflict: Task needs a human: Gate report did not change between rounds: greeting, proofs. It is resolved on its detail page.</span>
 <span class="prompt">$ </span>fctry task resolve B-1 --action retry --note "Create hello.txt with the line Hello, reader."
 <span class="out">id                  B-1</span>
 <span class="out">…</span>
@@ -509,6 +560,25 @@
           <p class="callout">
             Only humans resolve. <code>task resolve</code> is not an MCP tool, so an agent cannot
             call it. The web UI asks for a note on retry and override.
+          </p>
+        </section>
+
+        <section class="dsec" id="reopen" aria-labelledby="reopen-title">
+          <h2 id="reopen-title">Cancel and reopen</h2>
+          <p>
+            <code>fctry task cancel &lt;id&gt;</code> cancels any task that is not done. Its
+            worktree is removed when clean; the branch stays.
+            <code>fctry task reopen &lt;id&gt;</code> makes a cancelled task active again in the
+            first stage of its process, with its red and fix rounds counted from zero; the next
+            start adds its worktree again on the same branch. Only humans reopen. A board lists the
+            cancelled tasks of its process under <code>Cancelled (n)</code> below its columns.
+          </p>
+          <p>
+            On the task page, Cancel task is offered for every task that is not done or cancelled,
+            and a cancelled task offers Reopen task. Add note for the agent writes to a task that is
+            not finished: in an agent stage the note becomes feedback the agent reads (in a PR stage
+            it sends the task back to building, like a review comment), elsewhere it is kept in the
+            task's activity as a note.
           </p>
         </section>
 

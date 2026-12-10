@@ -33,7 +33,7 @@ import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
 import { Route as ViewsPluginIdViewIdRouteImport } from './routes/views.$pluginId.$viewId'
-import { Route as ApiPluginsIdUiDotmjsRouteImport } from './routes/api/plugins/$id/ui[.]mjs'
+import { Route as ApiPluginsIdSplatRouteImport } from './routes/api/plugins/$id/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -155,9 +155,9 @@ const ViewsPluginIdViewIdRoute = ViewsPluginIdViewIdRouteImport.update({
   path: '/views/$pluginId/$viewId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiPluginsIdUiDotmjsRoute = ApiPluginsIdUiDotmjsRouteImport.update({
-  id: '/api/plugins/$id/ui.mjs',
-  path: '/api/plugins/$id/ui.mjs',
+const ApiPluginsIdSplatRoute = ApiPluginsIdSplatRouteImport.update({
+  id: '/api/plugins/$id/$',
+  path: '/api/plugins/$id/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -186,7 +186,7 @@ export interface FileRoutesByFullPath {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
-  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
+  '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -213,7 +213,7 @@ export interface FileRoutesByTo {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
-  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
+  '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -241,7 +241,7 @@ export interface FileRoutesById {
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
-  '/api/plugins/$id/ui.mjs': typeof ApiPluginsIdUiDotmjsRoute
+  '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -270,7 +270,7 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/api/transcripts/$'
     | '/views/$pluginId/$viewId'
-    | '/api/plugins/$id/ui.mjs'
+    | '/api/plugins/$id/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -297,7 +297,7 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/api/transcripts/$'
     | '/views/$pluginId/$viewId'
-    | '/api/plugins/$id/ui.mjs'
+    | '/api/plugins/$id/$'
   id:
     | '__root__'
     | '/'
@@ -324,7 +324,7 @@ export interface FileRouteTypes {
     | '/api/rpc/$'
     | '/api/transcripts/$'
     | '/views/$pluginId/$viewId'
-    | '/api/plugins/$id/ui.mjs'
+    | '/api/plugins/$id/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -352,7 +352,7 @@ export interface RootRouteChildren {
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiTranscriptsSplatRoute: typeof ApiTranscriptsSplatRoute
   ViewsPluginIdViewIdRoute: typeof ViewsPluginIdViewIdRoute
-  ApiPluginsIdUiDotmjsRoute: typeof ApiPluginsIdUiDotmjsRoute
+  ApiPluginsIdSplatRoute: typeof ApiPluginsIdSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -525,11 +525,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ViewsPluginIdViewIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/plugins/$id/ui.mjs': {
-      id: '/api/plugins/$id/ui.mjs'
-      path: '/api/plugins/$id/ui.mjs'
-      fullPath: '/api/plugins/$id/ui.mjs'
-      preLoaderRoute: typeof ApiPluginsIdUiDotmjsRouteImport
+    '/api/plugins/$id/$': {
+      id: '/api/plugins/$id/$'
+      path: '/api/plugins/$id/$'
+      fullPath: '/api/plugins/$id/$'
+      preLoaderRoute: typeof ApiPluginsIdSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -560,7 +560,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiTranscriptsSplatRoute: ApiTranscriptsSplatRoute,
   ViewsPluginIdViewIdRoute: ViewsPluginIdViewIdRoute,
-  ApiPluginsIdUiDotmjsRoute: ApiPluginsIdUiDotmjsRoute,
+  ApiPluginsIdSplatRoute: ApiPluginsIdSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

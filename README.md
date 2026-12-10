@@ -53,7 +53,8 @@ flowchart LR
 | Review   | Inbox, Reviewing, Triage, Posting, Posted          | Pull requests of others. An agent reviews in a detached worktree, and you choose which findings are posted.                     |
 | Refine   | Inbox, Grilling, Spec, Approved                    | From ticket to spec. An agent interviews you until the open questions are resolved, then writes goal, scope and proof criteria. |
 | Build    | Ready, Building, Validating, Reviewing, PR, Merged | From spec to merged pull request, through the gate and an independent review.                                                   |
-| Maintain | Inbox, Working, Validating, Ready, Merged          | Dependency updates. An agent validates the pull request of an update and repairs what it breaks.                                |
+| Fix      | Inbox, Fixing, Validating, Reviewing, PR, Merged   | A process of the Build area: a clear defect without an interview. The agent reproduces it, writes the spec and fixes it.        |
+| Maintain | Inbox, Working, Validating, Mergeable, Merged      | Dependency updates. An agent validates the pull request of an update and repairs what it breaks.                                |
 | Improve  | Proposed, Working, Validating, Enforced            | A process of the Maintain area: a mistake corrected in two tasks becomes a task that ends with an enforcer.                     |
 
 The gate runs the checks of `.fctry/gate.json` on the task's worktree, the frozen proof criteria
@@ -162,6 +163,36 @@ Then `/fctry:knowledge ingest <file, link or text>` puts a document in, and
 `/fctry:knowledge <question>` looks something up. See
 [The knowledge base](https://alxbiermann.github.io/fctry/knowledge.html).
 
+## Desktop notifications
+
+The plugin `notify` ships with fctry and is optional. The daemon then tells you on the desktop when
+a task newly appears under Needs you, also when no fctry tab is open: with `terminal-notifier` on
+macOS when it is installed (a click opens the task), else with `osascript`, and with `notify-send`
+on Linux. Its settings choose what notifies and set quiet hours.
+
+```sh
+fctry plugin approve notify   # or Approve and enable on the Plugins page
+```
+
+Then send a test notification from the Notifications page and allow notifications when macOS asks.
+See [Desktop notifications](https://alxbiermann.github.io/fctry/notify.html).
+
+## Sessions
+
+The plugin `sessions` ships with fctry and is optional. It reads the metadata of the logs your agent
+harnesses keep on this machine (Claude Code, Codex, omp and OpenCode; Cursor and Gemini CLI are not
+read yet) and shows how much of the agent work in your registered projects ran through fctry tasks
+and how much bypassed them: per harness and model, with wall time, tokens and cost where the log
+has them, what became of the factory tasks per harness, and the list of direct sessions. It keeps
+no prompt or response text, and nothing leaves your machine. Agents can read the numbers with
+`sessions_stats`.
+
+```sh
+fctry plugin approve sessions   # or Approve and enable on the Plugins page
+```
+
+Then open the Sessions page. See [Sessions](https://alxbiermann.github.io/fctry/sessions.html).
+
 ## From a checkout
 
 To work on fctry itself, run it from the repository; this also needs pnpm. In the checkout,
@@ -192,19 +223,22 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 
 ## Repository layout
 
-| Path                | Contents                                                                                                 |
-| ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `packages/core`     | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
-| `packages/engine`   | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
-| `packages/mcp`      | The MCP server built from the command definitions, prompts and skills                                    |
-| `packages/cli`      | The `fctry` command                                                                                      |
-| `apps/web`          | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
-| `plugins/core`      | The built-in plugin: the five processes and their skills                                                 |
-| `plugins/github`    | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
-| `plugins/knowledge` | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |
-| `tools/`            | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
-| `docs/site/`        | The website, deployed to GitHub Pages                                                                    |
-| `docs/spec.md`      | The original build plan                                                                                  |
+| Path                  | Contents                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `packages/core`       | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
+| `packages/engine`     | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
+| `packages/mcp`        | The MCP server built from the command definitions, prompts and skills                                    |
+| `packages/cli`        | The `fctry` command                                                                                      |
+| `packages/plugin-sdk` | The types of a plugin (`plugin-sdk.d.ts`) and the reference for writing one                              |
+| `apps/web`            | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
+| `plugins/core`        | The built-in plugin: the six processes and their skills                                                  |
+| `plugins/github`      | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
+| `plugins/knowledge`   | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |
+| `plugins/notify`      | The optional desktop notifications: the daemon tells you when a task newly needs you                     |
+| `plugins/sessions`    | The optional Sessions view: which agent sessions ran through the factory, read from local harness logs   |
+| `tools/`              | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
+| `docs/site/`          | The website, deployed to GitHub Pages                                                                    |
+| `docs/spec.md`        | The original build plan                                                                                  |
 
 ## Development
 

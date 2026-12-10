@@ -7,6 +7,7 @@ import {
   firstAgentStageAtOrBefore,
   formatTaskId,
   forwardTransition,
+  freezeHash,
   nextAfterGate,
   nextAfterReview,
   parseSpec,
@@ -66,6 +67,57 @@ export async function currentChangeKey(task: Task, project: Project): Promise<st
 /** The task's spec parsed; null without one. */
 export function parsedSpec(task: Task) {
   return task.spec_md === null ? null : parseSpec(task.spec_md);
+}
+
+/**
+ * Freezes the proof criteria of a task's valid, unfrozen spec and writes `spec.frozen`; returns
+ * the task as it is otherwise. Inside a transaction.
+ */
+export function freezeSpec(engine: Engine, task: Task, actor: Actor): Task {
+  const spec = parsedSpec(task);
+  if (task.spec_frozen_hash !== null || spec?.ok !== true) return task;
+  const hash = freezeHash(spec.spec.criteriaSection);
+  const after = engine.store.tasks.update(task.id, {
+    spec_frozen_hash: hash,
+    spec_frozen_at: new Date().toISOString(),
+  });
+  engine.emit({
+    projectId: task.project_id,
+    taskId: task.id,
+    type: "spec.frozen",
+    actor,
+    data: { hash },
+  });
+  return after;
+}
+
+/** A transition guarded by `spec.frozen` freezes a valid spec before its guards are evaluated. */
+export function freezeFor(
+  engine: Engine,
+  loaded: Loaded,
+  transition: Transition,
+  actor: Actor,
+): Loaded {
+  if (!transition.guards.includes("spec.frozen") || loaded.task.spec_frozen_hash !== null) {
+    return loaded;
+  }
+  const task = engine.store.transaction(() => freezeSpec(engine, loaded.task, actor));
+  return task === loaded.task ? loaded : { ...loaded, task };
+}
+
+/** A task status as a sentence reads it: `Task is <label>.` */
+export const STATUS_LABELS: Readonly<Record<TaskStatus, string>> = {
+  active: "active",
+  paused: "paused",
+  needs_human: "waiting for a human",
+  done: "done",
+  cancelled: "cancelled",
+};
+
+/** Why a task that needs a human refuses agent work, with where it is resolved. */
+export function needsHumanMessage(task: Task): string {
+  const reason = (task.needs_human_reason ?? "it was escalated").replace(/\.\s*$/, "");
+  return `Task needs a human: ${reason}. It is resolved on its detail page.`;
 }
 
 /** Everything a guard reads, loaded once for one transition. */
@@ -252,10 +304,11 @@ export function escalate(engine: Engine, task: Task, reason: string, actor: Acto
   return after;
 }
 
-function refuseStatus(task: Task): void {
+/** Refuses agent work on a task that is not active: paused, needs a human, done or cancelled. */
+export function refuseStatus(task: Task): void {
   const messages: Partial<Record<TaskStatus, string>> = {
     paused: "Task is paused. Use continue.",
-    needs_human: `Task needs a human: ${task.needs_human_reason ?? "it was escalated"}`,
+    needs_human: needsHumanMessage(task),
     done: "Task is done.",
     cancelled: "Task is cancelled.",
   };
@@ -318,10 +371,13 @@ export function commitTransition(
   });
 }
 
-/** An approved refine task's build task: same project, title, ticket and spec, in its first stage. */
+/**
+ * An approved refine task's build task: same project, title, ticket and spec, in its first stage,
+ * with the approved proof criteria frozen.
+ */
 function createBuildFromRefine(engine: Engine, project: Project, refine: Task, actor: Actor): Task {
   const processRef = defaultProcessRef(engine, project.id, "build");
-  return insertTask(
+  const build = insertTask(
     engine,
     {
       project,
@@ -336,6 +392,7 @@ function createBuildFromRefine(engine: Engine, project: Project, refine: Task, a
     },
     actor,
   );
+  return freezeSpec(engine, build, actor);
 }
 
 /** Removes the worktree of a task that finished or was cancelled; a refusal becomes a `task.note`. */
@@ -367,9 +424,10 @@ export async function tryTransition(
   actor: Actor,
   opts: CommitOptions = {},
 ): Promise<Task | null> {
-  const result = await evaluate(engine, loaded, transition, actor);
+  const current = freezeFor(engine, loaded, transition, actor);
+  const result = await evaluate(engine, current, transition, actor);
   if (!result.ok) return null;
-  const after = commitTransition(engine, loaded, transition, actor, opts);
+  const after = commitTransition(engine, current, transition, actor, opts);
   await afterMove(engine, after, actor);
   return after;
 }
@@ -377,13 +435,15 @@ export async function tryTransition(
 /**
  * The transition `task.advance` takes: with `to` that transition when its guards pass, else the
  * first transition in file order whose guards all pass. `guard_failed` lists every failed reason.
+ * A transition guarded by `spec.frozen` freezes a valid spec first; the task as it is then comes
+ * back with the transition.
  */
 export async function planAdvance(
   engine: Engine,
   loaded: Loaded,
   to: string | undefined,
   actor: Actor,
-): Promise<Transition> {
+): Promise<{ transition: Transition; loaded: Loaded }> {
   const { task, process } = loaded;
   const leaving = transitionsFrom(process, task.stage);
   if (to !== undefined) {
@@ -394,7 +454,8 @@ export async function planAdvance(
         `${process.title} has no transition from ${task.stage} to ${to}.`,
       );
     }
-    const result = await evaluate(engine, loaded, transition, actor);
+    const current = freezeFor(engine, loaded, transition, actor);
+    const result = await evaluate(engine, current, transition, actor);
     if (!result.ok) {
       throw new FctryError(
         "guard_failed",
@@ -402,18 +463,40 @@ export async function planAdvance(
         result.reasons,
       );
     }
-    return transition;
+    return { transition, loaded: current };
   }
   if (leaving.length === 0) {
     throw new FctryError("conflict", `Stage ${task.stage} of ${process.title} has no transition.`);
   }
   const reasons: string[] = [];
+  let current = loaded;
   for (const transition of leaving) {
-    const result = await evaluate(engine, loaded, transition, actor);
-    if (result.ok) return transition;
+    current = freezeFor(engine, current, transition, actor);
+    const result = await evaluate(engine, current, transition, actor);
+    if (result.ok) return { transition, loaded: current };
     reasons.push(...result.reasons.map((reason) => `${transition.to}: ${reason}`));
   }
   throw new FctryError("guard_failed", `${task.id} cannot leave ${task.stage}.`, reasons);
+}
+
+/**
+ * Refuses to hand an agent stage to the gate when the worktree is what the latest, red gate run
+ * judged: the run would fail the same way and burn a red round.
+ */
+async function refuseUnchangedAfterRed(engine: Engine, loaded: Loaded): Promise<void> {
+  const { task, project, process } = loaded;
+  if (stageOf(process, task.stage)?.driver !== "agent") return;
+  const forward = forwardTransition(process, task.stage);
+  if (forward === null || stageOf(process, forward.to)?.driver !== "system") return;
+  const latest = engine.store.gateRuns.latest(task.id);
+  if (latest?.green !== false || latest.changeKey === null) return;
+  if (latest.changeKey !== (await currentChangeKey(task, project))) return;
+  const failed = latest.checks.filter((check) => check.status === "fail").map((check) => check.id);
+  throw new FctryError(
+    "guard_failed",
+    "Nothing changed since the red gate run; fix the failed checks first",
+    failed.length === 0 ? [] : [`The gate run ${latest.id} failed ${failed.join(", ")}.`],
+  );
 }
 
 /** `task.advance`. */
@@ -425,10 +508,11 @@ export async function advance(
 ): Promise<{ id: string; from: string; to: string; status: TaskStatus }> {
   const loaded = load(engine, id);
   refuseStatus(loaded.task);
-  const transition = await planAdvance(engine, loaded, to, actor);
-  const after = commitTransition(engine, loaded, transition, actor);
+  await refuseUnchangedAfterRed(engine, loaded);
+  const planned = await planAdvance(engine, loaded, to, actor);
+  const after = commitTransition(engine, planned.loaded, planned.transition, actor);
   await afterMove(engine, after, actor);
-  return { id: after.id, from: transition.from, to: after.stage, status: after.status };
+  return { id: after.id, from: planned.transition.from, to: after.stage, status: after.status };
 }
 
 /** `task.cancel` and `task.resolve cancel`. */
@@ -442,7 +526,7 @@ export async function cancelTask(
   const after = engine.store.transaction(() => {
     const task = load(engine, id).task;
     if (task.status === "done" || task.status === "cancelled") {
-      throw new FctryError("conflict", `Task is ${task.status === "done" ? "done" : "cancelled"}.`);
+      throw new FctryError("conflict", `Task is ${STATUS_LABELS[task.status]}.`);
     }
     if (resolved) {
       engine.emit({
@@ -465,6 +549,54 @@ export async function cancelTask(
   });
   await releaseWorktree(engine, after, actor);
   return after;
+}
+
+/**
+ * `task.reopen`: a cancelled task is active again in the first stage of its process, with its
+ * rounds counted from zero. Its worktree, when it was removed, is added again at the next start.
+ */
+export function reopenTask(engine: Engine, id: string, actor: Actor): Task {
+  return engine.store.transaction(() => {
+    const { task, process } = load(engine, id);
+    if (task.status !== "cancelled") {
+      throw new FctryError(
+        "conflict",
+        `Task is ${STATUS_LABELS[task.status]}. Only a cancelled task can be reopened.`,
+      );
+    }
+    const first = process.stages[0];
+    if (first === undefined) throw new FctryError("conflict", `${process.title} has no stage.`);
+    if (first.id !== task.stage) {
+      engine.emit({
+        projectId: task.project_id,
+        taskId: task.id,
+        type: "task.stage_changed",
+        actor,
+        data: { from: task.stage, to: first.id, forced: false },
+      });
+    }
+    engine.emit({
+      projectId: task.project_id,
+      taskId: task.id,
+      type: "task.reopened",
+      actor,
+      data: { stage: first.id },
+    });
+    return updateTask(
+      engine,
+      task,
+      {
+        status: "active",
+        stage: first.id,
+        fix_rounds: 0,
+        red_rounds: 0,
+        last_red_hash: null,
+        needs_human_reason: null,
+        finished_at: null,
+      },
+      actor,
+    );
+  });
 }
 
 /** `task.resolve`: a human's answer to a task that needs one. */

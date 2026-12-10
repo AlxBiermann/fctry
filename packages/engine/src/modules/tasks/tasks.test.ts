@@ -13,13 +13,17 @@ import type {
   AgentsView,
   Brief,
   Config,
+  Decision,
   Project,
   Review,
   SettingsView,
+  SpecView,
   Task,
   TaskDetail,
+  TaskSummary,
 } from "@fctry/core";
 import { settled } from "../../engine.ts";
+import { currentChangeKey } from "../../flow.ts";
 import { SPEC, fixture, gitIn } from "./test-helpers.ts";
 import type { Fixture } from "./test-helpers.ts";
 
@@ -442,10 +446,18 @@ describe("pause and continue", () => {
 
   it("refuses continue and start for escalated, done and cancelled tasks", async () => {
     const id = await buildTask();
-    f.engine.store.tasks.update(id, { status: "needs_human", needs_human_reason: "x" });
-    await rejects(f.call("task.continue", { id }), "conflict");
+    f.engine.store.tasks.update(id, { status: "needs_human", needs_human_reason: "Gate is red." });
+    const escalated = "Task needs a human: Gate is red. It is resolved on its detail page.";
+    await rejects(f.call("task.continue", { id }), "conflict", escalated);
+    await rejects(f.call("task.start", { id }, "agent"), "conflict", escalated);
+    expect(f.engine.store.sessions.listByTask(id)).toEqual([]);
+    await rejects(
+      f.call("task.pause", { id, handover }),
+      "conflict",
+      "Task is waiting for a human. Only an active task can be paused.",
+    );
     f.engine.store.tasks.update(id, { status: "done" });
-    await rejects(f.call("task.continue", { id }), "conflict");
+    await rejects(f.call("task.continue", { id }), "conflict", "Task is done.");
     await rejects(f.call("task.start", { id }), "conflict", "Task is done.");
     f.engine.store.tasks.update(id, { status: "cancelled" });
     await rejects(f.call("task.start", { id }), "conflict", "Task is cancelled.");
@@ -473,13 +485,109 @@ describe("spec", () => {
     expect(
       f.engine.store.events.listByTask(id).some((e) => e.type === "spec.criteria_changed"),
     ).toBe(true);
-    // Text outside the criteria may change freely.
+    // Text outside the criteria may change freely, once the task left the human stage.
+    f.moveTo(id, "building");
     await f.call("spec.set", { id, markdown: changed.replace("Demo", "Demo two") }, "agent");
+  });
+
+  it("refuses an agent's spec while the task waits for a human", async () => {
+    const id = await buildTask();
+    await rejects(
+      f.call("spec.set", { id, markdown: SPEC.replace("Demo", "x") }, "agent"),
+      "forbidden_actor",
+      `${id} waits for a human in Ready; only a human changes its spec there.`,
+    );
+    expect(task(id).spec_md).toBe(SPEC);
+    await f.call("spec.set", { id, markdown: SPEC.replace("Demo", "x") }, "ui");
+  });
+
+  it("refuses a spec edit made on a stale hash", async () => {
+    const id = await buildTask();
+    const loaded = await f.call<SpecView>("spec.get", { id });
+    expect(loaded.hash).toMatch(/^[0-9a-f]{64}$/);
+    await f.call(
+      "spec.set",
+      { id, markdown: `${SPEC}\nAgent edit\n`, baseHash: loaded.hash },
+      "ui",
+    );
+    await rejects(
+      f.call("spec.set", { id, markdown: `${SPEC}\nHuman edit\n`, baseHash: loaded.hash }, "ui"),
+      "conflict",
+      "The spec changed since it was loaded. Reload it and apply your edit again.",
+    );
+    expect(task(id).spec_md).toBe(`${SPEC}\nAgent edit\n`);
+  });
+
+  it("freezes a valid spec on a transition guarded by spec.frozen", async () => {
+    const id = await buildTask();
+    expect(task(id).spec_frozen_hash).toBeNull();
+    await f.call("task.advance", { id }, "ui");
+    expect(task(id)).toMatchObject({ stage: "building" });
+    expect(task(id).spec_frozen_hash).not.toBeNull();
+  });
+});
+
+describe("open questions", () => {
+  it("asks, lists the task under Needs you, takes a human's answer and wakes task.wait", async () => {
+    await addProject();
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "Retry",
+    });
+    await f.call("task.start", { id }, "agent");
+    const asked = await f.call<Decision>(
+      "decision.ask",
+      { id, question: "Retry how often?", recommended: "Three times, like the client" },
+      "agent",
+    );
+    expect(asked).toMatchObject({ answer: null, recommended: "Three times, like the client" });
+    const rows = dashboardSchema.parse(await f.call("dashboard.get", {})).needsYou;
+    expect(rows.map((row) => [row.taskId, row.source, row.reason])).toEqual([
+      [id, "awaiting_human", "1 question waits for your answer"],
+    ]);
+    const shown = detail(await f.call("task.get", { id }));
+    expect(shown.attention).toEqual({
+      source: "awaiting_human",
+      reason: "1 question waits for your answer",
+      tab: "decisions",
+    });
+    expect(shown.humanNext).toBe("Needs you: 1 question waits for your answer.");
+    const card = boardSchema
+      .parse(await f.call("board.get", { area: "refine" }))
+      .columns.flatMap((column) => column.cards)
+      .find((candidate) => candidate.id === id);
+    expect(card?.attention).toEqual({
+      source: "awaiting_human",
+      reason: "1 question waits for your answer",
+    });
+    expect(card?.decisions).toEqual({ decisions: 0, terms: 0, adrs: 0 });
+
+    const since = f.engine.store.events.latestId();
+    const waiting = f.engine.invoke(
+      "task.wait",
+      { id, sinceEvent: since, timeoutMs: 5000 },
+      "agent",
+    );
+    await rejects(
+      f.call("decision.answer", { id, decisionId: asked.id, answer: "Twice" }, "agent"),
+      "forbidden_actor",
+    );
+    await f.call("decision.answer", { id, decisionId: asked.id, answer: "Twice" }, "ui");
+    const woken = (await waiting) as { events: { type: string }[] };
+    expect(woken.events.map((event) => event.type)).toEqual(["decision.answered"]);
+    const [answered] = await f.call<Decision[]>("decision.list", { id }, "agent");
+    expect(answered).toMatchObject({ answer: "Twice", question: "Retry how often?" });
+    expect(detail(await f.call("task.get", { id })).attention).toBeNull();
+    await rejects(
+      f.call("decision.answer", { id, decisionId: asked.id, answer: "Again" }, "ui"),
+      "conflict",
+    );
   });
 });
 
 describe("reviews", () => {
-  it("refuses a worker session and a reviewer session older than the stage", async () => {
+  it("names the next step for a worker, an unknown and a stale session", async () => {
     const id = await buildTask();
     const worker = await f.call<Brief>("task.start", { id }, "agent");
     f.moveTo(id, "reviewing");
@@ -492,15 +600,20 @@ describe("reviews", () => {
     await rejects(
       submit(worker.sessionId),
       "forbidden_actor",
-      "The author does not review its own work",
+      `The author does not review its own work: session ${worker.sessionId} is a worker session.`,
+    );
+    await rejects(
+      submit("x"),
+      "conflict",
+      "Session x is unknown or has ended. Start a reviewer session with task_start role reviewer and submit with its sessionId.",
     );
     const early = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
     f.moveTo(id, "building");
     f.moveTo(id, "reviewing");
     await rejects(
       submit(early.sessionId),
-      "forbidden_actor",
-      "The author does not review its own work",
+      "conflict",
+      `Session ${early.sessionId} started before the task entered Reviewing again. Start a new reviewer session with task_start role reviewer.`,
     );
   });
 
@@ -727,9 +840,153 @@ describe("refine", () => {
       ticket,
       spec_md: SPEC,
     });
+    // The approved criteria are frozen at once, before anyone starts the build task.
+    expect(build?.spec_frozen_hash).not.toBeNull();
+    await rejects(
+      f.call("spec.set", { id: "B-1", markdown: SPEC.replace("Demo", "x") }, "agent"),
+      "forbidden_actor",
+    );
+    const built = detail(await f.call("task.get", { id: "B-1" }));
+    expect(built.parent).toEqual({ id, title: "Retry", area: "refine" });
+    expect(detail(await f.call("task.get", { id })).children).toEqual([
+      { id: "B-1", title: "Retry", area: "build" },
+    ]);
     // An approved spec is finished but not merged.
     const dashboard = dashboardSchema.parse(await f.call("dashboard.get", {}));
     expect(dashboard.lastDays.merged).toBe(0);
+  });
+
+  it("says on the card and the detail that a spec waits for approval", async () => {
+    await addProject();
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "Retry",
+    });
+    await f.call("task.start", { id }, "agent");
+    await f.call("spec.set", { id, markdown: SPEC }, "agent");
+    await f.call("task.advance", { id }, "agent");
+    const card = boardSchema
+      .parse(await f.call("board.get", { area: "refine" }))
+      .columns.flatMap((column) => column.cards)
+      .find((candidate) => candidate.id === id);
+    expect(card?.attention).toEqual({
+      source: "awaiting_human",
+      reason: "Spec is ready for your approval",
+    });
+    expect(detail(await f.call("task.get", { id })).attention).toEqual({
+      source: "awaiting_human",
+      reason: "Spec is ready for your approval",
+      tab: "spec",
+    });
+  });
+});
+
+describe("task.reopen", () => {
+  it("reopens a cancelled task in its first stage and adds its worktree again on start", async () => {
+    const id = await buildTask();
+    const started = await f.call<Brief>("task.start", { id }, "agent");
+    const worktree = started.task.worktree?.path ?? "";
+    f.engine.store.tasks.update(id, { red_rounds: 2, fix_rounds: 1 });
+    await f.call("task.cancel", { id });
+    expect(existsSync(worktree)).toBe(false);
+    await rejects(f.call("task.reopen", { id }, "agent"), "forbidden_actor");
+    const reopened = await f.call<Task>("task.reopen", { id }, "ui");
+    expect(reopened).toMatchObject({
+      status: "active",
+      stage: "ready",
+      red_rounds: 0,
+      fix_rounds: 0,
+      finished_at: null,
+    });
+    const types = f.engine.store.events.listByTask(id).map((event) => event.type);
+    expect(types.slice(-3)).toEqual(["task.stage_changed", "task.reopened", "task.status_changed"]);
+    await rejects(
+      f.call("task.reopen", { id }, "ui"),
+      "conflict",
+      "Task is active. Only a cancelled task can be reopened.",
+    );
+    const again = await f.call<Brief>("task.start", { id }, "agent");
+    expect(again.task.worktree?.path).toBe(worktree);
+    expect(existsSync(worktree)).toBe(true);
+    expect(gitIn(worktree, "rev-parse", "--abbrev-ref", "HEAD")).toBe(
+      started.task.worktree?.branch,
+    );
+  });
+});
+
+describe("expensive answers", () => {
+  it("lists summaries without spec and ticket body, the newest ones with a limit", async () => {
+    await addProject();
+    const ticket = { source: "manual", title: "Retry", body: "A long body" };
+    await f.call("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+      ticket,
+      spec: SPEC,
+    });
+    await f.call("task.create", { project: "demo", kind: "build", title: "Two", spec: SPEC });
+    const all = await f.call<TaskSummary[]>("task.list", { project: "demo" });
+    expect(all.map((row) => row.id)).toEqual(["B-1", "B-2"]);
+    expect(all[0]).not.toHaveProperty("spec_md");
+    expect(all[0]?.ticket).toEqual({ source: "manual", title: "Retry" });
+    const newest = await f.call<TaskSummary[]>("task.list", { project: "demo", limit: 1 });
+    expect(newest.map((row) => row.id)).toEqual(["B-2"]);
+  });
+
+  it("caps the events of task.get and pages the older ones with task.events", async () => {
+    const id = await buildTask();
+    for (let index = 0; index < 34; index += 1) {
+      await f.call("task.note", { id, text: `note ${String(index)}` });
+    }
+    const shown = detail(await f.call("task.get", { id }));
+    expect(shown.eventCount).toBe(35);
+    expect(shown.events).toHaveLength(30);
+    expect(shown.events[0]?.data).toEqual({ text: "note 33" });
+    const oldest = shown.events.at(-1)?.id ?? 0;
+    const page = await f.call<{ events: { type: string }[]; hasMore: boolean }>("task.events", {
+      id,
+      before: oldest,
+      limit: 4,
+    });
+    expect(page.events).toHaveLength(4);
+    expect(page.hasMore).toBe(true);
+    const last = await f.call<{ events: { type: string }[]; hasMore: boolean }>("task.events", {
+      id,
+      before: oldest,
+    });
+    expect(last.events.map((event) => event.type).at(-1)).toBe("task.created");
+    expect(last.hasMore).toBe(false);
+  });
+});
+
+describe("brief", () => {
+  it("names the project's gate checks and the rounds left", async () => {
+    mkdirSync(join(f.repo, ".fctry"));
+    writeFileSync(
+      join(f.repo, ".fctry", "gate.json"),
+      JSON.stringify({
+        schema: 1,
+        checks: [
+          { id: "lint", run: "pnpm lint", files: ["src/**"] },
+          { id: "test", run: "pnpm test" },
+        ],
+      }),
+    );
+    const id = await buildTask();
+    f.engine.store.tasks.update(id, { red_rounds: 1 });
+    const brief = briefSchema.parse(await f.call("task.start", { id }, "agent"));
+    expect(brief.checks).toEqual([
+      { id: "lint", run: "pnpm lint", files: ["src/**"] },
+      { id: "test", run: "pnpm test", files: null },
+    ]);
+    expect(brief.limits).toEqual({
+      maxRedRounds: 3,
+      maxFixRounds: 2,
+      redRoundsLeft: 2,
+      fixRoundsLeft: 2,
+    });
   });
 });
 
@@ -777,6 +1034,38 @@ describe("gate outcome", () => {
       red_rounds: 2,
       needs_human_reason: "Gate report did not change between rounds: ok-file",
     });
+    expect(detail(await f.call("task.get", { id })).attention).toEqual({
+      source: "needs_human",
+      reason: "Gate report did not change between rounds: ok-file",
+      tab: "gates",
+    });
+  });
+
+  it("refuses to hand an unchanged worktree to the gate after a red run", async () => {
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    const project = await f.call<Project>("project.get", { id: "demo" });
+    f.engine.store.gateRuns.insert({
+      taskId: id,
+      trigger: "stage",
+      finishedAt: new Date().toISOString(),
+      changeKey: await currentChangeKey(task(id), project),
+      head: null,
+      configSha: null,
+      green: false,
+      checks: [{ id: "lint", status: "fail", lines: [], fix: null, reason: null, durationMs: 1 }],
+      report: "✖ lint\ngate: RED (lint)",
+    });
+    f.engine.store.tasks.update(id, { red_rounds: 1 });
+    await rejects(
+      f.call("task.advance", { id }, "agent"),
+      "guard_failed",
+      "Nothing changed since the red gate run; fix the failed checks first",
+    );
+    expect(task(id)).toMatchObject({ stage: "building", red_rounds: 1 });
+    writeFileSync(join(worktree, "fix.txt"), "fixed\n");
+    await f.call("task.advance", { id }, "agent");
+    expect(task(id).stage).toBe("validating");
   });
 });
 

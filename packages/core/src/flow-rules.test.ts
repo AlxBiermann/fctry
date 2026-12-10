@@ -165,7 +165,7 @@ const BUILD = processSchema.parse({
     { from: "reviewing", to: "pr", guards: [] },
     { from: "reviewing", to: "building", guards: [] },
     { from: "pr", to: "building", guards: [] },
-    { from: "pr", to: "merged", guards: [] },
+    { from: "pr", to: "merged", guards: ["pr.merged"] },
   ],
 });
 
@@ -210,7 +210,10 @@ describe("nextSentence", () => {
     );
     expect(nextSentence({ ...input, stage: "ready" })).toBe("Wait for a human to start this task.");
     expect(nextSentence({ ...input, stage: "pr", openFeedback: 1 })).toBe(
-      "Address the open feedback, then advance to merged.",
+      "Address the open feedback; once the pull request is merged, report it with pr_set state merged.",
+    );
+    expect(nextSentence({ ...input, stage: "pr" })).toBe(
+      "Follow the PR skill; once the pull request is merged, report it with pr_set state merged.",
     );
     expect(
       nextSentence({

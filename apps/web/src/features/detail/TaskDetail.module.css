@@ -25,7 +25,7 @@
   color: var(--text);
 }
 
-/* The title keeps 20rem; the actions sit beside it at the right, or wrap under it at the left. */
+/* The title keeps 20rem; the actions sit beside it at the right, or wrap under it as a group. */
 .titleRow {
   display: flex;
   flex-wrap: wrap;
@@ -43,12 +43,83 @@
   overflow-wrap: anywhere;
 }
 
+/*
+ * The row keeps the height of the primary button whether or not the stage has one. Its actions
+ * stay one right-aligned group: when they wrap, they wrap together, right-aligned, with the
+ * primary action last.
+ */
 .actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
+  min-height: var(--target);
+  margin-left: auto;
+}
+
+/* What a stage waits for outside fctry, on its own line under the title. */
+.explanation {
+  max-width: 70ch;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+/* A task that waits for the human without a red signal: the hold edge on the verdict bar. */
+.verdict[data-edge] {
+  border-left: 4px solid var(--hold);
+}
+
+/* The Decisions tab: open questions above the table of answered ones. */
+.decisions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-size: var(--fs-object);
+  font-weight: 700;
+}
+
+.questions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+
+.question {
+  padding-block: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.questionForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  max-width: 52rem;
+}
+
+.questionText {
+  font-weight: 700;
+}
+
+.recommended {
+  font-size: var(--fs-card);
+}
+
+.recommendedLabel {
+  color: var(--text-quiet);
+}
+
+.questionButtons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem 1.5rem;
   align-items: center;
-  max-width: 100%;
 }
 
 .code {
@@ -105,18 +176,20 @@
   font-weight: 700;
 }
 
-@media (max-width: 899.98px) {
+/* Below 1100px the tabs need the whole width: the fact rail follows the tab panel. */
+@media (max-width: 1099.98px) {
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* The fact rail follows the tab panel. */
   .rail {
     padding: 1rem 0 0;
     border-top: 1px solid var(--line);
     border-left: 0;
   }
+}
 
+@media (max-width: 899.98px) {
   /* The stage line fits the width: every node stays, only the current stage keeps its title. */
   .stages > ol {
     overflow: visible;

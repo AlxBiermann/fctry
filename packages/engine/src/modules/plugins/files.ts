@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { APPROVAL_FILES, configSchema } from "@fctry/core";
+import { PLUGIN_APPROVAL_FILE_CAP_BYTES, PLUGIN_MANIFEST_FILE, configSchema } from "@fctry/core";
 import type { Config, PluginFile } from "@fctry/core";
-
-/** Directories never listed on the approval page. */
-const SKIPPED_DIRS: Record<string, true> = { node_modules: true, ".git": true };
+import { z } from "zod";
 
 export function sha256(content: Buffer | string): string {
   return createHash("sha256").update(content).digest("hex");
@@ -41,9 +39,28 @@ export async function dirNames(dir: string): Promise<string[]> {
   }
 }
 
-/** Every file of a plugin with its size and sha256, by relative path, sorted. */
-export async function pluginFiles(dir: string): Promise<PluginFile[]> {
+/** Whether a file or directory name stays out of a plugin's files: `node_modules` and dot names. */
+export function skippedName(name: string): boolean {
+  return name === "node_modules" || name.startsWith(".");
+}
+
+/** A plugin's files as they are on disk now, with the approval they would get. */
+export interface PluginSnapshot {
+  files: PluginFile[];
+  /** `{"files": {path: sha256}}` of every covered file, as `approve` stores it. */
+  approval: string;
+  /** The bytes of `fctry-plugin.json` that were hashed; null without one. */
+  manifest: Buffer | null;
+}
+
+/**
+ * Every file of a plugin by relative path, sorted, with its size, sha256 and whether the
+ * approval covers it. `node_modules` and dot names are left out; a symbolic link to a file counts
+ * as that file, a link to a directory is not followed.
+ */
+export async function snapshotPlugin(dir: string): Promise<PluginSnapshot> {
   const files: PluginFile[] = [];
+  let manifest: Buffer | null = null;
   async function walk(current: string, prefix: string): Promise<void> {
     let entries;
     try {
@@ -53,31 +70,42 @@ export async function pluginFiles(dir: string): Promise<PluginFile[]> {
       throw error;
     }
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (skippedName(entry.name)) continue;
       const rel = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
       const path = join(current, entry.name);
       if (entry.isDirectory()) {
-        if (SKIPPED_DIRS[entry.name] !== true) await walk(path, rel);
-      } else if (entry.isFile()) {
-        const content = await readFile(path);
-        files.push({ path: rel, size: content.length, sha256: sha256(content) });
+        await walk(path, rel);
+        continue;
       }
+      if (!entry.isFile() && !(entry.isSymbolicLink() && (await isFile(path)))) continue;
+      const content = await readFile(path);
+      if (rel === PLUGIN_MANIFEST_FILE) manifest = content;
+      files.push({
+        path: rel,
+        size: content.length,
+        sha256: sha256(content),
+        covered: content.length <= PLUGIN_APPROVAL_FILE_CAP_BYTES,
+      });
     }
   }
   await walk(dir, "");
-  return files;
+  const covered = Object.fromEntries(
+    files.filter((file) => file.covered).map((file) => [file.path, file.sha256]),
+  );
+  return { files, approval: JSON.stringify({ files: covered }), manifest };
 }
 
-/** The sha256 of each approval file present (`fctry-plugin.json`, `server.mjs`, `ui.mjs`), as stored JSON. */
-export async function approvalHashes(dir: string): Promise<string> {
-  const hashes: Record<string, string> = {};
-  for (const file of APPROVAL_FILES) {
-    try {
-      hashes[file] = sha256(await readFile(join(dir, file)));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    }
+const approvalSchema = z.object({ files: z.record(z.string(), z.string()) });
+
+/** The `{path: sha256}` map of a stored approval; null for none or the format before 0.2. */
+export function approvedFiles(stored: string | null): Record<string, string> | null {
+  if (stored === null) return null;
+  try {
+    const parsed = approvalSchema.safeParse(JSON.parse(stored));
+    return parsed.success ? parsed.data.files : null;
+  } catch {
+    return null;
   }
-  return JSON.stringify(hashes);
 }
 
 /** `name` and `description` of a `SKILL.md` frontmatter (single-line `key: value` entries). */

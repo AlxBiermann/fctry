@@ -1,0 +1,12 @@
+{
+  "name": "@fctry/plugin-sdk",
+  "version": "0.1.4",
+  "private": true,
+  "type": "module",
+  "description": "The types of a fctry plugin, as one self-contained declaration file",
+  "types": "./plugin-sdk.d.ts",
+  "files": [
+    "plugin-sdk.d.ts",
+    "README.md"
+  ]
+}

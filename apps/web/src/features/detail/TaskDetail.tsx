@@ -1,11 +1,13 @@
 import {
+  backTransition,
   DETAIL_TABS,
   stageOf,
+  type Area,
   type DetailTab,
   type TaskDetail as TaskDetailData,
   type TaskPr,
 } from "@fctry/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import {
   Button,
   Kv,
@@ -13,23 +15,24 @@ import {
   StageLine,
   Tabs,
   TextButton,
+  textButtonClassName,
   VerdictBar,
   type KvItem,
   type TabItem,
 } from "../../components/index.ts";
+import { rpc } from "../../lib/rpc.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { ActionError } from "../settings/AdminLayout.tsx";
-import { actionLabel, actionsOf, NOTE_PROMPTS, type DetailAction } from "./actions.ts";
+import { actionLabel, actionsOf, prRefOf, promptOf, type DetailAction } from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { DecisionsTab } from "./DecisionsTab.tsx";
-import { rpc } from "../../lib/rpc.ts";
-import { ageOf, apiFileUrl, areaTitle } from "./format.ts";
+import { ageOf, apiFileUrl, areaTitle, statusWord } from "./format.ts";
 import { GatesTab } from "./GatesTab.tsx";
 import { NoteDialog } from "./NoteDialog.tsx";
 import { ProofsTab } from "./ProofsTab.tsx";
 import { ReviewTab } from "./ReviewTab.tsx";
-import { SpecTab } from "./SpecTab.tsx";
+import { SpecTab, type SaveSpec } from "./SpecTab.tsx";
 import styles from "./TaskDetail.module.css";
 import { TicketTab } from "./TicketTab.tsx";
 import type { DetailTabData, FileAccess, TabRenderers } from "./types.ts";
@@ -62,7 +65,12 @@ export interface TaskDetailProps {
   task: TaskDetailData;
   /** What the tabs show beyond the task; undefined keys are still loading. */
   data: DetailTabData;
-  /** The selected tab (search param `tab`); an unknown or missing tab selects the first. */
+  /** Why a tab's data failed to load, by tab id; the tab shows it instead of its content. */
+  errors?: Readonly<Partial<Record<string, string>>>;
+  /**
+   * The tab asked for (search param `tab`); a missing or unknown one selects the tab that shows
+   * why the task needs the human, else the first.
+   */
   tab?: string | undefined;
   onTabChange: (tab: string) => void;
   /** A header action; `note` is what the human wrote in its dialog, null when it has none. */
@@ -71,13 +79,18 @@ export interface TaskDetailProps {
   onBack: () => void;
   /** The board this task belongs to, for the breadcrumb link. */
   boardHref: string;
-  onSaveSpec?: (markdown: string, criteriaChanged: string | null) => void;
+  /** Opens another task (the parent or a child in the fact rail) without reloading the page. */
+  onOpenTask?: (href: string) => void;
+  onSaveSpec?: SaveSpec;
   onSelectRun?: (runId: string) => void;
   onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
+  onAnswerDecision?: (decisionId: string, answer: string) => Promise<void>;
   /** Launch controls (herdr launchers or the copy field), placed before the header actions. */
   launch?: ReactNode;
   /** herdr is on: `Copy prompt` beside `Start` and `Continue task`, the prompt instead of a launch. */
   onCopyPrompt?: ((launcher: "start" | "continue") => void) | undefined;
+  /** No connector can merge from fctry: a stage waiting for a merge says how to get one. */
+  mergeHint?: boolean;
   /** Plugin tabs, and replacements of built-in ones, by tab id. */
   tabRenderers?: TabRenderers;
   /** An action is in flight: the header buttons are disabled. */
@@ -93,12 +106,109 @@ function isBuiltinTab(id: string): id is DetailTab {
   return (DETAIL_TABS as readonly string[]).includes(id);
 }
 
+/** The tab a page opens: the one asked for, else the one that shows the reason, else the first. */
+export function selectedTab(
+  task: TaskDetailData,
+  tabs: readonly string[],
+  requested: string | undefined,
+): string | undefined {
+  if (requested !== undefined && tabs.includes(requested)) return requested;
+  const reason = task.attention?.tab;
+  if (reason !== undefined && tabs.includes(reason)) return reason;
+  return tabs[0];
+}
+
+/**
+ * `Esc` goes back to the board unless it belongs to something else: a field, a dialog, or a plugin
+ * element, whose shadow DOM retargets the event to its host.
+ */
+export function escapeLeaves(event: KeyboardEvent): boolean {
+  if (event.key !== "Escape" || event.defaultPrevented) return false;
+  const path = event.composedPath();
+  if (
+    path.some(
+      (node) =>
+        node instanceof ShadowRoot || (node instanceof HTMLElement && node.localName.includes("-")),
+    )
+  ) {
+    return false;
+  }
+  const origin = path[0] ?? event.target;
+  return !(
+    origin instanceof HTMLElement &&
+    (origin.isContentEditable || origin.closest("input, textarea, select, dialog") !== null)
+  );
+}
+
+/** A link inside the app that the page opens itself on a plain click. */
+function AppLink({
+  href,
+  onOpen,
+  children,
+}: {
+  href: string;
+  onOpen: ((href: string) => void) | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      onClick={(event: MouseEvent) => {
+        if (onOpen === undefined) return;
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        onOpen(href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** A related task as the fact rail links it: id in mono, then its title. */
+interface Related {
+  id: string;
+  title: string;
+  area: Area | null;
+}
+
+function relatedLink(task: Related, onOpen: ((href: string) => void) | undefined): ReactNode {
+  const content = (
+    <>
+      <span className="mono">{task.id}</span> {task.title}
+    </>
+  );
+  return task.area === null ? (
+    content
+  ) : (
+    <AppLink href={`/${task.area}/${task.id}`} onOpen={onOpen}>
+      {content}
+    </AppLink>
+  );
+}
+
 /**
  * The rows of the fact rail about a task's pull request: its state, the CI state, every CI step
- * with its state (linked to its run when one was reported), merge conflicts and staleness.
+ * with its state (linked to its run when one was reported), merge conflicts and staleness. A task
+ * that has not opened one names the pull request it reviews or bumps.
  */
-function prFacts(pr: TaskPr | null): KvItem[] {
-  if (pr === null) return [{ key: "PR", value: "none" }];
+function prFacts(task: TaskDetailData): KvItem[] {
+  const pr: TaskPr | null = task.pr;
+  if (pr === null) {
+    const named = prRefOf(task);
+    return [
+      named === null
+        ? { key: "PR", value: "none" }
+        : {
+            key: "PR",
+            value: (
+              <a href={named.url} target="_blank" rel="noreferrer">
+                <span className="mono">#{named.number}</span>
+              </a>
+            ),
+          },
+    ];
+  }
   const items: KvItem[] = [
     {
       key: "PR",
@@ -148,9 +258,14 @@ function prFacts(pr: TaskPr | null): KvItem[] {
   return items;
 }
 
-function factItems(task: TaskDetailData, now: number): KvItem[] {
+function factItems(
+  task: TaskDetailData,
+  now: number,
+  onOpen: ((href: string) => void) | undefined,
+): KvItem[] {
   return [
     { key: "project", value: task.project.name },
+    ...(task.status === "active" ? [] : [{ key: "status", value: statusWord(task.status) }]),
     task.branch === null
       ? { key: "branch", value: "none" }
       : { key: "branch", value: task.branch, machine: true },
@@ -166,7 +281,24 @@ function factItems(task: TaskDetailData, now: number): KvItem[] {
       key: "started",
       value: task.started_at === null ? "not started" : `${ageOf(task.started_at, now)} ago`,
     },
-    ...prFacts(task.pr),
+    ...prFacts(task),
+    ...(task.parent === null
+      ? []
+      : [{ key: "made from", value: relatedLink(task.parent, onOpen) }]),
+    ...(task.children.length === 0
+      ? []
+      : [
+          {
+            key: "made into",
+            value: (
+              <ul role="list" className={styles.steps}>
+                {task.children.map((child) => (
+                  <li key={child.id}>{relatedLink(child, onOpen)}</li>
+                ))}
+              </ul>
+            ),
+          },
+        ]),
     ...(task.worktree_path === null
       ? []
       : [{ key: "worktree", value: task.worktree_path, machine: true }]),
@@ -187,6 +319,20 @@ function useClock(): number {
   return now;
 }
 
+/** The process sends reviewed work back for fixes, so its review rounds are counted. */
+function hasFixRounds(task: TaskDetailData): boolean {
+  return task.process.stages.some(
+    (stage) => stage.role === "reviewer" && backTransition(task.process, stage.id) !== null,
+  );
+}
+
+/** The index of the human stage where findings are chosen to post; -1 when the process has none. */
+function triageIndex(task: TaskDetailData): number {
+  return task.process.stages.findIndex(
+    (stage) => stage.driver === "human" && stage.card === "findings",
+  );
+}
+
 /** The task detail page: header, verdict bar, tabs and the fact rail. */
 export function TaskDetail(props: TaskDetailProps) {
   const { task, data, onTabChange, onAction, onBack, tabRenderers = {} } = props;
@@ -194,18 +340,11 @@ export function TaskDetail(props: TaskDetailProps) {
   const now = props.now ?? clock;
   const files = props.files ?? DAEMON_FILES;
   const [prompting, setPrompting] = useState<DetailAction | null>(null);
+  const [editingSpec, setEditingSpec] = useState(false);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || prompting !== null) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || target.closest("input, textarea, select, dialog") !== null)
-      ) {
-        return;
-      }
-      onBack();
+      if (prompting === null && escapeLeaves(event)) onBack();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
@@ -214,10 +353,14 @@ export function TaskDetail(props: TaskDetailProps) {
   }, [onBack, prompting]);
 
   const verdict = verdictOf(task, now);
-  const actions = actionsOf(task);
+  const actions = actionsOf(task, { review: data.review });
   const copyLauncher =
     actions.primary === "start" || actions.primary === "continue" ? actions.primary : null;
   const crumb = task.area === null ? task.process.title : areaTitle(task.area);
+  const closed =
+    task.status === "done" ||
+    task.status === "cancelled" ||
+    stageOf(task.process, task.stage)?.terminal === true;
 
   const tabs: TabItem[] = task.process.detailTabs.map((id) => ({
     id,
@@ -226,12 +369,22 @@ export function TaskDetail(props: TaskDetailProps) {
   for (const [id, renderer] of Object.entries(tabRenderers)) {
     if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
   }
-  const selected = tabs.find((tab) => tab.id === props.tab)?.id ?? tabs[0]?.id ?? "activity";
+  const selected =
+    selectedTab(
+      task,
+      tabs.map((tab) => tab.id),
+      props.tab,
+    ) ?? "activity";
   // Diffs need the width: on the Changes tab the fact rail gives way to them.
   const wide = selected === "changes" && tabRenderers.changes === undefined;
 
   function run(action: DetailAction) {
-    if (NOTE_PROMPTS[action] === undefined) onAction(action, null);
+    if (action === "write-spec") {
+      setEditingSpec(true);
+      onTabChange("spec");
+      return;
+    }
+    if (promptOf(action, task, { review: data.review }) === null) onAction(action, null);
     else setPrompting(action);
   }
 
@@ -239,23 +392,28 @@ export function TaskDetail(props: TaskDetailProps) {
     const plugin = tabRenderers[id];
     if (plugin !== undefined) return plugin.render(task);
     if (!isBuiltinTab(id)) return null;
+    const error = props.errors?.[id];
+    if (error !== undefined) return <ActionError message={error} />;
+    const at = task.process.stages.findIndex((stage) => stage.id === task.stage);
+    const triage = triageIndex(task);
     switch (id) {
       case "ticket":
         return <TicketTab task={task} />;
       case "decisions":
-        return <DecisionsTab decisions={data.decisions} />;
+        return (
+          <DecisionsTab
+            decisions={data.decisions}
+            onAnswer={closed ? undefined : props.onAnswerDecision}
+          />
+        );
       case "spec":
         return (
           <SpecTab
             spec={data.spec}
             proofs={data.proofs}
-            onSave={
-              task.status === "done" ||
-              task.status === "cancelled" ||
-              stageOf(task.process, task.stage)?.terminal === true
-                ? undefined
-                : props.onSaveSpec
-            }
+            onSave={closed ? undefined : props.onSaveSpec}
+            editing={editingSpec}
+            onEditingChange={setEditingSpec}
           />
         );
       case "changes":
@@ -276,14 +434,12 @@ export function TaskDetail(props: TaskDetailProps) {
           <ReviewTab
             review={data.review}
             onSelectFindings={
-              task.process_id === "core/review" && task.stage === "triage"
+              triage !== -1 && at === triage && task.status === "active"
                 ? props.onSelectFindings
                 : undefined
             }
-            showPosted={
-              task.process_id === "core/review" &&
-              (task.stage === "posting" || task.stage === "posted")
-            }
+            showPosted={triage !== -1 && at > triage}
+            fixRounds={hasFixRounds(task)}
           />
         );
       case "activity":
@@ -291,8 +447,10 @@ export function TaskDetail(props: TaskDetailProps) {
     }
   }
 
-  const prompt = prompting === null ? undefined : NOTE_PROMPTS[prompting];
+  const prompt = prompting === null ? null : promptOf(prompting, task, { review: data.review });
   const disabled = props.pending === true;
+  const mergeHint =
+    props.mergeHint === true && actions.openPr !== null && task.actions.length === 0;
 
   return (
     <article className={styles.page} aria-labelledby="task-title">
@@ -318,6 +476,16 @@ export function TaskDetail(props: TaskDetailProps) {
             {task.title}
           </h1>
           <div className={styles.actions}>
+            {actions.openPr === null ? null : (
+              <a
+                className={textButtonClassName}
+                href={actions.openPr.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open pull request
+              </a>
+            )}
             {props.launch}
             {actions.others.map((action) => (
               <TextButton
@@ -342,7 +510,7 @@ export function TaskDetail(props: TaskDetailProps) {
             )}
             {actions.primary === null ? null : (
               <Button
-                disabled={disabled}
+                disabled={disabled || actions.primaryDisabled}
                 onClick={() => {
                   if (actions.primary !== null) run(actions.primary);
                 }}
@@ -352,21 +520,37 @@ export function TaskDetail(props: TaskDetailProps) {
             )}
           </div>
         </div>
+        {actions.explanation === null ? null : (
+          <p className={styles.explanation}>
+            {actions.explanation}
+            {mergeHint ? (
+              <>
+                {" "}
+                <AppLink href="/plugins/github" onOpen={props.onOpenTask}>
+                  Enable the GitHub connector
+                </AppLink>{" "}
+                to merge from here.
+              </>
+            ) : null}
+          </p>
+        )}
         <div className={styles.stages}>
           <StageLine
             stages={task.process.stages.map((stage) => ({ id: stage.id, title: stage.title }))}
             current={task.stage}
           />
         </div>
-        <VerdictBar
-          fill={verdict.fill}
-          machine={verdict.machine}
-          verdict={`${verdict.text}${verdict.code ?? ""}`}
-          {...(verdict.aside === null ? {} : { aside: verdict.aside })}
-        >
-          {verdict.text}
-          {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
-        </VerdictBar>
+        <div className={styles.verdict} data-edge={verdict.edge ? "" : undefined}>
+          <VerdictBar
+            fill={verdict.fill}
+            machine={verdict.machine}
+            verdict={`${verdict.text}${verdict.code ?? ""}`}
+            {...(verdict.aside === null ? {} : { aside: verdict.aside })}
+          >
+            {verdict.text}
+            {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
+          </VerdictBar>
+        </div>
         <ActionError message={props.error} />
       </header>
       <div className={styles.body} data-wide={wide ? "" : undefined}>
@@ -377,16 +561,15 @@ export function TaskDetail(props: TaskDetailProps) {
         </div>
         {wide ? null : (
           <aside className={styles.rail} aria-label="Facts">
-            <Kv items={factItems(task, now)} />
+            <Kv items={factItems(task, now, props.onOpenTask)} />
           </aside>
         )}
       </div>
-      {prompting === null || prompt === undefined ? null : (
+      {prompting === null || prompt === null ? null : (
         <NoteDialog
           title={actionLabel(prompting, task)}
           sentence={prompt.sentence}
-          label={prompt.label}
-          required={prompt.required}
+          note={prompt.note}
           onConfirm={(note) => {
             setPrompting(null);
             onAction(prompting, note);

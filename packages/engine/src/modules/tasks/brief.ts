@@ -22,7 +22,18 @@ import { recordError } from "../../engine.ts";
 import { parsedSpec } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
 import type { Engine } from "../../types.ts";
+import { loadGateConfig } from "../gate/config.ts";
 import { readConfig } from "./config.ts";
+
+/** The checks of the project's gate file; empty when it is missing, unreadable or invalid. */
+async function gateChecks(repoPath: string): Promise<Brief["checks"]> {
+  const loaded = await loadGateConfig(repoPath).catch(() => null);
+  return (loaded?.config?.checks ?? []).map((check) => ({
+    id: check.id,
+    run: check.run,
+    files: check.files ?? null,
+  }));
+}
 
 /**
  * The model hints of the task's stage for an agent stage, or null. A broken `config.json` is
@@ -169,6 +180,7 @@ export async function buildBrief(
   const feedback = briefFeedback(engine, loaded);
   const notes = await briefNotes(engine, loaded, role);
   const run = skill === null ? null : await stageRun(engine, loaded);
+  const { limits } = process;
   return {
     task: {
       id: task.id,
@@ -201,6 +213,13 @@ export async function buildBrief(
       gate?.report == null || gate.green === null
         ? null
         : { green: gate.green, failed: redChecks(gate), report: gate.report },
+    checks: await gateChecks(project.repoPath),
+    limits: {
+      maxRedRounds: limits.maxRedRounds,
+      maxFixRounds: limits.maxFixRounds,
+      redRoundsLeft: Math.max(0, limits.maxRedRounds - task.red_rounds),
+      fixRoundsLeft: Math.max(0, limits.maxFixRounds - task.fix_rounds),
+    },
     next: nextFor(engine, loaded, role, noHandover, feedback),
   };
 }

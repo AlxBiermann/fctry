@@ -7,6 +7,7 @@ import {
   CARD_TEMPLATES,
   COMMAND_NAMES,
   DEFAULT_LAUNCHERS,
+  ERROR_CODES,
   definitionOf,
   pluginManifestSchema,
   processSchema,
@@ -26,6 +27,7 @@ const SKILLS = [
   "intake",
   "refine",
   "build",
+  "fix",
   "validate",
   "review",
   "ship",
@@ -33,7 +35,7 @@ const SKILLS = [
   "post-review",
   "maintain",
   "improve",
-  "author-plugin",
+  "create-plugin",
 ];
 const STOP_RULE =
   "Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.";
@@ -101,13 +103,13 @@ describe("core plugin", () => {
     expect(manifest.launchers).toEqual(DEFAULT_LAUNCHERS);
     const action = manifest.actions?.find((candidate) => candidate.id === "approve-merge");
     expect(action).toMatchObject({
-      appliesTo: { process: "core/maintain", stages: ["inbox", "ready"] },
+      appliesTo: { process: "core/maintain", stages: ["ready"] },
       via: "herdr",
       onSuccess: { prState: "merged" },
     });
   });
 
-  it("has exactly the sixteen skills, each with a matching name and a description", () => {
+  it("has exactly the seventeen skills, each with a matching name and a description", () => {
     const dirs = readdirSync(skillsDir).filter((entry) =>
       statSync(join(skillsDir, entry)).isDirectory(),
     );
@@ -131,10 +133,13 @@ describe("core plugin", () => {
     const files = [
       ...SKILLS.map((name) => join(name, "SKILL.md")),
       join("review", "references", "checklist.md"),
+      join("create-plugin", "guide.md"),
     ];
     let seen = 0;
     for (const file of files) {
       for (const [tool] of readFileSync(join(skillsDir, file), "utf8").matchAll(mentioned)) {
+        // An error code such as herdr_unavailable looks like a tool name; it is none.
+        if ((ERROR_CODES as readonly string[]).includes(tool)) continue;
         seen += 1;
         expect(tools, `${file}: ${tool}`).toContain(tool);
       }

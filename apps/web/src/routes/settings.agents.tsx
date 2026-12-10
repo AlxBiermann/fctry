@@ -15,7 +15,11 @@ export const Route = createFileRoute("/settings/agents")({
 function AgentsRoute() {
   const navigate = useNavigate();
   const { project } = Route.useSearch();
-  const agents = useQuery(rpcQuery("settings.agents", project === undefined ? {} : { project }));
+  // Another tab, the CLI or an agent may have changed the agents while this page was away.
+  const agents = useQuery({
+    ...rpcQuery("settings.agents", project === undefined ? {} : { project }),
+    refetchOnWindowFocus: "always",
+  });
   const action = useAction([["settings.agents"], ["settings.get"], ["project.list"]]);
   return (
     <Loaded query={agents}>

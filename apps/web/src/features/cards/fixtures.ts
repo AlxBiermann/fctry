@@ -43,6 +43,7 @@ export function makeCard(input: CardInput): Card {
     update: null,
     reviewPr: null,
     actions: [],
+    attention: null,
     ...input,
   };
 }
@@ -90,6 +91,11 @@ export const CARD_FIXTURES = {
     card: "working",
     status: "paused",
     agent: { ...CLAUDE, state: "idle" },
+    attention: {
+      source: "paused",
+      reason:
+        "The column layout is done and scroll snapping works on the board; the Merged rows and their truncation are next.",
+    },
     enteredStageAt: ago(60 * 5),
     paused: {
       at: ago(120),
@@ -106,6 +112,7 @@ export const CARD_FIXTURES = {
     stage: "building",
     card: "working",
     agent: { ...CLAUDE, state: "blocked", herdrName: "fctry-b19-w" },
+    attention: { source: "blocked", reason: "Agent is waiting for input" },
     agentAttached: true,
     enteredStageAt: ago(12),
   }),
@@ -187,6 +194,10 @@ export const CARD_FIXTURES = {
     card: "findings",
     status: "needs_human",
     needsHumanReason: "Review still requests changes after 2 fix rounds",
+    attention: {
+      source: "needs_human",
+      reason: "Review still requests changes after 2 fix rounds",
+    },
     review: {
       round: 3,
       maxRounds: 3,
@@ -275,6 +286,7 @@ export const CARD_FIXTURES = {
     process: "core/refine",
     stage: "spec",
     card: "spec",
+    attention: { source: "awaiting_human", reason: "Spec is ready for your approval" },
     spec: {
       goal: "Show lead time, first-pass review rate and escalation rate over 7, 30 or 90 days, with any value whose denominator is under five left unmeasured instead of shown as zero.",
       criteria: 3,

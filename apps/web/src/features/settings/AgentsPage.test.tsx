@@ -1,4 +1,4 @@
-import { agentsViewSchema } from "@fctry/core";
+import { agentsViewSchema, type ProcessAgents } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentsPage, type AgentsPageProps } from "./AgentsPage.tsx";
@@ -22,7 +22,7 @@ describe("AgentsPage", () => {
 
   it("saves the role harnesses and stage models of one process as its new entry", async () => {
     const onSave = vi.fn();
-    renderPage({ onSave });
+    const { rerender } = renderPage({ onSave });
     const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save Build" });
     expect(save.disabled).toBe(true);
 
@@ -47,9 +47,44 @@ describe("AgentsPage", () => {
         pr: { claude: { model: "haiku", effort: "low" } },
       },
     });
+    // The saved entry comes back from the daemon.
+    const entry = onSave.mock.calls[0]?.[1] as ProcessAgents;
+    rerender(
+      <AgentsPage view={{ ...agentsFixture, defaults: { "core/build": entry } }} onSave={onSave} />,
+    );
     await waitFor(() => {
       expect(screen.getByText("Saved.")).toBeTruthy();
     });
+    expect(save.disabled).toBe(true);
+  });
+
+  it("follows a value changed elsewhere while not edited, and keeps an edited draft", () => {
+    const { rerender } = renderPage();
+    const worker = () => {
+      const [build] = screen.getAllByLabelText<HTMLInputElement>("Worker harness");
+      if (build === undefined) throw new Error("no Worker harness");
+      return build;
+    };
+    const withWorker = (harness: string) => ({
+      ...agentsFixture,
+      defaults: {
+        "core/build": {
+          ...agentsFixture.defaults["core/build"],
+          harness: { worker: harness },
+        },
+      },
+    });
+    rerender(<AgentsPage view={withWorker("codex")} onSave={() => undefined} />);
+    expect(worker().value).toBe("codex");
+    expect(screen.queryByText("Unsaved changes.")).toBeNull();
+
+    fireEvent.change(worker(), { target: { value: "omp" } });
+    rerender(<AgentsPage view={withWorker("claude")} onSave={() => undefined} />);
+    expect(worker().value).toBe("omp");
+    expect(screen.getByText("Unsaved changes.")).toBeTruthy();
+    // Discarding goes back to the server's value, not to the one the page opened with.
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(worker().value).toBe("claude");
   });
 
   it("refuses a model without a harness or a value, and a harness with an open quote", () => {

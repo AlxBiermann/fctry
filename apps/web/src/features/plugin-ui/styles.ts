@@ -9,6 +9,11 @@
  * - `kv`: a `<dl>` of key and value rows (`<div><dt/><dd/></div>`).
  * - `panel`: a machine panel; an optional first child `.caption` names the command or file.
  * - `button`: the filled primary button; `data-variant="text"` is the underlined text button.
+ * - Forms: `field` (a label, its control and a hint, stacked), `label`, `control` (an input,
+ *   textarea or select), `select` (a span around a `select.control`, drawing the arrow), `check`
+ *   (a checkbox, its label, and a `.meta` hint under the label), `error` (a refusal, red rule),
+ *   `meta` (quiet small text) and `mono` (machine text: ids, paths, commands).
+ * - `md`: the `div` `fctry.markdown` returns.
  */
 export const PLUGIN_STYLES_CSS = `
 :host {
@@ -105,6 +110,114 @@ export const PLUGIN_STYLES_CSS = `
   text-underline-offset: 0.25em;
 }
 .button:disabled { background: var(--surface-2); color: var(--text-quiet); cursor: not-allowed; }
+.meta { color: var(--text-quiet); font-size: var(--fs-meta); }
+.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; }
+.label { font-size: var(--fs-card); font-weight: 700; }
+.control {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--control-line);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-card);
+}
+.control:focus-visible { outline-offset: 0; }
+.control:disabled { color: var(--text-quiet); cursor: not-allowed; }
+.select { position: relative; display: block; }
+.select::after {
+  position: absolute;
+  top: 50%;
+  right: 0.9rem;
+  border-top: 5px solid var(--text);
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  pointer-events: none;
+  content: "";
+  translate: 0 -50%;
+}
+.select select { appearance: none; padding-right: 2.25rem; }
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+.check input { margin: 0; accent-color: var(--text); cursor: pointer; }
+.check label { font-size: var(--fs-card); cursor: pointer; }
+.check .meta { grid-column: 2; margin: 0; }
+.error {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--hold);
+  color: var(--hold-text);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  white-space: pre-line;
+}
+.md {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  min-width: 0;
+  max-width: 46rem;
+  font-size: var(--fs-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.md > * { margin: 0; }
+.md h1, .md h2 { margin-top: 0.75rem; font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
+.md h3, .md h4, .md h5, .md h6 { margin-top: 0.5rem; font-size: var(--fs-body); font-weight: 700; }
+.md > :first-child { margin-top: 0; }
+.md ul, .md ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.25rem;
+}
+.md li > ul, .md li > ol, .md li > p { margin-top: 0.3rem; }
+.md p { margin: 0; }
+.md a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em; }
+.md code {
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+.md :not(pre) > code { padding: 0.05rem 0.3rem; background: var(--surface); }
+.md pre {
+  padding: 1rem;
+  overflow-x: auto;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+  line-height: 1.6;
+}
+.md pre code { font-size: inherit; }
+.md blockquote {
+  margin: 0;
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+  color: var(--text-quiet);
+}
+.md hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+.md table { border-collapse: collapse; font-size: var(--fs-card); }
+.md th {
+  padding: 0 1rem 0.5rem 0;
+  border-bottom: 2px solid var(--text);
+  font-size: var(--fs-meta);
+  text-align: left;
+}
+.md td { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 @media (prefers-reduced-motion: reduce) {
   .lamp { transition: none; }
 }

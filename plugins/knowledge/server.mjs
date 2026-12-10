@@ -1,6 +1,6 @@
+// @ts-check
 /**
- * The knowledge base. Runs inside the fctry daemon; `fctry` is the PluginServerApi of
- * @fctry/core. Entries are Markdown files below `<home>/knowledge/`:
+ * The knowledge base. Runs inside the fctry daemon. Entries are Markdown files below `<home>/knowledge/`:
  *
  *   projects/<projectId>/[<folder>/...]<slug>.md   space `projects/<projectId>`
  *   shared/<space>/space.json                      {"title", "kind", "description"}
@@ -8,9 +8,10 @@
  *
  * The files are the truth: an entry's id is its path below the root without `.md`, and a file
  * edited, added or removed by hand shows with the next command. Search runs on an in-memory
- * SQLite FTS5 index that follows the files. Everything is in this one file, so the approval hash
- * covers it.
+ * SQLite FTS5 index that follows the files.
  */
+/** @import { PluginCommand, PluginServerApi, Project } from "@fctry/plugin-sdk" */
+/** @import { Stats } from "node:fs" */
 import {
   lstat,
   mkdir,
@@ -49,9 +50,27 @@ const SEED = {
 /** The most words of a query that are searched. */
 const MAX_TOKENS = 16;
 
+/**
+ * What an entry's frontmatter and place say.
+ * @typedef {object} Meta
+ * @property {string} id
+ * @property {string} space
+ * @property {string} folder
+ * @property {string} title
+ * @property {string[]} tags
+ * @property {string | null} source
+ * @property {string} created
+ * @property {string} updated
+ * @property {string | null} by
+ */
+
+/** @param {number} count */
 const countWords = (count) => (count === 1 ? "1 entry" : `${String(count)} entries`);
 
-/** Whether a path exists, without following a symlink. */
+/**
+ * Whether a path exists, without following a symlink.
+ * @param {string} path
+ */
 async function exists(path) {
   try {
     await lstat(path);
@@ -61,7 +80,11 @@ async function exists(path) {
   }
 }
 
-/** The names of the real directories in `dir` that do not start with a dot; none when `dir` is missing. */
+/**
+ * The names of the real directories in `dir` that do not start with a dot; none when `dir` is missing.
+ * @param {string} dir
+ * @returns {Promise<string[]>}
+ */
 async function dirNames(dir) {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -70,12 +93,17 @@ async function dirNames(dir) {
       .map((entry) => entry.name)
       .sort();
   } catch (error) {
-    if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+    const code = /** @type {NodeJS.ErrnoException} */ (error).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return [];
     throw error;
   }
 }
 
-/** Writes through a temporary file in the same directory, so a reader never sees half a file. */
+/**
+ * Writes through a temporary file in the same directory, so a reader never sees half a file.
+ * @param {string} file
+ * @param {string} text
+ */
 async function writeAtomic(file, text) {
   await mkdir(dirname(file), { recursive: true });
   const staging = join(dirname(file), `.${basename(file)}.tmp-${String(process.pid)}`);
@@ -83,7 +111,10 @@ async function writeAtomic(file, text) {
   await rename(staging, file);
 }
 
-/** A frontmatter value: a JSON string when it starts with a quote, else the text as it is. */
+/**
+ * A frontmatter value: a JSON string when it starts with a quote, else the text as it is.
+ * @param {string} value
+ */
 function scalar(value) {
   if (!value.startsWith('"')) return value;
   try {
@@ -95,7 +126,10 @@ function scalar(value) {
   return value.replace(/^"|"$/g, "");
 }
 
-/** `[a, b]` or `a, b` as a list. */
+/**
+ * `[a, b]` or `a, b` as a list.
+ * @param {string} value
+ */
 function tagList(value) {
   const inner = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
   return inner
@@ -104,24 +138,37 @@ function tagList(value) {
     .filter((tag) => tag !== "");
 }
 
-/** A body without leading blank lines and trailing white space. */
+/**
+ * A body without leading blank lines and trailing white space.
+ * @param {string} text
+ */
 const trimBody = (text) => text.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
 
-/** The known frontmatter fields of a file's text, its other frontmatter lines and its body. */
+/**
+ * The known frontmatter fields of a file's text, its other frontmatter lines and its body.
+ * @param {string} text
+ */
 function parseFile(text) {
-  const match = FRONTMATTER.exec(text);
-  if (match === null) return { fields: {}, extra: [], body: trimBody(text) };
+  /** @type {Record<string, string | undefined>} */
   const fields = {};
+  /** @type {string[]} */
   const extra = [];
+  const match = FRONTMATTER.exec(text);
+  if (match === null) return { fields, extra, body: trimBody(text) };
   for (const line of (match[1] ?? "").split(/\r?\n/)) {
-    const pair = /^([a-z]+):[ \t]*(.*)$/.exec(line);
-    if (pair !== null && KEYS.includes(pair[1])) fields[pair[1]] = pair[2].trim();
+    const [, key, value] = /^([a-z]+):[ \t]*(.*)$/.exec(line) ?? [];
+    if (key !== undefined && value !== undefined && KEYS.includes(key)) fields[key] = value.trim();
     else extra.push(line);
   }
   return { fields, extra, body: trimBody(text.slice(match[0].length)) };
 }
 
-/** The text of an entry file: the known keys in order, the kept lines, a blank line, the body. */
+/**
+ * The text of an entry file: the known keys in order, the kept lines, a blank line, the body.
+ * @param {Meta} meta
+ * @param {string[]} extra
+ * @param {string} body
+ */
 function fileText(meta, extra, body) {
   const lines = [
     `title: ${JSON.stringify(meta.title)}`,
@@ -135,13 +182,20 @@ function fileText(meta, extra, body) {
   return `---\n${lines.join("\n")}\n---\n\n${body}\n`;
 }
 
-/** An ISO timestamp for a frontmatter date; `fallback` when it is missing or not a date. */
+/**
+ * An ISO timestamp for a frontmatter date; `fallback` when it is missing or not a date.
+ * @param {string | undefined} value
+ * @param {string} fallback
+ */
 function isoDate(value, fallback) {
   const time = value === undefined ? Number.NaN : Date.parse(scalar(value));
   return Number.isNaN(time) ? fallback : new Date(time).toISOString();
 }
 
-/** The file name of a new entry: the title in lower case with dashes, at most 60 characters. */
+/**
+ * The file name of a new entry: the title in lower case with dashes, at most 60 characters.
+ * @param {string} title
+ */
 function slugOf(title) {
   const slug = title
     .normalize("NFKD")
@@ -155,9 +209,13 @@ function slugOf(title) {
   return slug === "" ? "entry" : slug;
 }
 
-/** An FTS5 snippet without its markers and line breaks, and the marked ranges in it. */
+/**
+ * An FTS5 snippet without its markers and line breaks, and the marked ranges in it.
+ * @param {string} raw
+ */
 function markedSnippet(raw) {
   let snippet = "";
+  /** @type {[number, number][]} */
   const marks = [];
   let start = -1;
   for (const char of raw) {
@@ -172,6 +230,7 @@ function markedSnippet(raw) {
   return { snippet: snippet.trimEnd(), marks };
 }
 
+/** @param {PluginServerApi} fctry */
 export default async function register(fctry) {
   const { z } = fctry;
   const root = join(fctry.home, "knowledge");
@@ -200,7 +259,10 @@ export default async function register(fctry) {
   const searchAll = db.prepare(`${SELECT}${ORDER}`);
   const searchIn = db.prepare(`${SELECT} AND space IN (SELECT value FROM json_each(?))${ORDER}`);
 
-  /** Every entry by id: `{meta, file, stamp, rowid}`; `stamp` is `<mtimeMs>:<size>` of the file. */
+  /**
+   * Every entry by id; `stamp` is `<mtimeMs>:<size>` of the file.
+   * @type {Map<string, { meta: Meta, file: string, stamp: string, rowid: number | bigint }>}
+   */
   const entries = new Map();
   let closed = false;
   fctry.onUnload(() => {
@@ -209,7 +271,13 @@ export default async function register(fctry) {
   });
 
   /** Runs `fn` after every earlier command finished, so a sync and a write never interleave. */
+  /** @type {Promise<unknown>} */
   let queue = Promise.resolve();
+  /**
+   * @template T
+   * @param {() => T | Promise<T>} fn
+   * @returns {Promise<T>}
+   */
   function exclusive(fn) {
     const run = async () => {
       if (closed) throw fctry.error("conflict", "The knowledge base was reloaded. Try again.");
@@ -225,6 +293,7 @@ export default async function register(fctry) {
   // The index
   // -------------------------------------------------------------------------------------------
 
+  /** @param {string} id */
   function forget(id) {
     const known = entries.get(id);
     if (known === undefined) return;
@@ -232,6 +301,13 @@ export default async function register(fctry) {
     entries.delete(id);
   }
 
+  /**
+   * @param {string} id
+   * @param {string} file
+   * @param {Meta} meta
+   * @param {string} body
+   * @param {Stats} info
+   */
   function remember(id, file, meta, body, info) {
     forget(id);
     const { lastInsertRowid } = insertRow.run(
@@ -249,17 +325,25 @@ export default async function register(fctry) {
     });
   }
 
-  /** The parts of an id: its space (two segments), its folder and its file name. */
+  /**
+   * The parts of an id: its space (two segments), its folder and its file name.
+   * @param {string} id
+   */
   function placeOf(id) {
     const parts = id.split("/");
     return {
       space: parts.slice(0, 2).join("/"),
       folder: parts.slice(2, -1).join("/"),
-      name: parts.at(-1),
+      name: parts.at(-1) ?? id,
     };
   }
 
-  /** Reads an entry file: its metadata, the frontmatter lines to keep and its body. */
+  /**
+   * Reads an entry file: its metadata, the frontmatter lines to keep and its body.
+   * @param {string} id
+   * @param {string} file
+   * @param {Stats} info
+   */
   async function readEntry(id, file, info) {
     const { fields, extra, body } = parseFile(await readFile(file, "utf8"));
     const { space, folder, name } = placeOf(id);
@@ -269,6 +353,7 @@ export default async function register(fctry) {
     const born = info.birthtimeMs > 0 ? info.birthtime.toISOString() : modified;
     const source = fields.source === undefined ? "" : scalar(fields.source).trim();
     const by = fields.by === undefined ? "" : scalar(fields.by).trim();
+    /** @type {Meta} */
     const meta = {
       id,
       space,
@@ -283,14 +368,20 @@ export default async function register(fctry) {
     return { meta, extra, body };
   }
 
-  /** Every entry file below a space directory as `[id, file]`. */
+  /**
+   * Every entry file below a space directory as `[id, file]`.
+   * @param {string} dir
+   * @param {string} prefix
+   * @param {[string, string][]} found
+   * @returns {Promise<[string, string][]>}
+   */
   async function entryFiles(dir, prefix, found) {
     let listed;
     try {
       listed = await readdir(dir, { withFileTypes: true });
     } catch (error) {
       // Removed while the tree was walked: its entries are gone.
-      if (error.code === "ENOENT") return found;
+      if (/** @type {NodeJS.ErrnoException} */ (error).code === "ENOENT") return found;
       throw error;
     }
     for (const entry of listed) {
@@ -319,7 +410,7 @@ export default async function register(fctry) {
             }
           } catch (error) {
             // Removed between the listing and the read: it is gone.
-            if (error.code === "ENOENT") continue;
+            if (/** @type {NodeJS.ErrnoException} */ (error).code === "ENOENT") continue;
             throw error;
           }
           seen.add(id);
@@ -333,24 +424,32 @@ export default async function register(fctry) {
   // Spaces
   // -------------------------------------------------------------------------------------------
 
-  /** `projects/<id>` or `shared/<id>` split in two; anything else is `invalid_input`. */
+  /**
+   * `projects/<id>` or `shared/<id>` split in two; anything else is `invalid_input`.
+   * @param {string} space
+   */
   function spaceParts(space) {
     const parts = space.split("/");
     const [top, id] = parts;
-    const valid =
-      parts.length === 2 &&
-      (top === "projects" || top === "shared") &&
-      id !== "" &&
-      !id.startsWith(".") &&
-      !id.includes("\\");
-    if (!valid) {
+    if (
+      parts.length !== 2 ||
+      (top !== "projects" && top !== "shared") ||
+      id === undefined ||
+      id === "" ||
+      id.startsWith(".") ||
+      id.includes("\\")
+    ) {
       throw fctry.error("invalid_input", "space: expected projects/<project id> or shared/<space>");
     }
     return { top, id };
   }
 
-  /** What `shared/<id>/space.json` says; defaults for what it lacks or when it cannot be read. */
+  /**
+   * What `shared/<id>/space.json` says; defaults for what it lacks or when it cannot be read.
+   * @param {string} id
+   */
   async function sharedInfo(id) {
+    /** @type {{ title?: unknown, kind?: unknown, description?: unknown }} */
     let raw = {};
     try {
       const parsed = JSON.parse(await readFile(join(root, "shared", id, SPACE_FILE), "utf8"));
@@ -360,15 +459,20 @@ export default async function register(fctry) {
     }
     return {
       title: typeof raw.title === "string" && raw.title.trim() !== "" ? raw.title.trim() : id,
-      kind: SHARED_KINDS.includes(raw.kind) ? raw.kind : "topic",
+      kind: typeof raw.kind === "string" && SHARED_KINDS.includes(raw.kind) ? raw.kind : "topic",
       description: typeof raw.description === "string" ? raw.description : "",
     };
   }
 
-  /** A space's entry count, newest change and folders (each folder and its parents). */
+  /**
+   * A space's entry count, newest change and folders (each folder and its parents).
+   * @param {string} space
+   */
   function contents(space) {
+    /** @type {Map<string, number>} */
     const folders = new Map();
     let count = 0;
+    /** @type {string | null} */
     let updated = null;
     for (const { meta } of entries.values()) {
       if (meta.space !== space) continue;
@@ -391,6 +495,7 @@ export default async function register(fctry) {
     };
   }
 
+  /** @param {string} id */
   async function sharedSpace(id) {
     return {
       id: `shared/${id}`,
@@ -401,7 +506,7 @@ export default async function register(fctry) {
   }
 
   async function allSpaces() {
-    const projects = await fctry.call("project.list", {});
+    const projects = /** @type {Project[]} */ (await fctry.call("project.list", {}));
     const registered = new Set(projects.map((project) => project.id));
     const spaces = [...projects]
       .sort((a, b) => (a.id < b.id ? -1 : 1))
@@ -439,7 +544,10 @@ export default async function register(fctry) {
   // Entries
   // -------------------------------------------------------------------------------------------
 
-  /** The entry `id` names; an id that could leave the root is refused before it is looked up. */
+  /**
+   * The entry `id` names; an id that could leave the root is refused before it is looked up.
+   * @param {string} id
+   */
   function known(id) {
     const parts = id.split("/");
     const valid =
@@ -462,16 +570,25 @@ export default async function register(fctry) {
     return entry;
   }
 
-  /** Writes an entry file and puts it in the index; returns the entry as `knowledge.get` does. */
+  /**
+   * Writes an entry file and puts it in the index; returns the entry as `knowledge.get` does.
+   * @param {string} id
+   * @param {string} file
+   * @param {Meta} meta
+   * @param {string[]} extra
+   * @param {string} body
+   */
   async function store(id, file, meta, extra, body) {
     await writeAtomic(file, fileText(meta, extra, body));
     remember(id, file, meta, body, await stat(file));
     return { ...meta, body, file };
   }
 
+  /** @param {string | undefined} source */
   const cleanSource = (source) =>
     source === undefined || source.trim() === "" ? null : source.trim();
 
+  /** @param {number} max */
   const text = (max) => z.string().max(max);
   const titleInput = z.string().trim().min(1).max(160);
   const bodyInput = text(BODY_MAX).refine((value) => value.trim() !== "", "must not be blank");
@@ -480,8 +597,18 @@ export default async function register(fctry) {
     .max(8);
   const sourceInput = text(500);
   const slugInput = z.string().regex(SLUG, "expected a kebab-case id (a-z, 0-9, -)");
+  /**
+   * @param {number} max
+   * @param {number} initial
+   */
   const limit = (max, initial) => z.int().min(1).max(max).default(initial);
 
+  /**
+   * Registers a command whose handler runs after every earlier one (see `exclusive`).
+   * @template {PluginCommand["input"]} S
+   * @param {Omit<PluginCommand<S>, "handler">} def
+   * @param {(input: Parameters<PluginCommand<S>["handler"]>[0], actor: string) => unknown} handler
+   */
   const command = (def, handler) => {
     fctry.commands.register({
       ...def,
@@ -506,11 +633,13 @@ export default async function register(fctry) {
       if (project !== undefined && space !== undefined) {
         throw fctry.error("invalid_input", "Give space or project, not both.");
       }
+      /** @type {string[] | null} */
       let spaces = null;
       if (space !== undefined) {
         spaceParts(space);
         spaces = [space];
       } else if (project !== undefined) {
+        /** @type {Set<string>} */
         const shared = new Set();
         for (const { meta } of entries.values()) {
           if (meta.space.startsWith("shared/")) shared.add(meta.space);
@@ -518,11 +647,17 @@ export default async function register(fctry) {
         spaces = [`projects/${project}`, ...shared];
       }
       const tokens = (query.normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, MAX_TOKENS);
+      /**
+       * @param {string} joiner
+       * @returns {{ id: string, snip: string }[]}
+       */
       const run = (joiner) => {
         const match = tokens.map((token) => `"${token}"*`).join(joiner);
-        return spaces === null
-          ? searchAll.all(match, max)
-          : searchIn.all(match, JSON.stringify(spaces), max);
+        return /** @type {{ id: string, snip: string }[]} */ (
+          spaces === null
+            ? searchAll.all(match, max)
+            : searchIn.all(match, JSON.stringify(spaces), max)
+        );
       };
       let rows = tokens.length === 0 ? [] : run(" ");
       let matched = "all";
@@ -533,8 +668,9 @@ export default async function register(fctry) {
       return {
         query,
         matched,
-        results: rows.map((row) => {
-          const { meta } = entries.get(row.id);
+        results: rows.flatMap((row) => {
+          const meta = entries.get(row.id)?.meta;
+          if (meta === undefined) return [];
           return {
             id: meta.id,
             space: meta.space,
@@ -630,7 +766,7 @@ export default async function register(fctry) {
     async ({ space, title, body, folder, tags, source }, actor) => {
       const { top, id: spaceId } = spaceParts(space);
       if (top === "projects") {
-        const projects = await fctry.call("project.list", {});
+        const projects = /** @type {Project[]} */ (await fctry.call("project.list", {}));
         if (!projects.some((project) => project.id === spaceId)) {
           throw fctry.error(
             "not_found",
@@ -652,6 +788,7 @@ export default async function register(fctry) {
         );
       }
       const now = new Date().toISOString();
+      /** @type {Meta} */
       const meta = {
         id,
         space,
@@ -772,6 +909,8 @@ export default async function register(fctry) {
   /**
    * Whether a directory holds anything besides `space.json` and dot files: any other file, or a
    * directory whose name starts with a dot.
+   * @param {string} dir
+   * @returns {Promise<boolean>}
    */
   async function holdsFiles(dir) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {

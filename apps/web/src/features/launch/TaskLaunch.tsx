@@ -38,14 +38,14 @@ export function useResolveCopy(taskId: string, task?: TaskDetail): ResolveCopy {
 
 /**
  * What a board card in a stage with `driver` offers for its agent: `focus` when its agent is live
- * in herdr, `launch` when no agent is attached to an open task (none yet, its session ended, or
- * the task is paused), and nothing while an agent works outside herdr or when the card is stale
- * (its footer offers `Continue task`).
+ * in herdr, `launch` when no agent is attached to an active task (none yet or its session ended),
+ * and nothing while an agent works outside herdr, when the card is stale or paused (its footer
+ * offers `Continue task`).
  */
 export function cardAgentAction(card: Card, driver: StageDriver | null): "launch" | "focus" | null {
   if (driver !== "agent" || (card.status !== "active" && card.status !== "paused")) return null;
   if (card.agent?.herdrName != null) return "focus";
-  if (card.stale) return null;
+  if (card.stale || card.status === "paused") return null;
   return card.agentAttached ? null : "launch";
 }
 
@@ -82,8 +82,11 @@ function TaskLaunch({ taskId, task, onLaunch, onFocus, ...rest }: TaskLaunchProp
 export interface LaunchControls {
   /** The `launch` slot of a board card in a stage with `driver`. */
   card: (card: Card, driver: StageDriver | null) => ReactNode;
-  /** The `launch` slot of the detail header. */
-  detail: (task: TaskDetail) => ReactNode;
+  /**
+   * The `launch` slot of the detail header. `agent: false` leaves out `Launch agent` where no
+   * agent works on the task: a human stage, a paused or stale task, a task that needs a human.
+   */
+  detail: (task: TaskDetail, agent?: boolean) => ReactNode;
   /** Runs a plugin action (confirming first when it asks); for templates with their own buttons. */
   requestAction: PluginActions["request"];
   pending: boolean;
@@ -171,9 +174,10 @@ export function useLaunchControls(): LaunchControls {
     );
   }
 
-  function detail(task: TaskDetail): ReactNode {
+  function detail(task: TaskDetail, agent = true): ReactNode {
     const stage = task.process.stages.find((candidate) => candidate.id === task.stage);
-    const open = task.status !== "done" && task.status !== "cancelled" && stage?.terminal !== true;
+    const open =
+      agent && task.status !== "done" && task.status !== "cancelled" && stage?.terminal !== true;
     return (
       <>
         {open

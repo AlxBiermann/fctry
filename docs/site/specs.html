@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -236,9 +239,12 @@ building: The spec is not frozen.</span></code></pre>
           </p>
           <ul class="rests">
             <li>
-              <code>fctry task start</code> freezes a valid spec when the task leaves its first
-              stage, if it is not frozen yet.
+              Every move along a transition guarded by <code>spec.frozen</code> freezes a valid spec
+              first, if it is not frozen yet: <code>fctry task start</code> when a Build task leaves
+              Ready, or an agent's <code>task_advance</code> in a process whose agent writes the
+              spec.
             </li>
+            <li>Approving a Refine task freezes the criteria of the Build task it creates.</li>
             <li><code>fctry spec freeze</code> freezes it on its own.</li>
             <li>
               The guard <code>spec.frozen</code> holds the move from Ready to Building in the Build
@@ -279,9 +285,20 @@ frozenAt    2026-12-09T21:17:12.740Z</span></code></pre>
           <p>
             Only the web UI and the CLI count as human. An agent that calls
             <code>spec_set</code> with a reason gets
-            <code>Only a human can change frozen proof criteria.</code> In the web UI, the Spec tab
-            of a task has <code>Edit spec</code>; once the criteria are frozen, the editor asks
-            <code>Why the proof criteria change</code>.
+            <code>Only a human can change frozen proof criteria.</code> While a task waits in a
+            stage a human drives, such as Ready or Spec, an agent cannot set its spec at all. In the
+            web UI, the Spec tab of a task has <code>Edit spec</code>; once the criteria are frozen,
+            the editor asks <code>Why the proof criteria change</code>.
+          </p>
+          <p>
+            <code>fctry spec get</code> returns the spec's <code>hash</code>. Passed back as
+            <code>--base-hash</code>, <code>fctry spec set</code> refuses the edit with
+            <code>The spec changed since it was loaded. Reload it and apply your edit again.</code>
+            when someone else changed the spec meanwhile. The web UI's editor sends the hash of the
+            spec it opened with. When the spec changed meanwhile, the editor says
+            <code>The spec changed while you edited it.</code> and offers
+            <code>Load the new version</code>, with your text kept below to copy from. A refused
+            save keeps the editor open with your text and the reason.
           </p>
         </section>
 
@@ -439,8 +456,13 @@ changeKey       e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
           </ol>
           <p>
             In Grilling, an agent with the <code>refine</code> skill interviews the human about the
-            ticket. It records each resolved answer with <code>fctry decision add</code> as one of
-            three kinds:
+            ticket, one question at a time with its recommended answer. It asks with
+            <code>decision_ask</code>: the task then waits under Needs you with
+            <code>1 question waits for your answer</code>, and the question is answered on the
+            task's Decisions tab or with <code>fctry decision answer</code>. The agent waits with
+            <code>task_wait</code> and reads the answer with <code>decision_list</code>. An answer
+            given in the agent's chat instead, the agent records with
+            <code>fctry decision add</code>. Each resolved answer is one of three kinds:
           </p>
           <dl class="terms">
             <dt><code>decision</code></dt>
@@ -453,9 +475,11 @@ changeKey       e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
           <p>
             The agent then writes the spec with <code>spec_set</code> and advances the task. The
             move to Spec needs the guard <code>spec.valid</code>. In Spec, a human reads it and
-            chooses Approve spec. The move to Approved needs <code>spec.valid</code> and
-            <code>actor.human</code>, and it creates a Build task in the same project with the same
-            title, ticket and spec, in Ready.
+            chooses Approve spec, or Send back to grilling with a note the agent reads as feedback.
+            While the spec is not valid, Approve spec is disabled and the page lists the problems.
+            The move to Approved needs <code>spec.valid</code> and <code>actor.human</code>, and it
+            creates a Build task in the same project with the same title, ticket and spec, in Ready,
+            its criteria frozen.
           </p>
           <p class="doc__note">
             The stages, drivers and guards of every process are on

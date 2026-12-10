@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "id": "sessions",
+  "name": "Sessions",
+  "version": "0.1.4",
+  "description": "Reads the metadata of local agent harness logs and shows how much agent work in your projects ran through fctry tasks and how much bypassed them, per harness and model",
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "settings": [
+    {
+      "key": "readClaude",
+      "type": "boolean",
+      "label": "Read Claude Code logs",
+      "help": "~/.claude/projects",
+      "default": true
+    },
+    {
+      "key": "readCodex",
+      "type": "boolean",
+      "label": "Read Codex logs",
+      "help": "~/.codex/sessions and ~/.codex/archived_sessions",
+      "default": true
+    },
+    {
+      "key": "readOmp",
+      "type": "boolean",
+      "label": "Read omp logs",
+      "help": "~/.omp/agent/sessions",
+      "default": true
+    },
+    {
+      "key": "readOpencode",
+      "type": "boolean",
+      "label": "Read OpenCode logs",
+      "help": "The database in ~/.local/share/opencode",
+      "default": true
+    },
+    {
+      "key": "claudeDirs",
+      "type": "string",
+      "label": "More Claude Code log directories",
+      "help": "Absolute paths, separated by commas, read besides the default one.",
+      "default": ""
+    },
+    {
+      "key": "codexDirs",
+      "type": "string",
+      "label": "More Codex log directories",
+      "help": "Absolute paths, separated by commas, read besides the default ones.",
+      "default": ""
+    },
+    {
+      "key": "ompDirs",
+      "type": "string",
+      "label": "More omp log directories",
+      "help": "Absolute paths, separated by commas, read besides the default one.",
+      "default": ""
+    },
+    {
+      "key": "opencodeDirs",
+      "type": "string",
+      "label": "More OpenCode data directories",
+      "help": "Absolute paths of directories that hold an opencode.db, separated by commas.",
+      "default": ""
+    },
+    {
+      "key": "intervalMinutes",
+      "type": "number",
+      "label": "Minutes between scans",
+      "help": "A scan reads only new and changed logs. 0 turns the automatic scan off.",
+      "default": 60,
+      "min": 0,
+      "max": 1440,
+      "integer": true
+    },
+    {
+      "key": "keepDays",
+      "type": "number",
+      "label": "Days to keep",
+      "help": "Sessions that ended earlier are removed from the index, and older logs are not read.",
+      "default": 90,
+      "min": 1,
+      "max": 3650,
+      "integer": true
+    }
+  ],
+  "views": [
+    {
+      "id": "overview",
+      "title": "Sessions",
+      "element": "fctry-sessions-overview"
+    }
+  ]
+}

@@ -124,3 +124,8 @@
   color: var(--text-quiet);
   font-size: var(--fs-card);
 }
+
+/* Machine ids keep their line; the table scrolls in its own box instead (also at 390px). */
+.nowrap {
+  white-space: nowrap;
+}

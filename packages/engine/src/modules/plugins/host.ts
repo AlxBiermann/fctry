@@ -1,31 +1,41 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { stat } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+import { registerHooks } from "node:module";
+import { basename, dirname, join, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Script, constants as vmConstants } from "node:vm";
 import {
   CORE_PLUGIN_ID,
   FctryError,
   PLUGIN_HOOK_TIMEOUT_MS,
+  PLUGIN_JOB_FIRST_DELAY_MS,
+  PLUGIN_JOB_TIMEOUT_MS,
+  PLUGIN_LISTENER_TIMEOUT_MS,
   PLUGIN_MANIFEST_FILE,
   SLUG_PATTERN,
+  compareVersions,
   formatRef,
   needsApproval,
   pluginActor,
   pluginApprovedShaKey,
   pluginEnabledSeqKey,
+  pluginManifestSchema,
   qualifiedId,
+  zodIssueLines,
 } from "@fctry/core";
 import type {
   EventType,
   FactoryEvent,
   PluginHook,
+  PluginJob,
+  PluginJobFn,
   PluginManifest,
   PluginRecord,
   PluginScope,
   PluginServerApi,
   PluginServerModule,
+  PluginSettingsView,
   PluginState,
   PluginSummary,
 } from "@fctry/core";
@@ -34,7 +44,16 @@ import * as zodV4 from "zod/v4";
 import { recordError } from "../../engine.ts";
 import { readManifest, readPluginProcesses } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
-import { approvalHashes, dirNames, isFile, lastLines, readHomeConfig } from "./files.ts";
+import {
+  approvedFiles,
+  dirNames,
+  isFile,
+  lastLines,
+  readHomeConfig,
+  snapshotPlugin,
+} from "./files.ts";
+import type { PluginSnapshot } from "./files.ts";
+import { PluginStateFiles } from "./state.ts";
 
 function errorMessage(error: unknown): string {
   if (error instanceof FctryError && error.reasons !== undefined && error.reasons.length > 0) {
@@ -48,17 +67,112 @@ interface Listener {
   fn: (event: FactoryEvent) => void | Promise<void>;
 }
 
+/** A job a plugin registered with `jobs.register`. */
+interface Job {
+  id: string;
+  everyMinutes: number;
+  fn: PluginJobFn;
+  timer: NodeJS.Timeout | undefined;
+  /** Milliseconds since the epoch of the next automatic run; null when none is armed. */
+  nextRunAt: number | null;
+  /** The run in flight. */
+  running: Promise<void> | null;
+  controller: AbortController | null;
+}
+
 /** What a loaded plugin holds besides its registry entries. */
 interface Loaded {
   pluginId: string;
   projectId: string | null;
   dir: string;
+  /** The manifest as approved: actions and launchers are read from here, not from the disk. */
+  manifest: PluginManifest;
+  /** The approval the plugin loaded with (`{"files": {...}}`). */
+  approval: string;
+  loadedAt: number;
   hooks: PluginHook[];
   listeners: Listener[];
+  /** The plugin's listeners run one event after the other on this chain. */
+  events: Promise<void>;
+  jobs: Map<string, Job>;
+  settingsListeners: ((change: { projectId: string | null; keys: string[] }) => void)[];
   /** Cleared on unload, so a stale API object cannot register any more. */
   active: { value: boolean };
   /** The plugin's `onUnload` functions. */
   disposers: (() => void)[];
+}
+
+/** The sentence for a plugin approved before fctry hashed every file of it. */
+export const LEGACY_APPROVAL_REASON =
+  "fctry now approves every file of a plugin, not only fctry-plugin.json, server.mjs and ui.mjs. Review the files and approve it again.";
+
+/** Why a stored approval no longer matches the files; null when it matches. */
+export function approvalReason(stored: string | null, snapshot: PluginSnapshot): string | null {
+  if (stored === null) return null;
+  if (stored === snapshot.approval) return null;
+  const approved = approvedFiles(stored);
+  if (approved === null) return LEGACY_APPROVAL_REASON;
+  const now = approvedFiles(snapshot.approval) ?? {};
+  const changes: string[] = [];
+  for (const [path, sha] of Object.entries(now)) {
+    if (approved[path] === undefined) changes.push(`${path} (new)`);
+    else if (approved[path] !== sha) changes.push(path);
+  }
+  for (const path of Object.keys(approved)) {
+    if (now[path] === undefined) changes.push(`${path} (removed)`);
+  }
+  return `Changed since approval: ${changes.sort().join(", ")}.`;
+}
+
+/** The version query that makes a plugin's modules import fresh after a change. */
+const VERSION_PARAM = "fctry-plugin";
+/** Plugin directories by the version their modules were imported with. */
+const importedDirs = new Map<string, string>();
+let importHooks = false;
+
+/**
+ * Makes a relative import inside a plugin's `server.mjs` carry the version query of its
+ * importer, so a changed helper file is imported fresh with the next load instead of coming
+ * from Node's module cache. Files outside the plugin and in `node_modules` resolve as usual.
+ */
+function ensureImportHooks(): void {
+  if (importHooks) return;
+  importHooks = true;
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const resolved = nextResolve(specifier, context);
+      const parent = context.parentURL;
+      if (parent?.startsWith("file:") !== true || !resolved.url.startsWith("file:")) {
+        return resolved;
+      }
+      const version = new URL(parent).searchParams.get(VERSION_PARAM);
+      const dir = version === null ? undefined : importedDirs.get(version);
+      if (version === null || dir === undefined) return resolved;
+      const target = new URL(resolved.url);
+      const path = fileURLToPath(target);
+      if (!path.startsWith(`${dir}${sep}`) || path.includes(`${sep}node_modules${sep}`)) {
+        return resolved;
+      }
+      target.searchParams.set(VERSION_PARAM, version);
+      return { ...resolved, url: target.href };
+    },
+  });
+}
+
+/** The error a run gets when it is stopped. */
+class Stopped extends Error {}
+
+/** `promise`, or `onTimeout()`'s value once `ms` passed first. */
+async function within<T>(promise: Promise<T>, ms: number, onTimeout: () => T): Promise<T> {
+  const { promise: timeout, resolve } = Promise.withResolvers<T>();
+  const timer = setTimeout(() => {
+    resolve(onTimeout());
+  }, ms);
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The scope a discovered or added plugin directory gets. */
@@ -92,11 +206,17 @@ const nativeImport = new Script("(url) => import(url)", {
  */
 export class PluginHost {
   private readonly loaded = new Map<string, Loaded>();
-  private readonly hookRuns = new Set<Promise<void>>();
+  /** Listener and hook runs not yet finished. */
+  private readonly runs = new Set<Promise<void>>();
   private readonly hookChildren = new Set<ChildProcess>();
+  private readonly stateFiles = new Map<string, PluginStateFiles>();
   private queue: Promise<unknown> = Promise.resolve();
   /** `SERVER_LOAD_TIMEOUT_MS`; tests shorten it. */
   serverLoadTimeoutMs = SERVER_LOAD_TIMEOUT_MS;
+  /** `PLUGIN_LISTENER_TIMEOUT_MS`; tests shorten it. */
+  listenerTimeoutMs = PLUGIN_LISTENER_TIMEOUT_MS;
+  /** `PLUGIN_JOB_TIMEOUT_MS`; tests shorten it. */
+  jobTimeoutMs = PLUGIN_JOB_TIMEOUT_MS;
 
   readonly engine: Engine;
 
@@ -131,12 +251,73 @@ export class PluginHost {
 
   async summary(record: PluginRecord): Promise<PluginSummary> {
     const manifest = await this.manifestOf(record);
+    const needs = manifest !== null && record.id !== CORE_PLUGIN_ID && needsApproval(manifest);
     return {
       ...record,
       name: manifest?.name ?? record.id,
       description: manifest?.description ?? null,
-      needsApproval: manifest === null ? false : needsApproval(manifest),
+      needsApproval: needs,
+      approvalReason:
+        needs && !record.approved
+          ? approvalReason(
+              this.engine.store.meta.get(pluginApprovedShaKey(record.id)),
+              await snapshotPlugin(record.path),
+            )
+          : null,
     };
+  }
+
+  /** The settings and secrets files of a plugin (kept for the daemon's lifetime). */
+  stateOf(id: string): PluginStateFiles {
+    let files = this.stateFiles.get(id);
+    if (files === undefined) {
+      files = new PluginStateFiles(this.engine.home, id);
+      this.stateFiles.set(id, files);
+    }
+    return files;
+  }
+
+  /** The manifest a loaded plugin was approved with; null when it is not loaded. */
+  loadedManifest(id: string): PluginManifest | null {
+    return this.loaded.get(id)?.manifest ?? null;
+  }
+
+  /** The projects a plugin serves: its own project, or every project for a global plugin. */
+  private projectsOf(record: PluginRecord): string[] {
+    if (record.projectId !== null) return [record.projectId];
+    return this.engine.store.projects.list().map((project) => project.id);
+  }
+
+  /** `plugin.settings`: the declared settings' values; a secret only says whether it is set. */
+  async settingsView(record: PluginRecord): Promise<PluginSettingsView> {
+    const manifest = await this.manifestOf(record);
+    return this.stateOf(record.id).view(manifest?.settings ?? [], this.projectsOf(record));
+  }
+
+  /** `plugin.configure`: checks and stores the values and tells a loaded plugin. */
+  async configure(
+    record: PluginRecord,
+    projectId: string | null,
+    values: Readonly<Record<string, unknown>>,
+  ): Promise<PluginSettingsView> {
+    const manifest = await readManifest(record.path);
+    if (projectId !== null && !this.projectsOf(record).includes(projectId)) {
+      throw new FctryError("not_found", `Plugin ${record.id} does not serve project ${projectId}`);
+    }
+    const keys = this.stateOf(record.id).configure(manifest.settings ?? [], values, projectId);
+    const loaded = this.loaded.get(record.id);
+    if (loaded !== undefined) this.settingsChanged(loaded, { projectId, keys });
+    return this.settingsView(record);
+  }
+
+  private settingsChanged(loaded: Loaded, change: { projectId: string | null; keys: string[] }) {
+    for (const fn of loaded.settingsListeners) {
+      try {
+        fn(change);
+      } catch (error) {
+        recordError(this.engine, pluginActor(loaded.pluginId), error);
+      }
+    }
   }
 
   /** The state a plugin that loads without error is in. */
@@ -248,25 +429,25 @@ export class PluginHost {
   // Approval
   // -------------------------------------------------------------------------------------------
 
-  /** Stores the sha256 of the approval files and marks the plugin approved. */
+  /** Stores the sha256 of every covered file of the plugin and marks it approved. */
   async approve(id: string): Promise<void> {
     const record = this.record(id);
-    const hashes = await approvalHashes(record.path);
+    const { approval } = await snapshotPlugin(record.path);
     this.engine.store.transaction(() => {
-      this.engine.store.meta.set(pluginApprovedShaKey(id), hashes);
+      this.engine.store.meta.set(pluginApprovedShaKey(id), approval);
       this.engine.store.plugins.update(id, { approved: true });
     });
   }
 
   /**
-   * Resets `approved` when the sha256 of `fctry-plugin.json`, `server.mjs` or `ui.mjs` changed
-   * since approval, and drops a plugin that may no longer run. True when it reset.
+   * Resets `approved` when any covered file of the plugin was added, changed or removed since
+   * approval, and drops a plugin that may no longer run. True when it reset.
    */
   async checkApproval(id: string): Promise<boolean> {
     const record = this.record(id);
     if (!record.approved || record.id === CORE_PLUGIN_ID) return false;
     const stored = this.engine.store.meta.get(pluginApprovedShaKey(id));
-    if (stored === (await approvalHashes(record.path))) return false;
+    if (stored === (await snapshotPlugin(record.path)).approval) return false;
     this.engine.store.plugins.update(id, { approved: false });
     await this.load(id);
     return true;
@@ -276,9 +457,14 @@ export class PluginHost {
   // Loading
   // -------------------------------------------------------------------------------------------
 
-  /** Ends a plugin's API object and runs its `onUnload` functions; one that throws is recorded. */
+  /**
+   * Ends a plugin's API object, stops its jobs and runs its `onUnload` functions; one that throws
+   * is recorded.
+   */
   private dispose(loaded: Loaded): void {
     loaded.active.value = false;
+    for (const job of loaded.jobs.values()) this.stopJob(job);
+    loaded.jobs.clear();
     for (const fn of loaded.disposers.splice(0)) {
       try {
         fn();
@@ -308,15 +494,25 @@ export class PluginHost {
   async load(id: string): Promise<PluginRecord> {
     if (id === CORE_PLUGIN_ID) return this.record(id);
     this.unload(id);
-    const record = this.record(id);
+    let record = this.record(id);
     let manifest: PluginManifest;
+    let snapshot: PluginSnapshot;
     try {
-      manifest = await readManifest(record.path);
+      // The manifest is parsed from the very bytes the approval is checked against.
+      snapshot = await snapshotPlugin(record.path);
+      manifest = parseManifest(record.path, snapshot);
       if (manifest.id !== id) {
         throw new Error(`${PLUGIN_MANIFEST_FILE} has id ${manifest.id}, but the plugin is ${id}`);
       }
     } catch (error) {
       return this.fail(id, error);
+    }
+    if (
+      record.approved &&
+      needsApproval(manifest) &&
+      this.engine.store.meta.get(pluginApprovedShaKey(id)) !== snapshot.approval
+    ) {
+      record = this.engine.store.plugins.update(id, { approved: false });
     }
     const state = this.restingState(record, manifest);
     if (state !== "enabled") {
@@ -326,14 +522,26 @@ export class PluginHost {
         version: manifest.version,
       });
     }
+    if (
+      manifest.minFctryVersion !== undefined &&
+      compareVersions(this.engine.version, manifest.minFctryVersion) < 0
+    ) {
+      return this.fail(id, new Error(tooOld(manifest, this.engine.version)));
+    }
     const projectScope = record.projectId ?? undefined;
     const active = { value: true };
     const loaded: Loaded = {
       pluginId: id,
       projectId: record.projectId,
       dir: record.path,
+      manifest,
+      approval: snapshot.approval,
+      loadedAt: Date.now(),
       hooks: manifest.hooks ?? [],
       listeners: [],
+      events: Promise.resolve(),
+      jobs: new Map(),
+      settingsListeners: [],
       active,
       disposers: [],
     };
@@ -351,7 +559,14 @@ export class PluginHost {
         });
       }
       if (manifest.server !== undefined) {
-        await this.loadServer(record, manifest, loaded);
+        const { port } = await readHomeConfig(this.engine.home);
+        await this.loadServer(
+          record,
+          manifest,
+          loaded,
+          snapshot,
+          `http://127.0.0.1:${String(port)}`,
+        );
       }
       if (manifest.patches !== undefined && manifest.patches.length > 0) {
         this.engine.processes.setPatches(id, manifest.patches, projectScope);
@@ -376,6 +591,7 @@ export class PluginHost {
       return this.fail(id, error);
     }
     this.loaded.set(id, loaded);
+    for (const job of loaded.jobs.values()) this.armJob(loaded, job);
     return this.engine.store.transaction(() => {
       const updated = this.engine.store.plugins.update(id, {
         state: "enabled",
@@ -394,16 +610,24 @@ export class PluginHost {
     });
   }
 
-  /** Imports `server.mjs` (fresh after every edit) and runs its default export with the API. */
+  /**
+   * Imports `server.mjs` and the plugin files it imports (fresh after every change to any file
+   * of the plugin) and runs its default export with the API.
+   */
   private async loadServer(
     record: PluginRecord,
     manifest: PluginManifest,
     loaded: Loaded,
+    snapshot: PluginSnapshot,
+    url: string,
   ): Promise<void> {
     const file = join(record.path, manifest.server ?? "server.mjs");
-    const { mtimeMs } = await stat(file);
-    // A plugin file chosen at runtime; the `?v=` query makes an edited file import fresh.
-    const module = await nativeImport(`${pathToFileURL(file).href}?v=${String(mtimeMs)}`);
+    ensureImportHooks();
+    const version = `${record.id}-${createHash("sha256").update(snapshot.approval).digest("hex").slice(0, 16)}`;
+    importedDirs.set(version, record.path);
+    const moduleUrl = new URL(pathToFileURL(file).href);
+    moduleUrl.searchParams.set(VERSION_PARAM, version);
+    const module = await nativeImport(moduleUrl.href);
     if (typeof module.default !== "function") {
       throw new Error(`${manifest.server ?? "server.mjs"} has no default export function`);
     }
@@ -414,7 +638,7 @@ export class PluginHost {
     }, this.serverLoadTimeoutMs);
     try {
       const outcome = await Promise.race([
-        Promise.resolve(register(this.api(record, manifest, loaded))),
+        Promise.resolve(register(this.api(record, manifest, loaded, url))),
         timeout,
       ]);
       if (outcome === "timeout") {
@@ -427,18 +651,25 @@ export class PluginHost {
     }
   }
 
-  private api(record: PluginRecord, manifest: PluginManifest, loaded: Loaded): PluginServerApi {
+  private api(
+    record: PluginRecord,
+    manifest: PluginManifest,
+    loaded: Loaded,
+    url: string,
+  ): PluginServerApi {
     const { engine } = this;
     const id = record.id;
     const live = () => {
       if (!loaded.active.value) throw new Error(`Plugin ${id} was unloaded`);
     };
-    const localId = (kind: string, value: string) => {
+    const slug = (kind: string, value: string) => {
       if (!SLUG_PATTERN.test(value)) {
         throw new Error(`${kind} id ${value} must be a kebab-case id (a-z, 0-9, -)`);
       }
-      return qualifiedId(id, value);
+      return value;
     };
+    const localId = (kind: string, value: string) => qualifiedId(id, slug(kind, value));
+    const localJobId = (value: string) => slug("Job", value);
     return {
       z: zodV4,
       plugin: { id, version: manifest.version, dir: record.path },
@@ -477,7 +708,9 @@ export class PluginHost {
               mcp: def.mcp ?? false,
               ...(def.human === true ? { human: true as const } : {}),
             },
-            handler: (input, ctx) => def.handler(input, { actor: ctx.actor }),
+            // `invoke` parsed `input` with `def.input` before calling the handler.
+            handler: (input, ctx) =>
+              def.handler(input as zodV4.output<typeof def.input>, { actor: ctx.actor }),
           });
         },
         unregister(name) {
@@ -505,6 +738,7 @@ export class PluginHost {
       },
       call: (command, input) => engine.invoke(command, input, pluginActor(id)),
       home: engine.home,
+      url,
       error: (code, message) => new FctryError(code, message),
       brief: {
         register(fn) {
@@ -512,7 +746,198 @@ export class PluginHost {
           engine.briefNotes.register({ pluginId: id, projectId: record.projectId, fn });
         },
       },
+      settings: {
+        get: (projectId) => this.stateOf(id).values(manifest.settings ?? [], projectId ?? null),
+        set: (values, projectId) => {
+          live();
+          const keys = this.stateOf(id).configure(
+            manifest.settings ?? [],
+            values,
+            projectId ?? null,
+          );
+          this.settingsChanged(loaded, { projectId: projectId ?? null, keys });
+        },
+        onChange(fn) {
+          live();
+          loaded.settingsListeners.push(fn);
+        },
+      },
+      secrets: {
+        get: (key) => this.stateOf(id).secret(key),
+        set: (key, value) => {
+          this.stateOf(id).setSecret(key, value);
+        },
+        delete: (key) => {
+          this.stateOf(id).deleteSecret(key);
+        },
+        keys: () => this.stateOf(id).secretKeys(),
+      },
+      jobs: {
+        register: (jobId, options, fn) => {
+          live();
+          this.registerJob(loaded, localJobId(jobId), options.everyMinutes, fn);
+        },
+        unregister: (jobId) => {
+          live();
+          const job = loaded.jobs.get(jobId);
+          if (job === undefined) return;
+          this.stopJob(job);
+          loaded.jobs.delete(jobId);
+        },
+        run: (jobId) => this.runJobNow(loaded, jobId, "manual"),
+      },
     };
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Jobs
+  // -------------------------------------------------------------------------------------------
+
+  private registerJob(loaded: Loaded, id: string, everyMinutes: number, fn: PluginJobFn): void {
+    if (!Number.isFinite(everyMinutes) || everyMinutes < 0) {
+      throw new Error(`Job ${id}: everyMinutes must be 0 or more`);
+    }
+    const before = loaded.jobs.get(id);
+    if (before !== undefined) clearTimeout(before.timer);
+    const job: Job = {
+      id,
+      everyMinutes,
+      fn,
+      timer: undefined,
+      nextRunAt: null,
+      running: before?.running ?? null,
+      controller: before?.controller ?? null,
+    };
+    loaded.jobs.set(id, job);
+    // Jobs registered while the module loads are armed once the plugin is in; later ones now.
+    if (this.loaded.get(loaded.pluginId) === loaded) this.armJob(loaded, job);
+  }
+
+  /** Arms the next automatic run of a job: its interval after the last run, not before the first delay. */
+  private armJob(loaded: Loaded, job: Job): void {
+    clearTimeout(job.timer);
+    job.timer = undefined;
+    job.nextRunAt = null;
+    if (!loaded.active.value || job.everyMinutes === 0 || job.running !== null) return;
+    const history = this.stateOf(loaded.pluginId).job(job.id);
+    const finished =
+      history?.lastRunAt == null
+        ? Number.NaN
+        : Date.parse(history.lastRunAt) + (history.lastDurationMs ?? 0);
+    const due = Number.isNaN(finished) ? 0 : finished + job.everyMinutes * 60_000;
+    const at = Math.max(due, loaded.loadedAt + PLUGIN_JOB_FIRST_DELAY_MS, Date.now());
+    job.nextRunAt = at;
+    job.timer = setTimeout(() => {
+      void this.runJob(loaded, job, "schedule");
+    }, at - Date.now());
+    job.timer.unref();
+  }
+
+  private stopJob(job: Job): void {
+    clearTimeout(job.timer);
+    job.timer = undefined;
+    job.nextRunAt = null;
+    job.controller?.abort(new Stopped("The plugin was unloaded"));
+  }
+
+  /** Runs a job unless it is running already; its outcome is its history, a failure also an error row. */
+  private runJob(loaded: Loaded, job: Job, trigger: "schedule" | "manual"): Promise<void> {
+    if (job.running !== null) return job.running;
+    clearTimeout(job.timer);
+    job.timer = undefined;
+    job.nextRunAt = null;
+    const files = this.stateOf(loaded.pluginId);
+    const controller = new AbortController();
+    job.controller = controller;
+    const started = Date.now();
+    const timeoutMs = this.jobTimeoutMs;
+    const run = async () => {
+      let failure: unknown = null;
+      const { promise: aborted, reject } = Promise.withResolvers<never>();
+      controller.signal.addEventListener("abort", () => {
+        reject(controller.signal.reason as Error);
+      });
+      aborted.catch(() => undefined);
+      const timer = setTimeout(() => {
+        controller.abort(
+          new Error(
+            `Job ${job.id} of ${loaded.pluginId} did not finish within ${String(timeoutMs / 1000)} s`,
+          ),
+        );
+      }, timeoutMs);
+      try {
+        await Promise.race([
+          Promise.resolve().then(() => job.fn({ signal: controller.signal, trigger })),
+          aborted,
+        ]);
+      } catch (error) {
+        failure = error;
+      } finally {
+        clearTimeout(timer);
+      }
+      job.running = null;
+      job.controller = null;
+      if (failure instanceof Stopped) return;
+      const message = failure === null ? null : errorMessage(failure);
+      const previous = files.job(job.id)?.lastError ?? null;
+      files.setJob(job.id, {
+        lastRunAt: new Date(started).toISOString(),
+        lastDurationMs: Date.now() - started,
+        lastError: message,
+      });
+      // One error row per new failure, not one per run while it lasts.
+      if (message !== null && message !== previous) {
+        recordError(this.engine, pluginActor(loaded.pluginId), failure);
+      }
+      this.armJob(loaded, job);
+    };
+    job.running = run();
+    return job.running;
+  }
+
+  private jobState(loaded: Loaded, job: Job): PluginJob {
+    const history = this.stateOf(loaded.pluginId).job(job.id);
+    return {
+      id: job.id,
+      everyMinutes: job.everyMinutes,
+      running: job.running !== null,
+      lastRunAt: history?.lastRunAt ?? null,
+      lastDurationMs: history?.lastDurationMs ?? null,
+      lastError: history?.lastError ?? null,
+      nextRunAt: job.nextRunAt === null ? null : new Date(job.nextRunAt).toISOString(),
+    };
+  }
+
+  private async runJobNow(
+    loaded: Loaded,
+    jobId: string,
+    trigger: "schedule" | "manual",
+  ): Promise<PluginJob> {
+    const job = loaded.jobs.get(jobId);
+    if (job === undefined || !loaded.active.value) {
+      throw new FctryError("not_found", `Plugin ${loaded.pluginId} has no job ${jobId}`);
+    }
+    await this.runJob(loaded, job, trigger);
+    return this.jobState(loaded, job);
+  }
+
+  /** `plugin.run`: runs a job of a loaded plugin now. */
+  async runNow(pluginId: string, jobId: string): Promise<PluginJob> {
+    this.record(pluginId);
+    const loaded = this.loaded.get(pluginId);
+    if (loaded === undefined) {
+      throw new FctryError("conflict", `Plugin ${pluginId} is not loaded. Enable it first.`);
+    }
+    return this.runJobNow(loaded, jobId, "manual");
+  }
+
+  /** The jobs of a loaded plugin, by id. */
+  jobs(pluginId: string): PluginJob[] {
+    const loaded = this.loaded.get(pluginId);
+    if (loaded === undefined) return [];
+    return [...loaded.jobs.values()]
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((job) => this.jobState(loaded, job));
   }
 
   /** Every non-core plugin, in the order they were enabled (patches apply in this order). */
@@ -542,36 +967,91 @@ export class PluginHost {
   // Events: plugin listeners and hooks
   // -------------------------------------------------------------------------------------------
 
-  /** Runs the plugins' `on` listeners (awaited) and starts their hooks (not awaited). */
-  async deliver(event: FactoryEvent): Promise<void> {
+  /**
+   * Hands an event to the plugins' `on` listeners and hooks without waiting for them, so a slow
+   * plugin never holds up the engine. Each plugin's listeners see events in order; one that runs
+   * past `listenerTimeoutMs` is recorded as an error, and the next event goes on without it.
+   */
+  deliver(event: FactoryEvent): void {
     for (const loaded of [...this.loaded.values()]) {
       if (loaded.projectId !== null && event.projectId !== null) {
         if (loaded.projectId !== event.projectId) continue;
       }
       // No plugin hears about errors plugins caused, so failing handlers cannot trigger each other.
       if (event.type === "error.reported" && event.data.source.startsWith("plugin:")) continue;
-      for (const listener of loaded.listeners) {
-        if (listener.type !== "*" && listener.type !== event.type) continue;
-        try {
-          await listener.fn(event);
-        } catch (error) {
-          recordError(this.engine, pluginActor(loaded.pluginId), error, event);
-        }
+      const listeners = loaded.listeners.filter(
+        (listener) => listener.type === "*" || listener.type === event.type,
+      );
+      if (listeners.length > 0) {
+        loaded.events = loaded.events.then(() => this.runListeners(loaded, listeners, event));
+        this.track(loaded.events);
       }
-      for (const hook of loaded.hooks) {
-        if (hook.on !== "*" && hook.on !== event.type) continue;
-        const run = this.runHook(loaded, hook, event).catch((error: unknown) => {
-          recordError(this.engine, pluginActor(loaded.pluginId), error, event);
-        });
-        this.hookRuns.add(run);
-        void run.finally(() => this.hookRuns.delete(run));
+      const hooks = loaded.hooks.filter((hook) => hook.on === "*" || hook.on === event.type);
+      if (hooks.length > 0) {
+        this.track(
+          this.runHooks(loaded, hooks, event).catch((error: unknown) => {
+            recordError(this.engine, pluginActor(loaded.pluginId), error, event);
+          }),
+        );
       }
     }
   }
 
-  /** Resolves once every hook started so far has finished. */
-  async hooksSettled(): Promise<void> {
-    while (this.hookRuns.size > 0) await Promise.all([...this.hookRuns]);
+  private track(run: Promise<void>): void {
+    this.runs.add(run);
+    void run.finally(() => this.runs.delete(run));
+  }
+
+  private async runListeners(
+    loaded: Loaded,
+    listeners: readonly Listener[],
+    event: FactoryEvent,
+  ): Promise<void> {
+    for (const listener of listeners) {
+      if (!loaded.active.value) return;
+      const timeoutMs = this.listenerTimeoutMs;
+      const outcome = await within(
+        Promise.resolve()
+          .then(() => listener.fn(event))
+          .then(
+            () => null,
+            (error: unknown) => error,
+          ),
+        timeoutMs,
+        () =>
+          new Error(
+            `A listener of ${loaded.pluginId} for ${event.type} did not finish within ${String(timeoutMs / 1000)} s`,
+          ),
+      );
+      if (outcome !== null) {
+        recordError(this.engine, pluginActor(loaded.pluginId), outcome, event);
+      }
+    }
+  }
+
+  /**
+   * Runs the hooks for an event while the plugin's files are still the approved ones; a changed
+   * plugin loses its approval instead (`plugin.get` names the changed files).
+   */
+  private async runHooks(loaded: Loaded, hooks: readonly PluginHook[], event: FactoryEvent) {
+    if ((await snapshotPlugin(loaded.dir)).approval !== loaded.approval) {
+      if (this.loaded.get(loaded.pluginId) === loaded) {
+        await this.exclusive(() => this.checkApproval(loaded.pluginId));
+      }
+      return;
+    }
+    await Promise.all(
+      hooks.map((hook) =>
+        this.runHook(loaded, hook, event).catch((error: unknown) => {
+          recordError(this.engine, pluginActor(loaded.pluginId), error, event);
+        }),
+      ),
+    );
+  }
+
+  /** Resolves once every listener and hook started so far has finished. */
+  async settled(): Promise<void> {
+    while (this.runs.size > 0) await Promise.all([...this.runs]);
   }
 
   /**
@@ -638,6 +1118,28 @@ export class PluginHost {
     for (const child of this.hookChildren) killGroup(child);
     for (const id of [...this.loaded.keys()]) this.unload(id);
   }
+}
+
+/** A manifest parsed from the bytes of a snapshot; `plugin_error` with the issue lines when it is invalid. */
+function parseManifest(dir: string, snapshot: PluginSnapshot): PluginManifest {
+  const file = join(dir, PLUGIN_MANIFEST_FILE);
+  if (snapshot.manifest === null) throw new FctryError("not_found", `${file} does not exist`);
+  let raw: unknown;
+  try {
+    raw = JSON.parse(snapshot.manifest.toString("utf8"));
+  } catch (error) {
+    throw new FctryError("plugin_error", `${file}: ${(error as Error).message}`);
+  }
+  const parsed = pluginManifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new FctryError("plugin_error", `${file} is not valid`, zodIssueLines(parsed.error));
+  }
+  return parsed.data;
+}
+
+/** The sentence for a plugin that needs a newer fctry. */
+export function tooOld(manifest: PluginManifest, version: string): string {
+  return `${manifest.name} needs fctry ${manifest.minFctryVersion ?? ""} or later; this is fctry ${version}. Update fctry to use it.`;
 }
 
 /** Kills a detached child and everything its shell started. */

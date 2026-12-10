@@ -21,7 +21,7 @@ export { diffFileEntrySchema, DIFF_PREVIEW_LINES } from "./diff.ts";
 export type { DiffFileEntry } from "./diff.ts";
 export { skillEntrySchema } from "./skill.ts";
 export type { SkillEntry } from "./skill.ts";
-export { MAX_WAIT_MS } from "./task.ts";
+export { MAX_TASK_EVENTS_PAGE, MAX_WAIT_MS, TASK_EVENTS_PAGE, TASK_GET_EVENTS } from "./task.ts";
 
 /** Every command of the registry, keyed by name. */
 export const definitions = {

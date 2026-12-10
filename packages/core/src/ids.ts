@@ -101,7 +101,7 @@ export function counterKey(prefix: string): string {
 /** The `meta` counter that orders plugin enables (patches apply in this order). */
 export const PLUGIN_ENABLE_COUNTER_KEY = counterKey("plugin-enable");
 
-/** The `meta` key holding a plugin's approval: a JSON map `{file: sha256}` of `APPROVAL_FILES`. */
+/** The `meta` key holding a plugin's approval: `{"files": {path: sha256}}` of every covered file. */
 export function pluginApprovedShaKey(pluginId: string): string {
   return `plugin:${pluginId}:approved-sha`;
 }

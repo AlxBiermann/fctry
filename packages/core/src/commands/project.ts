@@ -8,7 +8,9 @@ import {
 } from "../schemas/project.ts";
 import { commandGroup, defineCommand } from "./define.ts";
 
-const byId = z.strictObject({ id: projectIdSchema });
+const byId = z.strictObject({
+  id: projectIdSchema.describe("The project id, a kebab-case slug as project_list shows it"),
+});
 
 export const projectCommands = commandGroup(
   defineCommand({
@@ -23,11 +25,17 @@ export const projectCommands = commandGroup(
     description:
       "Add a git repository as a project. The id defaults to the directory name as a slug, the default branch to the repository's.",
     input: z.strictObject({
-      path: nonBlankSchema,
-      id: projectIdSchema.optional(),
-      name: nonBlankSchema.optional(),
-      defaultBranch: nonBlankSchema.optional(),
-      harness: harnessSchema.optional(),
+      path: nonBlankSchema.describe("Path of the git repository on this machine"),
+      id: projectIdSchema
+        .optional()
+        .describe("The project id, a kebab-case slug; defaults to the directory name"),
+      name: nonBlankSchema.optional().describe("Display name; defaults to the id"),
+      defaultBranch: nonBlankSchema
+        .optional()
+        .describe("Branch that pull requests target; defaults to the repository's"),
+      harness: harnessSchema
+        .optional()
+        .describe("Agent harness that works the project's tasks, like claude or codex"),
     }),
     output: projectSchema,
     text: (project) => project.id,
@@ -46,14 +54,17 @@ export const projectCommands = commandGroup(
     name: "project.update",
     description: "Change a project's name, default branch, harness or settings.",
     input: z.strictObject({
-      id: projectIdSchema,
-      name: nonBlankSchema.optional(),
-      defaultBranch: nonBlankSchema.optional(),
-      harness: harnessSchema.optional(),
-      settings: projectSettingsPatchSchema.optional(),
+      id: projectIdSchema.describe("The project id, a kebab-case slug as project list shows it"),
+      name: nonBlankSchema.optional().describe("New display name"),
+      defaultBranch: nonBlankSchema.optional().describe("New branch that pull requests target"),
+      harness: harnessSchema.optional().describe("New agent harness, like claude or codex"),
+      settings: projectSettingsPatchSchema
+        .optional()
+        .describe("Project settings to change as a JSON object (worktrees, autoLaunch, agents)"),
     }),
     output: projectSchema,
     mcp: false,
+    human: true,
     positional: ["id"],
   }),
   defineCommand({
@@ -62,7 +73,8 @@ export const projectCommands = commandGroup(
       "Remove a project and its tasks from fctry. Refused while it has active, paused or escalated tasks. The repository is never touched.",
     input: byId,
     output: z.strictObject({ id: z.string(), removed: z.literal(true) }),
-    mcp: true,
+    mcp: false,
+    human: true,
     positional: ["id"],
   }),
 );

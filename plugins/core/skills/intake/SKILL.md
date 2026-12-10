@@ -19,10 +19,13 @@ Call `project_list` and pick the project whose `repoPath` is the current directo
 
 | Item                                                       | Task                                                                |
 | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| A ticket, issue or request                                 | `kind: "refine"`, with `ticket`                                     |
+| A clear defect with a way to reproduce it (see below)      | `process: "core/fix"`, with `ticket`                                |
+| A feature, a request, or a defect that is not clear        | `kind: "refine"`, with `ticket`                                     |
 | A ticket whose body already holds a valid spec (see below) | `kind: "build"`, with `ticket` and `spec`                           |
 | A pull request to review                                   | `kind: "review"`, with `ticket` and `input` of the review shape     |
 | A dependency update pull request (Dependabot, Renovate)    | `kind: "maintain"`, with `ticket` and `input` of the maintain shape |
+
+A clear defect says what is wrong and carries a way to see it: a stack trace, a failing CI job on the default branch, a security alert naming the affected package, or steps that show the bug. The fix agent reproduces it and writes the spec itself, without an interview. Anything that needs a decision first (what the correct behaviour is, a new feature, a change of design) goes to `refine`.
 
 `title` is the ticket's or pull request's title.
 
@@ -83,11 +86,11 @@ A valid spec has, in this order, `## Goal` (not empty), `## Scope` and `## Proof
 - ``- **P1** <claim>: `<command>` exits <code>``, optionally followed by `` and its output matches `<regex>` ``
 - `- **P2** (screenshot) <claim>` or `- **P3** (video) <claim>`
 
-When in doubt, use `refine`: the refine interview writes the spec.
+When in doubt between `core/fix` and `refine`, or with no valid spec for `build`, use `refine`: the refine interview writes the spec.
 
 ## 3. Create the tasks
 
-- One item: `task_create` with `project`, `kind`, `title`, `ticket` and, as above, `spec` or `input`.
+- One item: `task_create` with `project`, `kind` (or `process` for a fix), `title`, `ticket` and, as above, `spec` or `input`.
 - Several items: `task_import` with `project` and `tasks`, one object per item with the same fields (without `project`).
 
 A result with `existed: true` was already in fctry; count it, do not create it again.

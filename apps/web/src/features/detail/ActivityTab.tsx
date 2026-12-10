@@ -1,12 +1,45 @@
-import { stageOf, type FactoryEvent, type Handover, type TaskDetail } from "@fctry/core";
-import type { ReactNode } from "react";
+import {
+  stageOf,
+  type EventCheck,
+  type FactoryEvent,
+  type Handover,
+  type TaskDetail,
+} from "@fctry/core";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cx, TextButton, textButtonClassName } from "../../components/index.ts";
+import { errorText, rpc } from "../../lib/rpc.ts";
+import { ActionError } from "../settings/AdminLayout.tsx";
+import {
+  addPage,
+  gateLine,
+  groupActivity,
+  groupHeading,
+  hasOlder,
+  mergeEvents,
+  NO_OLDER,
+  olderCursor,
+  type EventEntry,
+  type GateEntry,
+  type OlderEvents,
+} from "./activity.ts";
+import { runDuration } from "./duration.ts";
 import { ageOf, dateTime, statusWord } from "./format.ts";
 import styles from "./ActivityTab.module.css";
 
 export interface ActivityTabProps {
   task: TaskDetail;
   now: number;
+  /** Reads the events before an event id; defaults to `task.events` on the daemon. */
+  loadOlder?: LoadOlderEvents;
 }
+
+const CHECK_WORDS: Readonly<Record<EventCheck["status"], string>> = {
+  pass: "passed",
+  fail: "failed",
+  skip: "was skipped",
+  run: "is running",
+  wait: "is waiting",
+};
 
 function Code({ children }: { children: ReactNode }) {
   return <span className="mono">{children}</span>;
@@ -44,6 +77,8 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
     }
     case "task.cancelled":
       return event.data.note === null ? "Cancelled." : `Cancelled: ${event.data.note}`;
+    case "task.reopened":
+      return `Reopened in ${stage(event.data.stage)}.`;
     case "task.note":
       return event.data.text;
     case "spec.updated":
@@ -54,22 +89,18 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
       return `Changed the frozen proof criteria: ${event.data.reason}`;
     case "decision.added":
       return `Recorded ${event.data.kind === "adr" ? "an ADR" : `a ${event.data.kind}`}.`;
+    case "decision.asked":
+      return `Asked a question: ${event.data.question}`;
+    case "decision.answered":
+      return "Answered a question.";
     case "gate.started":
       return `Gate started with ${String(event.data.checks.length)} checks.`;
-    case "gate.check_finished": {
-      const words = {
-        pass: "passed",
-        fail: "failed",
-        skip: "was skipped",
-        run: "is running",
-        wait: "is waiting",
-      };
+    case "gate.check_finished":
       return (
         <>
-          Check <Code>{event.data.check.id}</Code> {words[event.data.check.status]}.
+          Check <Code>{event.data.check.id}</Code> {CHECK_WORDS[event.data.check.status]}.
         </>
       );
-    }
     case "gate.finished":
       return (
         <>
@@ -188,54 +219,237 @@ export function HandoverBlock({ handover }: { handover: Handover }) {
   );
 }
 
-/** The task's events newest first as sentences with actor and time; handovers in full. */
-export function ActivityTab({ task, now }: ActivityTabProps) {
-  const byId = new Map(task.handovers.map((handover) => [handover.id, handover]));
-  const shown = new Set<string>();
-  if (task.events.length === 0 && task.handovers.length === 0) {
+export type LoadOlderEvents = (
+  taskId: string,
+  before: number,
+  signal: AbortSignal,
+) => Promise<{ events: FactoryEvent[]; hasMore: boolean }>;
+
+/** Reads a page of older events from the daemon. */
+export const DAEMON_OLDER_EVENTS: LoadOlderEvents = (taskId, before, signal) =>
+  rpc("task.events", { id: taskId, before }, signal);
+
+function Meta({ event, now }: { event: FactoryEvent; now: number }) {
+  return (
+    <p className={styles.meta}>
+      <span>{event.actor}</span>
+      <time dateTime={event.ts} title={dateTime(event.ts)}>
+        {ageOf(event.ts, now)} ago
+      </time>
+    </p>
+  );
+}
+
+/** A gate run as one line, its checks behind `Show checks`. */
+function GateRow({ run, now }: { run: GateEntry; now: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className={styles.event}>
+      <details
+        open={open}
+        onToggle={(event) => {
+          setOpen(event.currentTarget.open);
+        }}
+      >
+        <summary className={styles.gateSummary}>
+          <span className={styles.sentence}>
+            {gateLine(run)}
+            {run.failed.length === 0 ? (
+              "."
+            ) : (
+              <>
+                , failed: <Code>{run.failed.join(", ")}</Code>
+              </>
+            )}
+          </span>
+          {run.checks.length === 0 ? null : (
+            <span className={cx(textButtonClassName, styles.toggle)}>
+              {open ? "Hide checks" : "Show checks"}
+            </span>
+          )}
+        </summary>
+        {run.checks.length === 0 ? null : (
+          <ul role="list" aria-label="Checks" className={styles.checks}>
+            {run.checks.map((event) => (
+              <li key={event.id} className={styles.check}>
+                <span>
+                  Check <Code>{event.data.check.id}</Code> {CHECK_WORDS[event.data.check.status]}.
+                </span>
+                <span className={styles.duration}>
+                  {event.data.check.durationMs === null
+                    ? null
+                    : runDuration(event.data.check.durationMs)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+      <Meta event={run.last} now={now} />
+    </li>
+  );
+}
+
+function EventRow({
+  entry,
+  task,
+  handover,
+  now,
+}: {
+  entry: EventEntry;
+  task: TaskDetail;
+  handover: Handover | undefined;
+  now: number;
+}) {
+  return (
+    <li className={styles.event}>
+      <p className={styles.sentence} data-important={entry.important || undefined}>
+        {eventSentence(entry.event, task)}
+      </p>
+      <Meta event={entry.event} now={now} />
+      {handover === undefined ? null : <HandoverBlock handover={handover} />}
+    </li>
+  );
+}
+
+/** The older events read for one task, and the state of the page being read. */
+interface Paging {
+  taskId: string;
+  older: OlderEvents;
+  loading: boolean;
+  error: string | null;
+}
+
+function idle(taskId: string): Paging {
+  return { taskId, older: NO_OLDER, loading: false, error: null };
+}
+
+/**
+ * The task's events newest first, grouped by stage pass under the stage and review round, a gate
+ * run as one line, session bookkeeping behind a switch, handovers in full. `task.get` brings the
+ * newest events; `Show older` reads the ones before them page by page.
+ */
+export function ActivityTab({ task, now, loadOlder = DAEMON_OLDER_EVENTS }: ActivityTabProps) {
+  const [paging, setPaging] = useState<Paging>(() => idle(task.id));
+  const [bookkeeping, setBookkeeping] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const switchId = useId();
+  // Pages read for another task do not belong to this one.
+  const { older, loading, error } = paging.taskId === task.id ? paging : idle(task.id);
+
+  useEffect(() => () => pending.current?.abort(), [task.id]);
+
+  const events = useMemo(() => mergeEvents(task.events, older.events), [task.events, older]);
+  const groups = useMemo(() => {
+    // `task.start` writes `task.started` and `session.started`; the session sentence names the agent.
+    const sessionStarts = new Set(
+      events.flatMap((event) => (event.type === "session.started" ? [event.data.sessionId] : [])),
+    );
+    const shown = events.filter(
+      (event) => !(event.type === "task.started" && sessionStarts.has(event.data.sessionId)),
+    );
+    return groupActivity(shown, task.stage, bookkeeping);
+  }, [events, task.stage, bookkeeping]);
+  const more = hasOlder(older, task.events.length, task.eventCount);
+
+  if (events.length === 0 && task.handovers.length === 0) {
     return <p className={styles.quiet}>Nothing has happened on this task yet.</p>;
   }
-  // `task.start` writes `task.started` and `session.started`; the session sentence names the agent.
-  const sessionStarts = new Set(
-    task.events.flatMap((event) =>
-      event.type === "session.started" ? [event.data.sessionId] : [],
-    ),
-  );
-  const shownEvents = task.events.filter(
-    (event) => !(event.type === "task.started" && sessionStarts.has(event.data.sessionId)),
-  );
-  const rows = shownEvents.map((event) => {
-    const handover = event.type === "task.paused" ? byId.get(event.data.handoverId) : undefined;
-    if (handover !== undefined) shown.add(handover.id);
-    return (
-      <li key={event.id} className={styles.event}>
-        <p className={styles.sentence}>{eventSentence(event, task)}</p>
-        <p className={styles.meta}>
-          <span>{event.actor}</span>
-          <time dateTime={event.ts} title={dateTime(event.ts)}>
-            {ageOf(event.ts, now)} ago
-          </time>
-        </p>
-        {handover === undefined ? null : <HandoverBlock handover={handover} />}
-      </li>
+
+  const showOlder = () => {
+    const before = olderCursor(events);
+    if (before === undefined) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const taskId = task.id;
+    setPaging({ taskId, older, loading: true, error: null });
+    loadOlder(taskId, before, controller.signal).then(
+      (page) => {
+        setPaging({ taskId, older: addPage(older, page), loading: false, error: null });
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        setPaging({ taskId, older, loading: false, error: errorText(failure) });
+      },
     );
-  });
-  const unmatched = task.handovers.filter((handover) => !shown.has(handover.id));
+  };
+
+  const byId = new Map(task.handovers.map((handover) => [handover.id, handover]));
+  const shownHandovers = new Set<string>();
+  const stageTitle = (id: string) => stageOf(task.process, id)?.title ?? id;
   return (
     <div className={styles.activity}>
-      <ol role="list" aria-label="Activity" className={styles.events}>
-        {rows}
-      </ol>
-      {unmatched.length === 0 ? null : (
-        <section aria-labelledby="handovers" className={styles.more}>
-          <h2 id="handovers" className={styles.heading}>
-            Handovers
+      <div className={styles.filter}>
+        <input
+          id={switchId}
+          type="checkbox"
+          checked={bookkeeping}
+          onChange={(event) => {
+            setBookkeeping(event.currentTarget.checked);
+          }}
+        />
+        <label htmlFor={switchId}>Show session bookkeeping</label>
+      </div>
+      {groups.map((group) => (
+        <section
+          key={group.key}
+          aria-labelledby={`${switchId}-${group.key}`}
+          className={styles.group}
+        >
+          <h2 id={`${switchId}-${group.key}`} className={styles.groupHeading}>
+            {groupHeading(group, stageTitle)}
           </h2>
-          {unmatched.map((handover) => (
-            <HandoverBlock key={handover.id} handover={handover} />
-          ))}
+          {group.entries.length === 0 ? (
+            <p className={styles.quiet}>Only session bookkeeping.</p>
+          ) : (
+            <ol role="list" className={styles.events}>
+              {group.entries.map((entry) => {
+                if (entry.kind === "gate") {
+                  return <GateRow key={`gate:${entry.runId}`} run={entry} now={now} />;
+                }
+                const event = entry.event;
+                const handover =
+                  event.type === "task.paused" ? byId.get(event.data.handoverId) : undefined;
+                if (handover !== undefined) shownHandovers.add(handover.id);
+                return (
+                  <EventRow
+                    key={event.id}
+                    entry={entry}
+                    task={task}
+                    handover={handover}
+                    now={now}
+                  />
+                );
+              })}
+            </ol>
+          )}
         </section>
-      )}
+      ))}
+      {more || error !== null ? (
+        <div className={styles.older}>
+          {loading ? (
+            <p className={styles.quiet}>Loading older events.</p>
+          ) : (
+            <TextButton onClick={showOlder}>Show older</TextButton>
+          )}
+          <ActionError message={error} />
+        </div>
+      ) : null}
+      <UnmatchedHandovers handovers={task.handovers.filter((h) => !shownHandovers.has(h.id))} />
     </div>
+  );
+}
+
+function UnmatchedHandovers({ handovers }: { handovers: readonly Handover[] }) {
+  if (handovers.length === 0) return null;
+  return (
+    <section aria-labelledby="handovers" className={styles.more}>
+      <h2 id="handovers" className={styles.heading}>
+        Handovers
+      </h2>
+      {handovers.map((handover) => (
+        <HandoverBlock key={handover.id} handover={handover} />
+      ))}
+    </section>
   );
 }

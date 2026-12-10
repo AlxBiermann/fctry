@@ -14,7 +14,8 @@ export const Route = createFileRoute("/settings/")({
 
 function SettingsRoute() {
   const { project } = Route.useSearch();
-  const settings = useQuery(rpcQuery("settings.get", {}));
+  // Another tab, the CLI or an agent may have changed the settings while this page was away.
+  const settings = useQuery({ ...rpcQuery("settings.get", {}), refetchOnWindowFocus: "always" });
   // The herdr toggle and the launchers change the launch controls on every task.
   const action = useAction([["settings.get"], ["board.get"], ["task.get"]]);
   return (

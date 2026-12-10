@@ -4,6 +4,7 @@ import { CORE_PLUGIN_ID, PLUGIN_MANIFEST_FILE } from "@fctry/core";
 import type { AvailableAction, PluginManifest, Task } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { CommandRegistry, Engine } from "../../types.ts";
+import { hostOf } from "../plugins/index.ts";
 
 export interface LoadedManifest {
   pluginId: string;
@@ -12,38 +13,37 @@ export interface LoadedManifest {
   manifest: PluginManifest;
 }
 
-const cache = new Map<string, { mtimeMs: number; manifest: PluginManifest }>();
+let coreCache: { dir: string; mtimeMs: number; manifest: PluginManifest } | null = null;
 
-async function cachedManifest(dir: string): Promise<PluginManifest | null> {
+/** The core plugin's manifest, read again when the file changed; null when it cannot be read. */
+async function coreManifest(dir: string): Promise<PluginManifest | null> {
   try {
     const { mtimeMs } = await stat(join(dir, PLUGIN_MANIFEST_FILE));
-    const hit = cache.get(dir);
-    if (hit?.mtimeMs === mtimeMs) return hit.manifest;
+    if (coreCache?.dir === dir && coreCache.mtimeMs === mtimeMs) return coreCache.manifest;
     const manifest = await readManifest(dir);
-    cache.set(dir, { mtimeMs, manifest });
+    coreCache = { dir, mtimeMs, manifest };
     return manifest;
   } catch {
-    // A plugin whose manifest went missing or broke offers nothing; the plugins module reports it.
+    // A core manifest that went missing or broke offers nothing; the plugins module reports it.
     return null;
   }
 }
 
-/** The manifests of the core plugin and every enabled plugin. */
+/**
+ * The manifests of the core plugin and every enabled plugin. A plugin's manifest is the one it
+ * was approved and loaded with, never one changed on disk since, so an unapproved edit cannot add
+ * or change an offered action.
+ */
 export async function enabledManifests(engine: Engine): Promise<LoadedManifest[]> {
-  const sources = [
-    { id: CORE_PLUGIN_ID, path: engine.corePluginDir, projectId: null },
-    ...engine.store.plugins
-      .list()
-      .filter(
-        (plugin) => plugin.id !== CORE_PLUGIN_ID && plugin.enabled && plugin.state === "enabled",
-      ),
-  ];
   const loaded: LoadedManifest[] = [];
-  for (const source of sources) {
-    const manifest = await cachedManifest(source.path);
-    if (manifest !== null) {
-      loaded.push({ pluginId: source.id, projectId: source.projectId, manifest });
-    }
+  const core = await coreManifest(engine.corePluginDir);
+  if (core !== null) loaded.push({ pluginId: CORE_PLUGIN_ID, projectId: null, manifest: core });
+  const host = hostOf(engine);
+  for (const plugin of engine.store.plugins.list()) {
+    if (plugin.id === CORE_PLUGIN_ID || !plugin.enabled || plugin.state !== "enabled") continue;
+    const manifest = host.loadedManifest(plugin.id);
+    if (manifest !== null)
+      loaded.push({ pluginId: plugin.id, projectId: plugin.projectId, manifest });
   }
   return loaded;
 }

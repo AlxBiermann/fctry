@@ -1,19 +1,19 @@
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
-import { definitions } from "./index.ts";
+import { defineCommand, definitions } from "./index.ts";
 
 // The Command registry table of docs/spec.md; `*` marks a command that is not an MCP tool.
 const SPEC_TABLE = `
-project.list project.add project.get project.update* project.remove
-task.create task.import task.list task.get task.start task.advance task.pause task.continue task.wait task.update task.note task.resolve* task.cancel*
-spec.get spec.set spec.freeze decision.add decision.list
+project.list project.add project.get project.update* project.remove*
+task.create task.import task.list task.get task.events task.start task.advance task.pause task.continue task.wait task.update task.note task.resolve* task.cancel* task.reopen*
+spec.get spec.set spec.freeze decision.add decision.ask decision.answer* decision.list
 gate.run gate.get gate.config*
 proof.run proof.attach proof.list
 review.submit review.resolve review.get review.select*
 feedback.add feedback.resolve
 pr.set
 diff.files* diff.file*
-plugin.list plugin.get plugin.add plugin.scaffold plugin.validate plugin.enable plugin.disable plugin.reload plugin.remove plugin.action plugin.approve*
+plugin.list plugin.get plugin.add plugin.scaffold plugin.validate plugin.enable plugin.disable plugin.reload plugin.remove plugin.action* plugin.approve* plugin.file* plugin.settings plugin.configure* plugin.run*
 skill.list skill.read
 correction.add correction.list correction.classify correction.report correction.rule error.report error.list* error.resolve*
 dashboard.get* board.get* stats.get
@@ -46,9 +46,53 @@ describe("command definitions", () => {
     }
   });
 
-  it("mark task.resolve and plugin.approve as human-only", () => {
-    expect(definitions["task.resolve"].human).toBe(true);
-    expect(definitions["plugin.approve"].human).toBe(true);
+  it("mark task.resolve, plugin.approve and the admin commands as human-only", () => {
+    for (const name of [
+      "task.resolve",
+      "plugin.approve",
+      "project.update",
+      "project.remove",
+      "settings.set",
+    ] as const) {
+      expect([name, definitions[name].human]).toEqual([name, true]);
+    }
+  });
+
+  it("never expose a human-only command as an MCP tool", () => {
+    const byName: Record<string, { mcp: boolean; human?: true }> = definitions;
+    const offered = Object.entries(byName).filter(([, d]) => d.human === true && d.mcp);
+    expect(offered.map(([name]) => name)).toEqual([]);
+    defineCommand({
+      name: "demo.human",
+      description: "A human-only command.",
+      input: z.strictObject({}),
+      output: z.null(),
+      mcp: false,
+      human: true,
+    });
+    defineCommand({
+      name: "demo.both",
+      description: "Offered to agents, callable only by humans.",
+      input: z.strictObject({}),
+      output: z.null(),
+      mcp: true,
+      // @ts-expect-error A human-only command cannot be an MCP tool.
+      human: true,
+    });
+  });
+
+  it("describe every input field: the MCP parameter description and the CLI option help", () => {
+    const missing: string[] = [];
+    for (const definition of Object.values(definitions)) {
+      const input: z.ZodType = definition.input;
+      const schema = input.toJSONSchema({ io: "input", unrepresentable: "any" }) as {
+        properties?: Record<string, { description?: string }>;
+      };
+      for (const [key, property] of Object.entries(schema.properties ?? {})) {
+        if (!property.description) missing.push(`${definition.name}.${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
   });
 
   it("reject a review that contradicts its verdict", () => {

@@ -1,0 +1,97 @@
+.dialog {
+  width: min(40rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: 12dvh auto auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 1.5rem;
+}
+
+.title {
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.input {
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 0.75rem;
+  border: 1px solid var(--text);
+  border-radius: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.list {
+  display: grid;
+  max-height: min(24rem, 50dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* One row per page or task: id, title, then the quiet meta; the title truncates on one line. */
+.option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-height: 2.25rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid transparent;
+  font-size: var(--fs-card);
+  cursor: pointer;
+}
+
+.option:not(:has(> :global(.mono))) {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.active {
+  border-left-color: var(--text);
+  background: var(--surface-2);
+}
+
+.label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.status {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.buttons {
+  display: flex;
+  gap: 1.5rem;
+}

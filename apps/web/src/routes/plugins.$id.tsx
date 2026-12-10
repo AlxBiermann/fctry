@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AppLink } from "../features/cards/index.ts";
 import { PluginDetailPage, type PluginAction } from "../features/plugins/PluginDetailPage.tsx";
@@ -27,24 +27,44 @@ function run(action: PluginAction, id: string): Promise<unknown> {
 }
 
 function PluginRoute() {
+  const navigate = useNavigate();
   const { id } = Route.useParams();
   const plugin = useQuery(rpcQuery("plugin.get", { id }));
+  const projects = useQuery(rpcQuery("project.list", {}));
   useDocumentTitle(plugin.data?.name);
   // Enabling or disabling a plugin can change processes, cards and skills everywhere.
   const action = useAction([
     ["plugin.get", { id }],
     ["plugin.list"],
+    ["plugin.settings"],
     ["skill.list"],
     ["board.get"],
     ["dashboard.get"],
     ["task.get"],
   ]);
+  // Not `plugin.get` of this plugin: after its removal it is gone, and the page leaves.
+  const removal = useAction([["plugin.list"], ["skill.list"], ["board.get"], ["dashboard.get"]]);
   return (
     <Loaded query={plugin}>
       {(data) => (
         <PluginDetailPage
           plugin={data}
+          projects={projects.data ?? []}
           onAction={(next) => action.runAsync(() => run(next, id))}
+          onRemove={async () => {
+            await removal.runAsync(() => rpc("plugin.remove", { id }));
+            void navigate({ to: "/plugins" });
+          }}
+          readFile={(path) => rpc("plugin.file", { id, path })}
+          onConfigure={(values, project) =>
+            action.runAsync(() =>
+              rpc(
+                "plugin.configure",
+                project === undefined ? { id, values } : { id, project, values },
+              ),
+            )
+          }
+          onRunJob={(job) => action.runAsync(() => rpc("plugin.run", { id, job }))}
           renderLink={(href, children) => <AppLink href={href}>{children}</AppLink>}
         />
       )}

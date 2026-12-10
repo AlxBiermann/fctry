@@ -189,14 +189,22 @@ function ProcessEditor({
 }) {
   const agentStages = process.stages.filter((stage) => stage.driver === "agent");
   const roles = SESSION_ROLES.filter((role) => agentStages.some((stage) => stage.role === role));
-  const [baseline, setBaseline] = useState(() => toDraft(saved, agentStages));
+  // The saved values are the baseline. When they change elsewhere while nothing is edited, the
+  // draft follows them; an edited draft stays and compares against them.
+  const baseline = toDraft(saved, agentStages);
+  const server = canonical(baseline);
   const [draft, setDraft] = useState(baseline);
+  const [seen, setSeen] = useState(server);
+  if (seen !== server) {
+    setSeen(server);
+    if (canonical(draft) === seen) setDraft(baseline);
+  }
   const [nextKey, setNextKey] = useState(1000);
   const [problems, setProblems] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
-  const dirty = canonical(draft) !== canonical(baseline);
+  const dirty = canonical(draft) !== server;
   const stageTitle = (id: string) => process.stages.find((stage) => stage.id === id)?.title ?? id;
 
   function setRows(stage: string, rows: HintDraft[]) {
@@ -220,7 +228,6 @@ function ProcessEditor({
     setBusy(true);
     Promise.resolve(onSave(result.entry))
       .then(() => {
-        setBaseline(draft);
         setStatus("Saved.");
       })
       .catch((reason: unknown) => {

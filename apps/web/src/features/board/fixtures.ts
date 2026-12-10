@@ -203,7 +203,7 @@ export const MAINTAIN_BOARD_FIXTURE: Board = {
       ["inbox", "Inbox", "bump", "human"],
       ["working", "Working", "working", "agent"],
       ["validating", "Validating", "gates", "system"],
-      ["ready", "Ready", "pr", "human"],
+      ["ready", "Mergeable", "pr", "human"],
       ["merged", "Merged", "done", null],
     ],
     [
@@ -265,6 +265,7 @@ export const MAINTAIN_BOARD_FIXTURE: Board = {
         process: "core/maintain",
         stage: "ready",
         card: "pr",
+        attention: { source: "awaiting_human", reason: "Ready to merge" },
         projectId: "fctry",
         projectName: "fctry",
         pr: {

@@ -11,6 +11,7 @@
 }
 
 .hint {
+  max-width: 70ch;
   color: var(--text-quiet);
   font-size: var(--fs-meta);
 }
@@ -21,8 +22,11 @@
   font-weight: 700;
 }
 
+/* One line of input holds a short value: it stops at 28rem (40rem for paths and commands) instead
+   of running across the page. A textarea takes the width it is given. */
 .control {
   width: 100%;
+  max-width: 28rem;
   min-height: var(--target);
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--control-line);
@@ -33,6 +37,7 @@
 }
 
 .control.machine {
+  max-width: 40rem;
   font-size: var(--fs-machine);
 }
 
@@ -44,7 +49,8 @@
   border-color: var(--hold-text);
 }
 
-.textarea {
+.control.textarea {
+  max-width: none;
   min-height: 10rem;
   line-height: 1.5;
   resize: vertical;
@@ -54,6 +60,7 @@
   position: relative;
   display: block;
   min-width: 0;
+  max-width: 28rem;
 }
 
 .selectWrap::after {

@@ -1,12 +1,13 @@
 import {
-  APPROVAL_FILES,
   type PluginDetail,
-  type PluginFile,
   type PluginManifest,
+  type PluginSetting,
+  type PluginSettingValue,
   type ProcessPatch,
 } from "@fctry/core";
 import { useState, type ReactNode } from "react";
-import { Button, Kv, Table, TextButton, type TableColumn } from "../../components/index.ts";
+import { Button, Field, Kv, Select, Table, TextButton } from "../../components/index.ts";
+import { Modal } from "../../lib/Modal.tsx";
 import {
   ActionError,
   AdminPage,
@@ -15,7 +16,10 @@ import {
   plainLink,
   type RenderLink,
 } from "../settings/AdminLayout.tsx";
-import { formatBytes, formatMoment } from "../stats/format.ts";
+import { formatMoment } from "../stats/format.ts";
+import { PluginFiles, type ReadPluginFile } from "./PluginFiles.tsx";
+import { PluginJobs, type RunJob } from "./PluginJobs.tsx";
+import { PluginSettingsForm, type SaveSettings } from "./PluginSettingsForm.tsx";
 import { PluginState, SCOPE_WORDS } from "./PluginsPage.tsx";
 import styles from "./PluginDetailPage.module.css";
 
@@ -45,11 +49,74 @@ export function pluginActions(plugin: PluginDetail): {
 
 export interface PluginDetailPageProps {
   plugin: PluginDetail;
+  /** The projects, for the settings a plugin keeps per project. */
+  projects: readonly ProjectChoice[];
   /** Runs `plugin.approve`, `plugin.enable`, `plugin.disable` or `plugin.reload`. A rejection shows its message. */
   onAction: (action: PluginAction) => void | Promise<void>;
+  /** Runs `plugin.remove`; the route then goes back to the list. A rejection shows in the dialog. */
+  onRemove: () => void | Promise<void>;
+  /** Reads one file for the viewer: `plugin.file`. */
+  readFile: ReadPluginFile;
+  /** Runs `plugin.configure` for the plugin, or with `project` for one project. */
+  onConfigure: (
+    values: Record<string, PluginSettingValue>,
+    project: string | undefined,
+  ) => void | Promise<void>;
+  /** Runs `plugin.run` for one scheduled job. */
+  onRunJob: RunJob;
   /** The Plugins list, `/plugins` by default. */
   listHref?: string;
   renderLink?: RenderLink;
+}
+
+/** What approving a plugin means; shown wherever a plugin waits for approval. */
+export const TRUST_SENTENCE =
+  "Its server code runs inside the fctry daemon with the daemon's rights: it can read and change your files, start programs and reach the network. Its hooks, gate checks, actions and launchers run as shell commands on this machine.";
+
+function plural(count: number, one: string, many: string): string {
+  return `${String(count)} ${count === 1 ? one : many}`;
+}
+
+/** What a manifest declares that runs code or commands or changes a process, one line each. */
+export function declarations(manifest: PluginManifest, skills: number): string[] {
+  const lines: string[] = [];
+  if (manifest.server !== undefined) lines.push("Server code: server.mjs runs in the daemon.");
+  if (manifest.ui !== undefined) {
+    lines.push("Interface code: ui.mjs runs in this page and draws the plugin's elements.");
+  }
+  const count = (items: readonly unknown[] | undefined) => items?.length ?? 0;
+  const hooks = count(manifest.hooks);
+  if (hooks > 0) lines.push(`${plural(hooks, "hook runs", "hooks run")} a command on events.`);
+  const patches = count(manifest.patches);
+  if (patches > 0) {
+    lines.push(
+      `${plural(patches, "patch changes", "patches change")} a process of another plugin.`,
+    );
+  }
+  const checks = count(manifest.gateChecks);
+  if (checks > 0) {
+    lines.push(
+      `${plural(checks, "gate check runs", "gate checks run")} a command on every gate run.`,
+    );
+  }
+  const actions = count(manifest.actions);
+  if (actions > 0) {
+    lines.push(
+      `${plural(actions, "action runs", "actions run")} a command when a person starts it.`,
+    );
+  }
+  const launchers = count(manifest.launchers);
+  if (launchers > 0) {
+    lines.push(
+      `${plural(launchers, "launcher starts", "launchers start")} an agent with a prompt.`,
+    );
+  }
+  const processes = count(manifest.processes);
+  if (processes > 0) lines.push(`Adds ${plural(processes, "process", "processes")}.`);
+  const settings = count(manifest.settings);
+  if (settings > 0) lines.push(`Declares ${plural(settings, "setting", "settings")}.`);
+  if (skills > 0) lines.push(`Ships ${plural(skills, "skill", "skills")}.`);
+  return lines;
 }
 
 function code(text: string): ReactNode {
@@ -90,7 +157,12 @@ function patchChanges(patch: ProcessPatch): ReactNode[] {
 /** A plugin's page: what it adds and changes, its files with sizes and sha256, and its actions. */
 export function PluginDetailPage({
   plugin,
+  projects,
   onAction,
+  onRemove,
+  readFile,
+  onConfigure,
+  onRunJob,
   listHref = "/plugins",
   renderLink = plainLink,
 }: PluginDetailPageProps) {
@@ -98,12 +170,8 @@ export function PluginDetailPage({
   const [failure, setFailure] = useState<string | null>(null);
   const { primary, secondary } = pluginActions(plugin);
   const manifest = plugin.manifest;
-  const codeFiles = plugin.files.filter((file) =>
-    APPROVAL_FILES.some((name) => name === file.path),
-  );
-  const otherFiles = plugin.files.filter(
-    (file) => !APPROVAL_FILES.some((name) => name === file.path),
-  );
+  const awaitsApproval =
+    plugin.state === "needs_approval" || (plugin.needsApproval && !plugin.approved);
 
   function run(action: PluginAction) {
     setBusy(action);
@@ -117,17 +185,11 @@ export function PluginDetailPage({
       });
   }
 
-  const fileColumns: TableColumn<PluginFile>[] = [
-    { key: "path", header: "File", machine: true, cell: (row) => row.path },
-    { key: "size", header: "Size", align: "end", cell: (row) => formatBytes(row.size) },
-    {
-      key: "sha",
-      header: "sha256",
-      machine: true,
-      cell: (row) => <span className={styles.hash}>{row.sha256}</span>,
-    },
-  ];
   const elements = manifest === null ? [] : interfaceRows(manifest);
+  const declared = manifest === null ? [] : declarations(manifest, plugin.skills.length);
+  const settings = manifest?.settings ?? [];
+  const pluginSettings = settings.filter((setting) => setting.scope === undefined);
+  const projectSettings = settings.filter((setting) => setting.scope === "project");
 
   return (
     <AdminPage
@@ -148,11 +210,16 @@ export function PluginDetailPage({
       }
     >
       <div className={styles.top}>
-        {plugin.state === "needs_approval" || (plugin.needsApproval && !plugin.approved) ? (
-          <p className={styles.approval}>
-            This plugin runs code in the daemon or changes a process. Check its files and changes
-            below, then approve it.
-          </p>
+        {awaitsApproval ? (
+          <div className={styles.approval}>
+            <p>
+              This plugin waits for your approval before it runs.
+              {plugin.approvalReason === null ? null : <> {plugin.approvalReason}</>}
+            </p>
+            <p className={styles.trust}>
+              Read what it declares and its files below, then approve it.
+            </p>
+          </div>
         ) : null}
         <Kv
           items={[
@@ -173,7 +240,7 @@ export function PluginDetailPage({
             },
           ]}
         />
-        {secondary.length === 0 ? null : (
+        {secondary.length === 0 && plugin.scope === "builtin" ? null : (
           <div className={styles.actions}>
             {secondary.map((action) => (
               <TextButton
@@ -186,10 +253,67 @@ export function PluginDetailPage({
                 {PLUGIN_ACTION_LABELS[action]}
               </TextButton>
             ))}
+            {plugin.scope === "builtin" ? null : (
+              <RemovePlugin name={plugin.name} path={plugin.path} onRemove={onRemove} />
+            )}
           </div>
         )}
         <ActionError message={failure} />
       </div>
+
+      {manifest === null ? null : (
+        <AdminSection title="What it declares" note={TRUST_SENTENCE}>
+          {declared.length === 0 ? (
+            <p className={styles.empty}>Declares no code, command or process change.</p>
+          ) : (
+            <ul className={styles.declared}>
+              {declared.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </AdminSection>
+      )}
+
+      {settings.length === 0 ? null : (
+        <AdminSection
+          title="Settings"
+          note="Declared by the plugin. A secret is stored by fctry and never shown again."
+        >
+          {pluginSettings.length === 0 ? null : (
+            <PluginSettingsForm
+              label={`Settings of ${plugin.name}`}
+              settings={pluginSettings}
+              values={plugin.settings.values}
+              onSave={(values) => onConfigure(values, undefined)}
+            />
+          )}
+          {projectSettings.length === 0 ? null : (
+            <ProjectSettings
+              plugin={plugin}
+              projects={projects}
+              settings={projectSettings}
+              onSave={(values, project) => onConfigure(values, project)}
+            />
+          )}
+        </AdminSection>
+      )}
+
+      {plugin.jobs.length === 0 ? null : (
+        <AdminSection
+          title="Scheduled jobs"
+          note="They run in the daemon while the plugin is loaded."
+        >
+          <PluginJobs jobs={plugin.jobs} onRun={onRunJob} />
+        </AdminSection>
+      )}
+
+      <AdminSection
+        title="Files"
+        note="The approval covers every file listed here; a change to any of them asks for approval again."
+      >
+        <PluginFiles files={plugin.files} readFile={readFile} />
+      </AdminSection>
 
       {manifest === null ? (
         <AdminSection title="Manifest">
@@ -230,9 +354,12 @@ export function PluginDetailPage({
           <AdminSection
             title="Skills"
             note={
-              manifest.entrySkill === true
-                ? `The skill ${plugin.id} is an entry skill. Run "fctry skills install" again to get /fctry:${plugin.id} in your agent.`
-                : undefined
+              manifest.entrySkill === true ? (
+                <>
+                  The skill {plugin.id} is an entry skill. Run <code>fctry skills install</code>{" "}
+                  again to get <code>/fctry:{plugin.id}</code> in your agent.
+                </>
+              ) : undefined
             }
           >
             <MachineList
@@ -335,33 +462,6 @@ export function PluginDetailPage({
           )}
         </>
       )}
-
-      <AdminSection
-        title="Code files"
-        note="A change to fctry-plugin.json, server.mjs or ui.mjs resets the approval."
-      >
-        <Table
-          caption="Code files with sizes and sha256"
-          rows={codeFiles}
-          rowKey={(row) => row.path}
-          empty="No code file."
-          columns={fileColumns}
-        />
-      </AdminSection>
-
-      {otherFiles.length === 0 ? null : (
-        <details>
-          <summary className={styles.summary}>
-            {otherFiles.length} {otherFiles.length === 1 ? "other file" : "other files"}
-          </summary>
-          <Table
-            caption="Other files with sizes and sha256"
-            rows={otherFiles}
-            rowKey={(row) => row.path}
-            columns={fileColumns}
-          />
-        </details>
-      )}
     </AdminPage>
   );
 }
@@ -396,4 +496,125 @@ function interfaceRows(
     })),
     ...(manifest.tabs ?? []).map((tab) => ({ kind: "tab", name: tab.title, element: tab.element })),
   ];
+}
+
+interface ProjectChoice {
+  id: string;
+  name: string;
+}
+
+/**
+ * The settings a plugin keeps per project: a project picker and the form for the chosen one. A
+ * project plugin serves only its own project; a global one every project.
+ */
+function ProjectSettings({
+  plugin,
+  projects,
+  settings,
+  onSave,
+}: {
+  plugin: PluginDetail;
+  projects: readonly ProjectChoice[];
+  settings: readonly PluginSetting[];
+  onSave: (values: Parameters<SaveSettings>[0], project: string) => void | Promise<void>;
+}) {
+  const served =
+    plugin.scope === "project"
+      ? projects.filter((project) => project.id === plugin.projectId)
+      : projects;
+  const [chosen, setChosen] = useState<string | null>(null);
+  const project = served.find((candidate) => candidate.id === chosen) ?? served[0];
+  if (project === undefined) {
+    return <p className={styles.empty}>Some settings are kept per project. Add a project first.</p>;
+  }
+  return (
+    <div className={styles.projectSettings}>
+      <Field label="Project" hint="These settings are kept per project.">
+        {(control) => (
+          <Select
+            {...control}
+            value={project.id}
+            onChange={(event) => {
+              setChosen(event.currentTarget.value);
+            }}
+          >
+            {served.map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <PluginSettingsForm
+        key={project.id}
+        label={`Settings of ${plugin.name} for ${project.name}`}
+        settings={settings}
+        values={plugin.settings.projects[project.id] ?? {}}
+        onSave={(values) => onSave(values, project.id)}
+      />
+    </div>
+  );
+}
+
+/** `Remove plugin` and its confirmation, which says what goes and that the directory stays. */
+function RemovePlugin({
+  name,
+  path,
+  onRemove,
+}: {
+  name: string;
+  path: string;
+  onRemove: () => void | Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function remove() {
+    setBusy(true);
+    setFailure(null);
+    Promise.resolve(onRemove())
+      .catch((reason: unknown) => {
+        setFailure(errorMessage(reason));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }
+
+  return (
+    <>
+      <TextButton
+        onClick={() => {
+          setFailure(null);
+          setConfirming(true);
+        }}
+      >
+        Remove plugin
+      </TextButton>
+      {confirming ? (
+        <Modal
+          title={`Remove ${name}?`}
+          sentence={
+            <>
+              fctry unregisters the plugin and deletes its stored data, settings and secrets. The
+              directory <span className="mono">{path}</span> stays on disk.
+            </>
+          }
+          onSubmit={remove}
+          onClose={() => {
+            setConfirming(false);
+          }}
+          buttons={
+            <Button type="submit" disabled={busy}>
+              Remove plugin
+            </Button>
+          }
+        >
+          <ActionError message={failure} />
+        </Modal>
+      ) : null}
+    </>
+  );
 }

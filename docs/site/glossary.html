@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -140,16 +143,25 @@
               <code>R1-F1</code>. See <a href="review.html#findings">Findings and severities</a>.
             </dd>
 
+            <dt>Fix</dt>
+            <dd>
+              The process <code>core/fix</code> of the Build area: a clear defect without a refine
+              interview. The agent reproduces it, writes a spec whose first criterion is the
+              reproduction, and fixes it. See <a href="areas.html#fix">Fix</a>.
+            </dd>
+
             <dt>Fix round</dt>
             <dd>
-              A return to Building after a review that requests changes; after 2 fix rounds the task
-              needs a human. See <a href="review.html#fix-rounds">Fix rounds</a>.
+              A return to the agent stage (Building, Fixing) after a review that requests changes;
+              after 2 fix rounds the task needs a human. See
+              <a href="review.html#fix-rounds">Fix rounds</a>.
             </dd>
 
             <dt>Frozen criteria</dt>
             <dd>
-              The proof criteria of a spec after freezing, which <code>task start</code> does; only
-              a human can change them afterwards. See <a href="specs.html#freeze">Freezing</a>.
+              The proof criteria of a spec after freezing, which <code>task start</code> does, or
+              for a Fix task its first move out of Fixing; only a human can change them afterwards.
+              See <a href="specs.html#freeze">Freezing</a>.
             </dd>
           </dl>
         </section>
@@ -197,10 +209,17 @@
               <a href="gate.html#lamps">Lamps</a>.
             </dd>
 
+            <dt>Mergeable</dt>
+            <dd>
+              The Maintain stage (<code>ready</code>) of an update whose gate is green and that
+              waits for you to merge it. See <a href="areas.html#maintain">Maintain</a>.
+            </dd>
+
             <dt>Needs you</dt>
             <dd>
-              The list on Home and on each board of what waits for a person: tasks that need a
-              human, agents waiting for input, tasks in a later human stage, and paused tasks. See
+              The list on Home and on each board of what waits for a person, and the umbrella term
+              for all of it: stopped tasks, agents waiting for input, tasks in a later human stage,
+              and paused tasks. See
               <a href="tasks.html#needs-you">Needs you</a>.
             </dd>
 
@@ -249,6 +268,13 @@
               <a href="gate.html#red-rounds">Red rounds</a>.
             </dd>
 
+            <dt>Reproduction</dt>
+            <dd>
+              The command that shows the defect of a Fix task: it fails before the fix and passes
+              after it, and it is the task's criterion <code>P1</code>. See
+              <a href="areas.html#fix">Fix</a>.
+            </dd>
+
             <dt>Role</dt>
             <dd>
               What a session does for its whole life: <code>worker</code> or <code>reviewer</code>.
@@ -286,6 +312,14 @@
               Where a task stands apart from its stage: <code>active</code>, <code>paused</code>,
               <code>needs_human</code>, <code>done</code> or <code>cancelled</code>. See
               <a href="tasks.html#status">Status</a>.
+            </dd>
+
+            <dt>Stopped</dt>
+            <dd>
+              A task that fctry halted for a human (status <code>needs_human</code>), for example
+              after the last allowed fix round. It is listed under Needs you until a person sends it
+              back, overrides or cancels it. Home counts stopped tasks of the last days; Stats shows
+              the share of tasks that stopped.
             </dd>
 
             <dt>Task</dt>

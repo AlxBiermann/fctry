@@ -139,7 +139,7 @@ describe("cardAgentAction", () => {
     herdrName: null,
   } as const;
 
-  it("offers a launch only to an open task without an attached agent in an agent stage", () => {
+  it("offers a launch only to an active task without an attached agent in an agent stage", () => {
     expect(cardAgentAction(makeCard(working), "agent")).toBe("launch");
     expect(cardAgentAction(makeCard(working), "human")).toBeNull();
     expect(cardAgentAction(makeCard({ ...working, status: "done" }), "agent")).toBeNull();
@@ -148,12 +148,24 @@ describe("cardAgentAction", () => {
     ).toBeNull();
     // The agent named on the card has ended its session: the task needs a new one.
     expect(cardAgentAction(makeCard({ ...working, agent: claude }), "agent")).toBe("launch");
+    // A paused card offers `Continue task` in its footer instead.
     expect(
       cardAgentAction(
         makeCard({ ...working, status: "paused", agent: claude, paused: null }),
         "agent",
       ),
-    ).toBe("launch");
+    ).toBeNull();
+    expect(
+      cardAgentAction(
+        makeCard({
+          ...working,
+          status: "paused",
+          agent: { ...claude, herdrName: "fctry-b-1" },
+          paused: null,
+        }),
+        "agent",
+      ),
+    ).toBe("focus");
   });
 
   it("offers focus for an agent live in herdr and leaves a stale card to its Continue task", () => {

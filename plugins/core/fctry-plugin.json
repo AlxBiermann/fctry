@@ -3,9 +3,10 @@
   "id": "core",
   "name": "fctry core",
   "version": "0.1.5",
-  "description": "The built-in processes (build, refine, review, maintain, improve) and the skills agents follow in them",
+  "description": "The built-in processes (build, fix, refine, review, maintain, improve) and the skills agents follow in them",
   "processes": [
     "processes/build.json",
+    "processes/fix.json",
     "processes/refine.json",
     "processes/review.json",
     "processes/maintain.json",
@@ -18,7 +19,6 @@
       "appliesTo": {
         "process": "core/maintain",
         "stages": [
-          "inbox",
           "ready"
         ]
       },

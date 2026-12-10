@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Desktop notifications: fctry docs</title>
+    <meta
+      name="description"
+      content="The optional desktop notifications of fctry: the daemon tells you when a task newly needs you, also when no fctry tab is open."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html" aria-current="page">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#does">What it does</a></li>
+          <li><a href="#on">Turn it on</a></li>
+          <li><a href="#delivery">Delivery</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#browser">Browser notifications</a></li>
+          <li><a href="#privacy">On the lock screen</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Desktop notifications</h1>
+          <p class="doc__lead">
+            The plugin <code>notify</code> lets the daemon tell you on the desktop when a task newly
+            needs you, also when no fctry tab is open.
+          </p>
+        </header>
+
+        <section class="dsec" id="does" aria-labelledby="does-title">
+          <h2 id="does-title">What it does</h2>
+          <p>
+            A task that newly appears under <a href="tasks.html">Needs you</a> brings one
+            notification: <code>B-8 needs you</code> with the task's title and the reason it waits,
+            such as <code>1 question waits for your answer</code>. Tasks that appear within two
+            seconds come as one notification, such as <code>3 tasks need you</code>. A task notifies
+            once while it stays under Needs you; when it leaves and comes back, it notifies again.
+          </p>
+          <p>
+            The plugin decides nothing itself: after every task event it reads Needs you as the web
+            UI shows it and notifies the tasks that were not there before. The tasks that already
+            wait when the daemon starts or the plugin is enabled do not notify.
+          </p>
+        </section>
+
+        <section class="dsec" id="on" aria-labelledby="on-title">
+          <h2 id="on-title">Turn it on</h2>
+          <p>
+            The plugin ships with fctry and is optional. It waits in <code>needs_approval</code>
+            until you approve it, on the Plugins page or in the terminal. See
+            <a href="plugins.html#trust">Approval</a>.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry plugin approve notify</code></pre>
+          <p>
+            Once it is enabled, the sidebar shows the Notifications page: which tool delivers on
+            this machine, what notifies, the quiet hours, the last notification and its failure if
+            it had one, and Send test notification. An agent reads the same with the MCP tool
+            <code>notify_status</code>; only you can send the test (<code>notify.test</code>).
+          </p>
+        </section>
+
+        <section class="dsec" id="delivery" aria-labelledby="delivery-title">
+          <h2 id="delivery-title">Delivery</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">System</th>
+                  <th scope="col">Tool</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>macOS with <code>terminal-notifier</code></td>
+                  <td data-label="Tool">
+                    Used when it is installed (<code>brew install terminal-notifier</code>). A click
+                    on the notification opens the task in the web UI, and a newer notification of
+                    the same task replaces the older one.
+                  </td>
+                </tr>
+                <tr>
+                  <td>macOS without it</td>
+                  <td data-label="Tool">
+                    <code>osascript</code>, which comes with macOS. The notification shows as Script
+                    Editor, and a click on it does not open the task.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Linux</td>
+                  <td data-label="Tool">
+                    <code>notify-send</code> from libnotify (the package
+                    <code>libnotify-bin</code> on Debian and Ubuntu, <code>libnotify</code>
+                    elsewhere) and a running notification daemon, which every desktop has. A click
+                    does not open the task.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Elsewhere</td>
+                  <td data-label="Tool">
+                    None. The plugin loads, says on its page that no delivery is available, and does
+                    nothing else.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            The first notification makes macOS ask once whether the delivering app, Script Editor or
+            terminal-notifier, may show notifications. Allow it, or later in System Settings,
+            Notifications. Send test notification on the Notifications page is the easy way to get
+            the question; until you allow it, notifications are lost without a trace.
+          </p>
+          <p>
+            The tool is looked up on the daemon's <code>PATH</code>, and on macOS also in
+            <code>/opt/homebrew/bin</code>, <code>/usr/local/bin</code> and <code>/usr/bin</code>,
+            so a newly installed tool counts with the next notification. A delivery that fails or
+            takes longer than 10 seconds is not tried again; it is recorded as an error once, until
+            a delivery succeeds again.
+          </p>
+        </section>
+
+        <section class="dsec" id="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <p>The settings are a form on the plugin's page under Plugins.</p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>What notifies</td>
+                  <td data-label="What it does">
+                    One switch each for stopped tasks that need a decision, agents waiting for
+                    input, questions, approvals and failing CI, and paused tasks. All but paused
+                    tasks are on.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Quiet hours</td>
+                  <td data-label="What it does">
+                    From and until, in local time like <code>22:00</code> and <code>07:00</code>; an
+                    end before the start spans midnight. A task that starts to need you in quiet
+                    hours does not notify, not even afterwards: notifications are dropped, not saved
+                    for later. Both empty means no quiet hours.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="browser" aria-labelledby="browser-title">
+          <h2 id="browser-title">Browser notifications</h2>
+          <p>
+            The web UI can notify too, while a fctry tab is open in the background: see
+            <a href="tasks.html#needs-you">Getting notified</a>. Use either. With both on, a task
+            notifies twice, once from the browser and once from the desktop. The desktop
+            notifications also arrive when no tab is open and the browser is closed, as long as the
+            daemon runs.
+          </p>
+        </section>
+
+        <section class="dsec" id="privacy" aria-labelledby="privacy-title">
+          <h2 id="privacy-title">On the lock screen</h2>
+          <p>
+            A notification shows the task's title and the reason it waits, and the system may show
+            it on the lock screen and in its notification history. When task titles are not for
+            everyone who sees your screen, turn off the previews of the delivering app in the
+            system's notification settings.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="knowledge.html"><span>Previous</span> Knowledge base</a>
+          <a href="sessions.html"><span>Next</span> Sessions</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

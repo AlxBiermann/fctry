@@ -34,6 +34,8 @@ let replies: Map<string, Reply>;
 let home: string;
 let userHome: string;
 let cwd: string;
+/** The home the test daemon reports in its health; undefined plays a daemon from before it did. */
+let reportedHome: string | undefined;
 
 async function readBody(request: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = [];
@@ -53,7 +55,12 @@ beforeEach(async () => {
     void (async () => {
       const path = request.url ?? "";
       if (request.method === "GET" && path === "/api/health") {
-        send(response, 200, { ok: true, version: "0.1.0", pid: process.pid });
+        send(response, 200, {
+          ok: true,
+          version: "0.1.0",
+          pid: process.pid,
+          ...(reportedHome === undefined ? {} : { home: reportedHome }),
+        });
         return;
       }
       const name = path.replace("/api/rpc/", "");
@@ -78,6 +85,7 @@ beforeEach(async () => {
   await mkdir(userHome, { recursive: true });
   await mkdir(cwd, { recursive: true });
   await writeDaemonInfo(port);
+  reportedHome = home;
 });
 
 afterEach(async () => {
@@ -286,9 +294,9 @@ describe("generated registry commands", () => {
     });
   });
 
-  it("exits 1 with invalid_input before calling the daemon when the input does not parse", async () => {
+  it("exits 2 with invalid_input before calling the daemon when the input does not parse", async () => {
     const result = await run(["task", "create", "--project", "demo", "--title", "Demo"]);
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(2);
     expect(result.stderr).toBe("invalid_input: kind: give process or kind\n");
     const missing = await run(["task", "get"]);
     expect(missing.code).toBe(2);
@@ -299,8 +307,25 @@ describe("generated registry commands", () => {
     expect(calls).toEqual([]);
   });
 
+  it("exits 2 when the daemon refuses the input as invalid_input", async () => {
+    replies.set("task.list", {
+      status: 400,
+      body: {
+        ok: false,
+        error: { code: "invalid_input", message: "status: must be one of active" },
+      },
+    });
+    expect(await run(["task", "list"])).toEqual({
+      code: 2,
+      stdout: "",
+      stderr: "invalid_input: status: must be one of active\n",
+    });
+  });
+
   it.each([
     [["task", "teleport", "B-1"]],
+    [["proof", "attach", "B-1", "--kind", "gif", "--path", "a.gif"]],
+    [["plugin", "scaffold", "demo", "--with", "server", "--with", "nope"]],
     [["task", "start", "B-1", "--colour", "red"]],
     [["task", "start", "B-1", "--agent", "{not json"]],
     [["pr", "set", "B-1", "--number", "many"]],
@@ -599,6 +624,42 @@ describe("setup", () => {
       "name: fctry-start\n",
     );
     expect(result.stdout).toContain(`✔ The daemon runs at ${url}\n`);
+    const backups = (await readdir(join(userHome, ".cursor"))).filter(
+      (name) => name !== "mcp.json",
+    );
+    expect(backups).toEqual([expect.stringMatching(/^mcp\.json\.fctry-\d{8}T\d{6}Z\.bak$/)]);
+    expect(JSON.parse(await readFile(join(userHome, ".cursor", backups[0] ?? ""), "utf8"))).toEqual(
+      {
+        mcpServers: { other: { command: "other" } },
+        theme: "dark",
+      },
+    );
+    expect(result.stdout).toContain(
+      `✔ Cursor: added the MCP server to ~/.cursor/mcp.json (backup: ~/.cursor/${backups[0] ?? ""})\n`,
+    );
+  });
+
+  it("prints what it would write and run with --dry-run, and changes nothing", async () => {
+    await fakeCommand("codex");
+    await mkdir(join(userHome, ".cursor"), { recursive: true });
+    const cursor = JSON.stringify({ mcpServers: { other: { command: "other" } } });
+    await writeFile(join(userHome, ".cursor/mcp.json"), cursor);
+    const result = await setup(["--dry-run", "--harness", "claude", "codex", "cursor"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(
+      `→ Claude Code: would run claude plugin marketplace add ${join(home, "harness/claude")} && claude plugin install fctry@fctry\n`,
+    );
+    expect(result.stdout).toContain(`→ Codex: would run codex mcp add fctry --url ${url}/mcp\n`);
+    expect(result.stdout).toMatch(
+      /→ Cursor: would write ~\/\.cursor\/mcp\.json \(backup: ~\/\.cursor\/mcp\.json\.fctry-\d{8}T\d{6}Z\.bak\):\n {4}\{\n/,
+    );
+    expect(result.stdout).toContain(`"url": "${url}/mcp"`);
+    expect(result.stdout).toContain("Dry run: nothing was written or run.\n");
+    expect(await readFile(join(userHome, ".cursor/mcp.json"), "utf8")).toBe(cursor);
+    expect(await readdir(join(userHome, ".cursor"))).toEqual(["mcp.json"]);
+    await expect(readFile(log)).rejects.toThrow();
+    await expect(readdir(join(home, "harness"))).rejects.toThrow();
+    await expect(readdir(join(userHome, ".agents"))).rejects.toThrow();
   });
 
   it("takes the harnesses it finds and leaves the MCP server to the user with --no-register", async () => {
@@ -619,10 +680,208 @@ describe("setup", () => {
     const result = await setup(["--yes", "--harness", "codex", "cursor", "gemini", "omp"]);
     expect(result.code).toBe(1);
     expect(result.stdout).toContain("✖ `codex mcp add fctry --url");
-    expect(result.stdout).toContain("✖ ~/.cursor/mcp.json was left alone");
+    expect(result.stdout).toContain(
+      `- ~/.cursor/mcp.json was left alone: it is not plain JSON (comments or trailing commas?). Cursor: add "fctry": {"url":"${url}/mcp"} to "mcpServers" in ~/.cursor/mcp.json\n`,
+    );
     expect(result.stdout).toContain("✖ gemini is not on PATH.");
     expect(result.stdout).toContain("✔ omp: added the MCP server to ~/.omp/agent/mcp.json\n");
     expect(await readFile(join(userHome, ".cursor/mcp.json"), "utf8")).toBe("{ // not JSON\n");
     expect(result.stderr).toContain("fctry setup finished with problems.");
+  });
+});
+
+describe("help and completion", () => {
+  it("prints the help and the setup hint without arguments", async () => {
+    const result = await run([]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Usage: fctry [options] [command]");
+    expect(result.stdout).toMatch(/\nNew to fctry\? Run "fctry setup" .*\n$/);
+    expect(calls).toEqual([]);
+  });
+
+  it("describes each command group and each option from the input schema", async () => {
+    const help = await run(["--help"]);
+    expect(help.stdout).toMatch(
+      /task +Create, find and move tasks through the stages of their\s+process/,
+    );
+    expect(help.stdout).not.toMatch(/\b\w+ commands\n/);
+    const attach = await run(["proof", "attach", "--help"]);
+    expect(attach.stdout).toMatch(
+      /--kind <value> +screenshot or video \(choices: "screenshot",\s+"video"\)/,
+    );
+    expect(attach.stdout).toMatch(/id +The task id, like B-14/);
+    const scaffold = await run(["error", "list", "--help"]);
+    expect(scaffold.stdout).toMatch(/--resolved +true lists resolved errors/);
+  });
+
+  it("prints a zsh and a fish script with commands, options and choices", async () => {
+    const zsh = await run(["completion", "zsh"]);
+    expect(zsh.code).toBe(0);
+    expect(zsh.stdout.split("\n")[0]).toBe("#compdef fctry");
+    expect(zsh.stdout).toContain(
+      "'task:Create, find and move tasks through the stages of their process'",
+    );
+    expect(zsh.stdout).toContain(
+      "'proof attach:--kind') compadd -- 'screenshot' 'video'; return ;;",
+    );
+    const fish = await run(["completion", "fish"]);
+    expect(fish.stdout).toContain(
+      "complete -c fctry -n '__fctry_at \\'proof attach\\'' -l kind -x -a 'screenshot video' -d 'screenshot or video'",
+    );
+    expect(fish.stdout).toContain("complete -c fctry -n '__fctry_at \\'\\'' -a 'completion'");
+    expect((await run(["completion", "tcsh"])).code).toBe(2);
+  });
+
+  it.each([
+    ["fctry ", "up down status open mcp skills setup doctor project task"],
+    ["fctry task li", "list"],
+    ["fctry --verbose task create --", "--project"],
+    ["fctry proof attach B-1 --kind ", "screenshot video"],
+    ["fctry completion ", "bash zsh fish"],
+    ["fctry task get B-1 ", ""],
+  ])("completes %j in bash", async (line, expected) => {
+    const script = join(home, "..", "fctry.bash");
+    await writeFile(script, (await run(["completion", "bash"])).stdout);
+    const words = line.split(" ");
+    const probe = [
+      `source ${JSON.stringify(script)}`,
+      `COMP_WORDS=(${words.map((word) => JSON.stringify(word)).join(" ")})`,
+      `COMP_CWORD=${String(words.length - 1)}`,
+      "_fctry",
+      'printf "%s\\n" "${COMPREPLY[@]}"',
+    ].join("\n");
+    const { stdout } = await promisify(execFile)("bash", ["-c", probe]);
+    const offered = stdout.split("\n").filter((word) => word !== "");
+    for (const word of expected.split(" ").filter((w) => w !== "")) expect(offered).toContain(word);
+    if (expected === "") expect(offered).toEqual([]);
+  });
+});
+
+describe("the daemon of another home", () => {
+  beforeEach(async () => {
+    await rm(join(home, "run/daemon.json"));
+    await writeFile(join(home, "config.json"), JSON.stringify({ port }));
+  });
+
+  it("is not used: the CLI names the home that owns the port and how to start its own", async () => {
+    reportedHome = "/elsewhere/.fctry";
+    const message = `Port ${String(port)} is used by the fctry daemon of /elsewhere/.fctry. Start this home's daemon on another port: "fctry up --port <n>".\n`;
+    expect(await run(["task", "get", "B-1"])).toEqual({ code: 3, stdout: "", stderr: message });
+    expect(await run(["status"])).toEqual({ code: 3, stdout: "", stderr: message });
+    expect(calls).toEqual([]);
+  });
+
+  it("is used when it reports this home, found by the configured port", async () => {
+    const result = await run(["task", "get", "B-1"]);
+    expect(result.code).toBe(0);
+    expect(calls.map((call) => call.name)).toEqual(["task.get"]);
+  });
+
+  it("without a reported home is ours only as the daemon of run/daemon.json", async () => {
+    reportedHome = undefined;
+    const foreign = await run(["task", "get", "B-1"]);
+    expect(foreign.code).toBe(3);
+    expect(foreign.stderr).toContain("of another home (an older fctry that does not report which)");
+    await writeDaemonInfo(port);
+    expect((await run(["task", "get", "B-1"])).code).toBe(0);
+  });
+});
+
+describe("doctor", () => {
+  const doctor = () => run(["doctor"], { env: { PATH: "/usr/bin:/bin" } });
+
+  beforeEach(() => {
+    replies.set("project.list", { status: 200, body: { ok: true, result: [] } });
+    replies.set("error.list", { status: 200, body: { ok: true, result: [] } });
+    replies.set("plugin.list", {
+      status: 200,
+      body: {
+        ok: true,
+        result: [
+          { id: "core", state: "enabled", error: null, approvalReason: null },
+          {
+            id: "knowledge",
+            state: "error",
+            error: 'Unrecognized key: "entrySkill"',
+            approvalReason: null,
+          },
+          {
+            id: "github",
+            state: "needs_approval",
+            error: null,
+            approvalReason: "Changed since approval: server.mjs.",
+          },
+        ],
+      },
+    });
+  });
+
+  it("checks the harnesses, plugins, errors and projects, each problem with its next step", async () => {
+    replies.set("error.list", {
+      status: 200,
+      body: {
+        ok: true,
+        result: [
+          {
+            id: "E1",
+            ts: "2026-12-09T10:00:00.000Z",
+            projectId: null,
+            taskId: null,
+            source: "agent",
+            message: "boom",
+            detail: null,
+            resolvedAt: null,
+          },
+        ],
+      },
+    });
+    await mkdir(join(userHome, ".cursor"), { recursive: true });
+    await writeFile(
+      join(userHome, ".cursor/mcp.json"),
+      JSON.stringify({ mcpServers: { fctry: { url: "http://127.0.0.1:1/mcp" } } }),
+    );
+    await mkdir(join(userHome, ".codex"), { recursive: true });
+    await writeFile(
+      join(userHome, ".codex/config.toml"),
+      `model = "o3"\n\n[mcp_servers.fctry]\nurl = "${url}/mcp"\n\n[other]\nurl = "x"\n`,
+    );
+    await mkdir(join(userHome, ".agents/skills/fctry-start"), { recursive: true });
+    await writeFile(
+      join(userHome, ".agents/skills/fctry-start/SKILL.md"),
+      "---\nname: fctry-start\n---\n",
+    );
+    await mkdir(join(userHome, ".gemini"), { recursive: true });
+
+    const result = await doctor();
+    expect(result.code).toBe(1);
+    const lines = result.stdout.split("\n");
+    expect(lines).toContain(`✔ Codex: entry skills and the MCP server ${url}/mcp`);
+    expect(lines).toContain(
+      `✖ Cursor: the MCP server points to http://127.0.0.1:1/mcp, the daemon serves ${url}/mcp. Run "fctry setup --harness cursor".`,
+    );
+    expect(lines).toContain(
+      '✖ Gemini CLI: the fctry MCP server is not registered. Run "fctry setup --harness gemini".',
+    );
+    expect(lines).toContain(
+      '✖ plugin knowledge: Unrecognized key: "entrySkill". Fix it, then run "fctry plugin reload knowledge".',
+    );
+    expect(lines).toContain(
+      '- plugin github waits for approval. Changed since approval: server.mjs. Check its files on the Plugins page, then approve it there or with "fctry plugin approve github".',
+    );
+    expect(lines).toContain(
+      '- 1 open error. See "fctry error list"; mark one handled with "fctry error resolve <id>".',
+    );
+    expect(lines).toContain('- No project yet. Add a repository: "fctry project add <path>".');
+  });
+
+  it("fails when no harness is set up for fctry", async () => {
+    replies.set("plugin.list", { status: 200, body: { ok: true, result: [] } });
+    const result = await doctor();
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain(
+      '✖ No agent harness is set up for fctry, so agents do not see it. Run "fctry setup".\n',
+    );
+    expect(result.stdout).toContain("✔ plugins: 0 enabled, none with problems\n");
+    expect(result.stdout).toContain("✔ no open errors\n");
   });
 });

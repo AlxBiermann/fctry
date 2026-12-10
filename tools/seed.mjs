@@ -666,6 +666,231 @@ async function seedTasks() {
   }
 
   // ---------------------------------------------------------------------------------------------
+  // Fix (a process of the Build area)
+  // ---------------------------------------------------------------------------------------------
+
+  /** A fix task in `inbox`: a ticket, no spec yet. */
+  function fixTask(project, title, body, labels = ["bug"]) {
+    return create(project, {
+      process: "core/fix",
+      title,
+      ticket: ticket(project, title, body, labels),
+    });
+  }
+
+  /**
+   * Starts the worker, writes the spec whose `P1` is the reproduction and commits the
+   * reproduction with the fix, as the fix skill does. Returns the worktree path.
+   */
+  async function reproduceAndFix(id, { goal, scope, repro, claim, files, message }) {
+    const worktree = await startWorker(id);
+    const markdown = spec(goal, scope, [
+      `- **P1** ${claim}: \`${repro}\` exits 0`,
+      TESTS_PASS.replace("**P1**", "**P2**"),
+    ]);
+    await call("spec.set", { id, markdown });
+    commit(worktree, files, message);
+    return worktree;
+  }
+
+  /** A reproduction test that imports `name` from the project's index and runs `lines`. */
+  function reproTest(name, lines) {
+    return [
+      'import assert from "node:assert/strict";',
+      `import { ${name} } from "../src/index.js";`,
+      "",
+      ...lines,
+      "",
+    ].join("\n");
+  }
+
+  // Inbox: a stack trace and a red CI job on main.
+  await fixTask(
+    "storefront",
+    "Checkout crashes on a cart line without a price",
+    [
+      "Reported from production:",
+      "",
+      "```",
+      "TypeError: Cannot read properties of undefined (reading 'price')",
+      "    at src/cart.js:2:45",
+      "    at Array.reduce (<anonymous>)",
+      "    at total (src/cart.js:2:16)",
+      "```",
+    ].join("\n"),
+  );
+  await fixTask(
+    "aletha",
+    "CI is red on main: test",
+    "The `test` job of the main branch fails since the last merge: `node test/run.mjs` exits 1 with `AssertionError: 2 !== 3`.",
+    ["bug", "ci"],
+  );
+
+  // Fixing, the worker on it: reproduction and spec written, not yet advanced.
+  {
+    const id = await fixTask(
+      "aletha",
+      "retry swallows a TypeError from the callback",
+      "A programming error in the callback is retried like a network error and only surfaces after every attempt.",
+    );
+    await reproduceAndFix(id, {
+      goal: "retry rethrows a TypeError from the callback at once instead of retrying it.",
+      scope: ["src/retry.js", "test/type-error.mjs"],
+      repro: "node test/type-error.mjs",
+      claim: "a TypeError is not retried",
+      files: {
+        "test/type-error.mjs": reproTest("retry", [
+          "let calls = 0;",
+          "await assert.rejects(",
+          "  retry(async () => {",
+          "    calls += 1;",
+          '    throw new TypeError("bug");',
+          "  }),",
+          "  TypeError,",
+          ");",
+          "assert.equal(calls, 1);",
+        ]),
+      },
+      message: "Reproduce: a TypeError from the callback is retried",
+    });
+    expectAt(id, "fixing");
+  }
+
+  // Validating with the e2e check running.
+  {
+    const id = await fixTask(
+      "storefront",
+      "Checkout flow skips the coupon step",
+      "The end-to-end checkout flow goes straight from the cart to payment; the coupon step is never shown.",
+    );
+    await reproduceAndFix(id, {
+      goal: "The checkout flow shows the coupon step between the cart and payment.",
+      scope: ["e2e/checkout.flow.txt"],
+      repro: "grep -q 'expect Coupon' e2e/checkout.flow.txt",
+      claim: "the flow expects the coupon step",
+      files: {
+        "e2e/checkout.flow.txt": "open /cart\nclick Checkout\nexpect Coupon\nexpect Paid\n",
+      },
+      message: "Expect the coupon step in the checkout flow",
+    });
+    await advanceIntoRunningE2e(id);
+    expectAt(id, "validating");
+  }
+
+  // Reviewing: green gate, the reviewer on it.
+  {
+    const id = await fixTask(
+      "storefront",
+      "Negative quantities lower the cart total",
+      "A cart line with quantity -1 subtracts its price from the total instead of being refused.",
+    );
+    await reproduceAndFix(id, {
+      goal: "total refuses a cart line with a negative quantity instead of subtracting it.",
+      scope: ["src/cart.js", "test/negative-quantity.mjs"],
+      repro: "node test/negative-quantity.mjs",
+      claim: "a negative quantity is refused",
+      files: {
+        "src/cart.js": [
+          "export function total(lines) {",
+          "  return lines.reduce((sum, line) => {",
+          '    if (line.quantity < 0) throw new RangeError("quantity must not be negative");',
+          "    return sum + line.price * line.quantity;",
+          "  }, 0);",
+          "}",
+          "",
+        ].join("\n"),
+        "test/negative-quantity.mjs": reproTest("total", [
+          "assert.throws(() => total([{ price: 250, quantity: -1 }]), RangeError);",
+        ]),
+      },
+      message: "Refuse negative quantities in total",
+    });
+    await advanceThroughGate(id);
+    expectAt(id, "reviewing");
+    await call("task.start", { id, role: "reviewer", agent: REVIEWER });
+  }
+
+  // PR with a passing CI.
+  {
+    const id = await fixTask(
+      "aletha",
+      "retry with attempts 0 resolves to undefined",
+      "`retry(fn, { attempts: 0 })` never calls fn and resolves to undefined; it should refuse the option.",
+    );
+    await reproduceAndFix(id, {
+      goal: "retry refuses an attempt limit below 1 instead of resolving to undefined.",
+      scope: ["src/retry.js", "test/zero-attempts.mjs"],
+      repro: "node test/zero-attempts.mjs",
+      claim: "attempts 0 is refused",
+      files: {
+        "src/retry.js": [
+          "export async function retry(fn, { attempts = 3 } = {}) {",
+          '  if (attempts < 1) throw new RangeError("attempts must be at least 1");',
+          "  let last;",
+          "  for (let n = 1; n <= attempts; n += 1) {",
+          "    try {",
+          "      return await fn(n);",
+          "    } catch (error) {",
+          "      last = error;",
+          "    }",
+          "  }",
+          "  throw last;",
+          "}",
+          "",
+        ].join("\n"),
+        "test/zero-attempts.mjs": reproTest("retry", [
+          'await assert.rejects(retry(async () => "done", { attempts: 0 }), RangeError);',
+        ]),
+      },
+      message: "Refuse an attempt limit below 1",
+    });
+    await advanceThroughGate(id);
+    expectAt(id, "reviewing");
+    await review(id, "approve", []);
+    expectAt(id, "pr");
+    await call("pr.set", {
+      id,
+      number: 64,
+      url: "https://github.com/alexb/aletha/pull/64",
+      state: "open",
+      ci: "passing",
+      comments: 0,
+    });
+  }
+
+  // Merged.
+  {
+    const id = await fixTask(
+      "storefront",
+      "Cart total is NaN for a line without a quantity",
+      "Lines added from the wishlist have no quantity, and the cart then shows NaN as its total.",
+    );
+    await reproduceAndFix(id, {
+      goal: "total counts a cart line without a quantity once instead of returning NaN.",
+      scope: ["src/cart.js", "test/missing-quantity.mjs"],
+      repro: "node test/missing-quantity.mjs",
+      claim: "a line without a quantity counts once",
+      files: {
+        "src/cart.js": [
+          "export function total(lines) {",
+          "  return lines.reduce((sum, line) => sum + line.price * (line.quantity ?? 1), 0);",
+          "}",
+          "",
+        ].join("\n"),
+        "test/missing-quantity.mjs": reproTest("total", [
+          "assert.equal(total([{ price: 250 }]), 250);",
+        ]),
+      },
+      message: "Count a line without a quantity once",
+    });
+    await advanceThroughGate(id);
+    expectAt(id, "reviewing");
+    await review(id, "approve", []);
+    await merge(id, 418, "storefront");
+    retimes.set(id, { endHoursAgo: 20, spanHours: 2 });
+  }
+
+  // ---------------------------------------------------------------------------------------------
   // Refine
   // ---------------------------------------------------------------------------------------------
 
@@ -966,7 +1191,7 @@ async function seedTasks() {
       await advanceIntoRunningE2e(bumpTasks[3].id);
       expectAt(bumpTasks[3].id, "validating");
     }
-    // Ready to merge, and merged.
+    // Mergeable, and merged.
     for (const bump of bumpTasks.slice(4)) {
       await startBump(bump);
       await advanceThroughGate(bump.id);

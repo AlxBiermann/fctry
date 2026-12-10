@@ -79,6 +79,8 @@ export interface TaskFilter {
   stage?: string;
   status?: TaskStatus | readonly TaskStatus[];
   parentTaskId?: string;
+  /** At most this many tasks: the newest ones, still listed oldest first. */
+  limit?: number;
 }
 
 /** A task row to insert: the store sets `created_at` and `updated_at`. */
@@ -111,6 +113,10 @@ export interface EventRepo {
   since(id: number, limit?: number): FactoryEvent[];
   /** A task's events with an id above `sinceId` (default 0), oldest first. */
   listByTask(taskId: string, sinceId?: number): FactoryEvent[];
+  /** At most `limit` of a task's events with an id below `before` (all without it), newest first. */
+  pageByTask(taskId: string, limit: number, before?: number): FactoryEvent[];
+  /** How many events a task has. */
+  countByTask(taskId: string): number;
   list(filter?: EventFilter): FactoryEvent[];
   /** The highest event id; 0 when there is none. */
   latestId(): number;
@@ -170,9 +176,12 @@ export interface FeedbackRepo {
 }
 
 export interface DecisionRepo {
-  insert(decision: Omit<Decision, "id" | "createdAt">): Decision;
+  get(id: string): Decision | null;
+  /** `answeredAt` is the creation time when `answer` is given, else null (an open question). */
+  insert(decision: Omit<Decision, "id" | "createdAt" | "answeredAt">): Decision;
   /** Newest first. */
   listByTask(taskId: string): Decision[];
+  answer(id: string, answer: string): Decision;
 }
 
 export interface CorrectionRepo {
@@ -194,8 +203,8 @@ export interface ErrorRepo {
 /**
  * Rows of `plugins`. Approval and enable order live in `meta` (see `pluginApprovedShaKey`,
  * `pluginEnabledSeqKey` and `PLUGIN_ENABLE_COUNTER_KEY` in `@fctry/core`):
- * `plugin:<id>:approved-sha` holds a JSON map `{file: sha256}` of `APPROVAL_FILES` taken at
- * approval (a differing hash resets `approved`); `plugin:<id>:enabled-seq` holds the value of the
+ * `plugin:<id>:approved-sha` holds `{"files": {path: sha256}}` of every file of the plugin the
+ * approval covers, taken at approval (any difference resets `approved`); `plugin:<id>:enabled-seq` holds the value of the
  * monotonic counter `counter:plugin-enable` taken when the plugin was enabled, which orders
  * patch application.
  */

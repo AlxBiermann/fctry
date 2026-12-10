@@ -7,6 +7,7 @@ import type { Engine } from "../../types.ts";
 import { ACTION_FAILED_OPEN, runHerdrAction } from "../herdr/actions.ts";
 import { isDirectory, lastLines } from "./files.ts";
 import { killGroup } from "./host.ts";
+import { hostOf } from "./index.ts";
 
 /** How many output lines an action result keeps. */
 const ACTION_LINES = 40;
@@ -165,7 +166,8 @@ export interface ActionInput {
 
 /**
  * `plugin.action`: renders the action's command for the task, runs it in the daemon or through
- * herdr, stores the result as a `task.note`, and reports the pull request state on success.
+ * herdr, stores the result as a `task.note`, and reports the pull request state on success. The
+ * action is the one of the approved, loaded manifest.
  */
 export async function runAction(
   engine: Engine,
@@ -180,9 +182,15 @@ export async function runAction(
   if (record.id !== CORE_PLUGIN_ID && !(record.enabled && record.state === "enabled")) {
     throw new FctryError("conflict", `Plugin ${record.id} is not enabled. Enable it first.`);
   }
-  const manifest = await readManifest(
-    record.id === CORE_PLUGIN_ID ? engine.corePluginDir : record.path,
-  );
+  // A plugin's actions come from the manifest it was approved and loaded with, never from a
+  // manifest changed on disk since.
+  const manifest =
+    record.id === CORE_PLUGIN_ID
+      ? await readManifest(engine.corePluginDir)
+      : hostOf(engine).loadedManifest(record.id);
+  if (manifest === null) {
+    throw new FctryError("conflict", `Plugin ${record.id} is not enabled. Enable it first.`);
+  }
   const action = manifest.actions?.find((candidate) => candidate.id === input.action);
   if (action === undefined) {
     throw new FctryError("not_found", `Plugin ${record.id} has no action ${input.action}`);

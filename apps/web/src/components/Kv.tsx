@@ -9,13 +9,23 @@ export interface KvItem {
   machine?: boolean;
 }
 
-/** Key and value lines, e.g. the fact rail of a detail page. */
+/**
+ * A label in sentence case: the first letter of an all-lowercase first word is raised
+ * (`project` → `Project`); a word that already holds a capital (`PR`, `CI steps`) stays as it is.
+ */
+export function sentenceCase(label: string): string {
+  const first = label.split(" ", 1)[0] ?? "";
+  if (first !== first.toLowerCase()) return label;
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Key and value lines, e.g. the fact rail of a detail page. Keys show in sentence case. */
 export function Kv({ items }: { items: readonly KvItem[] }) {
   return (
     <dl className={styles.kv}>
       {items.map((item) => (
         <div key={item.key} className={styles.row}>
-          <dt className={styles.key}>{item.key}</dt>
+          <dt className={styles.key}>{sentenceCase(item.key)}</dt>
           <dd
             className={cx(
               styles.value,

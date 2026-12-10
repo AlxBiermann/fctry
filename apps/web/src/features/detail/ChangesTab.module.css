@@ -139,3 +139,10 @@
     max-height: none;
   }
 }
+
+/* Where a diff will be, as tall as it will roughly be, so nothing moves when it arrives. */
+.loading {
+  box-sizing: border-box;
+  padding: 1rem;
+  color: var(--machine-text);
+}

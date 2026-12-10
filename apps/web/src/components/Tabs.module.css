@@ -5,7 +5,30 @@
 /* The rule sits on the outer bar; the scrolling list reaches 5px past it on every side so the
    focus ring (3px at a 2px offset) of a tab is not clipped by the scroll container. */
 .bar {
+  position: relative;
   border-bottom: 1px solid var(--line);
+}
+
+/* More tabs lie past an edge of the scrolling list: that edge fades into the page. */
+.bar[data-more-before]::before,
+.bar[data-more-after]::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 2.5rem;
+  pointer-events: none;
+  content: "";
+}
+
+.bar[data-more-before]::before {
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--bg));
+}
+
+.bar[data-more-after]::after {
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--bg));
 }
 
 .list {
@@ -37,6 +60,21 @@
   border-bottom-color: var(--text);
   color: var(--text);
   font-weight: 700;
+}
+
+/* The label reserves the width of its bold self, so the tabs after it do not move on selection. */
+.label {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.label::after {
+  height: 0;
+  overflow: hidden;
+  font-weight: 700;
+  visibility: hidden;
+  content: attr(data-label);
+  content: attr(data-label) / "";
 }
 
 .panel {

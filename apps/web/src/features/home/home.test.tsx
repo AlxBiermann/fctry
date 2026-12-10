@@ -3,7 +3,11 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_NOW } from "../cards/fixtures.ts";
 import type { OnCardAction } from "../cards/index.ts";
-import { DASHBOARD_FIXTURE, EMPTY_DASHBOARD_FIXTURE } from "./fixtures.ts";
+import {
+  DASHBOARD_FIXTURE,
+  EMPTY_DASHBOARD_FIXTURE,
+  NO_TASK_DASHBOARD_FIXTURE,
+} from "./fixtures.ts";
 import { HomeView } from "./HomeView.tsx";
 
 afterEach(cleanup);
@@ -33,10 +37,48 @@ describe("HomeView", () => {
     expect(
       screen.getByText("Paused 2 h ago: The column layout is done; the Merged rows are next."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Continue task B-18 Board columns scroll on small screens",
+      }),
+    );
     expect(onAction).toHaveBeenCalledWith("B-18", { type: "continue" });
-    const open = screen.getAllByRole("link", { name: "Open" }).map((a) => a.getAttribute("href"));
-    expect(open).toEqual(["/build/B-14", "/build/B-19", "/refine/F-2", "/maintain/M-4"]);
+    const open = screen.getAllByRole("link", { name: /^Open [A-Z]-/ });
+    expect(open.map((a) => a.getAttribute("href"))).toEqual([
+      "/build/B-14",
+      "/build/B-19",
+      "/refine/F-2",
+      "/maintain/M-4",
+    ]);
+  });
+
+  it("names each Open link by its task id and title", () => {
+    render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
+    const link = screen.getByRole("link", {
+      name: "Open B-14 Retry on timeout for the herdr poll",
+    });
+    expect(link.getAttribute("href")).toBe("/build/B-14");
+    expect(screen.queryByRole("link", { name: "Open" })).toBeNull();
+  });
+
+  it("announces rows that arrive while the page is open, politely", () => {
+    const first = { ...DASHBOARD_FIXTURE, needsYou: DASHBOARD_FIXTURE.needsYou.slice(0, 2) };
+    const { rerender } = render(<HomeView dashboard={first} now={FIXTURE_NOW} />);
+    const region = screen.getByRole("status");
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    // The rows present on load are read with the page, not announced.
+    expect(region.textContent).toBe("");
+    rerender(
+      <HomeView
+        dashboard={{ ...first, needsYou: DASHBOARD_FIXTURE.needsYou.slice(0, 3) }}
+        now={FIXTURE_NOW}
+      />,
+    );
+    expect(region.textContent).toBe(
+      "B-14 Retry on timeout for the herdr poll needs you: Review still requests changes after 2 fix rounds",
+    );
+    rerender(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
+    expect(region.textContent).toBe("2 more tasks need you: B-19, M-4.");
   });
 
   it("shows in-flight and waiting counts that filter the area by project", () => {
@@ -45,7 +87,7 @@ describe("HomeView", () => {
     expect(cell?.getAttribute("href")).toBe("/build?project=aletha");
   });
 
-  it("shows the last days and leaves unmeasured figures empty", () => {
+  it("shows the last days and says not measured for figures without a value", () => {
     render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
     expect(screen.getByRole("link", { name: "26 h median lead time" }).getAttribute("href")).toBe(
       "/stats",
@@ -53,18 +95,62 @@ describe("HomeView", () => {
     expect(screen.getByRole("link", { name: "60% first-pass review" })).toBeTruthy();
     cleanup();
     render(<HomeView dashboard={EMPTY_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
-    const unmeasured = screen.getAllByTitle("not measured");
-    expect(unmeasured).toHaveLength(2);
-    for (const node of unmeasured) expect(node.textContent).toBe("not measured");
+    expect(screen.getAllByText("not measured")).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "not measured median lead time" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "0 stopped" })).toBeTruthy();
   });
 
   it("says nothing needs you, and hides open errors, when empty", () => {
     render(<HomeView dashboard={EMPTY_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Open errors" })).toBeNull();
-    expect(
-      screen.getByText('No project yet. Add one with "fctry project add <path>".'),
-    ).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "In flight" })).toBeNull();
+  });
+
+  it("lists the first steps with their pages on an empty installation", () => {
+    render(<HomeView dashboard={EMPTY_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
+    const steps = within(screen.getByRole("region", { name: "Get started" })).getAllByRole(
+      "listitem",
+    );
+    expect(steps.map((step) => step.querySelector("p")?.textContent)).toEqual([
+      "Add a project",
+      "Add a gate file",
+      "Connect an agent",
+      "Create a task",
+    ]);
+    expect(steps.map((step) => within(step).getByRole("link").getAttribute("href"))).toEqual([
+      "/projects",
+      "/projects",
+      "/settings",
+      "/build",
+    ]);
+  });
+
+  it("marks the project step done once a project exists, and hides the steps once a task does", () => {
+    render(<HomeView dashboard={NO_TASK_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
+    const [first] = within(screen.getByRole("region", { name: "Get started" })).getAllByRole(
+      "listitem",
+    );
+    if (first === undefined) throw new Error("no step");
+    expect(first.textContent).toContain("Done.");
+    expect(within(first).queryByRole("link")).toBeNull();
+    expect(screen.getByRole("heading", { name: "In flight" })).toBeTruthy();
+    cleanup();
+    render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
+    expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
+  });
+
+  it("truncates a long project name in the in-flight table, keeping it as the tooltip", () => {
+    const long = "p".repeat(160);
+    const row = NO_TASK_DASHBOARD_FIXTURE.inFlight[0];
+    if (row === undefined) throw new Error("no row");
+    render(
+      <HomeView
+        dashboard={{ ...DASHBOARD_FIXTURE, inFlight: [{ ...row, projectName: long }] }}
+        now={FIXTURE_NOW}
+      />,
+    );
+    expect(screen.getByText(long).getAttribute("title")).toBe(long);
   });
 
   it("links open errors to Corrections", () => {

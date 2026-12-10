@@ -80,8 +80,9 @@ export function diffLines(diff: string): string[] {
 }
 
 /**
- * The lines of a unified diff, for a machine panel: added lines in `--go`, removed in `--hold`,
- * each with its old and new line number in a gutter drawn from `data-o` and `data-n`. Over 2000
+ * The lines of a unified diff, for a machine panel: code in the machine text colour, an added
+ * line on `--diff-add` with its `+` in `--go`, a removed one on `--diff-del` with its `-` in
+ * `--hold`, each with its old and new line number in a gutter drawn from `data-o` and `data-n`. Over 2000
  * shown lines it shows the first 2000 and `Show whole diff`.
  */
 export function DiffView({ path, diff }: DiffViewProps) {
@@ -101,9 +102,17 @@ export function DiffView({ path, diff }: DiffViewProps) {
               data-o={row.old}
               data-n={row.new}
             >
-              {row.kind === "add" ? <span className="visually-hidden">added: </span> : null}
-              {row.kind === "del" ? <span className="visually-hidden">removed: </span> : null}
-              {row.text}
+              {row.kind === "add" || row.kind === "del" ? (
+                <>
+                  <span className="visually-hidden">
+                    {row.kind === "add" ? "added: " : "removed: "}
+                  </span>
+                  <span className={styles.sign}>{row.text.slice(0, 1)}</span>
+                  {row.text.slice(1)}
+                </>
+              ) : (
+                row.text
+              )}
             </span>
           ))}
         </code>

@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -98,7 +101,16 @@
             <code>fctry mcp</code> serves the tools of the core registry and forwards every call to
             the daemon. <code>fctry mcp config</code> prints the config snippet for each.
             <code>fctry setup</code> adds the HTTP server to the harnesses it knows; see
-            <a href="cli.html#setup">Agent setup</a>.
+            <a href="cli.html#setup">Agent setup</a>. <code>fctry doctor</code> checks that each
+            harness has it at the daemon's current port.
+          </p>
+          <p>
+            On <code>initialize</code> the server sends instructions that tell an agent how to
+            begin: read the start skill <code>skill://core/start/SKILL.md</code> (as a resource,
+            with <code>skill_read</code> or as the prompt <code>start</code>) and follow it; every
+            work step on a task begins with <code>task_start</code>, paused work resumes with
+            <code>task_continue</code>; a failed call answers
+            <code>&lt;code&gt;: &lt;message&gt;</code> with one reason per line.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry mcp config
 <span class="out">HTTP (the daemon must be running):</span>
@@ -148,7 +160,11 @@
             stdio. The tool name is the command name with <code>_</code> in place of the dot:
             <code>task.start</code> is the tool <code>task_start</code>. The description and the
             input schema are the command's own, so a tool and its CLI command take the same input
-            and report the same errors, as <code>&lt;code&gt;: &lt;message&gt;</code>.
+            and report the same errors, as <code>&lt;code&gt;: &lt;message&gt;</code>. Every
+            parameter carries a one-sentence description (what it is, where its value comes from,
+            its format), the same text the CLI shows as option help, and a command named in a
+            description appears under its tool name. A command that only a human may call is never a
+            tool.
           </p>
           <p>
             Every tool call runs as the actor <code>agent</code>, over HTTP and over stdio alike.
@@ -167,14 +183,14 @@
                   <td>project</td>
                   <td data-label="Tools">
                     <code>project_list</code> <code>project_add</code> <code>project_get</code>
-                    <code>project_remove</code>
                   </td>
                 </tr>
                 <tr>
                   <td>task</td>
                   <td data-label="Tools">
                     <code>task_create</code> <code>task_import</code> <code>task_list</code>
-                    <code>task_get</code> <code>task_start</code> <code>task_advance</code>
+                    <code>task_get</code> <code>task_events</code> <code>task_start</code>
+                    <code>task_advance</code>
                     <code>task_pause</code> <code>task_continue</code> <code>task_wait</code>
                     <code>task_update</code> <code>task_note</code>
                   </td>
@@ -183,7 +199,7 @@
                   <td>spec</td>
                   <td data-label="Tools">
                     <code>spec_get</code> <code>spec_set</code> <code>spec_freeze</code>
-                    <code>decision_add</code> <code>decision_list</code>
+                    <code>decision_add</code> <code>decision_ask</code> <code>decision_list</code>
                   </td>
                 </tr>
                 <tr>
@@ -206,7 +222,8 @@
                     <code>plugin_list</code> <code>plugin_get</code> <code>plugin_add</code>
                     <code>plugin_scaffold</code> <code>plugin_validate</code>
                     <code>plugin_enable</code> <code>plugin_disable</code>
-                    <code>plugin_reload</code> <code>plugin_remove</code> <code>plugin_action</code>
+                    <code>plugin_reload</code> <code>plugin_remove</code>
+                    <code>plugin_settings</code>
                   </td>
                 </tr>
                 <tr>
@@ -259,6 +276,13 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>project.remove</code></td>
+                  <td data-label="What it does">
+                    Remove a project and its tasks from fctry. Refused while it has active, paused
+                    or escalated tasks. The repository is never touched.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>task.resolve</code></td>
                   <td data-label="What it does">
                     Resolve a task that needs a human: retry sends it back to its agent stage,
@@ -270,6 +294,17 @@
                   <td data-label="What it does">
                     Cancel a task. Its worktree is removed when clean; the branch stays.
                   </td>
+                </tr>
+                <tr>
+                  <td><code>task.reopen</code></td>
+                  <td data-label="What it does">
+                    Reopen a cancelled task: it is active again in the first stage of its process,
+                    its rounds counted from zero.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>decision.answer</code></td>
+                  <td data-label="What it does">Answer an open question of a task.</td>
                 </tr>
                 <tr>
                   <td><code>gate.config</code></td>
@@ -300,6 +335,33 @@
                   <td data-label="What it does">
                     Approve a plugin that runs code in the daemon or changes a process, and enable
                     it.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>plugin.action</code></td>
+                  <td data-label="What it does">
+                    Run a plugin action on a task. Actions run only for a human caller.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>plugin.file</code></td>
+                  <td data-label="What it does">
+                    Show one file of a plugin as text, to read it before approving the plugin. Long
+                    files are cut.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>plugin.configure</code></td>
+                  <td data-label="What it does">
+                    Change declared settings of a plugin. Each value is checked against the
+                    manifest; null resets a setting to its default.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>plugin.run</code></td>
+                  <td data-label="What it does">
+                    Run a scheduled job of a loaded plugin now, or wait for the run in flight, and
+                    show its state.
                   </td>
                 </tr>
                 <tr>
@@ -351,9 +413,15 @@
                 <tr>
                   <td><code>settings.set</code></td>
                   <td data-label="What it does">
-                    Change the port, the herdr toggle, the launchers or the settings of new projects
-                    in
-                    <code>config.json</code>.
+                    Change the port, the herdr toggle, the launchers, the agents or the settings of
+                    new projects in <code>config.json</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>settings.agents</code></td>
+                  <td data-label="What it does">
+                    List the processes with the harness of each role and the model hints of each
+                    stage, for all projects or for one project.
                   </td>
                 </tr>
               </tbody>
@@ -362,9 +430,11 @@
           <p>
             Some commands run only for a human caller, the actors <code>ui</code> and
             <code>cli</code>; any other actor gets <code>forbidden_actor</code>:
-            <code>task.resolve</code>, <code>review.select</code>, <code>plugin.approve</code> and
-            <code>plugin.action</code>. <code>plugin_action</code> is listed as a tool, but an agent
-            that calls it gets <code>forbidden_actor</code>.
+            <code>project.update</code>, <code>project.remove</code>, <code>task.resolve</code>,
+            <code>task.reopen</code>, <code>decision.answer</code>, <code>review.select</code>,
+            <code>plugin.approve</code>, <code>plugin.action</code>, <code>plugin.file</code>,
+            <code>plugin.configure</code>, <code>plugin.run</code> and <code>settings.set</code>.
+            None of them is offered as a tool.
           </p>
           <p>A few steps inside agent tools also need a human:</p>
           <ul class="rests">
@@ -530,10 +600,12 @@
                   </td>
                 </tr>
                 <tr>
-                  <td><code>author-plugin</code></td>
+                  <td><code>create-plugin</code></td>
                   <td data-label="Kind">helper</td>
                   <td data-label="Purpose">
-                    Write or change a fctry plugin and validate it. The plugins skill reads it.
+                    Create or change a fctry plugin and validate it, following the plugin guide
+                    beside it, <code>skill://core/create-plugin/guide.md</code>. The plugins skill
+                    reads it. See <a href="create-plugin.html">Create your own plugin</a>.
                   </td>
                 </tr>
               </tbody>

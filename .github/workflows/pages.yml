@@ -1,5 +1,6 @@
 # Deploys the website in docs/site/ to GitHub Pages. Pages must be on with the source "GitHub
-# Actions". The site is static: no build step, the folder is the artifact.
+# Actions". The site is static: no build step, the folder is the artifact, plus the plugin guide
+# of the core plugin copied in as create-plugin.md (its one source stays in plugins/core).
 name: pages
 
 on:
@@ -7,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "docs/site/**"
+      - "plugins/core/skills/create-plugin/guide.md"
       - ".github/workflows/pages.yml"
   # After Pages is turned on, or to deploy main again: `gh workflow run pages --ref main`.
   workflow_dispatch:
@@ -36,8 +38,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: docs/site
+          sparse-checkout: |
+            docs/site
+            plugins/core/skills/create-plugin
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      # The guide for agents, served as Markdown at <site>/create-plugin.md.
+      - run: cp plugins/core/skills/create-plugin/guide.md docs/site/create-plugin.md
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: docs/site

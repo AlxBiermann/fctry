@@ -60,16 +60,19 @@
   padding-inline: 0 1.5ch;
 }
 
+/* Add and remove live in the ground and the sign; the code keeps the machine text colour. */
 .line[data-k="add"] {
   --ground: var(--diff-add);
-
-  color: var(--go);
+  --sign: var(--go);
 }
 
 .line[data-k="del"] {
   --ground: var(--diff-del);
+  --sign: var(--hold);
+}
 
-  color: var(--hold);
+.sign {
+  color: var(--sign);
 }
 
 .line[data-k="hunk"] {

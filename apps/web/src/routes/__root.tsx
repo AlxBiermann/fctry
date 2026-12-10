@@ -9,10 +9,13 @@ import {
 } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { projectIdSchema } from "@fctry/core";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavigateProvider } from "../features/cards/index.ts";
+import { Palette } from "../features/palette/Palette.tsx";
 import { PluginsProvider, useEnabledPlugins, usePluginUi } from "../features/plugin-ui/index.ts";
+import { Notifier } from "../features/notify/index.ts";
 import { followEvents } from "../lib/events.ts";
+import { storeProject, useRememberedProject } from "../lib/project.ts";
 import { pluginViewLinks } from "../lib/renderers.ts";
 import { RpcError, rpcQuery } from "../lib/rpc.ts";
 import { RAIL_HEAD_SCRIPT, Shell, Sidebar, THEME_HEAD_SCRIPT } from "../shell/index.ts";
@@ -102,12 +105,26 @@ function App() {
   const dashboard = useQuery(rpcQuery("dashboard.get", project === undefined ? {} : { project }));
   const plugins = useEnabledPlugins();
   usePluginUi(plugins.plugins);
+  const known = useMemo(() => projects.data?.map((entry) => entry.id), [projects.data]);
+  const restore = useCallback(
+    (stored: string) => {
+      void navigate({ to: ".", search: (prev) => ({ ...prev, project: stored }), replace: true });
+    },
+    [navigate],
+  );
+  useRememberedProject(project, known, restore);
+  const views = pluginViewLinks(plugins.plugins, project);
   return (
     <NavigateProvider
       navigate={(href) => {
         void router.navigate({ href });
       }}
     >
+      <Notifier
+        open={(href) => {
+          void router.navigate({ href });
+        }}
+      />
       <PluginsProvider value={plugins}>
         <Shell
           sidebar={
@@ -115,17 +132,26 @@ function App() {
               projects={projects.data ?? []}
               project={project ?? null}
               onProjectChange={(value) => {
+                storeProject(value);
                 void navigate({
                   to: ".",
                   search: (prev) => ({ ...prev, project: value ?? undefined }),
                 });
               }}
               {...(dashboard.data === undefined ? {} : { counts: dashboard.data.areaCounts })}
-              pluginViews={pluginViewLinks(plugins.plugins, project)}
+              pluginViews={views}
             />
           }
         >
           <Outlet />
+          <Palette
+            project={project ?? null}
+            projects={projects.data ?? []}
+            pluginViews={views}
+            navigate={(href) => {
+              void router.navigate({ href });
+            }}
+          />
         </Shell>
       </PluginsProvider>
     </NavigateProvider>

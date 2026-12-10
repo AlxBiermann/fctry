@@ -2,8 +2,8 @@ import { formatErrorBody, rpcResponseSchema } from "@fctry/core";
 import { CliError, EXIT } from "./io.ts";
 
 /**
- * `POST <url>/api/rpc/<name>` as actor `cli`. A command error throws exit 1 with
- * `<code>: <message>` and its reasons; an unreachable daemon throws exit 3.
+ * `POST <url>/api/rpc/<name>` as actor `cli`. A command error throws exit 1 (exit 2 for
+ * `invalid_input`) with `<code>: <message>` and its reasons; an unreachable daemon throws exit 3.
  */
 export async function callRpc(url: string, name: string, input: unknown): Promise<unknown> {
   let response: Response;
@@ -29,6 +29,11 @@ export async function callRpc(url: string, name: string, input: unknown): Promis
       `internal: the daemon answered ${name} with an unexpected HTTP ${String(response.status)} response`,
     );
   }
-  if (!parsed.data.ok) throw new CliError(EXIT.command, formatErrorBody(parsed.data.error));
+  if (!parsed.data.ok) {
+    const { error } = parsed.data;
+    // Input the daemon refuses is a usage error, like input the CLI refuses itself.
+    const code = error.code === "invalid_input" ? EXIT.usage : EXIT.command;
+    throw new CliError(code, formatErrorBody(error));
+  }
   return parsed.data.result;
 }

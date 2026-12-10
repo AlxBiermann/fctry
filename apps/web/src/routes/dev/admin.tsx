@@ -3,6 +3,7 @@ import { applyAgentsPatch } from "@fctry/core";
 import type {
   AgentsView,
   Launcher,
+  PluginDetail,
   ProjectSettings,
   ProjectSettingsPatch,
   ProjectSummary,
@@ -135,18 +136,28 @@ function AdminView({ page, stress }: { page: PageId; stress: Stress | undefined 
         />
       );
     case "plugins":
-      return <PluginsPage plugins={stressed(pluginListFixture, stress)} pluginHref={pluginHref} />;
-    case "plugin-approval":
       return (
-        <PluginDetailPage plugin={stressed(dependabotPluginFixture, stress)} onAction={pause} />
+        <PluginsPage
+          plugins={stressed(pluginListFixture, stress)}
+          projects={projectsFixture}
+          onAdd={async ({ path }) => {
+            await pause();
+            if (!path.endsWith("/plugin")) {
+              throw new Error(`invalid_input: path: ${path} has no fctry-plugin.json`);
+            }
+          }}
+          pluginHref={pluginHref}
+        />
       );
+    case "plugin-approval":
+      return <PluginDemo plugin={stressed(dependabotPluginFixture, stress)} onAction={pause} />;
     case "plugin-core":
-      return <PluginDetailPage plugin={stressed(corePluginFixture, stress)} onAction={pause} />;
+      return <PluginDemo plugin={stressed(corePluginFixture, stress)} onAction={pause} />;
     case "plugin-disabled":
-      return <PluginDetailPage plugin={stressed(docsPluginFixture, stress)} onAction={pause} />;
+      return <PluginDemo plugin={stressed(docsPluginFixture, stress)} onAction={pause} />;
     case "plugin-error":
       return (
-        <PluginDetailPage
+        <PluginDemo
           plugin={stressed(brokenPluginFixture, stress)}
           onAction={() =>
             Promise.reject(
@@ -268,6 +279,69 @@ function ProjectsDemo({
         await pause();
         setProjects((rows) => rows.map((row) => (row.id === id ? { ...row, harness } : row)));
       }}
+      onUpdate={async (id, patch) => {
+        await pause();
+        setProjects((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
+      }}
+      onRemove={async (id) => {
+        await pause();
+        const row = projects.find((project) => project.id === id);
+        const open =
+          row === undefined
+            ? 0
+            : row.taskCounts.active + row.taskCounts.paused + row.taskCounts.needs_human;
+        if (open > 0) throw new Error(`Project has ${String(open)} open tasks. Cancel them first.`);
+        setProjects((rows) => rows.filter((project) => project.id !== id));
+      }}
+    />
+  );
+}
+
+/** A plugin page whose files, settings and jobs answer from the fixture after a short pause. */
+function PluginDemo({ plugin, onAction }: { plugin: PluginDetail; onAction: () => Promise<void> }) {
+  const [settings, setSettings] = useState(plugin.settings);
+  return (
+    <PluginDetailPage
+      plugin={{ ...plugin, settings }}
+      projects={projectsFixture}
+      onAction={onAction}
+      onRemove={pause}
+      readFile={async (path) => {
+        await pause();
+        if (path.endsWith(".db")) return { path, text: "", truncated: false, binary: true };
+        const lines = Array.from(
+          { length: 80 },
+          (_, index) => `// line ${String(index + 1)} of ${path}`,
+        );
+        return { path, text: lines.join("\n"), truncated: path === "server.mjs", binary: false };
+      }}
+      onConfigure={async (values, project) => {
+        await pause();
+        if (values.intervalMinutes === 7)
+          throw new Error("invalid_input: intervalMinutes: 7 is unlucky");
+        const stored = (key: string) => ({ value: values[key] ?? null, set: values[key] !== null });
+        setSettings((current) =>
+          project === undefined
+            ? {
+                ...current,
+                values: {
+                  ...current.values,
+                  ...Object.fromEntries(Object.keys(values).map((key) => [key, stored(key)])),
+                },
+              }
+            : {
+                ...current,
+                projects: {
+                  ...current.projects,
+                  [project]: {
+                    ...current.projects[project],
+                    ...Object.fromEntries(Object.keys(values).map((key) => [key, stored(key)])),
+                  },
+                },
+              },
+        );
+      }}
+      onRunJob={pause}
     />
   );
 }

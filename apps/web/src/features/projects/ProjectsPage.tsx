@@ -28,6 +28,8 @@ import {
   errorMessage,
   type CopyText,
 } from "../settings/AdminLayout.tsx";
+import { Modal } from "../../lib/Modal.tsx";
+import { pathProblem, withoutPathPrefix } from "../../lib/paths.ts";
 import styles from "./ProjectsPage.module.css";
 
 /** The example gate file shown for a repository without one. */
@@ -56,6 +58,12 @@ export interface AddProjectInput {
   name?: string;
 }
 
+/** What `project.update` may change besides the harness and the settings. */
+export interface ProjectPatch {
+  name?: string;
+  defaultBranch?: string;
+}
+
 export interface ProjectsPageProps {
   projects: readonly ProjectSummary[];
   /** `gate.config` per project id; a missing entry is still loading. */
@@ -66,6 +74,10 @@ export interface ProjectsPageProps {
   onSettingsChange: (project: string, patch: ProjectSettingsPatch) => void | Promise<void>;
   /** Runs `project.update` with a harness. A rejection shows its message. */
   onHarnessChange: (project: string, harness: string) => void | Promise<void>;
+  /** Runs `project.update` with a new name or default branch. A rejection shows its message. */
+  onUpdate: (project: string, patch: ProjectPatch) => void | Promise<void>;
+  /** Runs `project.remove`. A rejection, e.g. for open tasks, shows in the dialog. */
+  onRemove: (project: string) => void | Promise<void>;
   /** The harness and settings a project gets when it is added: `config.projectDefaults`. */
   defaults: ProjectDefaults;
   /** Runs `settings.set` with a `projectDefaults` patch. A rejection shows its message. */
@@ -83,6 +95,8 @@ export function ProjectsPage({
   onAdd,
   onSettingsChange,
   onHarnessChange,
+  onUpdate,
+  onRemove,
   defaults,
   onDefaultsChange,
   copy,
@@ -132,6 +146,8 @@ export function ProjectsPage({
             gateConfigs={gateConfigs}
             onSettingsChange={onSettingsChange}
             onHarnessChange={onHarnessChange}
+            onUpdate={onUpdate}
+            onRemove={onRemove}
             copy={copy}
           />
         )}
@@ -192,8 +208,9 @@ function AddProjectForm({
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = path.trim();
-    if (trimmed === "") {
-      setProblem("Type the path of a git repository.");
+    const found = pathProblem(trimmed, "Type the absolute path of a git repository.");
+    if (found !== null) {
+      setProblem(found);
       return;
     }
     setProblem(undefined);
@@ -206,7 +223,7 @@ function AddProjectForm({
       setPath("");
       setName("");
     } catch (error) {
-      setFailure(errorMessage(error));
+      setFailure(withoutPathPrefix(errorMessage(error)));
     } finally {
       setBusy(false);
     }
@@ -227,7 +244,7 @@ function AddProjectForm({
       <div className={styles.formFields}>
         <Field
           label="Path"
-          hint="The main checkout of a git repository."
+          hint="The absolute path of the main checkout of a git repository."
           {...(problem === undefined ? {} : { error: problem })}
         >
           {(control) => (
@@ -279,12 +296,16 @@ function ProjectList({
   gateConfigs,
   onSettingsChange,
   onHarnessChange,
+  onUpdate,
+  onRemove,
   copy,
 }: {
   projects: readonly ProjectSummary[];
   gateConfigs: ProjectsPageProps["gateConfigs"];
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
   onHarnessChange: ProjectsPageProps["onHarnessChange"];
+  onUpdate: ProjectsPageProps["onUpdate"];
+  onRemove: ProjectsPageProps["onRemove"];
   copy: CopyText | undefined;
 }) {
   return (
@@ -303,6 +324,8 @@ function ProjectList({
             gate={gateConfigs[project.id]}
             onSettingsChange={onSettingsChange}
             onHarnessChange={onHarnessChange}
+            onUpdate={onUpdate}
+            onRemove={onRemove}
             copy={copy}
           />
         ))}
@@ -317,12 +340,16 @@ function ProjectRow({
   gate,
   onSettingsChange,
   onHarnessChange,
+  onUpdate,
+  onRemove,
   copy,
 }: {
   project: ProjectSummary;
   gate: GateConfigView | undefined;
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
   onHarnessChange: ProjectsPageProps["onHarnessChange"];
+  onUpdate: ProjectsPageProps["onUpdate"];
+  onRemove: ProjectsPageProps["onRemove"];
   copy: CopyText | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -364,6 +391,12 @@ function ProjectRow({
         {open ? (
           <div className={styles.project}>
             <div className={styles.settings}>
+              <h4 className={styles.subhead}>Name and branch</h4>
+              <ProjectFacts
+                key={`${project.name}\n${project.defaultBranch}`}
+                project={project}
+                onSave={(patch) => onUpdate(project.id, patch)}
+              />
               <h4 className={styles.subhead}>Settings</h4>
               <p className="t-meta">
                 The harness and the two launch settings take effect while herdr is enabled.
@@ -385,10 +418,154 @@ function ProjectRow({
               <h4 className={styles.subhead}>Gate checks</h4>
               <GateChecks gate={gate} repoPath={project.repoPath} copy={copy} />
             </div>
+            <RemoveProject project={project} onRemove={() => onRemove(project.id)} />
           </div>
         ) : null}
       </div>
     </li>
+  );
+}
+
+/**
+ * A project's name and default branch, saved with one button. Key it by the saved values: the
+ * draft then starts again from the server's whenever they change.
+ */
+function ProjectFacts({
+  project,
+  onSave,
+}: {
+  project: ProjectSummary;
+  onSave: (patch: ProjectPatch) => void | Promise<void>;
+}) {
+  const [name, setName] = useState(project.name);
+  const [branch, setBranch] = useState(project.defaultBranch);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const patch: ProjectPatch = {};
+  if (name.trim() !== project.name) patch.name = name.trim();
+  if (branch.trim() !== project.defaultBranch) patch.defaultBranch = branch.trim();
+  const blank = name.trim() === "" || branch.trim() === "";
+
+  function save(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setFailure(null);
+    Promise.resolve(onSave(patch))
+      .catch((reason: unknown) => {
+        setFailure(errorMessage(reason));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }
+
+  return (
+    <form className={styles.facts} noValidate onSubmit={save}>
+      <Field label="Name">
+        {(control) => (
+          <Input
+            {...control}
+            autoComplete="off"
+            value={name}
+            onChange={(event) => {
+              setName(event.currentTarget.value);
+            }}
+          />
+        )}
+      </Field>
+      <Field label="Default branch" hint="Task branches start from it and pull requests target it.">
+        {(control) => (
+          <Input
+            {...control}
+            machine
+            spellCheck={false}
+            autoComplete="off"
+            value={branch}
+            onChange={(event) => {
+              setBranch(event.currentTarget.value);
+            }}
+          />
+        )}
+      </Field>
+      <TextButton type="submit" disabled={busy || blank || Object.keys(patch).length === 0}>
+        Save name and branch
+      </TextButton>
+      <ActionError message={failure} />
+    </form>
+  );
+}
+
+/** `Remove project` and its confirmation, which says what goes and that the repository stays. */
+function RemoveProject({
+  project,
+  onRemove,
+}: {
+  project: ProjectSummary;
+  onRemove: () => void | Promise<void>;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // fctry refuses to remove a project with tasks that are not finished or cancelled.
+  const { active, needs_human: stopped, paused } = project.taskCounts;
+  const open = active + stopped + paused;
+
+  function remove() {
+    setBusy(true);
+    setFailure(null);
+    Promise.resolve(onRemove())
+      .then(() => {
+        setConfirming(false);
+      })
+      .catch((reason: unknown) => {
+        setFailure(errorMessage(reason));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }
+
+  return (
+    <div className={styles.remove}>
+      <TextButton
+        aria-label={`Remove project ${project.name}`}
+        onClick={() => {
+          setFailure(null);
+          setConfirming(true);
+        }}
+      >
+        Remove project
+      </TextButton>
+      {open === 0 ? null : (
+        <p className="t-meta">
+          {open === 1 ? "1 task is" : `${String(open)} tasks are`} still open. Cancel or finish
+          {open === 1 ? " it" : " them"} first; fctry refuses to remove a project with open tasks.
+        </p>
+      )}
+      {confirming ? (
+        <Modal
+          title={`Remove ${project.name}?`}
+          sentence={
+            <>
+              fctry forgets the project and deletes its tasks, with their history, from its own
+              database. The repository at <span className="mono">{project.repoPath}</span>, its
+              branches and worktrees are not touched.
+            </>
+          }
+          onSubmit={remove}
+          onClose={() => {
+            setConfirming(false);
+          }}
+          buttons={
+            <Button type="submit" disabled={busy}>
+              Remove project
+            </Button>
+          }
+        >
+          <ActionError message={failure} />
+        </Modal>
+      ) : null}
+    </div>
   );
 }
 

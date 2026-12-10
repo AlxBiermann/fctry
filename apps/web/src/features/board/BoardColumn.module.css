@@ -6,25 +6,6 @@
   scroll-snap-align: start;
 }
 
-.header {
-  display: flex;
-  gap: 0.5rem;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 0.4rem;
-  border-bottom: 2px solid var(--text);
-  font-size: var(--fs-card);
-  font-weight: 700;
-}
-
-.header > span:first-child {
-  min-width: 0;
-}
-
-.count {
-  font-variant-numeric: tabular-nums;
-}
-
 .list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

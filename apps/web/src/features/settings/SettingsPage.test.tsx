@@ -1,4 +1,4 @@
-import { settingsViewSchema } from "@fctry/core";
+import { settingsViewSchema, type Launcher, type SettingsView } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { noHerdrSettingsFixture, settingsFixture } from "./fixtures.ts";
@@ -11,6 +11,10 @@ import {
 } from "./SettingsPage.tsx";
 
 afterEach(cleanup);
+
+function withLaunchers(settings: SettingsView, launchers: Launcher[]): SettingsView {
+  return { ...settings, config: { ...settings.config, launchers } };
+}
 
 function renderSettings(
   settings = settingsFixture,
@@ -127,20 +131,24 @@ describe("SettingsPage", () => {
 
   it("saves edited launchers and refuses invalid ones", async () => {
     const onLaunchersChange = vi.fn();
-    render(
+    const page = (settings: SettingsView) => (
       <SettingsPage
-        settings={noHerdrSettingsFixture}
+        settings={settings}
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={onLaunchersChange}
-      />,
+      />
     );
+    const { rerender } = render(page(noHerdrSettingsFixture));
     fireEvent.click(screen.getByRole("button", { name: "Remove launcher Review" }));
     fireEvent.click(screen.getByRole("button", { name: "Save launchers" }));
-    expect(onLaunchersChange).toHaveBeenCalledWith([
+    const saved = [
       { id: "start", title: "Start", prompt: "/fctry:start {task.id}" },
       { id: "continue", title: "Continue", prompt: "/fctry:continue {task.id}" },
-    ]);
+    ];
+    expect(onLaunchersChange).toHaveBeenCalledWith(saved);
+    // The saved launchers come back from the daemon.
+    rerender(page(withLaunchers(noHerdrSettingsFixture, saved)));
 
     await waitFor(() => {
       expect(screen.getByText("Launchers saved.")).toBeTruthy();
@@ -150,6 +158,32 @@ describe("SettingsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save launchers" }));
     expect(onLaunchersChange).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("alert").textContent).toContain("Launcher 3, id:");
+  });
+});
+
+describe("LaunchersEditor", () => {
+  it("follows launchers changed elsewhere while not edited, and keeps an edited draft", () => {
+    const page = (settings: SettingsView) => (
+      <SettingsPage
+        settings={settings}
+        onHerdrChange={() => undefined}
+        onHerdrClientChange={() => undefined}
+        onLaunchersChange={() => undefined}
+      />
+    );
+    const start = (title: string) => ({ id: "start", title, prompt: "/fctry:start {task.id}" });
+    const { rerender } = render(page(withLaunchers(noHerdrSettingsFixture, [start("Start")])));
+    const title = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Title" });
+    rerender(page(withLaunchers(noHerdrSettingsFixture, [start("Start CLI")])));
+    expect(title().value).toBe("Start CLI");
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save launchers" }).disabled).toBe(
+      true,
+    );
+
+    fireEvent.change(title(), { target: { value: "Mine" } });
+    rerender(page(withLaunchers(noHerdrSettingsFixture, [start("Theirs")])));
+    expect(title().value).toBe("Mine");
+    expect(screen.getByText("Unsaved changes.")).toBeTruthy();
   });
 });
 

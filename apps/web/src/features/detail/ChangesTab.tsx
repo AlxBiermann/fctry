@@ -76,8 +76,8 @@ function FileDiff({ taskId, path, version, access, estimate }: FileDiffProps) {
     );
   }
   return (
-    <div style={{ height: estimate }} aria-busy="true">
-      <span className="visually-hidden">Loading diff.</span>
+    <div className={styles.loading} style={{ height: estimate }} aria-busy="true">
+      Loading diff.
     </div>
   );
 }

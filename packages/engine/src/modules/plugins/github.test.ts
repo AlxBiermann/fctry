@@ -1,12 +1,15 @@
+import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FctryError } from "@fctry/core";
 import type {
   Board,
   ErrorRecord,
   PluginActionResult,
+  PluginDetail,
   PluginSummary,
   PluginValidation,
   Task,
+  TaskSummary,
 } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { improveModule } from "../improve/index.ts";
@@ -153,12 +156,15 @@ interface Synced {
 let f: Fixture;
 let github: FakeGitHub;
 
-const tasks = () => f.call<Task[]>("task.list", { project: "demo" });
+const tasks = () => f.call<TaskSummary[]>("task.list", { project: "demo" });
 const sync = () => f.call<Synced>("github.sync", {}, "agent");
+/** The full task (with the ticket body) of a pull request; `task.list` has summaries only. */
 async function taskOf(number: number): Promise<Task> {
   const found = (await tasks()).find((task) => task.ticket?.externalId === String(number));
   if (found === undefined) throw new Error(`no task for pull request ${String(number)}`);
-  return found;
+  const task = f.engine.store.tasks.get(found.id);
+  if (task === null) throw new Error(`no task ${found.id}`);
+  return task;
 }
 
 beforeEach(async () => {
@@ -442,6 +448,72 @@ describe("the github plugin", () => {
     vi.useRealTimers();
     await vi.waitFor(async () => {
       expect(await tasks()).toHaveLength(1);
+    });
+  });
+
+  it("moves a token and settings kept in plugin_kv before 0.2 into its secret and settings", async () => {
+    f.engine.store.pluginKv.set("github", "token", TOKEN);
+    f.engine.store.pluginKv.set("github", "login", "me");
+    f.engine.store.pluginKv.set("github", "settings", {
+      reviews: false,
+      dependabot: true,
+      intervalMinutes: 30,
+      merge: true,
+      mergeMethod: "rebase",
+    });
+    await f.call("plugin.approve", { id: "github" }, "ui");
+
+    expect(f.engine.store.pluginKv.list("github")).toEqual(["login"]);
+    const file = join(f.home, "secrets", "github.json");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8")).toContain(TOKEN);
+    expect(await f.call("github.status", {}, "agent")).toMatchObject({
+      connected: true,
+      login: "me",
+      settings: { reviews: false, intervalMinutes: 30, merge: true, mergeMethod: "rebase" },
+    });
+    const detail = await f.call<PluginDetail>("plugin.get", { id: "github" });
+    expect(JSON.stringify(detail)).not.toContain(TOKEN);
+    expect(detail.settings.values).toMatchObject({
+      intervalMinutes: { value: 30, set: true },
+      mergeMethod: { value: "rebase", set: true },
+    });
+    expect(detail.jobs).toMatchObject([{ id: "sync", everyMinutes: 30, lastRunAt: null }]);
+
+    // A reload finds nothing left to move and keeps the token.
+    await f.call("plugin.reload", { id: "github" });
+    expect(await f.call("github.status", {}, "agent")).toMatchObject({ connected: true });
+  });
+
+  it("follows its declared settings from the plugin page and runs its sync job on request", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    const jobs = async () => (await f.call<PluginDetail>("plugin.get", { id: "github" })).jobs;
+    // Without a token the sync runs only on request.
+    expect(await jobs()).toMatchObject([{ id: "sync", everyMinutes: 0, nextRunAt: null }]);
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    expect(await jobs()).toMatchObject([{ id: "sync", everyMinutes: 15 }]);
+
+    await f.call(
+      "plugin.configure",
+      { id: "github", values: { intervalMinutes: 5, merge: true } },
+      "ui",
+    );
+    expect(await jobs()).toMatchObject([{ id: "sync", everyMinutes: 5 }]);
+    expect(f.engine.commands.get("github.merge")).not.toBeNull();
+    await expect(
+      f.call("plugin.configure", { id: "github", values: { mergeMethod: "octopus" } }, "ui"),
+    ).rejects.toMatchObject({ code: "invalid_input" });
+
+    github.open = [pull(7, { requested_reviewers: [{ login: "me" }] })];
+    expect(await f.call("plugin.run", { id: "github", job: "sync" }, "ui")).toMatchObject({
+      lastError: null,
+      running: false,
+    });
+    expect(await tasks()).toHaveLength(1);
+    github.readable = false;
+    expect(await f.call("plugin.run", { id: "github", job: "sync" }, "ui")).toMatchObject({
+      lastError:
+        "GitHub sync failed: demo: GitHub answered 404 for /repos/acme/demo/pulls: Not Found",
     });
   });
 });

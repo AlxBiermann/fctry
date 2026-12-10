@@ -14,7 +14,13 @@ import { CliError, EXIT, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
 import { logo } from "./logo.ts";
 import { VERSION } from "./paths.ts";
-import { daemonPort, mcpUrl, writeAgentSkills, writeClaudePlugin } from "./skills.ts";
+import {
+  claudePluginDirs,
+  daemonPort,
+  mcpUrl,
+  writeAgentSkills,
+  writeClaudePlugin,
+} from "./skills.ts";
 import type { ClaudePlugin } from "./skills.ts";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -25,6 +31,8 @@ export interface SetupOptions {
   register: boolean;
   start: boolean;
   yes?: boolean;
+  /** Say what would be written and run, and change nothing. */
+  dryRun?: boolean;
 }
 
 /** What to set up, from the answers or from the flags. */
@@ -32,6 +40,7 @@ interface Choices {
   harnesses: SetupHarness[];
   register: boolean;
   start: boolean;
+  dryRun: boolean;
 }
 
 /** Runs one step and shows it: a spinner in the wizard, a line otherwise. */
@@ -50,7 +59,15 @@ async function guarded(work: () => Promise<StepResult>): Promise<StepResult> {
 async function apply(choices: Choices, env: Env, step: Step): Promise<StepResult[]> {
   const results: StepResult[] = [];
   let plugin: ClaudePlugin | null = null;
-  if (choices.harnesses.includes("claude")) {
+  const { dryRun } = choices;
+  if (choices.harnesses.includes("claude") && dryRun) {
+    const dirs = claudePluginDirs(env);
+    plugin = { ...dirs, skills: [] };
+    results.push({
+      state: "planned",
+      text: `Claude Code: would write the fctry plugin to ${tildePath(dirs.dir, env)}`,
+    });
+  } else if (choices.harnesses.includes("claude")) {
     results.push(
       await step("Writing the Claude Code plugin", () =>
         guarded(async () => {
@@ -65,7 +82,13 @@ async function apply(choices: Choices, env: Env, step: Step): Promise<StepResult
     );
   }
   const readers = choices.harnesses.filter((id) => HARNESSES[id].skills === "agents");
-  if (readers.length > 0) {
+  if (readers.length > 0 && dryRun) {
+    const titles = readers.map((id) => HARNESSES[id].title).join(", ");
+    results.push({
+      state: "planned",
+      text: `Would write the entry skills to ~/.agents/skills for ${titles}`,
+    });
+  } else if (readers.length > 0) {
     results.push(
       await step("Writing the entry skills", () =>
         guarded(async () => {
@@ -84,7 +107,7 @@ async function apply(choices: Choices, env: Env, step: Step): Promise<StepResult
   for (const id of choices.harnesses) {
     const result = choices.register
       ? await step(`${HARNESSES[id].title}: adding the MCP server`, () =>
-          guarded(() => registerMcp(id, url, plugin, env)),
+          guarded(() => registerMcp(id, url, plugin, env, dryRun)),
         )
       : { state: "todo" as const, text: manualMcp(id, url, plugin, env) };
     results.push(result);
@@ -97,6 +120,8 @@ async function apply(choices: Choices, env: Env, step: Step): Promise<StepResult
         Promise.resolve({ state: "done", text: `The daemon runs at ${running.url}` }),
       ),
     );
+  } else if (choices.start && dryRun) {
+    results.push({ state: "planned", text: "Would start the daemon" });
   } else if (choices.start) {
     results.push(
       await step("Starting the daemon", () =>
@@ -178,7 +203,8 @@ async function wizard(io: Io, options: SetupOptions): Promise<StepResult[]> {
     start = answer;
   }
 
-  const results = await apply({ harnesses, register, start }, env, async (title, work) => {
+  const choices = { harnesses, register, start, dryRun: false };
+  const results = await apply(choices, env, async (title, work) => {
     const spinner = prompts.spinner(common);
     spinner.start(title);
     const result = await work();
@@ -199,7 +225,7 @@ async function wizard(io: Io, options: SetupOptions): Promise<StepResult[]> {
   return results;
 }
 
-const MARK = { done: "✔", failed: "✖", todo: "-" } as const;
+const MARK = { done: "✔", failed: "✖", todo: "-", planned: "→" } as const;
 
 /** Without questions: the flags, else the harnesses found, and one line per step. */
 async function unattended(io: Io, options: SetupOptions): Promise<StepResult[]> {
@@ -207,8 +233,9 @@ async function unattended(io: Io, options: SetupOptions): Promise<StepResult[]> 
   if (harnesses.length === 0) {
     throw usageError(`No harness found. Name one with --harness <${SETUP_HARNESSES.join("|")}>.`);
   }
+  const dryRun = options.dryRun === true;
   const results = await apply(
-    { harnesses, register: options.register, start: options.start },
+    { harnesses, register: options.register, start: options.start, dryRun },
     io.env,
     async (_title, work) => {
       const result = await work();
@@ -221,23 +248,26 @@ async function unattended(io: Io, options: SetupOptions): Promise<StepResult[]> 
   }
   writeLine(
     io.stdout,
-    ["", "Next steps:", ...nextSteps(harnesses).map((line) => `  ${line}`)].join("\n"),
+    dryRun
+      ? "\nDry run: nothing was written or run."
+      : ["", "Next steps:", ...nextSteps(harnesses).map((line) => `  ${line}`)].join("\n"),
   );
   return results;
 }
 
 /**
- * `fctry setup`: the wizard in a terminal, else (or with `--yes`) the same steps without
- * questions. Exits 1 when a step failed.
+ * `fctry setup`: the wizard in a terminal, else (or with `--yes` or `--dry-run`) the same steps
+ * without questions. Exits 1 when a step failed.
  */
 export async function setup(io: Io, options: SetupOptions): Promise<void> {
   const terminal = io.stdin.isTTY === true && io.stdout.isTTY === true;
-  if (!terminal && options.yes !== true) {
+  const unasked = options.yes === true || options.dryRun === true;
+  if (!terminal && !unasked) {
     throw usageError(
       "fctry setup asks its questions in a terminal; pass --yes to take the defaults.",
     );
   }
-  const results = options.yes === true ? await unattended(io, options) : await wizard(io, options);
+  const results = unasked ? await unattended(io, options) : await wizard(io, options);
   if (results.some((result) => result.state === "failed")) {
     throw new CliError(EXIT.command, "fctry setup finished with problems.");
   }

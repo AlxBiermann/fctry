@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { el, markdown, onFactoryEvent } from "./host.ts";
 import type { PluginFctry } from "./host.ts";
 import { PluginElement } from "./PluginElement.tsx";
 import { pluginStyles } from "./styles.ts";
@@ -9,6 +10,10 @@ const fctry: PluginFctry = {
   navigate: () => undefined,
   theme: "paper",
   styles: new CSSStyleSheet(),
+  el,
+  markdown,
+  on: onFactoryEvent,
+  errorText: String,
 };
 
 /** An element that records every property the host sets through its class setters. */
@@ -152,7 +157,22 @@ describe("pluginStyles", () => {
     const sheet = pluginStyles();
     expect(pluginStyles()).toBe(sheet);
     const selectors = [...sheet.cssRules].map((rule) => (rule as CSSStyleRule).selectorText);
-    for (const name of [".lamp", ".verdict", ".kv", ".panel", ".button"]) {
+    for (const name of [
+      ".lamp",
+      ".verdict",
+      ".kv",
+      ".panel",
+      ".button",
+      ".field",
+      ".label",
+      ".control",
+      ".select",
+      ".check",
+      ".error",
+      ".meta",
+      ".mono",
+      ".md",
+    ]) {
       expect(selectors).toContain(name);
     }
   });

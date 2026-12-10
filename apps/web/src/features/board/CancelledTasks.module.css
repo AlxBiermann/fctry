@@ -1,0 +1,54 @@
+.cancelled {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.summary {
+  justify-self: start;
+  min-height: 1.5rem;
+  font-size: var(--fs-card);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.summary:hover {
+  text-decoration-thickness: 3px;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 60rem;
+}
+
+/* Like a Merged row: id and title on one line, when beside them or below. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.6rem;
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.title {
+  flex: 1 1 14rem;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-card);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.title:hover {
+  text-decoration: underline;
+}
+
+.when {
+  flex: none;
+}

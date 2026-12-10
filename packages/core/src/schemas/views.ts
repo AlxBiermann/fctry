@@ -4,6 +4,7 @@ import {
   agentStateSchema,
   areaSchema,
   ciStateSchema,
+  detailTabSchema,
   lampStateSchema,
   prStateSchema,
   semverBumpSchema,
@@ -56,9 +57,10 @@ export type AttentionSource = z.infer<typeof attentionSourceSchema>;
 
 /**
  * A row of `Needs you`. `reason` is the sentence to show: the `needs_human_reason`,
- * `Agent is waiting for input`, `Spec is ready for your approval`, `Findings are ready to triage`,
- * `Ready to merge`; for `paused` it is the handover summary and the UI writes
- * `Paused <age> ago: <summary>` from `since`.
+ * `Agent is waiting for input`, `1 question waits for your answer`, `Spec is ready for your
+ * approval`, `Findings are ready to triage`, `Ready to merge`, `CI fails on pull request #<n>`;
+ * for `paused` it is the handover summary and the UI writes `Paused <age> ago: <summary>` from
+ * `since`.
  */
 export const attentionRowSchema = z.strictObject({
   source: attentionSourceSchema,
@@ -73,6 +75,25 @@ export const attentionRowSchema = z.strictObject({
   action: z.enum(["open", "continue"]),
 });
 export type AttentionRow = z.infer<typeof attentionRowSchema>;
+
+/** Why a card's task is under `Needs you`: the same source and reason as its row. */
+export const cardAttentionSchema = z.strictObject({
+  source: attentionSourceSchema,
+  reason: z.string(),
+});
+export type CardAttention = z.infer<typeof cardAttentionSchema>;
+
+/** Why a task is under `Needs you`, with the detail tab that shows the reason. */
+export const taskAttentionSchema = cardAttentionSchema.extend({ tab: detailTabSchema });
+export type TaskAttention = z.infer<typeof taskAttentionSchema>;
+
+/** A task linked to another: a refine task and the build task its approval created. */
+export const taskLinkSchema = z.strictObject({
+  id: z.string(),
+  title: z.string(),
+  area: areaSchema.nullable(),
+});
+export type TaskLink = z.infer<typeof taskLinkSchema>;
 
 /**
  * A task on a board. Fields a template does not need are null; each template reads only the
@@ -186,6 +207,8 @@ export const cardSchema = z.strictObject({
     })
     .nullable(),
   actions: z.array(availableActionSchema),
+  /** Why the task is under `Needs you`; null when it is not. */
+  attention: cardAttentionSchema.nullable(),
 });
 export type Card = z.infer<typeof cardSchema>;
 
@@ -313,8 +336,10 @@ export const taskDetailSchema = taskSchema.extend({
   /** Newest first. */
   handovers: z.array(handoverSchema),
   feedback: z.array(feedbackSchema),
-  /** Every event of the task, newest first (Activity tab). */
+  /** The newest events of the task (at most 30), newest first; `task.events` pages older ones. */
   events: z.array(factoryEventSchema),
+  /** Every event of the task, counted. */
+  eventCount: countSchema,
   /** The latest gate run; null when none ran. */
   gate: gateRunSchema.nullable(),
   /**
@@ -335,5 +360,11 @@ export const taskDetailSchema = taskSchema.extend({
    */
   humanNext: z.string(),
   actions: z.array(availableActionSchema),
+  /** The task this one was made from (a build task's refine task); null when none. */
+  parent: taskLinkSchema.nullable(),
+  /** The tasks made from this one (a refine task's build task). */
+  children: z.array(taskLinkSchema),
+  /** Why the task is under `Needs you` and the tab that shows it; null when it is not. */
+  attention: taskAttentionSchema.nullable(),
 });
 export type TaskDetail = z.infer<typeof taskDetailSchema>;

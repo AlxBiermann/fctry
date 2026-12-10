@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html" aria-current="page">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -94,7 +97,9 @@
           <p>
             The connector ships with fctry and is optional. It waits in
             <code>needs_approval</code> until you approve it, on the Plugins page or in the
-            terminal. See <a href="plugins.html#trust">Approval</a>.
+            terminal. See <a href="plugins.html#trust">Approval</a>. An approval from fctry 0.1
+            covered only three of its files; after the upgrade the connector waits for approval
+            again, and the Plugins page says why. Your token and settings stay.
           </p>
           <pre
             class="term-block"
@@ -103,7 +108,16 @@
             Once it is enabled, the sidebar shows the GitHub page. Save a
             <a href="#token">token</a> there. The connector then reads every project whose remote
             <code>origin</code> is a github.com repository. It reads only, unless you switch on
-            <a href="#merge">Approve and merge</a>.
+            <a href="#merge">Approve and merge</a>. Its settings are on the GitHub page and on its
+            page under Plugins; in the terminal:
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry plugin settings github
+<span class="prompt">$ </span>fctry plugin configure github --values '{"intervalMinutes": 30}'</code></pre>
+          <p>
+            The settings are <code>reviews</code> and <code>dependabot</code> (what comes in),
+            <code>intervalMinutes</code> (0 to 1440), <code>merge</code> and
+            <code>mergeMethod</code> (<code>squash</code>, <code>merge</code> or
+            <code>rebase</code>).
           </p>
         </section>
 
@@ -161,20 +175,22 @@
             class="term-block"
           ><code><span class="prompt">$ </span>curl -d '{"token":"github_pat_…"}' http://127.0.0.1:4780/api/rpc/github.connect</code></pre>
           <p>
-            The token lies in plain text in <code>~/.fctry/fctry.db</code> and is sent to
-            <code>api.github.com</code> only. No command returns it, and only a human can save or
-            delete it. Disconnect on the GitHub page deletes it, and so does
-            <code>fctry plugin remove github</code>.
+            The token is a plugin secret: it lies in <code>~/.fctry/secrets/github.json</code>, a
+            file only your user can read (mode 0600, in a directory only you can open), and is sent
+            to <code>api.github.com</code> only. It is not in <code>~/.fctry/fctry.db</code>; a
+            token an older fctry kept there moves to the secret file when the connector loads. No
+            command returns it, and only a human can save or delete it. Disconnect on the GitHub
+            page deletes it, and so does <code>fctry plugin remove github</code>.
           </p>
         </section>
 
         <section class="dsec" id="merge" aria-labelledby="merge-title">
           <h2 id="merge-title">Approve and merge</h2>
           <p>
-            Off by default. Switched on on the GitHub page, Maintain cards in Inbox and Ready offer
-            Approve and merge via API: after a confirmation the connector approves the pull request
-            and merges it with the chosen method (squash, merge commit or rebase), and the task
-            moves to Merged. Only a human can switch it on and run it. It is refused, with the
+            Off by default. Switched on on the GitHub page, Maintain cards in Inbox and Mergeable
+            offer Approve and merge via API: after a confirmation the connector approves the pull
+            request and merges it with the chosen method (squash, merge commit or rebase), and the
+            task moves to Merged. Only a human can switch it on and run it. It is refused, with the
             reason, while the pull request has merge conflicts or its CI is failing or still
             running. The token then needs write access: the repository permissions Pull requests and
             Contents for a fine-grained token, the <code>repo</code> scope for a classic one.
@@ -184,8 +200,12 @@
         <section class="dsec" id="sync" aria-labelledby="sync-title">
           <h2 id="sync-title">Syncing</h2>
           <p>
-            The connector syncs every 15 minutes; the GitHub page sets the interval (0 turns the
-            automatic sync off), chooses which of the two kinds come in, and has Sync now. An agent
+            The sync is the connector's scheduled job <code>sync</code>: every 15 minutes while a
+            token is saved, counted from the end of the last sync, also across a restart of the
+            daemon. The GitHub page sets the interval (0 turns the automatic sync off), chooses
+            which of the two kinds come in, and has Sync now; the connector's page under Plugins
+            shows the job's last run, its last error and its next run, and runs it on request, as
+            does <code>fctry plugin run github sync</code>. Two syncs never run at once. An agent
             syncs with the MCP tool <code>github_sync</code> and reads the state with
             <code>github_status</code>. A sync that fails, for example because the token expired or
             cannot read a repository, is recorded as an error once and shown on the GitHub page.
@@ -193,7 +213,7 @@
         </section>
 
         <nav class="pager" aria-label="Previous and next page">
-          <a href="plugins.html"><span>Previous</span> Plugins</a>
+          <a href="create-plugin.html"><span>Previous</span> Create your own plugin</a>
           <a href="knowledge.html"><span>Next</span> Knowledge base</a>
         </nav>
       </main>

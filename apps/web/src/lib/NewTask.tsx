@@ -8,6 +8,9 @@ import { useAction } from "./action.ts";
 import { Modal } from "./Modal.tsx";
 import { rpc } from "./rpc.ts";
 
+/** Processes whose first transition is guarded by `spec.frozen`: a task cannot start without a spec. */
+const SPEC_TO_START: Readonly<Partial<Record<string, true>>> = { "core/build": true };
+
 export interface NewTaskDialogProps {
   area: Area;
   board: Board;
@@ -28,6 +31,7 @@ export function NewTaskDialog({ area, board, projects, project, onClose }: NewTa
   const [spec, setSpec] = useState("");
   const [problems, setProblems] = useState<{ project?: string; title?: string }>({});
   const withSpec = area === "build";
+  const specToStart = SPEC_TO_START[process] === true;
 
   function submit() {
     const name = title.trim();
@@ -134,7 +138,11 @@ export function NewTaskDialog({ area, board, projects, project, onClose }: NewTa
       {withSpec ? (
         <Field
           label="Spec"
-          hint="Optional. Markdown with the sections Goal, Scope and Proof criteria."
+          hint={
+            specToStart
+              ? "Markdown with the sections Goal, Scope and Proof criteria. A build task needs a spec before it can start: without one it waits in Ready until you write it on its Spec tab."
+              : "Optional. Markdown with the sections Goal, Scope and Proof criteria."
+          }
         >
           {(control) => (
             <Textarea

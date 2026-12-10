@@ -16,6 +16,10 @@
   cursor: pointer;
 }
 
+.button:hover:not(:disabled) {
+  background: var(--text-quiet);
+}
+
 .button:focus-visible {
   outline-color: var(--text);
 }
@@ -42,6 +46,10 @@
   text-underline-offset: 0.25em;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.text:hover:not(:disabled) {
+  text-decoration-thickness: 3px;
 }
 
 .text:disabled {

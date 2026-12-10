@@ -14,6 +14,15 @@
   gap: 1rem 2rem;
 }
 
+/* The title takes the free width and wraps its summary; the primary action stays top right. */
+.header > .heading {
+  flex: 1 1 20rem;
+}
+
+.header > .actions {
+  flex: none;
+}
+
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

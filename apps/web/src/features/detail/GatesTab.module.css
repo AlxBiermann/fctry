@@ -32,7 +32,7 @@
 /* The lamp board of the Gates tab: one row per check; fixed tracks keep the columns aligned. */
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 10rem) minmax(0, 1fr) 4.5rem 7rem;
+  grid-template-columns: auto minmax(0, 10rem) minmax(0, 1fr) 5.5rem 7rem;
   gap: 0.75rem;
   align-items: center;
   min-height: var(--target);
@@ -71,6 +71,7 @@ summary.row::-webkit-details-marker {
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   text-align: end;
+  white-space: nowrap;
 }
 
 .toggle {

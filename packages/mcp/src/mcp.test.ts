@@ -7,12 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { definitions, ENTRY_SKILLS, toolName } from "@fctry/core";
-import type { ErrorBody } from "@fctry/core";
+import type { AnyCommandDefinition, ErrorBody } from "@fctry/core";
 import { Client } from "@modelcontextprotocol/client";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { reloadSkills, skillCatalog } from "./build.ts";
+import { INSTRUCTIONS, reloadSkills, skillCatalog } from "./build.ts";
 
 const STDIO_MODULE = fileURLToPath(new URL("./stdio.ts", import.meta.url));
 
@@ -128,15 +128,43 @@ describe("fctry MCP server over stdio", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "fctry", version: "9.9.9" });
   });
 
-  it("lists exactly the mcp tools, named with underscores", async () => {
+  it("tells the agent on initialize how to begin", () => {
+    expect(client.getInstructions()).toBe(INSTRUCTIONS);
+    expect(INSTRUCTIONS).toContain("skill://core/start/SKILL.md");
+    expect(INSTRUCTIONS).toContain("begins with task_start");
+  });
+
+  it("lists exactly the mcp tools that are not human-only, named with underscores", async () => {
     const { tools } = await client.listTools();
-    const expected = Object.values(definitions)
-      .filter((definition) => definition.mcp)
+    const all: AnyCommandDefinition[] = Object.values(definitions);
+    const expected = all
+      .filter((definition) => definition.mcp && definition.human !== true)
       .map((definition) => toolName(definition.name));
     expect(tools.map((tool) => tool.name).sort()).toEqual(expected.sort());
-    expect(tools.map((tool) => tool.name)).not.toContain("task_resolve");
+    const humanOnly = all
+      .filter((definition) => definition.human === true)
+      .map((definition) => toolName(definition.name));
+    expect(humanOnly).toContain("task_resolve");
+    expect(tools.filter((tool) => humanOnly.includes(tool.name))).toEqual([]);
     const start = tools.find((tool) => tool.name === "task_start");
     expect(start?.inputSchema.properties).toHaveProperty("id");
+  });
+
+  it("describes every tool parameter and names tools as agents see them", async () => {
+    const { tools } = await client.listTools();
+    const undescribed = tools.flatMap((tool) =>
+      Object.entries(tool.inputSchema.properties ?? {})
+        .filter(([, property]) => !(property as { description?: string }).description)
+        .map(([key]) => `${tool.name}.${key}`),
+    );
+    expect(undescribed).toEqual([]);
+    const commandNames = new Set(Object.keys(definitions));
+    const dotted = tools.flatMap((tool) =>
+      (tool.description?.match(/\b[a-z]+\.[a-z][A-Za-z]*\b/g) ?? [])
+        .filter((name) => commandNames.has(name))
+        .map((name) => `${tool.name}: ${name}`),
+    );
+    expect(dotted).toEqual([]);
   });
 
   it("forwards the input unchanged and returns the result as one JSON text block", async () => {

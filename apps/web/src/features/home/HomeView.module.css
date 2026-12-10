@@ -68,3 +68,74 @@
   align-items: baseline;
   font-size: var(--fs-card);
 }
+
+/* An unmeasured figure says so in the place and size of its value, in the quiet colour, so it
+   reads as the value of its label and keeps the baseline of the figures beside it. */
+.notMeasured {
+  color: var(--text-quiet);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* A long project name truncates, so the area columns stay in view. */
+.project {
+  display: block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.steps {
+  display: grid;
+  max-width: 44rem;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  counter-reset: step;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: 0.25rem 0;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-card);
+  counter-increment: step;
+}
+
+.step::before {
+  grid-row: 1 / span 3;
+  color: var(--text-quiet);
+  font-variant-numeric: tabular-nums;
+  content: counter(step);
+}
+
+.step > * {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.stepTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  align-items: baseline;
+  font-weight: 700;
+}
+
+.stepDone {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+}
+
+.step[data-done] .stepTitle {
+  color: var(--text-quiet);
+}
+
+.stepSentence {
+  color: var(--text-quiet);
+}

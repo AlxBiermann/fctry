@@ -1,6 +1,7 @@
 import { FctryError, formatFindingId, stageOf } from "@fctry/core";
 import type { Finding, ReviewView, TaskPr } from "@fctry/core";
 import {
+  STATUS_LABELS,
   afterFeedback,
   afterFindingResolved,
   afterMerged,
@@ -11,8 +12,6 @@ import {
 } from "../../flow.ts";
 import type { Engine, Handler } from "../../types.ts";
 import { handle } from "./handle.ts";
-
-const AUTHOR_REVIEWS = "The author does not review its own work";
 
 export function reviewView(engine: Engine, taskId: string): ReviewView {
   const { process } = load(engine, taskId);
@@ -25,17 +24,37 @@ export function reviewView(engine: Engine, taskId: string): ReviewView {
 
 /**
  * The session must be an open `reviewer` session of this task, started after the task last
- * entered its current stage (compared by event order).
+ * entered its current stage (compared by event order). Each refusal names the next step.
  */
-function checkReviewer(engine: Engine, taskId: string, sessionId: string, enteredEventId: number) {
+function checkReviewer(
+  engine: Engine,
+  taskId: string,
+  stageTitle: string,
+  sessionId: string,
+  enteredEventId: number,
+) {
   const session = engine.store.sessions.get(sessionId);
-  if (session?.taskId !== taskId || session.role !== "reviewer" || session.endedAt !== null) {
-    throw new FctryError("forbidden_actor", AUTHOR_REVIEWS);
+  if (session?.taskId !== taskId || session.endedAt !== null) {
+    throw new FctryError(
+      "conflict",
+      `Session ${sessionId} is unknown or has ended. Start a reviewer session with task_start role reviewer and submit with its sessionId.`,
+    );
+  }
+  if (session.role !== "reviewer") {
+    throw new FctryError(
+      "forbidden_actor",
+      `The author does not review its own work: session ${sessionId} is a worker session.`,
+    );
   }
   const started = engine.store.events
     .listByTask(taskId, enteredEventId)
     .some((event) => event.type === "session.started" && event.data.sessionId === sessionId);
-  if (!started) throw new FctryError("forbidden_actor", AUTHOR_REVIEWS);
+  if (!started) {
+    throw new FctryError(
+      "conflict",
+      `Session ${sessionId} started before the task entered ${stageTitle} again. Start a new reviewer session with task_start role reviewer.`,
+    );
+  }
   return session;
 }
 
@@ -52,9 +71,10 @@ export const reviewHandlers: [string, Handler][] = [
     const loaded = load(engine, input.id);
     const { task, process } = loaded;
     if (task.status !== "active") {
-      throw new FctryError("conflict", `Task is ${task.status.replace("_", " ")}.`);
+      throw new FctryError("conflict", `Task is ${STATUS_LABELS[task.status]}.`);
     }
-    if (stageOf(process, task.stage)?.role !== "reviewer") {
+    const stage = stageOf(process, task.stage);
+    if (stage?.role !== "reviewer") {
       throw new FctryError("conflict", `Task is in ${task.stage}, not in a review stage.`);
     }
     const key = await currentChangeKey(task, loaded.project);
@@ -66,6 +86,7 @@ export const reviewHandlers: [string, Handler][] = [
       const session = checkReviewer(
         engine,
         task.id,
+        stage.title,
         input.sessionId,
         enteredStage(engine, current).eventId,
       );

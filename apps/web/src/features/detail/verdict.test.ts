@@ -148,13 +148,80 @@ describe("verdictOf", () => {
   });
 
   it("otherwise shows the stage title and the human next sentence, never the agent's", () => {
-    const base = fixture("refine-spec");
+    const base = fixture("stale");
     expect(verdictOf(base, FIXTURE_NOW)).toMatchObject({
       rule: "stage",
       fill: "neutral",
-      text: `Spec: ${base.humanNext}`,
+      edge: false,
+      text: `Building: ${base.humanNext}`,
     });
     expect(verdictOf(base, FIXTURE_NOW).text).not.toContain(base.next);
+  });
+
+  it("does not repeat the stage title when the sentence starts with it", () => {
+    const base = fixture("refine-spec");
+    expect(
+      verdictOf(
+        { ...base, attention: null, humanNext: "Spec is ready for your approval" },
+        FIXTURE_NOW,
+      ).text,
+    ).toBe("Spec is ready for your approval");
+  });
+
+  it("gives a task that waits for the human the hold edge and the reason of Needs you", () => {
+    expect(verdictOf(fixture("refine-spec"), FIXTURE_NOW)).toMatchObject({
+      rule: "attention",
+      fill: "neutral",
+      edge: true,
+      text: "Spec is ready for your approval",
+    });
+    expect(verdictOf(fixture("maintain-ready"), FIXTURE_NOW)).toMatchObject({
+      rule: "attention",
+      edge: true,
+      text: "Ready to merge",
+    });
+  });
+
+  it("calls failing CI on a pull request in red, naming the failing steps", () => {
+    const base = fixture("maintain-ready");
+    const pr = {
+      number: 52,
+      url: "https://github.com/acme/aletha/pull/52",
+      state: "open" as const,
+      ci: "failing" as const,
+      checks: [
+        { name: "lint", state: "passing" as const },
+        { name: "test", state: "failing" as const },
+      ],
+    };
+    expect(verdictOf({ ...base, pr }, FIXTURE_NOW)).toMatchObject({
+      rule: "ci_failing",
+      fill: "hold",
+      text: "Checks failing on pull request #52: ",
+      code: "test",
+    });
+  });
+
+  it("asks for a spec before a start that needs one, and names the problems of an invalid one", () => {
+    expect(verdictOf(fixture("ready-no-spec"), FIXTURE_NOW)).toMatchObject({
+      rule: "spec_invalid",
+      edge: true,
+      text: "Write a spec with Goal, Scope and Proof criteria before starting.",
+    });
+    const spec = fixture("refine-spec");
+    const invalid = verdictOf({ ...spec, spec_md: "## Goal\nbroken" }, FIXTURE_NOW);
+    expect(invalid.rule).toBe("spec_invalid");
+    expect(invalid.text).toMatch(/^The spec is not valid yet: /);
+    // The inbox of a fix needs no spec: its start is not guarded by one.
+    expect(verdictOf(fixture("fix-inbox"), FIXTURE_NOW).rule).toBe("stage");
+  });
+
+  it("says when a cancelled task was cancelled and in which stage", () => {
+    expect(verdictOf(fixture("cancelled"), FIXTURE_NOW)).toMatchObject({
+      rule: "cancelled",
+      fill: "neutral",
+      text: "Cancelled 30 min ago in Ready",
+    });
   });
 
   it("maps every fixture to the rule its state names", () => {
@@ -170,10 +237,14 @@ describe("verdictOf", () => {
       ["red-gate", "gate_red"],
       ["reviewing", "reviewing"],
       ["merged", "terminal"],
-      ["refine-spec", "stage"],
-      ["review-triage", "stage"],
+      ["refine-spec", "attention"],
+      ["review-triage", "attention"],
       ["review-posted", "terminal"],
-      ["maintain-ready", "stage"],
+      ["maintain-ready", "attention"],
+      ["cancelled", "cancelled"],
+      ["ready-no-spec", "spec_invalid"],
+      ["fix-inbox", "stage"],
+      ["refine-question", "attention"],
     ]);
   });
 });

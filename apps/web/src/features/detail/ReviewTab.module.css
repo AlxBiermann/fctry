@@ -84,8 +84,18 @@
   text-align: right;
 }
 
-.open {
+/* A finding's state, open or its resolution: one style for every state word. */
+.status {
   color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* `2 of 4 selected` and `Select all` above the findings of a review in triage. */
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
 }
 
 .posted {

@@ -17,6 +17,7 @@ When `brief.role` is not `reviewer`, or you wrote or helped write this change in
 4. The gate: `brief.gate.report` (or `gate_get` with `id`). Green is the entry ticket, not the verdict: the gate proves the checks ran, not that the change is right.
 5. Earlier rounds: `review_get` with `id`. Check that each earlier `blocker` and `major` finding is resolved, and that a `fixed` resolution really fixed it in the diff; when it did not, report it again as a new finding.
 6. The checklist: `references/checklist.md` next to this file (`skill_read` with `uri: "skill://core/review/references/checklist.md"`). Answer every item against the diff.
+7. For a `core/fix` task (`brief.task.process`), check that the reproduction criterion (`P1`, a command criterion) really reproduces the ticket's defect: it would fail without the fix. When it would pass without the fix, request changes.
 
 You may run read-only commands and the project's tests in the worktree. Do not run anything that writes tracked files.
 
@@ -44,7 +45,11 @@ Do not soften a severity to let a change through, and do not invent findings to 
 
 ## Submit
 
-Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `findings` (a list of `{severity, file, line, summary}`). On `forbidden_actor` with `The author does not review its own work`, stop: your session is not an independent reviewer session for this stage.
+Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `findings` (a list of `{severity, file, line, summary}`). When it is refused, the message names the next step:
+
+- `forbidden_actor` with `The author does not review its own work`: the session is a worker session. Stop: you are not an independent reviewer for this change.
+- `conflict` with `Session <id> is unknown or has ended`: call `task_start` with `id` and `role: "reviewer"`, then submit again with the new `brief.sessionId`.
+- `conflict` with `Session <id> started before the task entered <stage> again`: the task went through another fix round since your session began. Call `task_start` with `id` and `role: "reviewer"` and review the current change before you submit.
 
 The daemon moves the task on: `changes-requested` sends it back to building for a fix round, and after the last fix round it asks a human. `approve` sends it to the pull request stage once `review.approved` holds.
 

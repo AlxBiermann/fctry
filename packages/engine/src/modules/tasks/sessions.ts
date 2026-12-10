@@ -1,54 +1,39 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { FctryError, freezeHash, isHuman, stageOf } from "@fctry/core";
-import type { Actor, AgentRef, Brief, Handover, SessionRole, Task } from "@fctry/core";
+import { FctryError, isHuman, stageOf } from "@fctry/core";
+import type { AgentRef, Actor, Brief, Handover, SessionRole, Task } from "@fctry/core";
 import {
+  STATUS_LABELS,
   commitTransition,
   endSessions,
   load,
-  parsedSpec,
+  needsHumanMessage,
   planAdvance,
+  refuseStatus,
   updateTask,
 } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
-import { currentBranch, head, isDirty } from "../../git.ts";
+import { currentBranch, gitOk, head, isDirty } from "../../git.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
 import { createWorktree } from "../../worktree.ts";
 import { buildBrief } from "./brief.ts";
 import { handle } from "./handle.ts";
 
-function refuseClosed(task: Task): void {
-  if (task.status === "done") throw new FctryError("conflict", "Task is done.");
-  if (task.status === "cancelled") throw new FctryError("conflict", "Task is cancelled.");
-}
-
-/** Freezes a valid, unfrozen spec of a task about to leave a stage guarded by `spec.frozen`. */
-function freezeOnStart(engine: Engine, loaded: Loaded, actor: Actor): Loaded {
-  const { task } = loaded;
-  const spec = parsedSpec(task);
-  if (task.spec_frozen_hash !== null || spec?.ok !== true) return loaded;
-  const hash = freezeHash(spec.spec.criteriaSection);
-  const frozen = engine.store.transaction(() => {
-    const after = engine.store.tasks.update(task.id, {
-      spec_frozen_hash: hash,
-      spec_frozen_at: new Date().toISOString(),
-    });
-    engine.emit({
-      projectId: task.project_id,
-      taskId: task.id,
-      type: "spec.frozen",
-      actor,
-      data: { hash },
-    });
-    return after;
-  });
-  return { ...loaded, task: frozen };
-}
-
-/** Creates the worktree a process wants when the task has none; records it on the task. */
+/**
+ * Creates the worktree a process wants when the task has none, and adds a recorded worktree
+ * again when it is gone from disk (a reopened task): on its kept branch, else at its base ref.
+ */
 async function ensureWorktree(engine: Engine, loaded: Loaded): Promise<Loaded> {
   const { task, project, process } = loaded;
-  if (process.worktree === "none" || !project.settings.worktrees || task.worktree_path !== null) {
+  if (process.worktree === "none" || !project.settings.worktrees) return loaded;
+  if (task.worktree_path !== null) {
+    if (existsSync(task.worktree_path)) return loaded;
+    await gitOk(project.repoPath, ["worktree", "prune"]);
+    const where =
+      task.branch === null
+        ? ["--detach", task.worktree_path, task.base_ref ?? project.defaultBranch]
+        : [task.worktree_path, task.branch];
+    await gitOk(project.repoPath, ["worktree", "add", ...where]);
     return loaded;
   }
   const created = await createWorktree({
@@ -133,18 +118,14 @@ function taskForDirectory(engine: Engine, cwd: string): Task | null {
 export const sessionHandlers: [string, Handler][] = [
   handle("task.start", async (input, { engine, actor }): Promise<Brief> => {
     let loaded = load(engine, input.id);
-    refuseClosed(loaded.task);
-    if (loaded.task.status === "paused") {
-      throw new FctryError("conflict", "Task is paused. Use continue.");
-    }
+    refuseStatus(loaded.task);
     const stage = stageOf(loaded.process, loaded.task.stage);
     const leavesFirst =
       stage?.driver === "human" && loaded.process.stages[0]?.id === loaded.task.stage;
     if (leavesFirst) {
-      loaded = freezeOnStart(engine, loaded, actor);
-      const transition = await planAdvance(engine, loaded, undefined, actor);
-      loaded = await ensureWorktree(engine, loaded);
-      const moved = commitTransition(engine, loaded, transition, actor);
+      const planned = await planAdvance(engine, loaded, undefined, actor);
+      loaded = await ensureWorktree(engine, planned.loaded);
+      const moved = commitTransition(engine, loaded, planned.transition, actor);
       loaded = { ...loaded, task: moved };
     } else {
       loaded = await ensureWorktree(engine, loaded);
@@ -184,7 +165,7 @@ export const sessionHandlers: [string, Handler][] = [
     if (task.status !== "active") {
       throw new FctryError(
         "conflict",
-        `Task is ${task.status.replace("_", " ")}. Only an active task can be paused.`,
+        `Task is ${STATUS_LABELS[task.status]}. Only an active task can be paused.`,
       );
     }
     const worktree = task.worktree_path;
@@ -202,7 +183,7 @@ export const sessionHandlers: [string, Handler][] = [
       if (current.status !== "active") {
         throw new FctryError(
           "conflict",
-          `Task is ${current.status}. Only an active task can be paused.`,
+          `Task is ${STATUS_LABELS[current.status]}. Only an active task can be paused.`,
         );
       }
       const session = pausingSession(engine, current, input.sessionId);
@@ -232,8 +213,8 @@ export const sessionHandlers: [string, Handler][] = [
       throw new FctryError(
         "conflict",
         task.status === "needs_human"
-          ? "Task needs a human. Resolve it first."
-          : `Task is ${task.status}.`,
+          ? needsHumanMessage(task)
+          : `Task is ${STATUS_LABELS[task.status]}.`,
       );
     }
     const role = roleFor(loaded, input.role);

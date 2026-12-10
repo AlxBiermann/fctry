@@ -1,9 +1,10 @@
 import type { GateConfigView } from "@fctry/core";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ProjectsPage } from "../features/projects/ProjectsPage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
+import { readStoredProject, storeProject } from "../lib/project.ts";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
 import { titleHead } from "../lib/title.ts";
 
@@ -13,6 +14,8 @@ export const Route = createFileRoute("/projects")({
 });
 
 function ProjectsRoute() {
+  const navigate = useNavigate();
+  const { project: selected } = Route.useSearch();
   const projects = useQuery(rpcQuery("project.list", {}));
   const settings = useQuery(rpcQuery("settings.get", {}));
   const configs = useQueries({
@@ -30,6 +33,7 @@ function ProjectsRoute() {
     ["gate.config"],
     ["dashboard.get"],
     ["settings.get"],
+    ["board.get"],
   ]);
   return (
     <Loaded query={projects}>
@@ -54,6 +58,17 @@ function ProjectsRoute() {
               onHarnessChange={(id, harness) =>
                 action.runAsync(() => rpc("project.update", { id, harness }))
               }
+              onUpdate={(id, patch) =>
+                action.runAsync(() => rpc("project.update", { id, ...patch }))
+              }
+              onRemove={async (id) => {
+                await action.runAsync(() => rpc("project.remove", { id }));
+                // A removed project cannot stay the filter of every view.
+                if (readStoredProject() === id) storeProject(null);
+                if (selected === id) {
+                  void navigate({ to: ".", search: (prev) => ({ ...prev, project: undefined }) });
+                }
+              }}
             />
           )}
         </Loaded>

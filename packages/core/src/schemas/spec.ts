@@ -52,6 +52,8 @@ export type SpecParseResult = { ok: true; spec: ParsedSpec } | { ok: false; prob
 export const specViewSchema = z.strictObject({
   taskId: z.string(),
   markdown: z.string().nullable(),
+  /** The sha256 of `markdown`; null without a spec. `spec.set` takes it back as `baseHash`. */
+  hash: z.string().nullable(),
   /** `spec.valid`: a non-empty Goal and at least one criterion. */
   valid: z.boolean(),
   problems: z.array(z.string()),

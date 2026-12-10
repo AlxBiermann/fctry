@@ -261,18 +261,30 @@ export function createDecisionRepo(sql: Statements): DecisionRepo {
       kind: "text",
       question: "text",
       answer: "text",
+      recommended: "text",
       ref: "text",
       createdAt: "text",
+      answeredAt: "text",
     },
     decisionSchema,
   );
   return {
-    insert: (decision) => table.insert({ ...decision, id: randomUUID(), createdAt: now() }),
+    get: (id) => table.get(id),
+    insert(decision) {
+      const ts = now();
+      return table.insert({
+        ...decision,
+        id: randomUUID(),
+        createdAt: ts,
+        answeredAt: decision.answer === null ? null : ts,
+      });
+    },
     listByTask: (taskId) =>
       table.all(
         "SELECT * FROM decisions WHERE task_id = :taskId ORDER BY created_at DESC, rowid DESC",
         { taskId },
       ),
+    answer: (id, answer) => table.update(id, { answer, answeredAt: now() }),
   };
 }
 

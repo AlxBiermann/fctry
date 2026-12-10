@@ -1,0 +1,27 @@
+.keys {
+  display: grid;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+
+.key {
+  display: grid;
+  grid-template-columns: 10rem minmax(0, 1fr);
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-card);
+}
+
+.key dt {
+  color: var(--text-quiet);
+}
+
+.key kbd {
+  color: var(--text);
+  font-size: var(--fs-machine);
+}
+
+.key dd {
+  margin: 0;
+}

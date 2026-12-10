@@ -109,7 +109,12 @@ export function ImprovePage({
           rowKey={(row) => row.class}
           empty="No correction has a class yet. Classify the corrections below."
           columns={[
-            { key: "class", header: "Class", machine: true, cell: (row) => row.class },
+            {
+              key: "class",
+              header: "Class",
+              machine: true,
+              cell: (row) => <span className={styles.nowrap}>{row.class}</span>,
+            },
             {
               key: "occurrences",
               header: "Occurrences",
@@ -127,9 +132,11 @@ export function ImprovePage({
               header: "Improve task",
               machine: true,
               cell: (row) =>
-                row.improveTaskId === null
-                  ? null
-                  : renderLink(taskHref(row.improveTaskId), row.improveTaskId),
+                row.improveTaskId === null ? null : (
+                  <span className={styles.nowrap}>
+                    {renderLink(taskHref(row.improveTaskId), row.improveTaskId)}
+                  </span>
+                ),
             },
           ]}
         />
@@ -137,7 +144,12 @@ export function ImprovePage({
 
       <AdminSection
         title="Unclassified"
-        note="Give each correction a kebab-case class, or dismiss it."
+        note={
+          <>
+            Give each correction a kebab-case class such as <code>missing-test</code>, or dismiss
+            it.
+          </>
+        }
       >
         {unclassified.length === 0 ? (
           <p className={styles.empty}>Every correction has a class.</p>
@@ -270,7 +282,6 @@ function UnclassifiedRow({
           machine
           className={styles.classInput}
           list={suggestionsId}
-          placeholder="missing-test"
           aria-labelledby={`${classHeadId} ${noteId}`}
           autoComplete="off"
           spellCheck={false}

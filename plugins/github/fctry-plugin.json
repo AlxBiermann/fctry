@@ -25,6 +25,59 @@
   ],
   "server": "server.mjs",
   "ui": "ui.mjs",
+  "settings": [
+    {
+      "key": "reviews",
+      "type": "boolean",
+      "label": "Pull requests that wait for your review",
+      "help": "Each becomes a Review task. Drafts and requests to a team are left out.",
+      "default": true
+    },
+    {
+      "key": "dependabot",
+      "type": "boolean",
+      "label": "Dependabot pull requests",
+      "help": "Each becomes a Maintain task whose card shows the CI steps, merge conflicts and how far it is behind its base.",
+      "default": true
+    },
+    {
+      "key": "intervalMinutes",
+      "type": "number",
+      "label": "Minutes between syncs",
+      "help": "0 turns the automatic sync off.",
+      "default": 15,
+      "min": 0,
+      "max": 1440,
+      "integer": true
+    },
+    {
+      "key": "merge",
+      "type": "boolean",
+      "label": "Approve and merge Maintain pull requests from fctry",
+      "help": "Off: fctry only reads from GitHub. On: Maintain cards offer Approve and merge via API. It asks first, and it is refused while the pull request has merge conflicts or its CI is failing or still running. The token then needs write access: the repository permissions Pull requests and Contents (fine-grained) or the repo scope (classic).",
+      "default": false
+    },
+    {
+      "key": "mergeMethod",
+      "type": "select",
+      "label": "Merge method",
+      "options": [
+        {
+          "value": "squash",
+          "label": "Squash"
+        },
+        {
+          "value": "merge",
+          "label": "Merge commit"
+        },
+        {
+          "value": "rebase",
+          "label": "Rebase"
+        }
+      ],
+      "default": "squash"
+    }
+  ],
   "views": [
     {
       "id": "settings",

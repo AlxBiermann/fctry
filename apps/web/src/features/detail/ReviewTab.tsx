@@ -1,4 +1,6 @@
 import type { Finding, ReviewView, Verdict } from "@fctry/core";
+import { TextButton } from "../../components/index.ts";
+import { postCount } from "./actions.ts";
 import { dateTime } from "./format.ts";
 import styles from "./ReviewTab.module.css";
 
@@ -13,6 +15,11 @@ export interface ReviewTabProps {
   onSelectFindings?: ((findings: { id: string; post: boolean }[]) => void) | undefined;
   /** A `core/review` task past triage: each finding says whether it was chosen to post. */
   showPosted?: boolean;
+  /**
+   * The process sends the work back for fix rounds, so a round is `Round 2 of 3`; a process
+   * without fix rounds (a pull request review) leaves the count out.
+   */
+  fixRounds?: boolean;
 }
 
 function FindingRow({
@@ -35,11 +42,7 @@ function FindingRow({
       </p>
       <p className={styles.summary}>{finding.summary}</p>
       <div className={styles.answer}>
-        {finding.resolution === null ? (
-          <span className={styles.open}>open</span>
-        ) : (
-          <span className="mono">{finding.resolution}</span>
-        )}
+        <span className={styles.status}>{finding.resolution ?? "open"}</span>
         {onSelect === undefined ? null : (
           <label className={styles.post}>
             <input
@@ -61,8 +64,42 @@ function FindingRow({
   );
 }
 
+/** `2 of 4 selected` and `Select all` above the findings a human chooses to post. */
+function PostChoice({
+  review,
+  onSelect,
+}: {
+  review: ReviewView;
+  onSelect: NonNullable<ReviewTabProps["onSelectFindings"]>;
+}) {
+  const latest = review.rounds[0];
+  if (latest === undefined || latest.findings.length === 0) return null;
+  const { selected, total } = postCount(review);
+  return (
+    <div className={styles.choice}>
+      <p className={styles.meta} role="status">
+        {selected} of {total} selected
+      </p>
+      {selected === total ? null : (
+        <TextButton
+          onClick={() => {
+            onSelect(latest.findings.map((finding) => ({ id: finding.id, post: true })));
+          }}
+        >
+          Select all
+        </TextButton>
+      )}
+    </div>
+  );
+}
+
 /** Every review round, newest first, with its findings and their resolutions. */
-export function ReviewTab({ review, onSelectFindings, showPosted = false }: ReviewTabProps) {
+export function ReviewTab({
+  review,
+  onSelectFindings,
+  showPosted = false,
+  fixRounds = true,
+}: ReviewTabProps) {
   if (review === undefined) return <p className={styles.quiet}>Loading the review.</p>;
   if (review.rounds.length === 0) {
     return (
@@ -73,11 +110,18 @@ export function ReviewTab({ review, onSelectFindings, showPosted = false }: Revi
   }
   return (
     <div className={styles.review}>
+      {onSelectFindings === undefined ? null : (
+        <PostChoice review={review} onSelect={onSelectFindings} />
+      )}
       {review.rounds.map((round) => (
         <section key={round.id} aria-labelledby={`round-${round.id}`} className={styles.round}>
           <div className={styles.head}>
             <h2 id={`round-${round.id}`} className={styles.title}>
-              Round {round.round} of {review.maxRounds}
+              {fixRounds
+                ? `Round ${String(round.round)} of ${String(review.maxRounds)}`
+                : review.rounds.length === 1
+                  ? "Review"
+                  : `Round ${String(round.round)}`}
             </h2>
             <span className={styles.verdict}>{VERDICT_WORDS[round.verdict]}</span>
             <span className={styles.meta}>{round.reviewer}</span>
@@ -95,7 +139,7 @@ export function ReviewTab({ review, onSelectFindings, showPosted = false }: Revi
                 <FindingRow
                   key={finding.id}
                   finding={finding}
-                  onSelect={onSelectFindings}
+                  onSelect={round === review.rounds[0] ? onSelectFindings : undefined}
                   showPosted={showPosted}
                 />
               ))}

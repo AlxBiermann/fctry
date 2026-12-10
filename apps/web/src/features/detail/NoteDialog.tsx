@@ -6,21 +6,17 @@ export interface NoteDialogProps {
   /** The action's name, used as the dialog title and its confirm button. */
   title: string;
   sentence: string;
-  label: string;
-  required: boolean;
+  /** The note field; without it the dialog only confirms the action. */
+  note?: { label: string; required: boolean } | undefined;
   onConfirm: (note: string | null) => void;
   onClose: () => void;
 }
 
-/** A modal that asks for a note before an action runs. `Esc` and `Close` dismiss it. */
-export function NoteDialog({
-  title,
-  sentence,
-  label,
-  required,
-  onConfirm,
-  onClose,
-}: NoteDialogProps) {
+/**
+ * A modal that confirms an action, asking for a note first when the action takes one. `Esc` and
+ * `Close` dismiss it.
+ */
+export function NoteDialog({ title, sentence, note: field, onConfirm, onClose }: NoteDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const sentenceId = useId();
@@ -36,8 +32,10 @@ export function NoteDialog({
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const text = note.trim();
-    if (required && text === "") {
-      setError(`${label} is required. Write one sentence, then ${title.toLowerCase()} again.`);
+    if (field?.required === true && text === "") {
+      setError(
+        `${field.label} is required. Write one sentence, then ${title.toLowerCase()} again.`,
+      );
       return;
     }
     onConfirm(text === "" ? null : text);
@@ -58,23 +56,27 @@ export function NoteDialog({
         <p id={sentenceId} className={styles.sentence}>
           {sentence}
         </p>
-        <Field label={label} {...(error === null ? {} : { error })}>
-          {(control) => (
-            <Textarea
-              {...control}
-              rows={4}
-              required={required}
-              autoFocus
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value);
-                setError(null);
-              }}
-            />
-          )}
-        </Field>
+        {field === undefined ? null : (
+          <Field label={field.label} {...(error === null ? {} : { error })}>
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={4}
+                required={field.required}
+                autoFocus
+                value={note}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                  setError(null);
+                }}
+              />
+            )}
+          </Field>
+        )}
         <div className={styles.buttons}>
-          <Button type="submit">{title}</Button>
+          <Button type="submit" autoFocus={field === undefined}>
+            {title}
+          </Button>
           <TextButton
             onClick={() => {
               ref.current?.close();

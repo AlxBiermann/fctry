@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
 import type { Area } from "@fctry/core";
+import { withProject } from "../lib/project.ts";
 import { NavIcon, type NavIconName } from "./NavIcon.tsx";
 import { NavLink } from "./NavLink.tsx";
 import { ProjectSwitcher, type ProjectOption } from "./ProjectSwitcher.tsx";
@@ -57,6 +58,9 @@ export function Sidebar({
   };
   // On the rail the labels are hidden, so each link carries its name as a tooltip.
   const tip = (title: string) => (rail ? title : undefined);
+  // Every link keeps the selected project.
+  const to = (href: string) => withProject(href, project);
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   const toggleLabel = rail ? "Expand sidebar" : "Collapse sidebar";
 
   return (
@@ -69,8 +73,17 @@ export function Sidebar({
       }}
     >
       <div className={styles.bar}>
-        <NavLink href="/" className={styles.mark} onNavigate={close} markCurrent={false}>
-          <img className={styles.markIcon} src="/fctry-mark.png" alt="" width={32} height={32} />
+        <NavLink href={to("/")} className={styles.mark} onNavigate={close} markCurrent={false}>
+          <svg
+            className={styles.markIcon}
+            viewBox="0 0 20 20"
+            width={32}
+            height={32}
+            aria-hidden="true"
+            focusable="false"
+          >
+            <use href="/fctry-mark.svg#mark" />
+          </svg>
           <span className={styles.label}>fctry</span>
         </NavLink>
         <button
@@ -95,6 +108,14 @@ export function Sidebar({
           }}
         >
           Menu
+          {/* Below 900px the area counts sit in the closed menu: their total shows beside it. */}
+          {total > 0 ? (
+            <span className={styles.menuCount}>
+              <span className="visually-hidden">, </span>
+              {total}
+              <span className="visually-hidden">{total === 1 ? " needs you" : " need you"}</span>
+            </span>
+          ) : null}
         </button>
       </div>
       <div id={panelId} className={styles.panel} data-open={open ? "" : undefined}>
@@ -102,7 +123,12 @@ export function Sidebar({
         <nav aria-label="Main" className={styles.nav}>
           <ul role="list" className={styles.group}>
             <li>
-              <NavLink href="/" className={styles.link} title={tip("Home")} onNavigate={close}>
+              <NavLink
+                href={to("/")}
+                className={styles.link}
+                title={tip("Home")}
+                onNavigate={close}
+              >
                 <NavIcon name="home" />
                 <span className={styles.label}>Home</span>
               </NavLink>
@@ -114,7 +140,7 @@ export function Sidebar({
               return (
                 <li key={link.area}>
                   <NavLink
-                    href={link.href}
+                    href={to(link.href)}
                     className={styles.link}
                     title={tip(link.title)}
                     onNavigate={close}
@@ -139,7 +165,7 @@ export function Sidebar({
             {ADMIN_LINKS.map((link) => (
               <li key={link.href}>
                 <NavLink
-                  href={link.href}
+                  href={to(link.href)}
                   className={styles.link}
                   title={tip(link.title)}
                   onNavigate={close}
@@ -152,7 +178,7 @@ export function Sidebar({
             {pluginViews.map((link) => (
               <li key={link.href}>
                 <NavLink
-                  href={link.href}
+                  href={to(link.href)}
                   className={styles.link}
                   title={tip(link.title)}
                   onNavigate={close}
@@ -164,7 +190,7 @@ export function Sidebar({
             ))}
             <li>
               <NavLink
-                href="/settings"
+                href={to("/settings")}
                 className={styles.link}
                 title={tip("Settings")}
                 onNavigate={close}

@@ -114,3 +114,15 @@ export const EMPTY_DASHBOARD_FIXTURE: Dashboard = {
   },
   openErrors: 0,
 };
+
+/** One project added, no task yet. */
+export const NO_TASK_DASHBOARD_FIXTURE: Dashboard = {
+  ...EMPTY_DASHBOARD_FIXTURE,
+  inFlight: [
+    {
+      projectId: "aletha",
+      projectName: "aletha",
+      cells: { review: IDLE, refine: IDLE, build: IDLE, maintain: IDLE },
+    },
+  ],
+};

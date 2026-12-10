@@ -1,83 +1,397 @@
-import { stageOf, type TaskDetail } from "@fctry/core";
+import {
+  backTransition,
+  forwardTransition,
+  parseSpec,
+  stageOf,
+  type CommandInput,
+  type ReviewView,
+  type Stage,
+  type TaskDetail,
+} from "@fctry/core";
 
 /** What a human can do from the detail header. */
 export type DetailAction =
-  "start" | "pause" | "continue" | "approve-spec" | "post-review" | "retry" | "override" | "cancel";
+  | "start"
+  | "write-spec"
+  | "pause"
+  | "continue"
+  | "approve-spec"
+  | "send-back"
+  | "post-review"
+  | "post-empty"
+  | "mark-merged"
+  | "retry"
+  | "override"
+  | "note"
+  | "cancel"
+  | "reopen";
+
+/** A pull request a task names: the one it opened, else the one it reviews or bumps. */
+export interface PrRef {
+  number: number;
+  url: string;
+}
 
 /** The header buttons for the task's state: one primary action and the text buttons beside it. */
 export interface DetailActions {
   primary: DetailAction | null;
+  /** The primary action shows but cannot run yet: the spec is invalid, nothing is chosen. */
+  primaryDisabled: boolean;
   others: DetailAction[];
+  /** One sentence beside the actions when the stage waits for something done outside fctry. */
+  explanation: string | null;
+  /** The pull request the header links to (`Open pull request`) for a merge done outside. */
+  openPr: PrRef | null;
+}
+
+/** What the actions of a page know beyond the task: the review of a task in triage. */
+export interface ActionContext {
+  review?: ReviewView | undefined;
+}
+
+export function prRefOf(task: TaskDetail): PrRef | null {
+  if (task.pr !== null) return { number: task.pr.number, url: task.pr.url };
+  const pr: unknown = task.input?.pr;
+  if (typeof pr !== "object" || pr === null || !("number" in pr) || !("url" in pr)) return null;
+  const { number, url } = pr;
+  return typeof number === "number" && typeof url === "string" ? { number, url } : null;
+}
+
+/**
+ * Why the transition out of the task's stage cannot pass for want of a spec: the problems of the
+ * spec when that transition is guarded by `spec.valid` or `spec.frozen`; null when it needs none
+ * or the spec is valid.
+ */
+export function specProblems(task: TaskDetail): string[] | null {
+  const forward = forwardTransition(task.process, task.stage);
+  if (forward === null) return null;
+  if (!forward.guards.includes("spec.valid") && !forward.guards.includes("spec.frozen")) {
+    return null;
+  }
+  if (task.spec_md === null) return ["The task has no spec."];
+  const parsed = parseSpec(task.spec_md);
+  return parsed.ok ? null : parsed.problems;
+}
+
+/** The stage a human sends the task back to from its stage (`spec` to `grilling`); null if none. */
+function backStage(task: TaskDetail): Stage | null {
+  const back = backTransition(task.process, task.stage);
+  return back === null ? null : stageOf(task.process, back.to);
+}
+
+/** The findings of the latest review round with the human's post choice, for `review.select`. */
+export function postChoice(review: ReviewView): { id: string; post: boolean }[] {
+  const latest = review.rounds[0];
+  return latest === undefined
+    ? []
+    : latest.findings.map((finding) => ({ id: finding.id, post: finding.post === true }));
+}
+
+/** How many findings of the latest round are chosen to post, of how many. */
+export function postCount(review: ReviewView): { selected: number; total: number } {
+  const choice = postChoice(review);
+  return { selected: choice.filter((entry) => entry.post).length, total: choice.length };
+}
+
+/** Where `Add note for the agent` goes: feedback in an agent stage, a note in the activity else. */
+export function noteKind(task: TaskDetail): "feedback" | "note" {
+  return stageOf(task.process, task.stage)?.driver === "agent" ? "feedback" : "note";
 }
 
 export function actionLabel(action: DetailAction, task: TaskDetail): string {
   switch (action) {
     case "start":
-      return task.kind === "build" ? "Start build" : "Start";
+      // `Start build` belongs to the Ready column of a build; any other first stage says `Start`.
+      return task.process.stages[0]?.card === "ready" ? "Start build" : "Start";
+    case "write-spec":
+      return "Write spec";
     case "pause":
       return "Pause task";
     case "continue":
       return "Continue task";
     case "approve-spec":
       return "Approve spec";
+    case "send-back":
+      return `Send back to ${(backStage(task)?.title ?? "the agent").toLowerCase()}`;
     case "post-review":
       return "Post review";
+    case "post-empty":
+      return "Post without findings";
+    case "mark-merged":
+      return "Mark as merged";
     case "retry":
       return "Send back to build";
     case "override":
       return "Override and advance";
+    case "note":
+      return "Add note for the agent";
     case "cancel":
       return "Cancel task";
+    case "reopen":
+      return "Reopen task";
   }
 }
 
-/** What the note dialog of an action asks; actions without an entry run at once. */
-export interface NotePrompt {
+/** What the dialog of an action says, and the note it asks for; actions without one run at once. */
+export interface ActionPrompt {
   sentence: string;
-  label: string;
-  required: boolean;
+  /** The note field; absent for a plain confirmation. */
+  note?: { label: string; required: boolean };
 }
 
-export const NOTE_PROMPTS: Readonly<Partial<Record<DetailAction, NotePrompt>>> = {
-  pause: {
-    sentence: "The task keeps its stage. The next agent reads this summary when it continues.",
-    label: "Handover summary",
-    required: true,
-  },
-  retry: {
-    sentence:
-      "The task goes back to its agent stage with your note as feedback, and the count of review rounds starts again.",
-    label: "Note for the agent",
-    required: true,
-  },
-  override: {
-    sentence:
-      "The task moves to its next stage without checking the guards. The note is kept in its activity.",
-    label: "Why the guards are overridden",
-    required: true,
-  },
-  cancel: {
-    sentence:
-      "The task stops for good. Its worktree is removed when it is clean; the branch stays.",
-    label: "Note (optional)",
-    required: false,
-  },
+/** Why a task needs a human, as the retry dialog explains it. */
+function retryCause(task: TaskDetail): "review" | "gate" | null {
+  if (stageOf(task.process, task.stage)?.role === "reviewer") return "review";
+  const reason = task.needs_human_reason ?? "";
+  if (reason.startsWith("Review")) return "review";
+  if (reason.startsWith("Gate") || task.gate?.green === false) return "gate";
+  return null;
+}
+
+function prName(task: TaskDetail): string {
+  const pr = prRefOf(task);
+  return pr === null ? "the pull request" : `pull request #${String(pr.number)}`;
+}
+
+export function promptOf(
+  action: DetailAction,
+  task: TaskDetail,
+  context: ActionContext = {},
+): ActionPrompt | null {
+  const forAgent = { label: "Note for the agent", required: true };
+  switch (action) {
+    case "pause":
+      return {
+        sentence: "The task keeps its stage. The next agent reads this summary when it continues.",
+        note: { label: "Handover summary", required: true },
+      };
+    case "retry": {
+      const cause = retryCause(task);
+      const tail =
+        cause === "review"
+          ? ", and it gets one more fix round before the review can stop it again."
+          : cause === "gate"
+            ? ", and the count of red gate runs starts again."
+            : ".";
+      return {
+        sentence: `The task goes back to its agent stage with your note as feedback${tail}`,
+        note: forAgent,
+      };
+    }
+    case "send-back":
+      return {
+        sentence: `The task goes back to ${(backStage(task)?.title ?? "its agent").toLowerCase()} with your note as feedback. The agent reads it before it changes the spec.`,
+        note: forAgent,
+      };
+    case "override":
+      return {
+        sentence:
+          "The task moves to its next stage without checking the guards. The note is kept in its activity.",
+        note: { label: "Why the guards are overridden", required: true },
+      };
+    case "cancel":
+      return {
+        sentence:
+          "The task stops. Its worktree is removed when it is clean; the branch stays. Reopen task brings it back to its first stage.",
+        note: { label: "Note (optional)", required: false },
+      };
+    case "note": {
+      const stage = stageOf(task.process, task.stage);
+      if (noteKind(task) === "note") {
+        return {
+          sentence: "The note is kept in the task's activity, where the next agent reads it.",
+          note: { label: "Note", required: true },
+        };
+      }
+      return {
+        sentence:
+          stage?.card === "pr"
+            ? `The task goes back to ${(backStage(task)?.title ?? "its agent stage").toLowerCase()} with your note as feedback, like a comment on its pull request.`
+            : "The agent reads your note as feedback the next time it checks the task.",
+        note: forAgent,
+      };
+    }
+    case "post-review": {
+      const count = context.review === undefined ? null : postCount(context.review);
+      const findings =
+        count === null
+          ? "the chosen findings"
+          : `${String(count.selected)} of ${String(count.total)} ${count.total === 1 ? "finding" : "findings"}`;
+      return {
+        sentence: `This posts ${findings} to ${prName(task)} under your name.`,
+      };
+    }
+    case "post-empty":
+      return {
+        sentence: `This posts the review to ${prName(task)} without any finding.`,
+      };
+    case "mark-merged":
+      return {
+        sentence: `Say this only once ${prName(task)} is merged. The task finishes.`,
+      };
+    default:
+      return null;
+  }
+}
+
+const CLOSED = {
+  primary: null,
+  primaryDisabled: false,
+  others: [],
+  explanation: null,
+  openPr: null,
 };
 
-/** The header actions by state, as the spec's task detail section lists them. */
-export function actionsOf(task: TaskDetail): DetailActions {
-  if (task.status === "needs_human") return { primary: "retry", others: ["override", "cancel"] };
-  if (task.status === "paused") return { primary: "continue", others: [] };
-  if (task.status !== "active") return { primary: null, others: [] };
+/** The header actions by the task's state, its stage and the guards of the way out of it. */
+export function actionsOf(task: TaskDetail, context: ActionContext = {}): DetailActions {
+  if (task.status === "cancelled") return { ...CLOSED, primary: "reopen" };
+  if (task.status === "done") return CLOSED;
+  const base = { ...CLOSED, others: ["cancel"] as DetailAction[] };
+  if (task.status === "needs_human")
+    return { ...base, primary: "retry", others: ["override", "cancel"] };
+  if (task.status === "paused") return { ...base, primary: "continue", others: ["note", "cancel"] };
 
   const stage = stageOf(task.process, task.stage);
-  if (stage === null || stage.terminal === true) return { primary: null, others: [] };
-  if (stage.driver === "human") {
-    if (task.process.stages[0]?.id === stage.id) return { primary: "start", others: [] };
-    if (stage.card === "spec") return { primary: "approve-spec", others: [] };
-    if (stage.card === "findings") return { primary: "post-review", others: [] };
-    return { primary: null, others: [] };
+  if (stage === null || stage.terminal === true) return CLOSED;
+  const withNote: DetailAction[] = ["note", "cancel"];
+  if (stage.driver !== "human") {
+    if (stage.driver === "agent") {
+      return { ...base, primary: task.stale ? "continue" : "pause", others: withNote };
+    }
+    return { ...base, others: withNote };
   }
-  if (task.stale) return { primary: "continue", others: [] };
-  return { primary: "pause", others: [] };
+
+  const problems = specProblems(task);
+  if (task.process.stages[0]?.id === stage.id) {
+    return { ...base, primary: problems === null ? "start" : "write-spec", others: withNote };
+  }
+  if (stage.card === "spec") {
+    return {
+      ...base,
+      primary: "approve-spec",
+      primaryDisabled: problems !== null,
+      others: backStage(task) === null ? withNote : ["send-back", "cancel"],
+    };
+  }
+  if (stage.card === "findings") {
+    const count = context.review === undefined ? null : postCount(context.review);
+    const none = count?.selected === 0;
+    return {
+      ...base,
+      primary: "post-review",
+      primaryDisabled: count === null || none,
+      others: none ? ["post-empty", ...withNote] : withNote,
+    };
+  }
+  // A human stage without its own action: the guards of its way out say what the human does.
+  const forward = forwardTransition(task.process, task.stage);
+  const pr = prRefOf(task);
+  if (forward?.guards.includes("pr.merged") === true && pr !== null) {
+    return {
+      ...base,
+      primary: "mark-merged",
+      others: withNote,
+      explanation: `Merge pull request #${String(pr.number)}, then mark it as merged here.`,
+      openPr: pr,
+    };
+  }
+  // The verdict bar already says what such a stage waits for.
+  return { ...base, others: withNote };
+}
+
+/** The commands this page sends, by name. */
+type DetailCommand =
+  | "task.pause"
+  | "task.advance"
+  | "task.resolve"
+  | "task.cancel"
+  | "task.reopen"
+  | "task.note"
+  | "feedback.add"
+  | "review.select"
+  | "pr.set";
+
+/** One command call of an action. */
+export type DetailCall = {
+  [N in DetailCommand]: { name: N; input: CommandInput<N> };
+}[DetailCommand];
+
+/** Thrown for an action that runs no command: it launches an agent or opens the editor. */
+function noCommand(action: DetailAction): never {
+  throw new Error(`${action} runs no command`);
+}
+
+/**
+ * The commands an action sends, in order. `note` is what the human wrote in its dialog; `review`
+ * is the task's review for the post actions. `start`, `continue` and `write-spec` run none.
+ */
+export function callsOf(
+  action: DetailAction,
+  task: TaskDetail,
+  note: string | null,
+  review?: ReviewView,
+): DetailCall[] {
+  const id = task.id;
+  const withNote = note === null ? {} : { note };
+  const forward = forwardTransition(task.process, task.stage);
+  const advance: DetailCall = {
+    name: "task.advance",
+    input: forward === null ? { id } : { id, to: forward.to },
+  };
+  const feedback = (body: string): DetailCall => ({
+    name: "feedback.add",
+    input: { id, items: [{ source: "human", body }] },
+  });
+  switch (action) {
+    case "start":
+    case "continue":
+    case "write-spec":
+      return noCommand(action);
+    case "pause":
+      return [
+        {
+          name: "task.pause",
+          input: {
+            id,
+            handover: { summary: note ?? "", done: [], next: [], openQuestions: [], files: [] },
+          },
+        },
+      ];
+    case "approve-spec":
+      return [advance];
+    case "send-back": {
+      const back = backTransition(task.process, task.stage);
+      const to: DetailCall = {
+        name: "task.advance",
+        input: back === null ? { id } : { id, to: back.to },
+      };
+      return note === null ? [to] : [feedback(note), to];
+    }
+    case "post-review":
+    case "post-empty": {
+      const choice = review === undefined ? [] : postChoice(review);
+      const findings =
+        action === "post-empty" ? choice.map((entry) => ({ ...entry, post: false })) : choice;
+      return [{ name: "review.select", input: { id, findings } }, advance];
+    }
+    case "mark-merged": {
+      const pr = prRefOf(task);
+      if (pr === null) throw new Error(`${id} names no pull request.`);
+      return [{ name: "pr.set", input: { id, number: pr.number, url: pr.url, state: "merged" } }];
+    }
+    case "retry":
+    case "override":
+      return [{ name: "task.resolve", input: { id, action, ...withNote } }];
+    case "cancel":
+      return task.status === "needs_human"
+        ? [{ name: "task.resolve", input: { id, action: "cancel", ...withNote } }]
+        : [{ name: "task.cancel", input: { id, ...withNote } }];
+    case "note":
+      if (note === null) return [];
+      return noteKind(task) === "feedback"
+        ? [feedback(note)]
+        : [{ name: "task.note", input: { id, text: note } }];
+    case "reopen":
+      return [{ name: "task.reopen", input: { id } }];
+  }
 }

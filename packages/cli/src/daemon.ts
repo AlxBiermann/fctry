@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname } from "node:path";
@@ -72,17 +72,61 @@ export interface RunningDaemon {
   health: Health;
 }
 
-/** The daemon of `run/daemon.json`, else one answering on the configured port. */
-export async function findDaemon(env: Env): Promise<RunningDaemon | null> {
+/** A fctry daemon of another home, on the port this home's daemon would use. */
+export interface ForeignDaemon {
+  url: string;
+  port: number;
+  /** null for a daemon of a release that does not report its home. */
+  home: string | null;
+}
+
+/** `path` with symlinks resolved (`/tmp` is `/private/tmp` on macOS) when it exists. */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
+
+/** What answers for this home: its daemon, or a daemon of another home on its port. */
+export async function lookupDaemon(
+  env: Env,
+): Promise<{ running: RunningDaemon | null; foreign: ForeignDaemon | null }> {
   const home = fctryHome(env);
   const info = await readDaemonInfo(home);
-  const urls = [info?.url, daemonUrl(await configuredPort(home))];
-  for (const url of new Set(urls)) {
-    if (url === undefined) continue;
+  const candidates: { url: string; port: number; recorded: DaemonInfo | null }[] =
+    info === null ? [] : [{ url: info.url, port: info.port, recorded: info }];
+  const port = await configuredPort(home);
+  if (info?.url !== daemonUrl(port))
+    candidates.push({ url: daemonUrl(port), port, recorded: null });
+  let foreign: ForeignDaemon | null = null;
+  for (const { url, port: candidatePort, recorded } of candidates) {
     const answer = await health(url);
-    if (answer !== null) return { url, health: answer };
+    if (answer === null) continue;
+    const ours =
+      answer.home === undefined
+        ? // A daemon that does not report its home is ours only as the one this home started.
+          recorded !== null && recorded.pid === answer.pid
+        : realPath(answer.home) === realPath(home);
+    if (ours) return { running: { url, health: answer }, foreign: null };
+    foreign ??= { url, port: candidatePort, home: answer.home ?? null };
   }
-  return null;
+  return { running: null, foreign };
+}
+
+/** The daemon of this home: the one of `run/daemon.json`, else one answering on the configured port. */
+export async function findDaemon(env: Env): Promise<RunningDaemon | null> {
+  return (await lookupDaemon(env)).running;
+}
+
+/** Why the CLI does not use the daemon on `foreign.port`, and how to start this home's own. */
+export function foreignMessage(foreign: ForeignDaemon): string {
+  const owner =
+    foreign.home === null
+      ? "of another home (an older fctry that does not report which)"
+      : `of ${foreign.home}`;
+  return `Port ${String(foreign.port)} is used by the fctry daemon ${owner}. Start this home's daemon on another port: "fctry up --port <n>".`;
 }
 
 function portFree(port: number): Promise<boolean> {
@@ -104,9 +148,12 @@ async function startDaemon(env: Env, port: number): Promise<string> {
   const home = fctryHome(env);
   const files = homeFiles(home);
   if (!(await portFree(port))) {
+    const answer = await health(daemonUrl(port));
     throw new CliError(
       EXIT.command,
-      `Port ${String(port)} is in use. Run "fctry up --port <other>".`,
+      answer === null
+        ? `Port ${String(port)} is in use. Run "fctry up --port <other>".`
+        : foreignMessage({ url: daemonUrl(port), port, home: answer.home ?? null }),
     );
   }
   const entry = serverEntry();
@@ -172,10 +219,14 @@ async function startDaemon(env: Env, port: number): Promise<string> {
   );
 }
 
-/** The URL of the running daemon; starts it unless `FCTRY_NO_AUTOSTART=1`. */
+/**
+ * The URL of this home's running daemon; starts it unless `FCTRY_NO_AUTOSTART=1`. A daemon of
+ * another home on its port is never used.
+ */
 export async function ensureDaemon(env: Env): Promise<string> {
-  const running = await findDaemon(env);
+  const { running, foreign } = await lookupDaemon(env);
   if (running !== null) return running.url;
+  if (foreign !== null) throw new CliError(EXIT.unreachable, foreignMessage(foreign));
   if (env.FCTRY_NO_AUTOSTART === "1") throw new CliError(EXIT.unreachable, notRunningMessage);
   return startDaemon(env, await configuredPort(fctryHome(env)));
 }

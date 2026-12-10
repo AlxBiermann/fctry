@@ -68,9 +68,9 @@ export function StatsPage({ stats, onPeriodChange }: StatsPageProps) {
       bar: rateBar(stats.firstPassReviewRate, "First-pass review rate"),
     },
     {
-      label: "Escalation rate",
+      label: "Share of tasks that stopped",
       value: measured(stats.escalationRate, formatPercent),
-      bar: rateBar(stats.escalationRate, "Escalation rate"),
+      bar: rateBar(stats.escalationRate, "Share of tasks that stopped"),
     },
     {
       label: "Proof coverage",
@@ -123,10 +123,10 @@ export function StatsPage({ stats, onPeriodChange }: StatsPageProps) {
         </div>
       }
     >
-      <AdminSection title="Review, escalation and proofs">
+      <AdminSection title="Review, stops and proofs">
         <div className={styles.measure}>
           <Table
-            caption="Review, escalation, proof and pause figures"
+            caption="Review, stop, proof and pause figures"
             rows={figures}
             rowKey={(row) => row.label}
             columns={[

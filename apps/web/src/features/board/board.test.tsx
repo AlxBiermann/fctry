@@ -1,8 +1,11 @@
-import { boardSchema } from "@fctry/core";
+import { boardSchema, type TaskSummary } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FIXTURE_NOW } from "../cards/fixtures.ts";
-import { AreaBoard } from "./AreaBoard.tsx";
+import { CARD_FIXTURES, FIXTURE_NOW, ago } from "../cards/fixtures.ts";
+import { AreaBoard, FILTERED_EMPTY } from "./AreaBoard.tsx";
+import { CancelledTasks } from "./CancelledTasks.tsx";
+import { emptyColumnText } from "./emptyText.ts";
+import { cardMatches } from "./filter.ts";
 import {
   BUILD_BOARD_FIXTURE,
   EMPTY_BUILD_BOARD_FIXTURE,
@@ -17,6 +20,99 @@ afterEach(cleanup);
 function column(name: string): HTMLElement {
   return screen.getByRole("region", { name: new RegExp(`^${name} \\d+$`) });
 }
+
+/** The task ids of the cards a column shows. */
+function idsIn(name: string): string[] {
+  return within(column(name))
+    .queryAllByRole("listitem")
+    .map((item) => item.querySelector(".mono")?.textContent ?? "");
+}
+
+function filterField(): HTMLInputElement {
+  return screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter cards" });
+}
+
+describe("board filter", () => {
+  it("matches id, title, agent and status, every word, ignoring case", () => {
+    expect(cardMatches(CARD_FIXTURES.working, "b-17")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.working, "machine LAMP")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.working, "lamp sidebar")).toBe(false);
+    expect(cardMatches(CARD_FIXTURES.working, "claude-code")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.stale, "claude")).toBe(false);
+    expect(cardMatches(CARD_FIXTURES.paused, "paused")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.escalated, "needs human")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.spec, "needs you")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.working, "needs you")).toBe(false);
+    expect(cardMatches(CARD_FIXTURES.blocked, "blocked")).toBe(true);
+    expect(cardMatches(CARD_FIXTURES.working, "  ")).toBe(true);
+  });
+
+  it("narrows the columns as you type and reports the change", () => {
+    const onFilterChange = vi.fn<(filter: string) => void>();
+    render(
+      <AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} onFilterChange={onFilterChange} />,
+    );
+    fireEvent.change(filterField(), { target: { value: "paused" } });
+    expect(onFilterChange).toHaveBeenLastCalledWith("paused");
+    expect(idsIn("Building")).toEqual(["B-18"]);
+    expect(within(column("Ready")).getByText(FILTERED_EMPTY)).toBeTruthy();
+    expect(screen.getByText("1 card matches the filter.")).toBeTruthy();
+    fireEvent.change(filterField(), { target: { value: "claude" } });
+    expect(idsIn("Building")).not.toContain("B-20");
+    fireEvent.change(filterField(), { target: { value: "" } });
+    expect(idsIn("Building")).toContain("B-20");
+    expect(screen.queryByText(/the filter\.$/)).toBeNull();
+  });
+
+  it("opens with the filter from the URL and says when nothing matches", () => {
+    render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} filter="zzz" />);
+    expect(filterField().value).toBe("zzz");
+    expect(screen.getByText('No card matches "zzz".')).toBeTruthy();
+    expect(idsIn("Building")).toEqual([]);
+  });
+
+  it("clears with Escape and is focused by / unless a field has the focus", () => {
+    render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} filter="b-17" />);
+    fireEvent.keyDown(filterField(), { key: "Escape" });
+    expect(filterField().value).toBe("");
+    filterField().blur();
+    fireEvent.keyDown(document.body, { key: "/" });
+    expect(document.activeElement).toBe(filterField());
+    const other = document.createElement("input");
+    document.body.append(other);
+    other.focus();
+    fireEvent.keyDown(other, { key: "/" });
+    expect(document.activeElement).toBe(other);
+    other.remove();
+  });
+});
+
+describe("CancelledTasks", () => {
+  const summary = (id: string, title: string, minutes: number) =>
+    ({ id, title, finished_at: ago(minutes), updated_at: ago(minutes) }) as TaskSummary;
+
+  it("lists cancelled tasks newest first behind Cancelled (n), each linking to its task", () => {
+    render(
+      <CancelledTasks
+        tasks={[summary("B-3", "Old idea", 60 * 30), summary("B-18", "Wrong turn", 90)]}
+        area="build"
+        limit={50}
+        now={FIXTURE_NOW}
+      />,
+    );
+    expect(screen.getByText("Cancelled (2)")).toBeTruthy();
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/build/B-18", "/build/B-3"]);
+    expect(screen.getByText("cancelled 1 h ago")).toBeTruthy();
+  });
+
+  it("shows nothing without cancelled tasks", () => {
+    const { container } = render(
+      <CancelledTasks tasks={[]} area="build" limit={50} now={FIXTURE_NOW} />,
+    );
+    expect(container.textContent).toBe("");
+  });
+});
 
 describe("board fixtures", () => {
   it.each([
@@ -53,15 +149,32 @@ describe("AreaBoard", () => {
     expect(within(merged).queryByRole("button", { name: "Show all" })).toBeNull();
   });
 
-  it("hides Needs you when empty and shows the empty column sentences", () => {
+  it("says Nothing needs you when empty and shows the empty column sentences", () => {
     render(<AreaBoard board={EMPTY_BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
-    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeTruthy();
+    expect(screen.getByText("Nothing needs you.")).toBeTruthy();
     expect(
       within(column("Ready")).getByText(
-        'Ready is empty. Create a build task with "fctry task create --kind build" or approve a spec in Refine.',
+        "Ready is empty. Create a build task with New task or approve a spec in Refine.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("0 need you")).toBeTruthy();
+  });
+
+  it("gives a column of any process an empty sentence from its place", () => {
+    const stages = [
+      { id: "triage", title: "Triage", card: "ticket", driver: "human", terminal: false },
+      { id: "work", title: "Work", card: "working", driver: "agent", terminal: false },
+      { id: "check", title: "Check", card: "gates", driver: "system", terminal: false },
+      { id: "hand", title: "Hand-off", card: "pr", driver: "agent", terminal: false },
+      { id: "done", title: "Done", card: "done", driver: null, terminal: true },
+    ] as const;
+    const text = (index: number) => emptyColumnText("acme/flow", stages, index);
+    expect(text(0)).toBe("Triage is empty. Create a task with New task.");
+    expect(text(1)).toBe("Work is empty. Start a task from Triage.");
+    expect(text(2)).toBe("Check is empty. The gate runs when an agent advances a task.");
+    expect(text(3)).toBe("Hand-off is empty. A task moves here from Check.");
+    expect(text(4)).toBe("Done is empty. A task lands here when it is finished.");
   });
 
   it("offers the process control only when the area has several processes", () => {

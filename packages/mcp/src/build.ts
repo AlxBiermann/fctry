@@ -95,14 +95,40 @@ function promptText(body: string, args: string | undefined): string {
   return `${body}\n\nArguments: ${args ?? ""}`.trimEnd();
 }
 
-export const buildServer: BuildServer = async (opts: BuildServerOptions) => {
-  const server = new McpServer({ name: "fctry", version: opts.version });
+/** What `initialize` tells an agent about fctry and how to begin. */
+export const INSTRUCTIONS = [
+  "fctry is the local software factory: work lives in tasks (ids like B-14) that move through the stages of a process when the guards of a transition pass.",
+  "To begin, read the start skill skill://core/start/SKILL.md (as a resource, with skill_read or as the prompt start) and follow it.",
+  "Every work step on a task begins with task_start; it returns the brief with the skill of the stage to follow. Resume paused work with task_continue.",
+  "A failed call answers <code>: <message> and one reason per line: on guard_failed fix the reasons, on invalid_input fix the arguments, on conflict or forbidden_actor stop and report.",
+].join("\n");
 
-  for (const definition of Object.values(opts.definitions)) {
-    if (!definition.mcp) continue;
+/** A definition offered as a tool: an MCP command that agents may call. */
+const isTool = (definition: AnyCommandDefinition): boolean =>
+  definition.mcp && definition.human !== true;
+
+/** `text` with each command name of `tools` (`task.create`) as its tool name (`task_create`). */
+function withToolNames(text: string, tools: ReadonlySet<string>): string {
+  return text.replace(/\b[a-z]+\.[a-z][A-Za-z]*\b/g, (name) =>
+    tools.has(name) ? toolName(name) : name,
+  );
+}
+
+export const buildServer: BuildServer = async (opts: BuildServerOptions) => {
+  const server = new McpServer(
+    { name: "fctry", version: opts.version },
+    { instructions: INSTRUCTIONS },
+  );
+
+  const tools = Object.values(opts.definitions).filter(isTool);
+  const names = new Set(tools.map((definition) => definition.name));
+  for (const definition of tools) {
     server.registerTool(
       toolName(definition.name),
-      { description: definition.description, inputSchema: forwardedInput(definition) },
+      {
+        description: withToolNames(definition.description, names),
+        inputSchema: forwardedInput(definition),
+      },
       async (input): Promise<CallToolResult> => {
         try {
           const result = await opts.invoke(definition.name, input);

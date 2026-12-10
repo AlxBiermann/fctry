@@ -7,7 +7,7 @@ export interface ProcessControlProps {
 }
 
 /**
- * Switch between the processes of an area (`Maintain`, `Improve`). Drawn like tabs, but each
+ * Switch between the processes of an area (`Build` and `Fix`, `Maintain` and `Improve`). Drawn like tabs, but each
  * process is a toggle button that reloads the board: the pressed one is the shown process.
  */
 export function ProcessControl({ processes, value, onChange }: ProcessControlProps) {

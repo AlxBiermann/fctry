@@ -337,3 +337,24 @@
 .wrap {
   overflow-wrap: anywhere;
 }
+
+/* `Remove project` closes the panel, under both columns. */
+.remove {
+  display: grid;
+  grid-column: 1 / -1;
+  justify-items: start;
+  gap: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+/* Name and default branch: both fields take the column's width, the save button its own. */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.facts > button {
+  justify-self: start;
+}

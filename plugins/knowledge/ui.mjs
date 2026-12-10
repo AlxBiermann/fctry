@@ -1,6 +1,8 @@
+// @ts-check
 // A browser ES module: the view `fctry-knowledge-library` of the knowledge base. fctry sets
 // `project` (the project chosen in the sidebar, or null) and `fctry` on the element, again on
 // every change. Everything it shows comes from the `knowledge.*` commands.
+/** @import { PluginUiHost, Project } from "@fctry/plugin-sdk" */
 const TAG = "fctry-knowledge-library";
 /** From this width the spaces stand beside the pane; below it they fold into `Browse spaces`. */
 const WIDE = "(min-width: 900px)";
@@ -62,14 +64,7 @@ a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em
 .query:disabled { border-bottom-color: var(--line); cursor: not-allowed; }
 .sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1.5rem; }
 
-.meta { color: var(--text-quiet); font-size: var(--fs-meta); }
-.mono {
-  font-family: var(--mono);
-  font-size: var(--fs-machine);
-  font-stretch: 80%;
-  font-variant-ligatures: none;
-  overflow-wrap: anywhere;
-}
+.mono { overflow-wrap: anywhere; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
 .split {
@@ -78,13 +73,6 @@ a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em
   justify-content: space-between;
   align-items: baseline;
   gap: 0.75rem 2rem;
-}
-.error {
-  padding-left: 0.75rem;
-  border-left: 4px solid var(--hold);
-  color: var(--hold-text);
-  font-weight: 700;
-  white-space: pre-line;
 }
 .status:empty { display: none; }
 .button[data-variant="text"]:disabled {
@@ -181,37 +169,10 @@ a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em
 .snippet { overflow-wrap: anywhere; }
 .snippet mark { background: var(--surface-2); color: inherit; font-weight: 700; }
 .rule { width: 100%; border: 0; border-top: 1px solid var(--line); }
-.check { display: flex; align-items: center; gap: 0.6rem; cursor: pointer; }
-.check input { margin: 0; accent-color: var(--text); cursor: pointer; }
 
 .form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; max-width: 46rem; }
-.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.35rem; min-width: 0; }
-.label { font-weight: 700; }
-.control {
-  width: 100%;
-  min-height: var(--target);
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--control-line);
-  border-radius: 0;
-  background: var(--bg);
-  color: var(--text);
-}
-.control:focus-visible { outline-offset: 0; }
 textarea.control { min-height: 22rem; font-family: var(--sans); line-height: 1.5; resize: vertical; }
 textarea.control.short { min-height: 5.5rem; }
-.select { position: relative; display: block; }
-.select::after {
-  position: absolute;
-  top: 50%;
-  right: 0.9rem;
-  border-top: 5px solid var(--text);
-  border-right: 4px solid transparent;
-  border-left: 4px solid transparent;
-  pointer-events: none;
-  content: "";
-  translate: 0 -50%;
-}
-.select select { appearance: none; padding-right: 2.25rem; }
 .file { font-size: var(--fs-meta); }
 .file::file-selector-button {
   min-height: 2rem;
@@ -225,75 +186,93 @@ textarea.control.short { min-height: 5.5rem; }
   cursor: pointer;
 }
 
-.md {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.85rem;
-  min-width: 0;
-  max-width: 46rem;
-  font-size: var(--fs-body);
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.md h1, .md h2 { margin-top: 0.75rem; font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
-.md h3, .md h4, .md h5, .md h6 { margin-top: 0.5rem; font-size: var(--fs-body); font-weight: 700; }
-.md > :first-child { margin-top: 0; }
-.md ul, .md ol {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.3rem;
-  padding-left: 1.25rem;
-}
-.md li > ul, .md li > ol, .md li > p, .md li > pre { margin-top: 0.3rem; }
-.md code { font-family: var(--mono); font-size: var(--fs-machine); font-stretch: 80%; font-variant-ligatures: none; }
-.md :not(pre) > code { padding: 0.05rem 0.3rem; background: var(--surface); }
-.md pre {
-  padding: 1rem;
-  overflow-x: auto;
-  background: var(--machine-bg);
-  color: var(--machine-text);
-  line-height: 1.6;
-  overflow-wrap: normal;
-}
-.md blockquote {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.85rem;
-  padding-left: 1rem;
-  border-left: 1px solid var(--line);
-  color: var(--text-quiet);
-}
-.md hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
-.md .scroll { overflow-x: auto; }
-.md table { border-collapse: collapse; font-size: var(--fs-card); overflow-wrap: normal; }
-.md th {
-  padding: 0 1rem 0.5rem 0;
-  border-bottom: 2px solid var(--text);
-  font-size: var(--fs-meta);
-  text-align: left;
-}
-.md td { padding: 0.5rem 1rem 0.5rem 0; border-bottom: 1px solid var(--line); vertical-align: baseline; }
 `);
 
 /**
- * An element with its properties (attributes where the element has no such property); a
- * property that is undefined is left out, and so is a child that is null.
+ * The host's element builder (`fctry.el`), set when the host hands over `fctry`; the view builds
+ * its structure only then.
+ * @type {PluginUiHost["el"]}
  */
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined) continue;
-    if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  node.append(...children.filter((child) => child !== null));
-  return node;
-}
+let el;
 
+/**
+ * What the pane shows; `back` and `from` are the view to return to.
+ * @typedef {{ kind: "overview" }
+ *   | { kind: "space", space: string, folder: string }
+ *   | { kind: "search", query: string, back: View }
+ *   | { kind: "entry", id: string, from: View }
+ *   | { kind: "entry-form", id: string | null, from: View }
+ *   | { kind: "space-form", id: string | null, from: View }} View
+ */
+
+/**
+ * A space as `knowledge.spaces` lists it.
+ * @typedef {object} Space
+ * @property {string} id
+ * @property {string} kind
+ * @property {string} title
+ * @property {string} description
+ * @property {boolean} registered
+ * @property {number} entries
+ * @property {string | null} updated
+ * @property {{ path: string, entries: number }[]} folders
+ */
+
+/** @typedef {{ root: string, entries: number, spaces: Space[] }} Spaces */
+
+/**
+ * An entry as `knowledge.get` returns it, with its body rendered by the host.
+ * @typedef {object} Entry
+ * @property {string} id
+ * @property {string} space
+ * @property {string} folder
+ * @property {string} title
+ * @property {string[]} tags
+ * @property {string | null} source
+ * @property {string} updated
+ * @property {string | null} by
+ * @property {string} body
+ * @property {string} file
+ * @property {HTMLDivElement} rendered
+ */
+
+/**
+ * An entry of a listing or a search result (a search result has `snippet` and `marks`).
+ * @typedef {{ id: string, title: string, tags: string[], updated: string, by?: string | null, snippet?: string, marks?: [number, number][] }} ListItem
+ */
+
+/**
+ * A row of the spaces tree: a space or a folder of one.
+ * @typedef {object} TreeRow
+ * @property {undefined} [heading]
+ * @property {string} key
+ * @property {string} space
+ * @property {string} folder
+ * @property {number} level
+ * @property {string} name
+ * @property {string | null} note
+ * @property {number} count
+ * @property {boolean} expandable
+ * @property {boolean} open
+ * @property {boolean} current
+ */
+
+/**
+ * The values of the open form: an entry's or a space's.
+ * @typedef {{ title: string, space?: string, folder?: string, tags?: string, source?: string, body?: string, kind?: string, description?: string }} Form
+ */
+
+/**
+ * @param {number} count
+ * @param {string} one
+ * @param {string} many
+ */
 const counted = (count, one, many) => `${String(count)} ${count === 1 ? one : many}`;
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
-/** A duration as the app says it: `41 min`, `3 h`, `4 d`. Under a minute counts as `1 min`. */
+/**
+ * A duration as the app says it: `41 min`, `3 h`, `4 d`. Under a minute counts as `1 min`.
+ * @param {number} ms
+ */
 function duration(ms) {
   const minutes = Math.max(1, Math.floor(ms / MINUTE));
   if (minutes < 60) return `${String(minutes)} min`;
@@ -301,7 +280,10 @@ function duration(ms) {
   return hours < 48 ? `${String(hours)} h` : `${String(Math.floor(hours / 24))} d`;
 }
 
-/** `changed 3 d ago by agent`; who changed it is left out when nobody is recorded. */
+/**
+ * `changed 3 d ago by agent`; who changed it is left out when nobody is recorded.
+ * @param {{ by?: string | null, updated: string }} meta
+ */
 function changed(meta) {
   const by = meta.by ?? null;
   const who =
@@ -313,7 +295,10 @@ function changed(meta) {
   return `changed ${duration(Date.now() - Date.parse(meta.updated))} ago${who}`;
 }
 
-/** The id of a shared space made from its title: lower case with dashes, as the server slugs. */
+/**
+ * The id of a shared space made from its title: lower case with dashes, as the server slugs.
+ * @param {string} title
+ */
 function slugOf(title) {
   return title
     .normalize("NFKD")
@@ -326,287 +311,79 @@ function slugOf(title) {
     .replace(/-+$/, "");
 }
 
-// ---------------------------------------------------------------------------------------------
-// Markdown: built as DOM nodes, so raw HTML in an entry shows as text.
-// ---------------------------------------------------------------------------------------------
-
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
-const QUOTE = /^ {0,3}>[ \t]?(.*)$/;
-const ITEM = /^( {0,3})(?:([-*+])|(\d{1,9})[.)])(?:[ \t]+(.*)|[ \t]*$)/;
-const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-const TICK = "`";
-const INLINE = new RegExp(
-  [
-    `(?<tick>${TICK}+)(?<code>[\\s\\S]*?[^${TICK}])\\k<tick>(?!${TICK})`,
-    `\\\\(?<esc>[\\\\${TICK}*_{}\\[\\]()#+\\-.!|>~])`,
-    "(?<brk>\\\\\\n)",
-    '!\\[(?<alt>[^\\]]*)\\]\\([^)\\s]*(?:\\s+"[^"]*")?\\)',
-    '\\[(?<label>(?:\\\\.|[^\\]\\\\])+)\\]\\((?<href>[^)\\s]+)(?:\\s+"[^"]*")?\\)',
-    "<(?<auto>(?:https?://|mailto:)[^>\\s]+)>",
-    "(?<bare>\\bhttps?://[^\\s<>]*[^\\s<>.,;:!?)\\]'\"])",
-    "(?<mark>\\*\\*|__)(?=\\S)(?<strong>[\\s\\S]*?\\S)\\k<mark>",
-    "\\*(?=\\S)(?<em>[^*]*?[^\\s*])\\*",
-    "(?<![\\p{L}\\p{N}_])_(?=\\S)(?<under>[^_]*?[^\\s_])_(?![\\p{L}\\p{N}_])",
-  ].join("|"),
-  "gu",
-);
-
-/** Appends a link to `parent`: an `<a>` for http, https and mailto, else its label as text. */
-function link(href, label, parent) {
-  let url = null;
-  try {
-    url = new URL(href);
-  } catch {
-    // A relative or broken address has no page to open from here.
-  }
-  if (url === null || !["http:", "https:", "mailto:"].includes(url.protocol)) {
-    inline(label, parent, false);
-    return;
-  }
-  const anchor = el("a", { href: url.href, target: "_blank", rel: "noreferrer noopener" });
-  inline(label, anchor, false);
-  parent.append(anchor);
+/**
+ * Focuses an element a query found, when it found one.
+ * @param {Element | null} element
+ * @param {FocusOptions} [options]
+ */
+function focusOn(element, options) {
+  if (element instanceof HTMLElement) element.focus(options);
 }
 
-/** Appends `text` to `parent` with code, bold, italic and links; `links` false keeps addresses as text. */
-function inline(text, parent, links = true) {
-  let last = 0;
-  for (const match of text.matchAll(INLINE)) {
-    const found = match.groups;
-    if (match.index > last) parent.append(text.slice(last, match.index));
-    last = match.index + match[0].length;
-    if (found.code !== undefined) {
-      parent.append(el("code", { textContent: found.code.replace(/^ ([\s\S]*) $/, "$1") }));
-    } else if (found.esc !== undefined) parent.append(found.esc);
-    else if (found.brk !== undefined) parent.append(el("br"));
-    else if (found.alt !== undefined) parent.append(found.alt);
-    else if (found.label !== undefined) {
-      if (links) link(found.href, found.label, parent);
-      else inline(found.label, parent, false);
-    } else if (found.auto !== undefined || found.bare !== undefined) {
-      const address = found.auto ?? found.bare;
-      if (links) {
-        parent.append(
-          el("a", {
-            href: address,
-            target: "_blank",
-            rel: "noreferrer noopener",
-            textContent: address,
-          }),
-        );
-      } else parent.append(address);
-    } else {
-      const strong = found.strong !== undefined;
-      const node = el(strong ? "strong" : "em");
-      inline(found.strong ?? found.em ?? found.under, node, links);
-      parent.append(node);
-    }
-  }
-  if (last < text.length) parent.append(text.slice(last));
-}
-
-const indentOf = (line) => line.length - line.trimStart().length;
-
-/** Whether a line ends the paragraph before it. */
-function startsBlock(line) {
-  if (FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line)) return true;
-  const item = ITEM.exec(line);
-  // Only a list that starts at 1 interrupts a paragraph, so `2020. A year` stays prose.
-  return item !== null && (item[3] === undefined || item[3] === "1");
-}
-
-/** The cells of a table row. */
-const cells = (line) =>
-  line
-    .trim()
-    .replace(/^\||\|$/g, "")
-    .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim().replaceAll("\\|", "|"));
-
-/** A list starting at `lines[at]`: `[node, index of the first line after it]`. */
-function list(lines, at) {
-  const first = ITEM.exec(lines[at]);
-  const ordered = first[3] !== undefined;
-  const node = el(ordered ? "ol" : "ul");
-  if (ordered && first[3] !== "1") node.start = Number(first[3]);
-  let i = at;
-  while (i < lines.length) {
-    const item = ITEM.exec(lines[i]);
-    if (item === null || (item[3] !== undefined) !== ordered || RULE.test(lines[i])) break;
-    const indent = item[1].length + (item[2] ?? `${item[3]}.`).length + 1;
-    const inner = [item[4] ?? ""];
-    i += 1;
-    while (i < lines.length) {
-      const line = lines[i];
-      if (line.trim() === "") {
-        let next = i + 1;
-        while (next < lines.length && lines[next].trim() === "") next += 1;
-        if (next === lines.length || indentOf(lines[next]) < indent) break;
-        inner.push("");
-      } else if (indentOf(line) >= indent) inner.push(line.slice(indent));
-      else if (ITEM.test(line) || startsBlock(line)) break;
-      else inner.push(line.trim());
-      i += 1;
-    }
-    const content = blocks(inner);
-    const lead = content[0];
-    // A plain item is its text, not a paragraph in an item.
-    node.append(
-      el(
-        "li",
-        {},
-        ...(lead?.tagName === "P" ? [...lead.childNodes, ...content.slice(1)] : content),
-      ),
-    );
-    let next = i;
-    while (next < lines.length && lines[next].trim() === "") next += 1;
-    if (next === lines.length || ITEM.exec(lines[next]) === null) break;
-    i = next;
-  }
-  return [node, i];
-}
-
-/** The block elements of Markdown lines. */
-function blocks(lines) {
-  const out = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (line.trim() === "") {
-      i += 1;
-      continue;
-    }
-    const fence = FENCE.exec(line)?.[1];
-    if (fence !== undefined) {
-      const close = new RegExp(`^ {0,3}${fence[0]}{${String(fence.length)},}[ \\t]*$`);
-      const code = [];
-      for (i += 1; i < lines.length && !close.test(lines[i]); i += 1) code.push(lines[i]);
-      i += 1;
-      out.push(el("pre", {}, el("code", { textContent: code.join("\n") })));
-      continue;
-    }
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      const node = el(`h${String(heading[1].length)}`);
-      inline(heading[2], node);
-      out.push(node);
-      i += 1;
-      continue;
-    }
-    if (RULE.test(line)) {
-      out.push(el("hr"));
-      i += 1;
-      continue;
-    }
-    if (QUOTE.test(line)) {
-      const quoted = [];
-      for (; i < lines.length && QUOTE.test(lines[i]); i += 1) quoted.push(QUOTE.exec(lines[i])[1]);
-      out.push(el("blockquote", {}, ...blocks(quoted)));
-      continue;
-    }
-    if (line.includes("|") && i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])) {
-      const head = cells(line);
-      const aligns = cells(lines[i + 1]).map((rule) =>
-        rule.endsWith(":") ? (rule.startsWith(":") ? "center" : "right") : undefined,
-      );
-      if (head.length === aligns.length) {
-        const cell = (tag, text, column) => {
-          const node = el(
-            tag,
-            aligns[column] === undefined ? {} : { style: `text-align: ${aligns[column]}` },
-          );
-          inline(text ?? "", node);
-          return node;
-        };
-        const body = el("tbody");
-        for (i += 2; i < lines.length && lines[i].includes("|"); i += 1) {
-          const row = cells(lines[i]);
-          body.append(el("tr", {}, ...head.map((_, column) => cell("td", row[column], column))));
-        }
-        const table = el(
-          "table",
-          {},
-          el("thead", {}, el("tr", {}, ...head.map((text, column) => cell("th", text, column)))),
-          body,
-        );
-        out.push(el("div", { className: "scroll" }, table));
-        continue;
-      }
-    }
-    if (ITEM.test(line)) {
-      const [node, next] = list(lines, i);
-      out.push(node);
-      i = next;
-      continue;
-    }
-    const prose = [];
-    for (; i < lines.length && lines[i].trim() !== ""; i += 1) {
-      if (prose.length > 0 && startsBlock(lines[i])) break;
-      // Two spaces at the end of a line break it; `inline` reads the backslash form.
-      prose.push(/ {2,}$/.test(lines[i]) ? `${lines[i].trim()}\\` : lines[i].trim());
-    }
-    const node = el("p");
-    inline(prose.join("\n").replace(/\\$/, ""), node);
-    out.push(node);
-  }
-  return out;
-}
-
-/** The body of an entry as elements. */
-function markdown(text) {
-  const lines = text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.replace(/^\t+/, (tabs) => "    ".repeat(tabs.length)));
-  return el("div", { className: "md" }, ...blocks(lines));
-}
+/**
+ * The tree's rows as elements, in order.
+ * @param {HTMLElement} tree
+ * @returns {HTMLElement[]}
+ */
+const nodesOf = (tree) =>
+  [...tree.querySelectorAll(".node")].filter((node) => node instanceof HTMLElement);
 
 // ---------------------------------------------------------------------------------------------
 // The view
 // ---------------------------------------------------------------------------------------------
 
 class Library extends HTMLElement {
+  /** @type {PluginUiHost | null} */
   #fctry = null;
-  /** The project chosen in the sidebar; null for all projects. */
+  /** @type {Project | null} The project chosen in the sidebar; null for all projects. */
   #project = null;
   #projectSeen = false;
-  /** The `knowledge.spaces` result; null until it arrived. */
+  /** @type {Spaces | null} The `knowledge.spaces` result; null until it arrived. */
   #spaces = null;
   /**
    * What the pane shows: `overview`, `space` (`space`, `folder`), `search` (`query`, `back`),
    * `entry` (`id`, `from`), `entry-form` (`id` or null, `from`) or `space-form` (`id` or null,
    * `from`). `back` and `from` are the view to return to.
    */
+  /** @type {View} */
   #view = { kind: "overview" };
-  /** The listing, search result or entry of the view. */
+  /** @type {any} The listing, search result or entry of the view (the server's answer). */
   #data = null;
-  /** The values of the open form. */
+  /** @type {Form | null} The values of the open form. */
   #form = null;
   #busy = false;
+  /** @type {string | null} */
   #error = null;
   /** The sentence of the last finished action (`Deleted "..."`). */
   #notice = "";
   /** Whether the question before a delete or a removal is open. */
   #asking = false;
   /** The expanded rows of the tree: a space id, or `<space id>|<folder>`. */
+  /** @type {Set<string>} */
   #open = new Set();
-  /** The row of the tree the keyboard is on. */
+  /** @type {string | null} The row of the tree the keyboard is on. */
   #treeKey = null;
   /** Whether a search with a project chosen stays in it and the shared spaces. */
   #onlyProject = true;
   /** Whether `Browse spaces` is open on a narrow screen. */
   #browse = false;
   #request = 0;
-  #timer = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  #timer = undefined;
   #wide = window.matchMedia(WIDE);
-  #query;
-  #add;
-  #sum;
-  #side;
-  #status;
-  #pane;
+  // Built by `#build` once the host is there; nothing reads them before.
+  /** @type {HTMLInputElement} */
+  #query = /** @type {HTMLInputElement} */ (/** @type {unknown} */ (null));
+  /** @type {HTMLButtonElement} */
+  #add = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (null));
+  /** @type {HTMLParagraphElement} */
+  #sum = /** @type {HTMLParagraphElement} */ (/** @type {unknown} */ (null));
+  /** @type {HTMLElement} */
+  #side = /** @type {HTMLElement} */ (/** @type {unknown} */ (null));
+  /** @type {HTMLParagraphElement} */
+  #status = /** @type {HTMLParagraphElement} */ (/** @type {unknown} */ (null));
+  /** @type {HTMLElement} */
+  #pane = /** @type {HTMLElement} */ (/** @type {unknown} */ (null));
 
   #onFocus = () => {
     // An open form keeps its caret: nothing is loaded again while one is open.
@@ -620,6 +397,11 @@ class Library extends HTMLElement {
 
   constructor() {
     super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  /** The static structure, built once the host handed over `fctry` (and with it `el`). */
+  #build() {
     this.#query = el("input", {
       className: "query",
       type: "text",
@@ -651,7 +433,7 @@ class Library extends HTMLElement {
     this.#side = el("nav", { className: "side", "aria-label": "Spaces" });
     this.#status = el("p", { className: "status meta", role: "status" });
     this.#pane = el("section", { className: "pane" });
-    this.attachShadow({ mode: "open" }).append(
+    this.#root.append(
       el(
         "div",
         { className: "top" },
@@ -678,15 +460,28 @@ class Library extends HTMLElement {
     clearTimeout(this.#timer);
   }
 
+  /** @param {PluginUiHost} value */
   set fctry(value) {
     const first = this.#fctry === null;
     this.#fctry = value;
-    if (value?.styles) this.shadowRoot.adoptedStyleSheets = [value.styles, sheet];
-    if (first && value) void this.#show(this.#view);
+    this.#root.adoptedStyleSheets = [value.styles, sheet];
+    if (first) {
+      el = value.el;
+      this.#build();
+      void this.#show(this.#view);
+    }
   }
 
-  get fctry() {
+  /** The host; set before anything loads. */
+  get #host() {
+    if (this.#fctry === null) throw new Error("fctry is not set yet");
     return this.#fctry;
+  }
+
+  /** The open shadow root the constructor attached. */
+  get #root() {
+    if (this.shadowRoot === null) throw new Error("no shadow root");
+    return this.shadowRoot;
   }
 
   set project(value) {
@@ -710,12 +505,20 @@ class Library extends HTMLElement {
   // Loading and acting
   // -------------------------------------------------------------------------------------------
 
+  /**
+   * @param {string} name
+   * @param {Record<string, unknown>} input
+   * @returns {Promise<any>}
+   */
   #rpc(name, input) {
-    return this.#fctry.rpc(`knowledge.${name}`, input);
+    return this.#host.rpc(`knowledge.${name}`, input);
   }
 
-  /** What a view shows, from the server. */
-  #fetch(view) {
+  /**
+   * What a view shows, from the server.
+   * @param {View} view
+   */
+  async #fetch(view) {
     switch (view.kind) {
       case "overview":
         return this.#rpc("list", { limit: 20 });
@@ -731,8 +534,11 @@ class Library extends HTMLElement {
           limit: SEARCH_LIMIT,
           ...(this.#project !== null && this.#onlyProject ? { project: this.#project.id } : {}),
         });
-      case "entry":
-        return this.#rpc("get", { id: view.id });
+      case "entry": {
+        // The body is rendered once per load, by the host's Markdown pipeline.
+        const entry = await this.#rpc("get", { id: view.id });
+        return { ...entry, rendered: await this.#host.markdown(entry.body) };
+      }
       default:
         return null;
     }
@@ -742,6 +548,10 @@ class Library extends HTMLElement {
    * Loads the spaces and what `view` shows, then shows it. A failure keeps the view that was
    * open and says why above it; `keep` leaves the notice and an open question as they are.
    */
+  /**
+   * @param {View} view
+   * @param {{ notice?: string, keep?: boolean }} [options]
+   */
   async #show(view, { notice = "", keep = false } = {}) {
     this.#request += 1;
     const request = this.#request;
@@ -749,6 +559,7 @@ class Library extends HTMLElement {
       this.#notice = notice;
       this.#asking = false;
     }
+    /** @type {string | null} */
     let error = null;
     try {
       const [spaces, data] = await Promise.all([this.#rpc("spaces", {}), this.#fetch(view)]);
@@ -760,13 +571,16 @@ class Library extends HTMLElement {
       this.#reveal(view);
     } catch (failure) {
       if (request !== this.#request) return;
-      error = messageOf(failure);
+      error = this.#host.errorText(failure);
     }
     if (!keep || error !== null) this.#error = error;
     this.#render();
   }
 
-  /** Runs one write with the controls disabled; a failure shows above the pane's content. */
+  /**
+   * Runs one write with the controls disabled; a failure shows above the pane's content.
+   * @param {() => Promise<void>} work
+   */
   async #act(work) {
     this.#busy = true;
     this.#error = null;
@@ -774,7 +588,7 @@ class Library extends HTMLElement {
     try {
       await work();
     } catch (error) {
-      this.#error = messageOf(error);
+      this.#error = this.#host.errorText(error);
     }
     this.#busy = false;
     this.#render();
@@ -785,13 +599,16 @@ class Library extends HTMLElement {
     clearTimeout(this.#timer);
     if (this.#form !== null) return;
     const query = this.#query.value.trim();
-    const searching = this.#view.kind === "search";
-    const back = searching ? this.#view.back : this.#place();
+    const view = this.#view;
+    const back = view.kind === "search" ? view.back : this.#place();
     if (query.length >= 2) void this.#show({ kind: "search", query, back });
-    else if (searching) void this.#show(back);
+    else if (view.kind === "search") void this.#show(back);
   }
 
-  /** The listing the open view belongs to: where `Discard changes` and a cleared search return. */
+  /**
+   * The listing the open view belongs to: where `Discard changes` and a cleared search return.
+   * @returns {View}
+   */
   #place() {
     const view = this.#view;
     if (view.kind === "overview" || view.kind === "space") return view;
@@ -799,17 +616,24 @@ class Library extends HTMLElement {
     if (view.kind === "entry" && this.#data !== null) {
       return { kind: "space", space: this.#data.space, folder: this.#data.folder };
     }
-    return view.from ?? { kind: "overview" };
+    return view.from;
   }
 
-  /** The space and folder the tree marks for a view; null when it marks none. */
+  /**
+   * The space and folder the tree marks for a view; null when it marks none.
+   * @param {View} view
+   * @returns {{ space: string, folder: string } | null}
+   */
   #marked(view = this.#view) {
     if (view.kind === "space") return view;
     if (view.kind === "entry" && this.#data !== null) return this.#data;
     return null;
   }
 
-  /** Opens the tree down to the row of `view`. */
+  /**
+   * Opens the tree down to the row of `view`.
+   * @param {View} view
+   */
   #reveal(view) {
     const at = this.#marked(view);
     if (at === null) return;
@@ -822,20 +646,24 @@ class Library extends HTMLElement {
     this.#treeKey = at.folder === "" ? at.space : `${at.space}|${at.folder}`;
   }
 
+  /** @param {string} id */
   #space(id) {
     return this.#spaces?.spaces.find((space) => space.id === id) ?? null;
   }
 
   /** The spaces an entry can be added to: registered projects and shared spaces. */
   #writable() {
-    return this.#spaces.spaces.filter((space) => space.registered);
+    return (this.#spaces?.spaces ?? []).filter((space) => space.registered);
   }
 
   // -------------------------------------------------------------------------------------------
   // Forms
   // -------------------------------------------------------------------------------------------
 
-  /** Opens the entry form: empty for a new entry (`entry` null), else with the entry's values. */
+  /**
+   * Opens the entry form: empty for a new entry (`entry` null), else with the entry's values.
+   * @param {Entry | null} entry
+   */
   #editEntry(entry) {
     if (this.#spaces === null) return;
     const from = this.#view;
@@ -847,7 +675,7 @@ class Library extends HTMLElement {
         this.#project === null ? undefined : `projects/${this.#project.id}`,
         "shared/me",
         writable[0],
-      ].find((id) => writable.includes(id));
+      ].find((id) => id !== undefined && writable.includes(id));
       this.#form = {
         title: "",
         space: wanted ?? "",
@@ -872,9 +700,13 @@ class Library extends HTMLElement {
   }
 
   #saveEntry() {
-    const { id, from } = this.#view;
+    const view = this.#view;
     const form = this.#form;
-    const tags = form.tags
+    if (view.kind !== "entry-form" || form === null) return;
+    const { id, from } = view;
+    const folder = form.folder ?? "";
+    const source = form.source ?? "";
+    const tags = (form.tags ?? "")
       .split(",")
       .map((tag) => tag.trim())
       .filter((tag) => tag !== "");
@@ -885,16 +717,16 @@ class Library extends HTMLElement {
               space: form.space,
               title: form.title,
               body: form.body,
-              ...(form.folder.trim() === "" ? {} : { folder: form.folder.trim() }),
+              ...(folder.trim() === "" ? {} : { folder: folder.trim() }),
               ...(tags.length === 0 ? {} : { tags }),
-              ...(form.source.trim() === "" ? {} : { source: form.source }),
+              ...(source.trim() === "" ? {} : { source }),
             })
           : await this.#rpc("update", {
               id,
               title: form.title,
               body: form.body,
               tags,
-              source: form.source,
+              source,
             });
       this.#form = null;
       await this.#show(
@@ -905,7 +737,10 @@ class Library extends HTMLElement {
     });
   }
 
-  /** Opens the space form: empty for a new shared space (`space` null). */
+  /**
+   * Opens the space form: empty for a new shared space (`space` null).
+   * @param {Space | null} space
+   */
   #editSpace(space) {
     this.#form =
       space === null
@@ -921,9 +756,11 @@ class Library extends HTMLElement {
 
   #saveSpace() {
     const form = this.#form;
-    const id = this.#view.id?.slice("shared/".length) ?? slugOf(form.title);
+    const view = this.#view;
+    if (view.kind !== "space-form" || form === null) return;
+    const id = view.id?.slice("shared/".length) ?? slugOf(form.title);
     return this.#act(async () => {
-      if (this.#view.id === null && this.#space(`shared/${id}`) !== null) {
+      if (view.id === null && this.#space(`shared/${id}`) !== null) {
         throw new Error(`A space shared/${id} exists already. Give this one another title.`);
       }
       if (id === "") throw new Error("The title needs at least one letter or digit.");
@@ -938,14 +775,18 @@ class Library extends HTMLElement {
 
   #discard() {
     this.#form = null;
-    void this.#show(this.#view.from);
+    const view = this.#view;
+    void this.#show("from" in view ? view.from : this.#place());
   }
 
+  /** @param {Entry} entry */
   #deleteEntry(entry) {
     return this.#act(async () => {
       await this.#rpc("delete", { id: entry.id });
       const { spaces } = await this.#rpc("spaces", {});
-      const space = spaces.find((candidate) => candidate.id === entry.space);
+      const space = /** @type {Space[]} */ (spaces).find(
+        (candidate) => candidate.id === entry.space,
+      );
       const left = space?.folders.some((folder) => folder.path === entry.folder) === true;
       await this.#show(
         space === undefined
@@ -956,6 +797,7 @@ class Library extends HTMLElement {
     });
   }
 
+  /** @param {Space} space */
   #removeSpace(space) {
     return this.#act(async () => {
       await this.#rpc("space-remove", { id: space.id.slice("shared/".length) });
@@ -967,6 +809,10 @@ class Library extends HTMLElement {
   // Rendering
   // -------------------------------------------------------------------------------------------
 
+  /**
+   * @param {string} textContent
+   * @param {() => void} onclick
+   */
   #text(textContent, onclick) {
     return el("button", {
       className: "button",
@@ -979,7 +825,7 @@ class Library extends HTMLElement {
   }
 
   #render() {
-    const root = this.shadowRoot;
+    const root = this.#root;
     const focused = root.activeElement;
     const inTree = focused !== null && this.#side.contains(focused);
     const inPane = focused !== null && this.#pane.contains(focused);
@@ -1010,11 +856,14 @@ class Library extends HTMLElement {
     );
     this.#renderSide();
     this.#pane.replaceChildren(...(alert === null ? [] : [alert]), ...this.#paneContent());
-    if (inTree) this.#side.querySelector('.node[tabindex="0"]')?.focus();
-    else if (inPane) this.#pane.querySelector("[data-focus]")?.focus({ preventScroll: true });
+    if (inTree) focusOn(this.#side.querySelector('.node[tabindex="0"]'));
+    else if (inPane) focusOn(this.#pane.querySelector("[data-focus]"), { preventScroll: true });
   }
 
-  /** The heading of a pane; it takes the focus when the control that had it is gone. */
+  /**
+   * The heading of a pane; it takes the focus when the control that had it is gone.
+   * @param {string} textContent
+   */
   #heading(textContent) {
     return el("h2", { className: "title", tabIndex: -1, "data-focus": "", textContent });
   }
@@ -1024,11 +873,12 @@ class Library extends HTMLElement {
   /** The rows of the tree that show now, in order, with the group headings between them. */
   #rows() {
     const marked = this.#marked();
+    /** @type {(TreeRow | { heading: string, key?: undefined })[]} */
     const rows = [];
     for (const [kind, title] of GROUPS) {
-      const group = this.#spaces.spaces.filter((space) => space.kind === kind);
+      const group = (this.#spaces?.spaces ?? []).filter((space) => space.kind === kind);
       if (group.length === 0) continue;
-      rows.push({ heading: title });
+      rows.push({ heading: title ?? kind ?? "" });
       for (const space of group) {
         const open = this.#open.has(space.id);
         rows.push({
@@ -1055,7 +905,7 @@ class Library extends HTMLElement {
             space: space.id,
             folder: folder.path,
             level: parts.length,
-            name: parts.at(-1),
+            name: parts.at(-1) ?? folder.path,
             note: null,
             count: below.reduce((sum, other) => sum + other.entries, folder.entries),
             expandable: below.length > 0,
@@ -1068,17 +918,21 @@ class Library extends HTMLElement {
     return rows;
   }
 
+  /**
+   * @param {string} key
+   * @param {boolean} open
+   */
   #toggle(key, open) {
     if (open) this.#open.add(key);
     else this.#open.delete(key);
     this.#treeKey = key;
     this.#renderSide();
-    this.#side.querySelector('.node[tabindex="0"]')?.focus();
+    focusOn(this.#side.querySelector('.node[tabindex="0"]'));
   }
 
   #renderSide() {
     const rows = this.#rows();
-    const items = rows.filter((row) => row.key !== undefined);
+    const items = /** @type {TreeRow[]} */ (rows.filter((row) => row.key !== undefined));
     const stop =
       items.find((row) => row.key === this.#treeKey) ??
       items.find((row) => row.current) ??
@@ -1087,23 +941,24 @@ class Library extends HTMLElement {
       className: "tree",
       role: "tree",
       "aria-label": "Spaces and folders",
-      onfocusin: (event) => {
-        const key = event.target.closest(".node")?.dataset.key;
+      onfocusin: (/** @type {FocusEvent} */ event) => {
+        const target = /** @type {HTMLElement} */ (event.target);
+        const key = /** @type {HTMLElement | null} */ (target.closest(".node"))?.dataset.key;
         if (key === undefined) return;
         this.#treeKey = key;
-        for (const node of tree.querySelectorAll(".node"))
-          node.tabIndex = node === event.target ? 0 : -1;
+        for (const node of nodesOf(tree)) node.tabIndex = node === target ? 0 : -1;
       },
-      onkeydown: (event) => {
-        const nodes = [...tree.querySelectorAll(".node")];
-        const at = nodes.indexOf(event.target);
-        if (at < 0) return;
+      onkeydown: (/** @type {KeyboardEvent} */ event) => {
+        const nodes = nodesOf(tree);
+        const at = nodes.indexOf(/** @type {HTMLElement} */ (event.target));
         const row = items[at];
+        if (row === undefined) return;
+        /** @type {Record<string, () => void>} */
         const moves = {
           ArrowDown: () => nodes[at + 1]?.focus(),
           ArrowUp: () => nodes[at - 1]?.focus(),
-          Home: () => nodes[0].focus(),
-          End: () => nodes.at(-1).focus(),
+          Home: () => nodes[0]?.focus(),
+          End: () => nodes.at(-1)?.focus(),
           ArrowRight: () => {
             if (row.expandable && !row.open) this.#toggle(row.key, true);
             else if (row.expandable) nodes[at + 1]?.focus();
@@ -1115,8 +970,8 @@ class Library extends HTMLElement {
                 items.findLastIndex((other, index) => index < at && other.level < row.level)
               ]?.focus();
           },
-          Enter: () => nodes[at].click(),
-          " ": () => nodes[at].click(),
+          Enter: () => nodes[at]?.click(),
+          " ": () => nodes[at]?.click(),
         };
         const move = moves[event.key];
         if (move === undefined) return;
@@ -1193,28 +1048,33 @@ class Library extends HTMLElement {
   // The pane ----------------------------------------------------------------------------------
 
   #paneContent() {
-    switch (this.#view.kind) {
+    const view = this.#view;
+    switch (view.kind) {
       case "space":
-        return this.#spacePane();
+        return this.#spacePane(view);
       case "search":
-        return this.#searchPane();
+        return this.#searchPane(view);
       case "entry":
-        return this.#reader();
+        return this.#reader(view);
       case "entry-form":
-        return this.#entryForm();
+        return this.#entryForm(view);
       case "space-form":
-        return this.#spaceForm();
+        return this.#spaceForm(view);
       default:
         return this.#overview();
     }
   }
 
+  /** @param {string} id */
   #openEntry(id) {
     if (this.#busy) return;
     void this.#show({ kind: "entry", id, from: this.#view });
   }
 
-  /** One entry of a listing or a search result, as one button. */
+  /**
+   * One entry of a listing or a search result, as one button.
+   * @param {ListItem} meta
+   */
   #item(meta) {
     const lines = [
       el("strong", { textContent: meta.title }),
@@ -1223,7 +1083,7 @@ class Library extends HTMLElement {
     if (meta.snippet !== undefined) {
       const snippet = el("span", { className: "snippet" });
       let last = 0;
-      for (const [start, end] of meta.marks) {
+      for (const [start, end] of meta.marks ?? []) {
         snippet.append(
           meta.snippet.slice(last, start),
           el("mark", { textContent: meta.snippet.slice(start, end) }),
@@ -1252,10 +1112,12 @@ class Library extends HTMLElement {
     );
   }
 
+  /** @param {ListItem[]} entries */
   #list(entries) {
     return el("ul", { className: "list" }, ...entries.map((entry) => this.#item(entry)));
   }
 
+  /** @param {string} textContent */
   #say(textContent) {
     return el("p", { className: "say", textContent });
   }
@@ -1272,8 +1134,9 @@ class Library extends HTMLElement {
     ];
   }
 
-  #spacePane() {
-    const { space: id, folder } = this.#view;
+  /** @param {Extract<View, { kind: "space" }>} view */
+  #spacePane(view) {
+    const { space: id, folder } = view;
     const { entries, total } = this.#data;
     const space = this.#space(id);
     const title = space?.title ?? id;
@@ -1311,7 +1174,7 @@ class Library extends HTMLElement {
         el(
           "div",
           { className: "split" },
-          this.#heading(folder === "" ? title : folder.split("/").at(-1)),
+          this.#heading(folder === "" ? title : (folder.split("/").at(-1) ?? folder)),
           actions.length === 0 ? null : el("div", { className: "actions" }, ...actions),
         ),
         el(
@@ -1336,8 +1199,9 @@ class Library extends HTMLElement {
     ].filter((node) => node !== null);
   }
 
-  #searchPane() {
-    const { query } = this.#view;
+  /** @param {Extract<View, { kind: "search" }>} view */
+  #searchPane(view) {
+    const { query } = view;
     const { results, matched } = this.#data;
     const scope =
       this.#project === null
@@ -1348,8 +1212,8 @@ class Library extends HTMLElement {
             el("input", {
               type: "checkbox",
               checked: this.#onlyProject,
-              onchange: (event) => {
-                this.#onlyProject = event.currentTarget.checked;
+              onchange: (/** @type {Event} */ event) => {
+                this.#onlyProject = /** @type {HTMLInputElement} */ (event.currentTarget).checked;
                 void this.#show(this.#view);
               },
             }),
@@ -1382,9 +1246,10 @@ class Library extends HTMLElement {
     ].filter((node) => node !== null);
   }
 
-  #reader() {
-    const entry = this.#data;
-    const { from } = this.#view;
+  /** @param {Extract<View, { kind: "entry" }>} view */
+  #reader(view) {
+    const entry = /** @type {Entry} */ (this.#data);
+    const { from } = view;
     const space = this.#space(entry.space);
     const place = [
       space?.title ?? entry.space,
@@ -1417,7 +1282,7 @@ class Library extends HTMLElement {
             this.#render();
           }),
         ];
-    const body = markdown(entry.body);
+    const body = /** @type {HTMLDivElement} */ (entry.rendered.cloneNode(true));
     // A document that opens with its own title would show it twice under the entry's title.
     const opening = body.firstElementChild;
     if (opening?.tagName === "H1" && opening.textContent.trim() === entry.title) opening.remove();
@@ -1448,14 +1313,21 @@ class Library extends HTMLElement {
     ];
   }
 
-  /** A labelled control whose value lives in the open form under `name`. */
+  /**
+   * A labelled control whose value lives in the open form under `name`.
+   * @param {keyof Form | "file"} name
+   * @param {string} label
+   * @param {string | null} hint
+   * @param {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement} control
+   */
   #field(name, label, hint, control) {
     control.id = name;
     control.disabled = this.#busy;
-    if (control.type !== "file") {
-      control.value = this.#form[name];
+    const form = this.#form;
+    if (control.type !== "file" && name !== "file" && form !== null) {
+      control.value = form[name] ?? "";
       control.oninput = () => {
-        this.#form[name] = control.value;
+        form[name] = control.value;
       };
     }
     if (hint !== null) control.setAttribute("aria-describedby", `${name}-hint`);
@@ -1468,6 +1340,7 @@ class Library extends HTMLElement {
     );
   }
 
+  /** @param {string} save */
   #formButtons(save) {
     return el(
       "div",
@@ -1482,8 +1355,9 @@ class Library extends HTMLElement {
     );
   }
 
-  #entryForm() {
-    const { id } = this.#view;
+  /** @param {Extract<View, { kind: "entry-form" }>} view */
+  #entryForm(view) {
+    const { id } = view;
     const title = el("input", {
       className: "control",
       type: "text",
@@ -1497,7 +1371,7 @@ class Library extends HTMLElement {
       type: "file",
       accept: ".md,.markdown,.txt,text/*",
       onchange: async () => {
-        const picked = file.files[0];
+        const picked = file.files?.[0];
         if (picked === undefined) return;
         const text = await picked.text();
         const form = this.#form;
@@ -1510,7 +1384,7 @@ class Library extends HTMLElement {
           ).slice(0, 160);
           title.value = form.title;
         }
-        if (form.source.trim() === "") {
+        if ((form.source ?? "").trim() === "") {
           form.source = `file:${picked.name}`;
           source.value = form.source;
         }
@@ -1547,7 +1421,7 @@ class Library extends HTMLElement {
         "form",
         {
           className: "form",
-          onsubmit: (event) => {
+          onsubmit: (/** @type {SubmitEvent} */ event) => {
             event.preventDefault();
             void this.#saveEntry();
           },
@@ -1574,8 +1448,9 @@ class Library extends HTMLElement {
     ];
   }
 
-  #spaceForm() {
-    const { id } = this.#view;
+  /** @param {Extract<View, { kind: "space-form" }>} view */
+  #spaceForm(view) {
+    const { id } = view;
     const slug = el("p", { className: "mono" });
     const title = el("input", {
       className: "control",
@@ -1584,7 +1459,7 @@ class Library extends HTMLElement {
       maxLength: 160,
     });
     const showSlug = () => {
-      const made = slugOf(this.#form.title);
+      const made = slugOf(this.#form?.title ?? "");
       slug.textContent = id ?? (made === "" ? "" : `shared/${made}`);
     };
     const field = this.#field("title", "Title", null, title);

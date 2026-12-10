@@ -69,7 +69,18 @@ describe("the build loop", () => {
     expect(red.run?.report).toContain("fix: Create ok.txt");
     expect(task(id)).toMatchObject({ stage: "building", status: "active", red_rounds: 1 });
 
-    // The same red report again means no progress: a human is asked.
+    // Advancing again without any change is refused before a gate runs: no round is burned.
+    await expect(f.call("task.advance", { id }, "agent")).rejects.toMatchObject({
+      code: "guard_failed",
+      message: "Nothing changed since the red gate run; fix the failed checks first",
+    });
+    expect(task(id)).toMatchObject({ stage: "building", status: "active", red_rounds: 1 });
+    expect(f.engine.store.gateRuns.listByTask(id)).toHaveLength(1);
+
+    // A change that leaves the same red report means no progress: a human is asked.
+    writeFileSync(join(worktree, "notes.txt"), "unrelated\n");
+    gitIn(worktree, "add", ".");
+    gitIn(worktree, "commit", "-q", "-m", "notes");
     const again = await advanceAndGate(id);
     expect(again.run?.id).not.toBe(red.run?.id);
     expect(again.run?.green).toBe(false);

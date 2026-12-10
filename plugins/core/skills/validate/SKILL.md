@@ -21,6 +21,6 @@ The daemon drives this stage: it runs the gate on the task's worktree and moves 
    - status `needs_human`: report `needs_human_reason` and stop.
    - a stage worked by a reviewer (`reviewing`): stop. The author never reviews its own work; a separate reviewer session takes it from here.
    - a stage without an agent (a human approves or merges): report where the task is and stop.
-   - back in the agent stage you came from (the gate was red): call `task_start` with `id` and the same `agent` (it replaces your open session of the same role and returns a fresh brief), read `brief.skill.uri` with `skill_read`, and follow it with `brief.next`. When `brief.run` is not null, work the stage as "When the stage asks for a model" in `skill://core/start/SKILL.md` says.
+   - back in the agent stage you came from (the gate was red): call `task_start` with `id` and the same `agent` (it replaces your open session of the same role and returns a fresh brief whose `gate`, `limits` and `next` show the red run), read `brief.skill.uri` with `skill_read`, and follow it from its start with that brief, as the build skill's "Hand to the gate" does. When `brief.run` is not null, work the stage as "When the stage asks for a model" in `skill://core/start/SKILL.md` says.
 
 Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.

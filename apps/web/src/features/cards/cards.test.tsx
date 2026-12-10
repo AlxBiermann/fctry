@@ -277,11 +277,26 @@ describe("card templates", () => {
 });
 
 describe("card footers and id line", () => {
-  it("paused: age and the first 80 characters of the summary", () => {
-    const { container } = show(CARD_FIXTURES.paused);
+  it("paused: age, the first 80 characters of the summary and Continue task", () => {
+    const onAction = vi.fn<OnCardAction>();
+    const { container } = show(CARD_FIXTURES.paused, { onAction });
     const summary = CARD_FIXTURES.paused.paused?.summary ?? "";
     expect(text(container)).toContain("Paused 2 h ago");
     expect(text(container)).toContain(`${summary.slice(0, 80).trimEnd()}…`);
+    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    expect(onAction).toHaveBeenCalledWith("B-18", { type: "continue" });
+  });
+
+  it("a card under Needs you gets the hold bar without repeating the reason", () => {
+    const { container } = show(CARD_FIXTURES.escalated);
+    expect(container.querySelector("article")?.hasAttribute("data-attention")).toBe(true);
+    expect(text(container)).not.toContain("Review still requests changes");
+    cleanup();
+    const spec = show(CARD_FIXTURES.spec);
+    expect(spec.container.querySelector("article")?.hasAttribute("data-attention")).toBe(true);
+    cleanup();
+    const working = show(CARD_FIXTURES.working);
+    expect(working.container.querySelector("article")?.hasAttribute("data-attention")).toBe(false);
   });
 
   it("blocked agent: waiting for input", () => {

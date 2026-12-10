@@ -27,7 +27,7 @@ When `brief.gate` is present and not green, read `brief.gate.report`: each `✖ 
 
 1. Make one small change at a time and commit it on the task branch with a message that says what and why.
 2. Try each command criterion early and again after related changes: `proof_run` with `id` and `criterion` (for example `P1`). The result has `passed`, `exitCode` and the transcript path; read the transcript when it fails.
-3. Run the project's own checks (tests, lint, type check) as you go; the gate will run them.
+3. Run the gate's checks yourself as you go: `brief.checks` lists each check's `id`, the command it runs (`run`) and the globs it is limited to (`files`, null for every change). Run each command in the worktree and make it pass before you hand to the gate; a red gate costs a round. `brief.limits` says how many rounds are left: after `redRoundsLeft` more red gate runs, or `fixRoundsLeft` more reviews that request changes, a human is asked.
 
 ## 3. Prove visual criteria
 
@@ -40,10 +40,10 @@ A proof counts only at the change key it was recorded at. Any later edit in the 
 
 ## 4. Hand to the gate
 
-1. Make sure the worktree holds what you mean to ship (commit it), then call `task_advance` with `id`. The task moves to `validating` and the gate starts.
+1. Make sure the worktree holds what you mean to ship (commit it), then call `task_advance` with `id`. The task moves to `validating` and the gate starts. After a red gate, `task_advance` is refused with `guard_failed: Nothing changed since the red gate run` until the worktree changed: fix the failed checks first.
 2. Call `gate_get` with `id` and `wait: true`. It returns when the run finishes: `run.green`, `run.report`, and `run.checks` with each check's `status`, `lines` and `fix`.
 3. Green: the task moves on to `reviewing` by itself, and a separate reviewer session reviews it. Your stage is finished: report the task id and the gate verdict, and stop.
-4. Red: the task is back in `building` (`red_rounds` counts up). Read every failed check's lines and `fix:` text, repair the cause (not the check), and go back to step 1 of this section.
-5. When `task_get` (`id`) shows status `needs_human` (the gate stayed red for too many rounds, or the report did not change between rounds), stop and report `needs_human_reason` to the user. Do not keep trying.
+4. Red: call `task_get` with `id`. When its status is `needs_human` (the gate stayed red for too many rounds, or the report did not change between rounds), stop and report `needs_human_reason` to the user; do not keep trying.
+5. Otherwise the task is back in `building` (`red_rounds` counts up). Call `task_start` with `id` and the same `agent`: it replaces your session and returns a fresh brief whose `gate`, `limits` and `next` show the red run. Follow this skill again from section 1 with that brief: read every failed check's lines and `fix:` text and repair the cause, not the check.
 
 Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.

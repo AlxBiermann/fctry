@@ -8,7 +8,9 @@ export const gateCommands = commandGroup(
     name: "gate.run",
     description:
       "Run the gate on a task's worktree. While a run is going, returns that run instead of starting another.",
-    input: z.strictObject({ id: taskIdSchema }),
+    input: z.strictObject({
+      id: taskIdSchema.describe("The task id, like B-14"),
+    }),
     output: gateRunSchema,
     mcp: true,
     positional: ["id"],
@@ -18,9 +20,17 @@ export const gateCommands = commandGroup(
     description:
       "Get a gate run (the latest unless run is given) and the earlier runs. With wait: true, waits for the running run to finish first.",
     input: z.strictObject({
-      id: taskIdSchema,
-      run: z.string().optional(),
-      wait: z.boolean().optional(),
+      id: taskIdSchema.describe("The task id, like B-14"),
+      run: z
+        .string()
+        .optional()
+        .describe(
+          "Id of an earlier gate run from runs in a previous answer; the latest without it",
+        ),
+      wait: z
+        .boolean()
+        .optional()
+        .describe("true waits until the running run finishes before answering"),
     }),
     output: gateViewSchema,
     text: (view) => {
@@ -37,7 +47,11 @@ export const gateCommands = commandGroup(
   defineCommand({
     name: "gate.config",
     description: "Read a project's .fctry/gate.json from its main checkout.",
-    input: z.strictObject({ project: projectIdSchema }),
+    input: z.strictObject({
+      project: projectIdSchema.describe(
+        "The project id, a kebab-case slug as project list shows it",
+      ),
+    }),
     output: gateConfigViewSchema,
     mcp: false,
     positional: ["project"],

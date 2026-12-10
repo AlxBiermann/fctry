@@ -13,8 +13,14 @@ import { gateCheckConfigSchema } from "./gate.ts";
 import { processPatchSchema } from "./process.ts";
 
 export const PLUGIN_MANIFEST_FILE = "fctry-plugin.json";
-/** Files whose sha256 change resets a plugin's approval. */
-export const APPROVAL_FILES = [PLUGIN_MANIFEST_FILE, "server.mjs", "ui.mjs"] as const;
+/**
+ * Files above this size are listed but not covered by the approval hash (`covered: false`); so
+ * are `node_modules`, `.git` and every file or directory whose name starts with a dot, which are
+ * not listed at all.
+ */
+export const PLUGIN_APPROVAL_FILE_CAP_BYTES = 1_048_576;
+/** How much of one file `plugin.file` returns. */
+export const PLUGIN_FILE_TEXT_CAP_BYTES = 262_144;
 
 /** A relative path inside the plugin directory. */
 const pluginPathSchema = z
@@ -80,6 +86,105 @@ export const pluginTabSchema = z.strictObject({
 });
 export type PluginTab = z.infer<typeof pluginTabSchema>;
 
+/** The key of a declared setting: camelCase, as the plugin reads it from `settings.get()`. */
+const settingKeySchema = z
+  .string()
+  .regex(/^[a-z][a-zA-Z0-9]*$/, "expected a camelCase key like intervalMinutes");
+
+const settingBase = {
+  key: settingKeySchema,
+  label: nonBlankSchema,
+  /** One or two sentences under the control. */
+  help: z.string().optional(),
+  /** `project`: one value per project; otherwise one value for the whole plugin. */
+  scope: z.literal("project").optional(),
+};
+
+/** A setting the plugin declares; the plugin page renders a form from these. */
+export const pluginSettingSchema = z.discriminatedUnion("type", [
+  z.strictObject({ ...settingBase, type: z.literal("string"), default: z.string().optional() }),
+  z.strictObject({
+    ...settingBase,
+    type: z.literal("number"),
+    default: z.number().optional(),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    integer: z.boolean().optional(),
+  }),
+  z.strictObject({ ...settingBase, type: z.literal("boolean"), default: z.boolean().optional() }),
+  z.strictObject({
+    ...settingBase,
+    type: z.literal("select"),
+    options: z
+      .array(z.strictObject({ value: nonBlankSchema, label: nonBlankSchema }))
+      .min(1, "needs at least one option"),
+    default: z.string().optional(),
+  }),
+  /** Kept in the plugin's secret file, never returned by a command; only whether it is set. */
+  z.strictObject({ ...settingBase, type: z.literal("secret") }),
+]);
+export type PluginSetting = z.infer<typeof pluginSettingSchema>;
+
+/** A setting's value; null when it has none (no stored value and no default). */
+export const pluginSettingValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export type PluginSettingValue = z.infer<typeof pluginSettingValueSchema>;
+
+/**
+ * `value` checked against `setting`: the value to store, or one sentence why not. A string is
+ * trimmed; an empty string, like null, clears the setting.
+ */
+export function checkSettingValue(
+  setting: PluginSetting,
+  value: unknown,
+): { ok: true; value: PluginSettingValue } | { ok: false; message: string } {
+  const fail = (message: string) => ({ ok: false as const, message: `${setting.key}: ${message}` });
+  if (value === null) return { ok: true, value: null };
+  switch (setting.type) {
+    case "boolean":
+      return typeof value === "boolean" ? { ok: true, value } : fail("expected true or false");
+    case "number": {
+      if (typeof value !== "number" || !Number.isFinite(value)) return fail("expected a number");
+      if (setting.integer === true && !Number.isInteger(value)) {
+        return fail("expected a whole number");
+      }
+      if (setting.min !== undefined && value < setting.min) {
+        return fail(`must be at least ${String(setting.min)}`);
+      }
+      if (setting.max !== undefined && value > setting.max) {
+        return fail(`must be at most ${String(setting.max)}`);
+      }
+      return { ok: true, value };
+    }
+    case "select":
+      if (typeof value !== "string" || !setting.options.some((option) => option.value === value)) {
+        return fail(`expected one of ${setting.options.map((option) => option.value).join(", ")}`);
+      }
+      return { ok: true, value };
+    case "string":
+    case "secret": {
+      if (typeof value !== "string") return fail("expected text");
+      const text = value.trim();
+      return { ok: true, value: text === "" ? null : text };
+    }
+  }
+}
+
+/** A minimal `x.y.z` comparison: negative when `a` is older than `b`; a pre-release tag is ignored. */
+export function compareVersions(a: string, b: string): number {
+  const parts = (version: string) =>
+    (/^\D*(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version) ?? [])
+      .slice(1, 4)
+      // An optional group that did not match is undefined.
+      .map((part: string | undefined) => Number(part ?? 0));
+  const left = parts(a);
+  const right = parts(b);
+  for (let index = 0; index < 3; index += 1) {
+    const diff = (left[index] ?? 0) - (right[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 /** The six skills of fctry itself every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
 export const ENTRY_SKILLS = [
   "start",
@@ -99,17 +204,22 @@ export const pluginManifestSchema = z
     name: nonBlankSchema,
     version: nonBlankSchema,
     description: z.string().optional(),
-    minFctryVersion: nonBlankSchema.optional(),
+    /** The oldest fctry this plugin runs on (`0.2.0`); an older daemon refuses to load it. */
+    minFctryVersion: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+/, "expected a version like 0.2.0")
+      .optional(),
     processes: z.array(pluginPathSchema).optional(),
     patches: z.array(processPatchSchema).optional(),
     gateChecks: z.array(gateCheckConfigSchema).optional(),
     actions: z.array(pluginActionSchema).optional(),
     launchers: z.array(launcherSchema).optional(),
     hooks: z.array(pluginHookSchema).optional(),
-    /** Always `server.mjs` at the plugin root, so the approval hash covers it. */
+    /** Always `server.mjs` at the plugin root; it may import other files of the plugin. */
     server: z.literal("server.mjs").optional(),
-    /** Always `ui.mjs` at the plugin root, so the approval hash covers it. */
+    /** Always `ui.mjs` at the plugin root. */
     ui: z.literal("ui.mjs").optional(),
+    settings: z.array(pluginSettingSchema).optional(),
     cards: z.record(slugSchema, elementSchema).optional(),
     views: z.array(pluginViewSchema).optional(),
     tabs: z.array(pluginTabSchema).optional(),
@@ -141,6 +251,27 @@ export const pluginManifestSchema = z
         });
       }
     });
+    const keys = new Set<string>();
+    manifest.settings?.forEach((setting, index) => {
+      if (keys.has(setting.key)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["settings", index, "key"],
+          message: `${setting.key} is declared twice`,
+        });
+      }
+      keys.add(setting.key);
+      if (setting.type !== "secret" && setting.default !== undefined) {
+        const checked = checkSettingValue(setting, setting.default);
+        if (!checked.ok) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["settings", index, "default"],
+            message: checked.message,
+          });
+        }
+      }
+    });
     if (manifest.entrySkill === true && (ENTRY_SKILLS as readonly string[]).includes(manifest.id)) {
       ctx.addIssue({
         code: "custom",
@@ -151,13 +282,19 @@ export const pluginManifestSchema = z
   });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;
 
-/** Whether a manifest needs a human's approval before it can be enabled. */
+/**
+ * Whether a manifest needs a human's approval before it can be enabled: it runs code or shell
+ * (server, ui, hooks, gate checks, actions, launchers) or changes a process (patches).
+ */
 export function needsApproval(manifest: PluginManifest): boolean {
   return (
     manifest.server !== undefined ||
     manifest.ui !== undefined ||
     (manifest.hooks?.length ?? 0) > 0 ||
-    (manifest.patches?.length ?? 0) > 0
+    (manifest.patches?.length ?? 0) > 0 ||
+    (manifest.gateChecks?.length ?? 0) > 0 ||
+    (manifest.actions?.length ?? 0) > 0 ||
+    (manifest.launchers?.length ?? 0) > 0
   );
 }
 
@@ -181,8 +318,13 @@ export type PluginRecord = z.infer<typeof pluginRecordSchema>;
 export const pluginSummarySchema = pluginRecordSchema.extend({
   name: z.string(),
   description: z.string().nullable(),
-  /** The manifest has `server`, `ui`, `hooks` or `patches`. */
+  /** The manifest runs code or shell or changes a process (see `needsApproval`). */
   needsApproval: z.boolean(),
+  /**
+   * Why a plugin that needs approval is not approved, one or two sentences (`Changed since
+   * approval: server.mjs, lib/api.mjs (new).`); null when it is approved or needs none.
+   */
+  approvalReason: z.string().nullable(),
 });
 export type PluginSummary = z.infer<typeof pluginSummarySchema>;
 
@@ -190,13 +332,50 @@ export const pluginFileSchema = z.strictObject({
   path: z.string(),
   size: z.int().nonnegative(),
   sha256: sha256Schema,
+  /** Inside the approval hash; false only for a file above `PLUGIN_APPROVAL_FILE_CAP_BYTES`. */
+  covered: z.boolean(),
 });
 export type PluginFile = z.infer<typeof pluginFileSchema>;
+
+/** A declared setting's state: `set` when a value is stored; a secret's `value` is always null. */
+export const pluginSettingStateSchema = z.strictObject({
+  /** The stored value, else the default, else null. */
+  value: pluginSettingValueSchema,
+  set: z.boolean(),
+});
+export type PluginSettingState = z.infer<typeof pluginSettingStateSchema>;
+
+/** The values of a plugin's declared settings (`plugin.settings`, `plugin.configure`). */
+export const pluginSettingsViewSchema = z.strictObject({
+  /** Every setting without `scope`, by key. */
+  values: z.record(z.string(), pluginSettingStateSchema),
+  /** Every `scope: "project"` setting, by project id, then key; each project the plugin serves. */
+  projects: z.record(z.string(), z.record(z.string(), pluginSettingStateSchema)),
+});
+export type PluginSettingsView = z.infer<typeof pluginSettingsViewSchema>;
+
+/** A scheduled job of a loaded plugin (`plugin.get`, `plugin.run`). */
+export const pluginJobSchema = z.strictObject({
+  id: z.string(),
+  /** Minutes between automatic runs; 0 runs it only on request. */
+  everyMinutes: z.number(),
+  running: z.boolean(),
+  lastRunAt: timestampSchema.nullable(),
+  lastDurationMs: z.int().nonnegative().nullable(),
+  /** The message of the last run when it failed; null when it went through. */
+  lastError: z.string().nullable(),
+  nextRunAt: timestampSchema.nullable(),
+});
+export type PluginJob = z.infer<typeof pluginJobSchema>;
 
 /** `plugin.get`: the summary, its manifest (null when it does not parse) and its files. */
 export const pluginDetailSchema = pluginSummarySchema.extend({
   manifest: pluginManifestSchema.nullable(),
+  /** Every file of the plugin directory by path, sorted (see `PLUGIN_APPROVAL_FILE_CAP_BYTES`). */
   files: z.array(pluginFileSchema),
+  settings: pluginSettingsViewSchema,
+  /** The scheduled jobs while the plugin is loaded; empty otherwise. */
+  jobs: z.array(pluginJobSchema),
   /** Process refs the plugin adds. */
   processes: z.array(z.string()),
   /** Skill names under `skills/`. */
@@ -222,3 +401,14 @@ export const pluginActionResultSchema = z.strictObject({
   message: z.string().nullable(),
 });
 export type PluginActionResult = z.infer<typeof pluginActionResultSchema>;
+
+/** `plugin.file`: one file of a plugin as text, for reading it before approval. */
+export const pluginFileTextSchema = z.strictObject({
+  path: z.string(),
+  /** The text, cut at `PLUGIN_FILE_TEXT_CAP_BYTES`; empty for a binary file. */
+  text: z.string(),
+  truncated: z.boolean(),
+  /** The file holds a NUL byte, so it is not shown as text. */
+  binary: z.boolean(),
+});
+export type PluginFileText = z.infer<typeof pluginFileTextSchema>;

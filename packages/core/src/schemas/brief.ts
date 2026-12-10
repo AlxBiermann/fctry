@@ -71,6 +71,25 @@ export const briefSchema = z.strictObject({
   gate: z
     .strictObject({ green: z.boolean(), failed: z.array(z.string()), report: z.string() })
     .nullable(),
+  /**
+   * The checks of the project's `.fctry/gate.json` the gate runs, in order: run them yourself
+   * before handing to the gate. `files` are the globs a check is limited to; null runs it always.
+   * Empty when the project has no valid gate file.
+   */
+  checks: z.array(
+    z.strictObject({ id: z.string(), run: z.string(), files: z.array(z.string()).nullable() }),
+  ),
+  /**
+   * The rounds of the task's process. `redRoundsLeft`: red gate runs until a human is asked (the
+   * last one asks); `fixRoundsLeft`: `changes-requested` reviews that still send the task back
+   * for a fix round before a human is asked.
+   */
+  limits: z.strictObject({
+    maxRedRounds: z.int().nonnegative(),
+    maxFixRounds: z.int().nonnegative(),
+    redRoundsLeft: z.int().nonnegative(),
+    fixRoundsLeft: z.int().nonnegative(),
+  }),
   /** One sentence: what to do now. */
   next: z.string(),
 });

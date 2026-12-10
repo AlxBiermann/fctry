@@ -38,7 +38,7 @@ export function createApi(opts: DaemonApiOptions): DaemonApi {
     transcripts: withEngine((engine, request) => handleHomeFile(engine, "transcripts", request)),
     pluginUi: withEngine(handlePluginUi),
     health: withEngine((engine) =>
-      Response.json({ ok: true, version: engine.version, pid: process.pid }),
+      Response.json({ ok: true, version: engine.version, pid: process.pid, home: engine.home }),
     ),
     mcp: withEngine(async (engine, request) => {
       mcp ??= createMcpEndpoint(engine).catch((error: unknown) => {

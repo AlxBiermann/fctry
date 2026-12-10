@@ -10,31 +10,30 @@ import type { Config, Launcher, Project, Task, TaskAgent } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
 import { createWorktree } from "../../worktree.ts";
+import { hostOf } from "../plugins/index.ts";
 import { clientFor } from "./client.ts";
 import type { HerdrClient, LiveAgent } from "./client.ts";
 
-/** The launchers of `config.json`, then those of the core plugin and the enabled plugins of the project. */
+/**
+ * The launchers of `config.json`, then those of the core plugin and the loaded plugins of the
+ * project; a plugin's come from the manifest it was approved and loaded with.
+ */
 export async function launchersFor(
   engine: Engine,
   config: Config,
   projectId: string,
 ): Promise<Launcher[]> {
-  const sources = [
-    { path: engine.corePluginDir, projectId: null as string | null },
-    ...engine.store.plugins
-      .list()
-      .filter(
-        (plugin) => plugin.id !== CORE_PLUGIN_ID && plugin.enabled && plugin.state === "enabled",
-      ),
-  ];
   const launchers = [...config.launchers];
-  for (const source of sources) {
-    if (source.projectId !== null && source.projectId !== projectId) continue;
-    try {
-      launchers.push(...((await readManifest(source.path)).launchers ?? []));
-    } catch {
-      // A plugin whose manifest broke offers no launchers; the plugins module reports it.
-    }
+  try {
+    launchers.push(...((await readManifest(engine.corePluginDir)).launchers ?? []));
+  } catch {
+    // A broken core manifest offers no launchers; the engine reports it at start.
+  }
+  const host = hostOf(engine);
+  for (const plugin of engine.store.plugins.list()) {
+    if (plugin.id === CORE_PLUGIN_ID) continue;
+    if (plugin.projectId !== null && plugin.projectId !== projectId) continue;
+    launchers.push(...(host.loadedManifest(plugin.id)?.launchers ?? []));
   }
   return launchers;
 }

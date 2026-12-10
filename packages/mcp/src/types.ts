@@ -2,7 +2,10 @@ import type { AnyCommandDefinition } from "@fctry/core";
 import type { McpServer } from "@modelcontextprotocol/server";
 
 export interface BuildServerOptions {
-  /** The registry; one tool per definition with `mcp: true`, named `<group>_<verb>`. */
+  /**
+   * The registry; one tool per definition with `mcp: true` that is not human-only, named
+   * `<group>_<verb>`.
+   */
   definitions: Readonly<Record<string, AnyCommandDefinition>>;
   /** Runs a command (as actor `agent` in the daemon, over `/api/rpc` for stdio). */
   invoke(name: string, input: unknown): Promise<unknown>;

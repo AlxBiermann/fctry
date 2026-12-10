@@ -85,6 +85,14 @@
   cursor: pointer;
 }
 
+/* The total of the area counts, beside `Menu` while the menu is closed below 900px. */
+.menuCount {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
 .panel {
   display: flex;
   flex: 1;
@@ -156,8 +164,9 @@
   text-decoration: none;
 }
 
+/* A visible surface step on the black sidebar (`--nav-hover` is barely apart from `--nav-bg`). */
 .link:hover {
-  background: var(--nav-hover);
+  background: var(--nav-line);
 }
 
 .link[aria-current="page"] {

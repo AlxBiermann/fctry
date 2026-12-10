@@ -232,9 +232,14 @@ describe("Host and Origin checks", () => {
 });
 
 describe("/api/health", () => {
-  it("reports the version and pid", async () => {
+  it("reports the version, pid and home", async () => {
     const response = await api.health(request("/api/health"));
-    expect(await response.json()).toEqual({ ok: true, version: "9.9.9", pid: process.pid });
+    expect(await response.json()).toEqual({
+      ok: true,
+      version: "9.9.9",
+      pid: process.pid,
+      home: engine.home,
+    });
   });
 });
 
@@ -402,7 +407,10 @@ describe("/api/plugins/<id>/ui.mjs", () => {
   it("serves an approved plugin's module, and 404 once the file changed", async () => {
     upsert(true);
     const sha = createHash("sha256").update(ui).digest("hex");
-    engine.store.meta.set(pluginApprovedShaKey("demo"), JSON.stringify({ "ui.mjs": sha }));
+    engine.store.meta.set(
+      pluginApprovedShaKey("demo"),
+      JSON.stringify({ files: { "ui.mjs": sha } }),
+    );
     const response = await get();
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/javascript; charset=utf-8");

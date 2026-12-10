@@ -1,6 +1,6 @@
 import {
   useId,
-  type InputHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -59,7 +59,7 @@ export function Input({
   className,
   machine = false,
   ...rest
-}: InputHTMLAttributes<HTMLInputElement> & { machine?: boolean }) {
+}: ComponentProps<"input"> & { machine?: boolean }) {
   return (
     <input
       {...rest}

@@ -117,8 +117,15 @@ function stageSentence(input: NextInput): string {
   const stage = stageOf(process, input.stage);
   if (stage === null) return `Stage ${input.stage} is not part of ${process.title}.`;
   if (stage.terminal === true) return "The task is done. Nothing is left to do.";
-  const next = forwardTransition(process, stage.id)?.to;
-  const then = next === undefined ? "." : `, then advance to ${next}.`;
+  const forward = forwardTransition(process, stage.id);
+  const next = forward?.to;
+  // A stage left when the pull request merges is not advanced: the merge is reported.
+  const then =
+    forward?.guards.includes("pr.merged") === true
+      ? "; once the pull request is merged, report it with pr_set state merged."
+      : next === undefined
+        ? "."
+        : `, then advance to ${next}.`;
   if (stage.driver === "human") {
     return process.stages[0]?.id === stage.id
       ? "Wait for a human to start this task."

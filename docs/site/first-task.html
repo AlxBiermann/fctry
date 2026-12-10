@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -108,6 +111,9 @@
             <li>
               Add the repository with <code>fctry project add &lt;path&gt;</code>. The project id
               defaults to the directory name as a slug, and the default branch to the repository's.
+              In the web UI, Add project on the Projects page does the same with the repository's
+              absolute path; a project's options there rename it, change its default branch or
+              remove it from fctry, which leaves the repository as it is.
             </li>
           </ol>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
@@ -487,6 +493,12 @@ hello.txt greets the reader.
             <li>
               <a href="docs.html">How it works</a>: each stage of Build, its guard, its skill and
               its commands.
+            </li>
+            <li>
+              <a href="areas.html#fix">Fix</a>: a bug with a stack trace or a red CI job needs no
+              spec from you.
+              <code>fctry task create --project hello --process core/fix --title "…"</code> creates
+              a Fix task; its agent reproduces the bug, writes the spec and fixes it.
             </li>
             <li>
               <a href="tasks.html#pause">Tasks, pause and handover</a>: stop an agent and let

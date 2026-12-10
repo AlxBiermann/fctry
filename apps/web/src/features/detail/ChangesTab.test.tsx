@@ -91,15 +91,15 @@ describe("ChangesTab", () => {
     expect(loadDiff).not.toHaveBeenCalled();
 
     near(["src/retry.ts"]);
-    expect(await screen.findByText("+line of src/retry.ts")).toBeTruthy();
+    expect(await screen.findByText("line of src/retry.ts")).toBeTruthy();
     expect(loadDiff.mock.calls.map(([, path]) => path)).toEqual(["src/retry.ts"]);
-    expect(screen.queryByText("+line of README.md")).toBeNull();
+    expect(screen.queryByText("line of README.md")).toBeNull();
 
     // Scrolled away, its lines leave the page; back again they come from the cache.
     near(["src/retry.ts"], false);
-    expect(screen.queryByText("+line of src/retry.ts")).toBeNull();
+    expect(screen.queryByText("line of src/retry.ts")).toBeNull();
     near(["src/retry.ts"]);
-    expect(await screen.findByText("+line of src/retry.ts")).toBeTruthy();
+    expect(await screen.findByText("line of src/retry.ts")).toBeTruthy();
     expect(loadDiff).toHaveBeenCalledTimes(1);
   });
 

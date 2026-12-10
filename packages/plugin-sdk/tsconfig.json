@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": true,
+    "skipLibCheck": false,
+    "paths": { "zod/v4": ["../core/node_modules/zod/v4/index.d.ts"] }
+  },
+  "include": ["plugin-sdk.d.ts", "conformance.ts", "../../plugins/*/*.mjs"]
+}

@@ -32,7 +32,7 @@ describe("StatsPage", () => {
 
   it("writes not measured in place of a null figure, never a zero or a bar", () => {
     renderStats();
-    const coverage = row("Review, escalation, proof and pause figures", "Proof coverage");
+    const coverage = row("Review, stop, proof and pause figures", "Proof coverage");
     const [, value, bar] = Array.from(coverage.querySelectorAll("td"));
     expect(value?.textContent).toBe("not measured");
     expect(bar?.textContent).toBe("");

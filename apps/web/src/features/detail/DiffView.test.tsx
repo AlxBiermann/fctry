@@ -66,6 +66,18 @@ describe("DiffView", () => {
     expect(kinds).toEqual(["hunk", "del", "add", "ctx"]);
     expect(shownLines(container)[0]).toBe("@@ -1,2 +1,2 @@");
   });
+
+  it("sets only the sign of a changed line apart, so the code keeps the machine text colour", () => {
+    const { container } = render(
+      <DiffView path="a.ts" diff={"@@ -1 +1 @@\n-old\n+new\n same\n"} />,
+    );
+    const lines = Array.from(container.querySelectorAll<HTMLElement>("pre span[data-k]"));
+    const signs = lines.map((line) => line.querySelector("[class*=sign]")?.textContent ?? null);
+    expect(signs).toEqual([null, "-", "+", null]);
+    // The code is a text node of the line itself, not a coloured element.
+    expect(lines[2]?.lastChild?.nodeType).toBe(Node.TEXT_NODE);
+    expect(lines[2]?.lastChild?.textContent).toBe("new");
+  });
 });
 
 describe("diffRows", () => {

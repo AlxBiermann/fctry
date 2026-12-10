@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "../../../../server/engine.ts";
 
-export const Route = createFileRoute("/api/plugins/$id/ui.mjs")({
+/** `ui.mjs` of a plugin and the modules it imports (`/api/plugins/<id>/<path>.mjs`). */
+export const Route = createFileRoute("/api/plugins/$id/$")({
   server: { handlers: { GET: ({ request }) => api.pluginUi(request) } },
 });

@@ -1,5 +1,5 @@
 import { pluginRefSchema, type Area } from "@fctry/core";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../components/index.ts";
@@ -12,15 +12,32 @@ import { NewTaskDialog } from "./NewTask.tsx";
 import { cardRenderersWith } from "./renderers.ts";
 import { rpcQuery } from "./rpc.ts";
 
+/** At most this many cancelled tasks are listed under a board, the most recent ones. */
+const CANCELLED_LIMIT = 50;
+
 /** Search params of an area board besides the root's `project`. */
 export interface AreaSearch {
   /** The selected process of an area with several (`core/improve` under Maintain). */
   process?: string;
+  /** The board's filter text. */
+  q?: string;
 }
 
 export function validateAreaSearch(search: Record<string, unknown>): AreaSearch {
   const process = pluginRefSchema.safeParse(search.process);
-  return process.success ? { process: process.data } : {};
+  const q = typeof search.q === "string" && search.q.trim() !== "" ? search.q : undefined;
+  return {
+    ...(process.success ? { process: process.data } : {}),
+    ...(q === undefined ? {} : { q }),
+  };
+}
+
+/** The search params with `filter` as `q`, or without `q` when the filter is empty. */
+function withFilter<S extends { q?: string }>(search: S, filter: string): S {
+  const next = { ...search };
+  if (filter.trim() === "") delete next.q;
+  else next.q = filter;
+  return next;
 }
 
 export interface AreaPageProps {
@@ -31,10 +48,13 @@ export interface AreaPageProps {
 
 /**
  * An area board read from `board.get`: `New task` as its primary action, `Start` and
- * `Continue task` launching an agent, plugin actions run after confirmation.
+ * `Continue task` launching an agent, plugin actions run after confirmation. The filter lives in
+ * the `q` search param, so it survives a reload and can be linked; the cancelled tasks of the
+ * shown process are listed below the board.
  */
 export function AreaPage({ area, project, process }: AreaPageProps) {
   const navigate = useNavigate();
+  const { q } = useSearch({ strict: false });
   const board = useQuery(
     rpcQuery("board.get", {
       area,
@@ -42,6 +62,16 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
       ...(process === undefined ? {} : { process }),
     }),
   );
+  const shownProcess = process ?? board.data?.process;
+  const cancelled = useQuery({
+    ...rpcQuery("task.list", {
+      ...(project === undefined ? {} : { project }),
+      ...(shownProcess === undefined ? {} : { process: shownProcess }),
+      status: "cancelled",
+      limit: CANCELLED_LIMIT,
+    }),
+    enabled: shownProcess !== undefined,
+  });
   const projects = useQuery(rpcQuery("project.list", {}));
   const agent = useLaunch();
   const controls = useLaunchControls();
@@ -98,6 +128,17 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
             onProcessChange={(ref) => {
               void navigate({ to: ".", search: (prev) => ({ ...prev, process: ref }) });
             }}
+            {...(q === undefined ? {} : { filter: q })}
+            onFilterChange={(value) => {
+              void navigate({
+                to: ".",
+                replace: true,
+                search: (prev) => withFilter(prev, value),
+              });
+            }}
+            {...(cancelled.data === undefined
+              ? {}
+              : { cancelled: { tasks: cancelled.data, limit: CANCELLED_LIMIT } })}
             actions={
               <>
                 <LaunchError message={agent.error ?? controls.error} />

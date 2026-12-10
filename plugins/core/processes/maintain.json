@@ -23,7 +23,7 @@
       "skill": "core/validate",
       "driver": "system"
     },
-    { "id": "ready", "title": "Ready", "card": "pr", "skill": null, "driver": "human" },
+    { "id": "ready", "title": "Mergeable", "card": "pr", "skill": null, "driver": "human" },
     { "id": "merged", "title": "Merged", "card": "done", "skill": null, "terminal": true }
   ],
   "transitions": [

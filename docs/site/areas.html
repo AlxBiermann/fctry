@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -75,6 +78,7 @@
           <li><a href="#review">Review</a></li>
           <li><a href="#refine">Refine</a></li>
           <li><a href="#build">Build</a></li>
+          <li><a href="#fix">Fix</a></li>
           <li><a href="#maintain">Maintain</a></li>
           <li><a href="#improve">Improve</a></li>
           <li><a href="#guards">Built-in guards</a></li>
@@ -87,7 +91,7 @@
           <h1>Areas and processes</h1>
           <p class="doc__lead">
             Work is split into four areas, and each area has a board. The columns of a board are the
-            stages of a process. The built-in plugin <code>core</code> ships five processes.
+            stages of a process. The built-in plugin <code>core</code> ships six processes.
           </p>
         </header>
 
@@ -95,9 +99,32 @@
           <h2 id="areas-title">Areas and processes</h2>
           <p>
             The areas are Review, Refine, Build and Maintain. A task belongs to the area of its
-            kind. Improve has the kind <code>maintain</code>, so its tasks appear on the Maintain
-            board, which then offers a choice between its two processes. Cards cannot be dragged: a
-            task changes column only when it takes a transition.
+            kind. Fix has the kind <code>build</code>, so its tasks appear on the Build board, and
+            Improve has the kind <code>maintain</code>, so its tasks appear on the Maintain board;
+            such a board offers a choice between its two processes. A task created with only a kind
+            gets the first process of that kind: Build or Maintain. Cards cannot be dragged: a task
+            changes column only when it takes a transition.
+          </p>
+          <p>
+            Above the columns of every board is a filter field. Typing narrows the cards to those
+            whose id, title, agent or status holds every word typed; <code>/</code> moves the focus
+            to it, and Escape clears it. The filter is kept in the address
+            (<code>/build?q=claude</code>), so a reload or a shared link shows the same cards. Below
+            the columns, <code>Cancelled (n)</code> opens a list of the cancelled tasks of the shown
+            process, each linking to its task page.
+          </p>
+          <p>
+            The project switcher at the top of the sidebar shows one project or All projects on
+            every page. The choice is kept in the address (<code>/build?project=aletha</code>),
+            carried by every sidebar link and remembered in the browser, so a page opened without a
+            project, or a reload, shows the one chosen last.
+          </p>
+          <p>
+            <code>Cmd K</code> or <code>Ctrl K</code> opens Go to, which finds any task by its id or
+            title, done and cancelled ones too, and every page. <code>g</code> followed by
+            <code>h</code>, <code>r</code>, <code>f</code>, <code>b</code> or <code>m</code> goes to
+            Home, Review, Refine, Build or Maintain, and <code>?</code> lists the shortcuts. None of
+            them acts while you type in a field or inside a plugin's element.
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -126,6 +153,12 @@
                   <td>Build</td>
                   <td data-label="Area">Build</td>
                   <td data-label="Task ids"><code>B-&lt;n&gt;</code></td>
+                  <td data-label="Worktree"><code>branch</code></td>
+                </tr>
+                <tr>
+                  <td>Fix</td>
+                  <td data-label="Area">Build</td>
+                  <td data-label="Task ids"><code>X-&lt;n&gt;</code></td>
                   <td data-label="Worktree"><code>branch</code></td>
                 </tr>
                 <tr>
@@ -452,18 +485,147 @@
           </div>
         </section>
 
+        <section class="dsec" id="fix" aria-labelledby="fix-title">
+          <h2 id="fix-title">Fix</h2>
+          <p>
+            A small fix without a refine interview, for a clear defect: a bug report with steps, a
+            stack trace, a red CI job on the default branch or a security alert. The agent first
+            reproduces the defect, then writes the spec itself: a one-sentence goal, the smallest
+            scope, and a first proof criterion <code>P1</code> that runs the reproduction, red
+            before the fix and green after it. Advancing out of Fixing freezes those criteria. A
+            defect that does not reproduce or needs a design decision is handed back to you with a
+            proposal to refine it instead.
+          </p>
+          <ol class="flow" aria-label="The stages of Fix in order">
+            <li><span>Inbox</span></li>
+            <li><span>Fixing</span></li>
+            <li class="flow__gate"><span>Validating</span></li>
+            <li><span>Reviewing</span></li>
+            <li><span>PR</span></li>
+            <li><span>Merged</span></li>
+          </ol>
+          <p>
+            Process <code>core/fix</code>, kind <code>build</code>, task ids
+            <code>X-&lt;n&gt;</code>. Its tasks appear on the Build board, which then offers a
+            choice between Build and Fix. Worktree mode <code>branch</code>, like Build. A task
+            created with the kind <code>build</code> and no process is a Build task; create a Fix
+            task with <code>fctry task create --process core/fix</code>.
+          </p>
+          <h3>Stages</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Stage</th>
+                  <th scope="col">Driver</th>
+                  <th scope="col">Card</th>
+                  <th scope="col">Skill</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox (<code>inbox</code>)</td>
+                  <td data-label="Driver"><code>human</code></td>
+                  <td data-label="Card"><code>ticket</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+                <tr>
+                  <td>Fixing (<code>fixing</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>working</code></td>
+                  <td data-label="Skill"><code>core/fix</code></td>
+                </tr>
+                <tr>
+                  <td>Validating (<code>validating</code>)</td>
+                  <td data-label="Driver"><code>system</code></td>
+                  <td data-label="Card"><code>gates</code></td>
+                  <td data-label="Skill"><code>core/validate</code></td>
+                </tr>
+                <tr>
+                  <td>Reviewing (<code>reviewing</code>)</td>
+                  <td data-label="Driver"><code>agent</code>, role <code>reviewer</code></td>
+                  <td data-label="Card"><code>findings</code></td>
+                  <td data-label="Skill"><code>core/review</code></td>
+                </tr>
+                <tr>
+                  <td>PR (<code>pr</code>)</td>
+                  <td data-label="Driver"><code>agent</code></td>
+                  <td data-label="Card"><code>pr</code></td>
+                  <td data-label="Skill"><code>core/ship</code></td>
+                </tr>
+                <tr>
+                  <td>Merged (<code>merged</code>)</td>
+                  <td data-label="Driver">none, terminal</td>
+                  <td data-label="Card"><code>done</code></td>
+                  <td data-label="Skill">none</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Transitions</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Transition</th>
+                  <th scope="col">Guards</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Inbox to Fixing</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Fixing to Validating</td>
+                  <td data-label="Guards">
+                    <code>worktree.present</code>, <code>spec.frozen</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Validating to Reviewing</td>
+                  <td data-label="Guards"><code>gate.green</code>, <code>proofs.complete</code></td>
+                </tr>
+                <tr>
+                  <td>Validating to Fixing</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>Reviewing to PR</td>
+                  <td data-label="Guards"><code>review.approved</code></td>
+                </tr>
+                <tr>
+                  <td>Reviewing to Fixing</td>
+                  <td data-label="Guards">none</td>
+                </tr>
+                <tr>
+                  <td>PR to Fixing</td>
+                  <td data-label="Guards"><code>feedback.open</code></td>
+                </tr>
+                <tr>
+                  <td>PR to Merged</td>
+                  <td data-label="Guards"><code>pr.merged</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         <section class="dsec" id="maintain" aria-labelledby="maintain-title">
           <h2 id="maintain-title">Maintain</h2>
           <p>
             Dependency updates. An agent validates the pull request of an update with the gate,
-            repairs what the update breaks, and reports CI. An update merged while it is still in
-            the Inbox goes straight to Merged.
+            repairs what the update breaks, and reports CI. Mergeable means the gate is green and
+            the update waits for you to merge it. An update merged while it is still in the Inbox
+            goes straight to Merged. The task page of a Mergeable task links its pull request and,
+            once you merged it, takes Mark as merged; with the GitHub connector enabled, its action
+            merges from the page.
           </p>
           <ol class="flow" aria-label="The stages of Maintain in order">
             <li><span>Inbox</span></li>
             <li><span>Working</span></li>
             <li class="flow__gate"><span>Validating</span></li>
-            <li><span>Ready</span></li>
+            <li><span>Mergeable</span></li>
             <li><span>Merged</span></li>
           </ol>
           <p>
@@ -502,7 +664,7 @@
                   <td data-label="Skill"><code>core/validate</code></td>
                 </tr>
                 <tr>
-                  <td>Ready (<code>ready</code>)</td>
+                  <td>Mergeable (<code>ready</code>)</td>
                   <td data-label="Driver"><code>human</code></td>
                   <td data-label="Card"><code>pr</code></td>
                   <td data-label="Skill">none</td>
@@ -535,7 +697,7 @@
                   <td data-label="Guards"><code>worktree.present</code></td>
                 </tr>
                 <tr>
-                  <td>Validating to Ready</td>
+                  <td>Validating to Mergeable</td>
                   <td data-label="Guards"><code>gate.green</code></td>
                 </tr>
                 <tr>
@@ -547,7 +709,7 @@
                   <td data-label="Guards"><code>pr.merged</code></td>
                 </tr>
                 <tr>
-                  <td>Ready to Merged</td>
+                  <td>Mergeable to Merged</td>
                   <td data-label="Guards"><code>pr.merged</code></td>
                 </tr>
               </tbody>
@@ -759,7 +921,9 @@
           <ul class="rests">
             <li>
               Starting a task in the first stage of its process, a human stage, takes the first
-              transition out of it. Before that, a valid spec gets its proof criteria frozen.
+              transition out of it. Taking a transition guarded by <code>spec.frozen</code> freezes
+              the proof criteria of a valid spec first, so a Fix task's criteria are frozen when its
+              agent first advances it.
             </li>
             <li>
               Entering a <code>system</code> stage starts the gate. When the run finishes, a green
@@ -779,8 +943,9 @@
             Forward means the first transition to a later stage in the stage order, back means the
             first transition to an earlier one. A terminal stage sets the status
             <code>done</code>, ends every session and removes the worktree when it is clean.
-            Approving a Refine task also creates its Build task. When the rounds run out, the task
-            stops and waits under Needs you; see <a href="tasks.html#needs-you">Needs you</a>.
+            Approving a Refine task also creates its Build task, in the process
+            <code>core/build</code>. When the rounds run out, the task stops and waits under Needs
+            you; see <a href="tasks.html#needs-you">Needs you</a>.
           </p>
         </section>
 

@@ -2,7 +2,8 @@ import type { z } from "zod";
 
 /**
  * A command of the registry. Every surface (HTTP `/api/rpc/<name>`, MCP tool `<group>_<verb>`,
- * CLI `fctry <group> <verb>`) parses `input` with the same schema.
+ * CLI `fctry <group> <verb>`) parses `input` with the same schema. Each input field carries a
+ * `.describe()` sentence: it is the MCP parameter description and the CLI option help.
  */
 export interface CommandDefinition<
   N extends string = string,
@@ -13,7 +14,7 @@ export interface CommandDefinition<
   description: string;
   input: I;
   output: O;
-  /** Exposed as an MCP tool. */
+  /** Exposed as an MCP tool. A human-only command never is. */
   mcp: boolean;
   /** Only `ui` and `cli` may call it; any other actor gets `forbidden_actor`. */
   human?: true;
@@ -28,8 +29,11 @@ export interface CommandDefinition<
 
 export type AnyCommandDefinition = CommandDefinition;
 
+/** A human-only command is not an MCP tool: agents could only fail on it. */
+type Access = { human: true; mcp: false } | { human?: undefined };
+
 export function defineCommand<const N extends string, I extends z.ZodType, O extends z.ZodType>(
-  definition: CommandDefinition<N, I, O>,
+  definition: CommandDefinition<N, I, O> & Access,
 ): CommandDefinition<N, I, O> {
   return definition;
 }
@@ -45,4 +49,28 @@ export function commandGroup<const D extends readonly AnyCommandDefinition[]>(
   return Object.fromEntries(
     definitions.map((definition) => [definition.name, definition]),
   ) as CommandGroup<D>;
+}
+
+/**
+ * Rows as aligned text columns under a header, for `text` formatters; `empty` when there are no
+ * rows. A cell is cut to one line.
+ */
+export function textTable(
+  header: readonly string[],
+  rows: readonly (readonly string[])[],
+  empty = "None.",
+): string {
+  if (rows.length === 0) return empty;
+  const lines = [header, ...rows.map((row) => row.map((cell) => cell.split("\n")[0] ?? ""))];
+  const widths = header.map((_, index) =>
+    Math.max(...lines.map((line) => (line[index] ?? "").length)),
+  );
+  return lines
+    .map((line) =>
+      line
+        .map((cell, index) => cell.padEnd(widths[index] ?? 0))
+        .join("  ")
+        .trimEnd(),
+    )
+    .join("\n");
 }

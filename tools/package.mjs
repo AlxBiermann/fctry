@@ -6,6 +6,7 @@
 //   public/             the static assets, beside server/ where Nitro looks for them (../public)
 //   plugins/            the built-in core plugin and the optional plugins shipped with it
 //   migrations/         the engine's SQL migrations
+//   sdk/                plugin-sdk.d.ts and its README: the types `fctry plugin scaffold` copies
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
@@ -81,6 +82,9 @@ cpSync(join(root, "plugins"), join(out, "plugins"), {
 cpSync(join(root, "packages", "engine", "migrations"), join(out, "migrations"), {
   recursive: true,
 });
+for (const name of ["plugin-sdk.d.ts", "README.md"]) {
+  cpSync(join(root, "packages", "plugin-sdk", name), join(out, "sdk", name));
+}
 for (const name of ["README.md", "LICENSE", "LICENSE.md", "NOTICE"]) {
   if (existsSync(join(root, name))) cpSync(join(root, name), join(out, name));
 }
@@ -95,7 +99,7 @@ const manifest = {
   type: "module",
   bin: { fctry: "bin/fctry.mjs" },
   engines: { node: rootPackage.engines?.node ?? ">=24.15" },
-  files: ["bin", "server", "public", "plugins", "migrations", "NOTICE"],
+  files: ["bin", "server", "public", "plugins", "migrations", "sdk", "NOTICE"],
   publishConfig: { access: "public" },
 };
 writeFileSync(join(out, "package.json"), `${JSON.stringify(manifest, null, 2)}\n`);

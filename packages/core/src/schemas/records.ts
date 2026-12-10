@@ -2,16 +2,24 @@ import { z } from "zod";
 import { decisionKindSchema } from "../enums.ts";
 import { nonBlankSchema, positiveIntSchema, timestampSchema } from "./common.ts";
 
-/** A row of `decisions`: a resolved question of a refine interview. */
+/**
+ * A row of `decisions`: a question of a refine interview. A resolved one has its `answer`; an
+ * open question (`decision.ask`) has `answer: null` and its `recommended` answer until a human
+ * answers it with `decision.answer`.
+ */
 export const decisionSchema = z.strictObject({
   id: z.string(),
   taskId: z.string(),
   kind: decisionKindSchema,
   question: z.string().nullable(),
-  answer: nonBlankSchema,
+  answer: nonBlankSchema.nullable(),
+  /** The answer the asking agent recommends; null when it gave none. */
+  recommended: z.string().nullable(),
   /** The ADR path for `adr`, else an optional reference. */
   ref: z.string().nullable(),
   createdAt: timestampSchema,
+  /** When the answer was given: the creation time for a recorded decision, null while open. */
+  answeredAt: timestampSchema.nullable(),
 });
 export type Decision = z.infer<typeof decisionSchema>;
 

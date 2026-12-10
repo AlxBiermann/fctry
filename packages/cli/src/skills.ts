@@ -92,10 +92,15 @@ export interface ClaudePlugin {
   skills: string[];
 }
 
+/** Where the Claude Code plugin is written: the marketplace `root` and the plugin `dir` in it. */
+export function claudePluginDirs(env: Env): { root: string; dir: string } {
+  const root = join(homeFiles(fctryHome(env)).harness, "claude");
+  return { root, dir: join(root, "fctry") };
+}
+
 /** Writes the fctry plugin for Claude Code: manifest, entry skills, MCP config, marketplace. */
 export async function writeClaudePlugin(env: Env): Promise<ClaudePlugin> {
-  const root = join(homeFiles(fctryHome(env)).harness, "claude");
-  const dir = join(root, "fctry");
+  const { root, dir } = claudePluginDirs(env);
   const skills = await entrySkillDirs(env);
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, ".claude-plugin"), { recursive: true });

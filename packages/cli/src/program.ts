@@ -1,8 +1,18 @@
 import { INSTALL_HARNESSES, definitions, portSchema } from "@fctry/core";
 import type { InstallHarness } from "@fctry/core";
-import { Command, CommanderError, Option } from "commander";
+import { Argument, Command, CommanderError, Option } from "commander";
+import { COMPLETION_SHELLS, completionScript } from "./completion.ts";
+import type { CompletionShell } from "./completion.ts";
 import { doctor } from "./doctor.ts";
-import { down, ensureDaemon, findDaemon, notRunningMessage, openBrowser, up } from "./daemon.ts";
+import {
+  down,
+  ensureDaemon,
+  foreignMessage,
+  lookupDaemon,
+  notRunningMessage,
+  openBrowser,
+  up,
+} from "./daemon.ts";
 import { addRegistryCommands, outputMode, outputOption } from "./generate.ts";
 import { CliError, EXIT, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
@@ -60,8 +70,13 @@ export function createProgram(io: Io): Command {
     .description("Print the daemon's URL, or exit 3 when it is not running")
     .addOption(outputOption())
     .action(async (options: Record<string, unknown>) => {
-      const daemon = await findDaemon(io.env);
-      if (daemon === null) throw new CliError(EXIT.unreachable, notRunningMessage);
+      const { running: daemon, foreign } = await lookupDaemon(io.env);
+      if (daemon === null) {
+        throw new CliError(
+          EXIT.unreachable,
+          foreign === null ? notRunningMessage : foreignMessage(foreign),
+        );
+      }
       const status = { url: daemon.url, version: daemon.health.version, pid: daemon.health.pid };
       writeLine(
         io.stdout,
@@ -119,12 +134,14 @@ export function createProgram(io: Io): Command {
     .option("--no-register", "write the skills, but leave the MCP server to you")
     .option("--no-start", "do not start the daemon")
     .option("-y, --yes", "take the defaults and the flags without asking")
+    .option("--dry-run", "print what setup would write and run, and change nothing")
     .action(
       async (options: {
         harness?: SetupHarness[];
         register: boolean;
         start: boolean;
         yes?: boolean;
+        dryRun?: boolean;
       }) => {
         await setup(io, options);
       },
@@ -132,7 +149,9 @@ export function createProgram(io: Io): Command {
 
   program
     .command("doctor")
-    .description("Check Node, git, the daemon, herdr and each project's gate file")
+    .description(
+      "Check Node, git, the daemon, the agent harnesses, plugins, open errors and each project's gate file",
+    )
     .action(async () => {
       const report = await doctor(io.env);
       writeLine(io.stdout, report.text);
@@ -140,13 +159,37 @@ export function createProgram(io: Io): Command {
     });
 
   addRegistryCommands(program, definitions, io);
+
+  program
+    .command("completion")
+    .description("Print the shell completion script of fctry")
+    .addArgument(new Argument("<shell>", "the shell to complete in").choices(COMPLETION_SHELLS))
+    .addHelpText(
+      "after",
+      "\nLoad it in the current shell:\n  bash  source <(fctry completion bash)\n  zsh   source <(fctry completion zsh)\n  fish  fctry completion fish | source",
+    )
+    .action((shell: CompletionShell) => {
+      io.stdout.write(completionScript(program, shell));
+    });
   return program;
 }
 
-/** Runs `fctry <argv>` and returns its exit code: 0 ok, 1 command error, 2 usage, 3 unreachable. */
+/** What `fctry` without arguments prints after the help. */
+export const SETUP_HINT = 'New to fctry? Run "fctry setup" to set it up for your agent harnesses.';
+
+/**
+ * Runs `fctry <argv>` and returns its exit code: 0 ok, 1 command error, 2 usage (also input the
+ * daemon refuses as invalid_input), 3 unreachable.
+ */
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   try {
-    await createProgram(io).parseAsync([...argv], { from: "user" });
+    const program = createProgram(io);
+    if (argv.length === 0) {
+      program.outputHelp();
+      writeLine(io.stdout, `\n${SETUP_HINT}`);
+      return EXIT.ok;
+    }
+    await program.parseAsync([...argv], { from: "user" });
     return EXIT.ok;
   } catch (error) {
     if (error instanceof CommanderError) return error.exitCode === 0 ? EXIT.ok : EXIT.usage;

@@ -58,15 +58,27 @@
   text-decoration: none;
 }
 
-.title a:hover {
-  text-decoration: underline;
-}
-
 /* A link in the title covers the card; controls in the body and footer stay on top of it. */
 .title a::after {
   position: absolute;
   inset: 0;
   content: "";
+}
+
+/* The whole card is the target: hover is a surface step, focus a ring around the card. The ring
+   sits on the overlay, inside the card, so neither the clamped title nor a scrolling board
+   clips it. */
+.card:has(.title a:hover) {
+  background: var(--surface-2);
+}
+
+.title a:focus-visible {
+  outline: none;
+}
+
+.title a:focus-visible::after {
+  outline: 3px solid var(--text);
+  outline-offset: -3px;
 }
 
 .body {

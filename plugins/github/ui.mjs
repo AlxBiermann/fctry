@@ -1,6 +1,9 @@
+// @ts-check
 // A browser ES module: the view `fctry-github-settings` of the GitHub connector. fctry sets
 // `project` and `fctry` on the element, again on every change. The view covers every project,
-// so the selected one changes nothing here.
+// so the selected one changes nothing here. The structure is built once; every change only
+// updates values, so focus and a typed token stay where they are.
+/** @import { PluginUiHost } from "@fctry/plugin-sdk" */
 const TAG = "fctry-github-settings";
 
 const sheet = new CSSStyleSheet();
@@ -10,54 +13,11 @@ sheet.replaceSync(`
 section { display: grid; gap: 1rem; min-width: 0; }
 h2, p, ul, dl { margin: 0; }
 h2 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
-input { font: inherit; color: inherit; }
-.meta { color: var(--text-quiet); font-size: var(--fs-meta); }
-.field { display: grid; gap: 0.35rem; min-width: 0; }
-.label { font-size: var(--fs-card); font-weight: 700; }
-.control {
-  width: 100%;
-  min-height: var(--target);
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--control-line);
-  border-radius: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--fs-card);
-}
-.control:focus-visible { outline-offset: 0; }
+[hidden] { display: none !important; }
 .control.short { width: 8rem; }
-.select { position: relative; display: block; width: 12rem; }
-.select::after {
-  position: absolute;
-  top: 50%;
-  right: 0.9rem;
-  border-top: 5px solid var(--text);
-  border-right: 4px solid transparent;
-  border-left: 4px solid transparent;
-  pointer-events: none;
-  content: "";
-  translate: 0 -50%;
-}
-.select select { appearance: none; padding-right: 2.25rem; }
-.check {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.25rem 0.75rem;
-}
-.check input { margin: 0; cursor: pointer; }
-.check label { font-size: var(--fs-card); cursor: pointer; }
-.check .meta { grid-column: 2; }
+.select { width: 12rem; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
 .start { justify-self: start; }
-.error {
-  padding-left: 0.75rem;
-  border-left: 4px solid var(--hold);
-  color: var(--hold-text);
-  font-size: var(--fs-card);
-  font-weight: 700;
-  white-space: pre-line;
-}
 .projects { display: grid; padding: 0; border-top: 1px solid var(--line); list-style: none; }
 .projects li {
   display: grid;
@@ -67,201 +27,249 @@ input { font: inherit; color: inherit; }
   font-size: var(--fs-card);
 }
 .projects strong { font-weight: 700; }
-.mono { font-family: var(--mono); font-size: var(--fs-machine); font-stretch: 80%; }
 `);
 
-/** An element with its properties (attributes where the element has no such property). */
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (key in node) node[key] = value;
-    else node.setAttribute(key, value);
-  }
-  node.append(...children.filter((child) => child !== null));
-  return node;
-}
+/**
+ * What `github.status` answers.
+ * @typedef {object} Status
+ * @property {boolean} connected
+ * @property {string | null} login
+ * @property {{ reviews: boolean, dependabot: boolean, intervalMinutes: number, merge: boolean, mergeMethod: string }} settings
+ * @property {{ id: string, name: string, repo: string | null }[]} projects
+ * @property {Sync | null} lastSync
+ */
 
+/**
+ * @typedef {object} Sync
+ * @property {string} at
+ * @property {{ project: string, created: { id: string, kind: string, title: string }[], error: string | null }[]} projects
+ * @property {string | null} error
+ */
+
+/** @typedef {"connection" | "intake" | "writing" | "sync"} Section */
+
+/**
+ * @param {number} count
+ * @param {string} word
+ */
 const plural = (count, word) => `${String(count)} ${word}${count === 1 ? "" : "s"}`;
 
+const METHODS = { squash: "Squash", merge: "Merge commit", rebase: "Rebase" };
+
 class Settings extends HTMLElement {
+  /** @type {PluginUiHost | null} */
   #fctry = null;
-  /** The `github.status` result; null until it arrived. */
+  /** @type {Status | null} The `github.status` result; null until it arrived. */
   #status = null;
   #busy = false;
-  /** The sentence of a failed action and the section it belongs to. */
+  /** @type {{ section: Section, text: string } | null} The sentence of a failed action. */
   #error = null;
+  /** @type {ReturnType<Settings["build"]> | null} */
+  #ui = null;
 
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
   }
 
+  /** @param {PluginUiHost} value */
   set fctry(value) {
     const first = this.#fctry === null;
     this.#fctry = value;
-    if (value?.styles) this.shadowRoot.adoptedStyleSheets = [value.styles, sheet];
-    if (first && value) void this.#act("connection", () => this.#load());
+    if (this.shadowRoot === null) return;
+    this.shadowRoot.adoptedStyleSheets = [value.styles, sheet];
+    if (first) {
+      this.#ui = this.build(value);
+      this.shadowRoot.append(...this.#ui.roots);
+      void this.#act("connection", () => this.#load());
+    }
   }
 
-  get fctry() {
+  /** @returns {PluginUiHost} */
+  get #host() {
+    if (this.#fctry === null) throw new Error("fctry is not set yet");
     return this.#fctry;
   }
 
   async #load() {
-    this.#status = await this.#fctry.rpc("github.status", {});
+    this.#status = /** @type {Status} */ (await this.#host.rpc("github.status", {}));
   }
 
-  /** Runs one action with the controls disabled; a failure shows in `section`. */
+  /**
+   * Runs one action with the controls disabled; a failure shows in `section`.
+   * @param {Section} section
+   * @param {() => Promise<void>} work
+   */
   async #act(section, work) {
     this.#busy = true;
     this.#error = null;
-    this.#render();
+    this.#update();
     try {
       await work();
     } catch (error) {
-      this.#error = { section, text: error instanceof Error ? error.message : String(error) };
+      this.#error = { section, text: this.#host.errorText(error) };
     }
     this.#busy = false;
-    this.#render();
+    this.#update();
   }
 
   async #sync() {
-    await this.#fctry.rpc("github.sync", {});
+    await this.#host.rpc("github.sync", {});
     await this.#load();
   }
 
+  /** @param {string} token */
   #connect(token) {
     return this.#act("connection", async () => {
-      const { error, ...status } = await this.#fctry.rpc("github.connect", { token });
+      const { error, ...status } = /** @type {Status & { error: string | null }} */ (
+        await this.#host.rpc("github.connect", { token })
+      );
       this.#status = status;
       if (error !== null) throw new Error(error);
+      if (this.#ui !== null) this.#ui.token.value = "";
       await this.#sync();
     });
   }
 
-  #configure(patch, section = "intake") {
+  /**
+   * @param {Record<string, unknown>} patch
+   * @param {Section} section
+   */
+  #configure(patch, section) {
     return this.#act(section, async () => {
-      this.#status = await this.#fctry.rpc("github.configure", patch);
+      this.#status = /** @type {Status} */ (await this.#host.rpc("github.configure", patch));
     });
   }
 
-  #alert(section) {
-    return this.#error?.section === section
-      ? el("p", { className: "error", role: "alert", textContent: this.#error.text })
-      : null;
-  }
-
-  #connection(status) {
-    if (status.connected) {
-      return el(
-        "section",
-        {},
-        el("h2", { textContent: "Connection" }),
-        el(
-          "dl",
-          { className: "kv" },
-          el(
-            "div",
-            {},
-            el("dt", { textContent: "Account" }),
-            el("dd", { textContent: `@${status.login}` }),
-          ),
-        ),
-        el("p", {
-          className: "meta",
-          textContent:
-            "The token is saved in fctry's database on this machine and sent to api.github.com only.",
-        }),
-        this.#alert("connection"),
-        el("button", {
-          className: "button start",
-          "data-variant": "text",
-          type: "button",
-          disabled: this.#busy,
-          textContent: "Disconnect",
-          onclick: () =>
-            this.#act("connection", async () => {
-              this.#status = await this.#fctry.rpc("github.disconnect", {});
-            }),
-        }),
+  /**
+   * The static structure: every control exists once and keeps its identity.
+   * @param {PluginUiHost} fctry
+   */
+  build(fctry) {
+    const { el } = fctry;
+    /** @param {Section} section */
+    const alert = (section) =>
+      el("p", { className: "error", role: "alert", hidden: true, "data-section": section });
+    /**
+     * @param {"reviews" | "dependabot" | "merge"} id
+     * @param {string} label
+     * @param {string} hint
+     * @param {Section} section
+     */
+    const check = (id, label, hint, section) => {
+      const input = el("input", {
+        id,
+        type: "checkbox",
+        "aria-describedby": `${id}-hint`,
+        onchange: () => void this.#configure({ [id]: input.checked }, section),
+      });
+      const row = el(
+        "div",
+        { className: "check" },
+        input,
+        el("label", { htmlFor: id, textContent: label }),
+        el("p", { id: `${id}-hint`, className: "meta", textContent: hint }),
       );
-    }
-    const input = el("input", {
+      return { input, row };
+    };
+
+    const account = el("dd");
+    const disconnect = el("button", {
+      className: "button start",
+      "data-variant": "text",
+      type: "button",
+      textContent: "Disconnect",
+      onclick: () =>
+        void this.#act("connection", async () => {
+          this.#status = /** @type {Status} */ (await this.#host.rpc("github.disconnect", {}));
+        }),
+    });
+    const connected = el(
+      "div",
+      { className: "field" },
+      el("dl", { className: "kv" }, el("div", {}, el("dt", { textContent: "Account" }), account)),
+      el("p", {
+        className: "meta",
+        textContent:
+          "The token is kept as a plugin secret in a file only you can read on this machine, and sent to api.github.com only.",
+      }),
+      disconnect,
+    );
+    const token = el("input", {
       id: "token",
       className: "control mono",
       type: "password",
       autocomplete: "off",
       spellcheck: false,
       required: true,
-      disabled: this.#busy,
       "aria-describedby": "token-hint",
     });
-    return el(
-      "section",
-      {},
-      el("h2", { textContent: "Connection" }),
-      el(
-        "form",
-        {
-          className: "field",
-          onsubmit: (event) => {
-            event.preventDefault();
-            void this.#connect(input.value);
-          },
+    const connect = el("button", {
+      className: "button start",
+      type: "submit",
+      textContent: "Connect",
+    });
+    const form = el(
+      "form",
+      {
+        className: "field",
+        onsubmit: (/** @type {SubmitEvent} */ event) => {
+          event.preventDefault();
+          void this.#connect(token.value);
         },
-        el("label", { className: "label", htmlFor: "token", textContent: "Personal access token" }),
-        input,
-        el("p", {
-          id: "token-hint",
-          className: "meta",
-          textContent:
-            "Fine-grained token: the repository permissions Pull requests, Checks, Commit statuses and Contents, each read-only. Classic token: the repo scope. The token is saved in fctry's database on this machine.",
-        }),
-        this.#alert("connection"),
-        el("button", {
-          className: "button start",
-          type: "submit",
-          disabled: this.#busy,
-          textContent: "Connect",
-        }),
-      ),
-    );
-  }
-
-  #check(id, label, hint, checked, section = "intake") {
-    return el(
-      "div",
-      { className: "check" },
-      el("input", {
-        id,
-        type: "checkbox",
-        checked,
-        disabled: this.#busy,
-        "aria-describedby": `${id}-hint`,
-        onchange: (event) => void this.#configure({ [id]: event.currentTarget.checked }, section),
+      },
+      el("label", { className: "label", htmlFor: "token", textContent: "Personal access token" }),
+      token,
+      el("p", {
+        id: "token-hint",
+        className: "meta",
+        textContent:
+          "Fine-grained token: the repository permissions Pull requests, Checks, Commit statuses and Contents, each read-only. Classic token: the repo scope. The token is kept as a plugin secret on this machine.",
       }),
-      el("label", { htmlFor: id, textContent: label }),
-      el("p", { id: `${id}-hint`, className: "meta", textContent: hint }),
+      connect,
     );
-  }
-
-  #intake({ settings }) {
-    return el(
+    const connectionAlert = alert("connection");
+    const connection = el(
       "section",
-      {},
+      { hidden: true },
+      el("h2", { textContent: "Connection" }),
+      connected,
+      form,
+      connectionAlert,
+    );
+
+    const reviews = check(
+      "reviews",
+      "Pull requests that wait for your review",
+      "Each becomes a Review task. Drafts and requests to a team are left out.",
+      "intake",
+    );
+    const dependabot = check(
+      "dependabot",
+      "Dependabot pull requests",
+      "Each becomes a Maintain task whose card shows the CI steps, merge conflicts and how far it is behind its base.",
+      "intake",
+    );
+    const interval = el("input", {
+      id: "interval",
+      className: "control short",
+      type: "number",
+      min: "0",
+      max: "1440",
+      step: "1",
+      "aria-describedby": "interval-hint",
+      onchange: () => {
+        const minutes = interval.valueAsNumber;
+        if (Number.isInteger(minutes)) void this.#configure({ intervalMinutes: minutes }, "intake");
+      },
+    });
+    const intakeAlert = alert("intake");
+    const intake = el(
+      "section",
+      { hidden: true },
       el("h2", { textContent: "What comes in" }),
-      this.#check(
-        "reviews",
-        "Pull requests that wait for your review",
-        "Each becomes a Review task. Drafts and requests to a team are left out.",
-        settings.reviews,
-      ),
-      this.#check(
-        "dependabot",
-        "Dependabot pull requests",
-        "Each becomes a Maintain task whose card shows the CI steps, merge conflicts and how far it is behind its base.",
-        settings.dependabot,
-      ),
+      reviews.row,
+      dependabot.row,
       el(
         "div",
         { className: "field" },
@@ -270,166 +278,193 @@ class Settings extends HTMLElement {
           htmlFor: "interval",
           textContent: "Minutes between syncs",
         }),
-        el("input", {
-          id: "interval",
-          className: "control short",
-          type: "number",
-          min: "0",
-          max: "1440",
-          step: "1",
-          value: String(settings.intervalMinutes),
-          disabled: this.#busy,
-          "aria-describedby": "interval-hint",
-          onchange: (event) => {
-            const minutes = event.currentTarget.valueAsNumber;
-            if (Number.isInteger(minutes)) void this.#configure({ intervalMinutes: minutes });
-          },
-        }),
+        interval,
         el("p", {
           id: "interval-hint",
           className: "meta",
           textContent: "0 turns the automatic sync off.",
         }),
       ),
-      this.#alert("intake"),
+      intakeAlert,
     );
-  }
 
-  #writing({ settings }) {
-    const methods = { squash: "Squash", merge: "Merge commit", rebase: "Rebase" };
-    return el(
+    const merge = check(
+      "merge",
+      "Approve and merge Maintain pull requests from fctry",
+      "Off: fctry only reads from GitHub. On: Maintain cards offer Approve and merge via API. It asks first, and it is refused while the pull request has merge conflicts or its CI is failing or still running. The token then needs write access: the repository permissions Pull requests and Contents (fine-grained) or the repo scope (classic).",
+      "writing",
+    );
+    const method = el(
+      "select",
+      {
+        id: "merge-method",
+        className: "control",
+        onchange: () => void this.#configure({ mergeMethod: method.value }, "writing"),
+      },
+      ...Object.entries(METHODS).map(([value, textContent]) =>
+        el("option", { value, textContent }),
+      ),
+    );
+    const methodField = el(
+      "div",
+      { className: "field" },
+      el("label", { className: "label", htmlFor: "merge-method", textContent: "Merge method" }),
+      el("span", { className: "select" }, method),
+    );
+    const writingAlert = alert("writing");
+    const writing = el(
       "section",
-      {},
+      { hidden: true },
       el("h2", { textContent: "Approve and merge" }),
-      this.#check(
-        "merge",
-        "Approve and merge Maintain pull requests from fctry",
-        "Off: fctry only reads from GitHub. On: Maintain cards offer Approve and merge via API. It asks first, and it is refused while the pull request has merge conflicts or its CI is failing or still running. The token then needs write access: the repository permissions Pull requests and Contents (fine-grained) or the repo scope (classic).",
-        settings.merge,
-        "writing",
-      ),
-      settings.merge
-        ? el(
-            "div",
-            { className: "field" },
-            el("label", {
-              className: "label",
-              htmlFor: "merge-method",
-              textContent: "Merge method",
-            }),
-            el(
-              "span",
-              { className: "select" },
-              el(
-                "select",
-                {
-                  id: "merge-method",
-                  className: "control",
-                  disabled: this.#busy,
-                  onchange: (event) =>
-                    void this.#configure({ mergeMethod: event.currentTarget.value }, "writing"),
-                },
-                ...Object.entries(methods).map(([value, textContent]) =>
-                  el("option", { value, textContent, selected: value === settings.mergeMethod }),
-                ),
-              ),
-            ),
-          )
-        : null,
-      this.#alert("writing"),
+      merge.row,
+      methodField,
+      writingAlert,
     );
+
+    const list = el("ul", { className: "projects" });
+    const noProjects = el("p", {
+      className: "meta",
+      textContent: 'No project yet. Add one with "fctry project add <path>".',
+    });
+    const syncError = el("p", { className: "error", hidden: true });
+    const syncAlert = alert("sync");
+    const syncNow = el("button", {
+      className: "button",
+      type: "button",
+      textContent: "Sync now",
+      onclick: () => void this.#act("sync", () => this.#sync()),
+    });
+    const syncStatus = el("span", { className: "meta", role: "status" });
+    const projects = el(
+      "section",
+      { hidden: true },
+      el("h2", { textContent: "Projects" }),
+      noProjects,
+      list,
+      syncError,
+      syncAlert,
+      el("div", { className: "row" }, syncNow, syncStatus),
+    );
+
+    return {
+      roots: [connection, intake, writing, projects],
+      sections: [connection, intake, writing, projects],
+      alerts: [connectionAlert, intakeAlert, writingAlert, syncAlert],
+      account,
+      connected,
+      form,
+      token,
+      connect,
+      disconnect,
+      reviews: reviews.input,
+      dependabot: dependabot.input,
+      interval,
+      merge: merge.input,
+      method,
+      methodField,
+      list,
+      noProjects,
+      syncError,
+      syncNow,
+      syncStatus,
+    };
   }
 
-  #project(project, synced) {
-    const created = synced?.created ?? [];
-    return el(
-      "li",
-      {},
-      el(
-        "div",
-        { className: "row" },
-        el("strong", { textContent: project.name }),
-        project.repo === null
-          ? el("span", {
-              className: "meta",
-              textContent: "The remote origin is not a github.com repository.",
-            })
-          : el("span", { className: "mono", textContent: project.repo }),
-      ),
-      synced?.error == null ? null : el("p", { className: "error", textContent: synced.error }),
-      created.length === 0
-        ? null
-        : el(
-            "div",
-            { className: "row" },
-            el("span", { className: "meta", textContent: "New in the last sync:" }),
-            ...created.map((task) =>
-              el("button", {
-                className: "button",
-                "data-variant": "text",
-                type: "button",
-                textContent: `${task.id} ${task.title}`,
-                onclick: () => this.#fctry.navigate(`/${task.kind}/${task.id}`),
-              }),
-            ),
-          ),
-    );
+  /** Puts the status and the busy state into the existing controls. */
+  #update() {
+    const ui = this.#ui;
+    if (ui === null) return;
+    const status = this.#status;
+    const busy = this.#busy;
+    for (const alert of ui.alerts) {
+      const shown = this.#error?.section === alert.dataset.section;
+      alert.hidden = !shown;
+      alert.textContent = shown ? (this.#error?.text ?? "") : "";
+    }
+    // Before the first answer only a failure to load shows.
+    ui.sections.forEach((section, index) => {
+      section.hidden = status === null && index > 0;
+    });
+    ui.connected.hidden = status?.connected !== true;
+    ui.form.hidden = status?.connected === true || status === null;
+    if (status === null) return;
+
+    ui.account.textContent = `@${status.login ?? ""}`;
+    for (const control of [ui.token, ui.connect, ui.disconnect, ui.reviews, ui.dependabot]) {
+      control.disabled = busy;
+    }
+    ui.interval.disabled = busy;
+    ui.merge.disabled = busy;
+    ui.method.disabled = busy;
+    const { settings } = status;
+    ui.reviews.checked = settings.reviews;
+    ui.dependabot.checked = settings.dependabot;
+    // A field being typed into keeps what is typed.
+    if (this.shadowRoot?.activeElement !== ui.interval) {
+      ui.interval.value = String(settings.intervalMinutes);
+    }
+    ui.merge.checked = settings.merge;
+    ui.method.value = settings.mergeMethod;
+    ui.methodField.hidden = !settings.merge;
+    this.#projects(status);
   }
 
-  #projects({ connected, projects, lastSync }) {
+  /** @param {Status} status */
+  #projects(status) {
+    const ui = this.#ui;
+    if (ui === null) return;
+    const { el } = this.#host;
+    const { connected, projects, lastSync } = status;
     const synced = new Map((lastSync?.projects ?? []).map((entry) => [entry.project, entry]));
     const created = [...synced.values()].reduce((sum, entry) => sum + entry.created.length, 0);
-    return el(
-      "section",
-      {},
-      el("h2", { textContent: "Projects" }),
-      projects.length === 0
-        ? el("p", {
-            className: "meta",
-            textContent: 'No project yet. Add one with "fctry project add <path>".',
-          })
-        : el(
-            "ul",
-            { className: "projects" },
-            ...projects.map((project) => this.#project(project, synced.get(project.id))),
+    ui.noProjects.hidden = projects.length > 0;
+    ui.list.hidden = projects.length === 0;
+    ui.list.replaceChildren(
+      ...projects.map((project) => {
+        const entry = synced.get(project.id);
+        const fresh = entry?.created ?? [];
+        return el(
+          "li",
+          {},
+          el(
+            "div",
+            { className: "row" },
+            el("strong", { textContent: project.name }),
+            project.repo === null
+              ? el("span", {
+                  className: "meta",
+                  textContent: "The remote origin is not a github.com repository.",
+                })
+              : el("span", { className: "mono", textContent: project.repo }),
           ),
-      lastSync?.error == null ? null : el("p", { className: "error", textContent: lastSync.error }),
-      this.#alert("sync"),
-      el(
-        "div",
-        { className: "row" },
-        el("button", {
-          className: "button",
-          type: "button",
-          disabled: this.#busy || !connected,
-          textContent: "Sync now",
-          onclick: () => this.#act("sync", () => this.#sync()),
-        }),
-        el("span", {
-          className: "meta",
-          role: "status",
-          textContent: this.#busy
-            ? "Working."
-            : lastSync === null
-              ? "Never synced."
-              : `Last sync ${new Date(lastSync.at).toLocaleString()}: ${plural(created, "new task")}.`,
-        }),
-      ),
+          entry?.error == null ? null : el("p", { className: "error", textContent: entry.error }),
+          fresh.length === 0
+            ? null
+            : el(
+                "div",
+                { className: "row" },
+                el("span", { className: "meta", textContent: "New in the last sync:" }),
+                ...fresh.map((task) =>
+                  el("button", {
+                    className: "button",
+                    "data-variant": "text",
+                    type: "button",
+                    textContent: `${task.id} ${task.title}`,
+                    onclick: () => this.#host.navigate(`/${task.kind}/${task.id}`),
+                  }),
+                ),
+              ),
+        );
+      }),
     );
-  }
-
-  #render() {
-    const status = this.#status;
-    this.shadowRoot.replaceChildren(
-      ...(status === null
-        ? [this.#alert("connection")].filter((node) => node !== null)
-        : [
-            this.#connection(status),
-            this.#intake(status),
-            this.#writing(status),
-            this.#projects(status),
-          ]),
-    );
+    ui.syncError.hidden = lastSync?.error == null;
+    ui.syncError.textContent = lastSync?.error ?? "";
+    ui.syncNow.disabled = this.#busy || !connected;
+    ui.syncStatus.textContent = this.#busy
+      ? "Working."
+      : lastSync === null
+        ? "Never synced."
+        : `Last sync ${new Date(lastSync.at).toLocaleString()}: ${plural(created, "new task")}.`;
   }
 }
 

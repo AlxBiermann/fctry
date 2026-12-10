@@ -23,7 +23,11 @@ export const skillCommands = commandGroup(
   defineCommand({
     name: "skill.read",
     description: "Read a skill file by URI, for example skill://core/build/SKILL.md.",
-    input: z.strictObject({ uri: nonBlankSchema }),
+    input: z.strictObject({
+      uri: nonBlankSchema.describe(
+        "The skill file URI from skill_list, like skill://core/build/SKILL.md",
+      ),
+    }),
     output: z.strictObject({ uri: z.string(), text: z.string() }),
     mcp: true,
     positional: ["uri"],

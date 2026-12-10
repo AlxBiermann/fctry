@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
   AREAS,
   FctryError,
+  TASK_GET_EVENTS,
   isInFlightStage,
   maintainInputSchema,
   reviewInputSchema,
@@ -16,6 +17,7 @@ import type {
   Board,
   Card,
   Dashboard,
+  DetailTab,
   GateRun,
   GateSummary,
   LampState,
@@ -23,6 +25,7 @@ import type {
   Project,
   Stage,
   Task,
+  TaskAttention,
   TaskDetail,
 } from "@fctry/core";
 import { baseRefOf, load, parsedSpec } from "../../flow.ts";
@@ -289,10 +292,107 @@ const AWAITING_REASONS: Readonly<Record<string, string>> = {
   pr: "Ready to merge",
 };
 
+/** The detail tab of a human stage's card that shows what waits for the human. */
+const AWAITING_TABS: Readonly<Record<string, readonly DetailTab[]>> = {
+  spec: ["spec"],
+  findings: ["review"],
+  pr: ["changes", "review"],
+};
+
+/** The first of `preferred` the process shows, else its Activity tab, else its first tab. */
+function tabOf(process: Process, preferred: readonly DetailTab[]): DetailTab {
+  const tabs = process.detailTabs;
+  return (
+    preferred.find((tab) => tabs.includes(tab)) ??
+    (tabs.includes("activity") ? "activity" : (tabs[0] ?? "ticket"))
+  );
+}
+
+/** Why a task is under `Needs you`, since when, its button, and the detail tab that shows it. */
+interface Attention extends TaskAttention {
+  since: string;
+  action: AttentionRow["action"];
+}
+
 /**
- * `Needs you`, in the spec's order: escalated tasks, agents waiting for input, tasks in a human
- * stage other than their process's first, paused tasks. Each task appears once.
+ * Why a task needs the human, one reason per task in the spec's order: escalated, paused, an
+ * agent waiting for input, open questions, a human stage other than the process's first, a
+ * pull request whose CI fails. Null when nothing waits for the human. `Needs you`, the cards and
+ * the task detail all read it.
  */
+function attentionOf(view: ViewContext, task: Task): Attention | null {
+  const process = view.process(task);
+  const facts = view.facts(task);
+  if (task.status === "needs_human") {
+    const reason = task.needs_human_reason ?? "The task needs a decision";
+    const tab = reason.startsWith("Gate")
+      ? tabOf(process, ["gates"])
+      : reason.startsWith("Review")
+        ? tabOf(process, ["review"])
+        : tabOf(process, []);
+    const since = facts.needsHumanAt ?? task.updated_at;
+    return { source: "needs_human", reason, since, action: "open", tab };
+  }
+  if (task.status === "paused") {
+    const handover = view.engine.store.handovers.latest(task.id);
+    return {
+      source: "paused",
+      reason: handover?.body.summary ?? "",
+      since: handover?.createdAt ?? task.updated_at,
+      action: "continue",
+      tab: tabOf(process, []),
+    };
+  }
+  if (task.status !== "active") return null;
+  if (task.agent?.state === "blocked") {
+    return {
+      source: "blocked",
+      reason: "Agent is waiting for input",
+      since: facts.lastEventAt,
+      action: "open",
+      tab: tabOf(process, []),
+    };
+  }
+  const open = view.engine.store.decisions
+    .listByTask(task.id)
+    .filter((decision) => decision.answer === null);
+  const oldest = open.at(-1);
+  if (oldest !== undefined) {
+    return {
+      source: "awaiting_human",
+      reason:
+        open.length === 1
+          ? "1 question waits for your answer"
+          : `${String(open.length)} questions wait for your answer`,
+      since: oldest.createdAt,
+      action: "open",
+      tab: tabOf(process, ["decisions"]),
+    };
+  }
+  const stage = view.stage(task);
+  const first = process.stages[0]?.id === task.stage;
+  if (stage?.driver === "human" && stage.terminal !== true && !first) {
+    return {
+      source: "awaiting_human",
+      reason: AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`,
+      since: facts.enteredStageAt,
+      action: "open",
+      tab: tabOf(process, AWAITING_TABS[stage.card] ?? ["ticket"]),
+    };
+  }
+  if (task.pr?.state === "open" && task.pr.ci === "failing") {
+    return {
+      source: "awaiting_human",
+      reason: `CI fails on pull request #${String(task.pr.number)}`,
+      since: facts.lastEventAt,
+      action: "open",
+      tab: tabOf(process, ["changes"]),
+    };
+  }
+  return null;
+}
+
+/** `Needs you`, in the spec's order of sources, each oldest first. Each task appears once. */
 function attentionRows(view: ViewContext, tasks: readonly Task[]): AttentionRow[] {
   const groups: Record<AttentionRow["source"], AttentionRow[]> = {
     needs_human: [],
@@ -301,58 +401,20 @@ function attentionRows(view: ViewContext, tasks: readonly Task[]): AttentionRow[
     paused: [],
   };
   for (const task of tasks) {
+    const attention = attentionOf(view, task);
+    if (attention === null) continue;
     const project = view.project(task.project_id);
-    const base = {
+    groups[attention.source].push({
+      source: attention.source,
       taskId: task.id,
       projectId: project.id,
       projectName: project.name,
       area: areaOf(task.kind),
       title: task.title,
-    };
-    const facts = view.facts(task);
-    if (task.status === "needs_human") {
-      groups.needs_human.push({
-        ...base,
-        source: "needs_human",
-        reason: task.needs_human_reason ?? "The task needs a decision",
-        since: facts.needsHumanAt ?? task.updated_at,
-        action: "open",
-      });
-      continue;
-    }
-    if (task.status === "paused") {
-      const handover = view.engine.store.handovers.latest(task.id);
-      groups.paused.push({
-        ...base,
-        source: "paused",
-        reason: handover?.body.summary ?? "",
-        since: handover?.createdAt ?? task.updated_at,
-        action: "continue",
-      });
-      continue;
-    }
-    if (task.status !== "active") continue;
-    if (task.agent?.state === "blocked") {
-      groups.blocked.push({
-        ...base,
-        source: "blocked",
-        reason: "Agent is waiting for input",
-        since: facts.lastEventAt,
-        action: "open",
-      });
-      continue;
-    }
-    const stage = view.stage(task);
-    const first = view.process(task).stages[0]?.id === task.stage;
-    if (stage?.driver === "human" && stage.terminal !== true && !first) {
-      groups.awaiting_human.push({
-        ...base,
-        source: "awaiting_human",
-        reason: AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`,
-        since: facts.enteredStageAt,
-        action: "open",
-      });
-    }
+      reason: attention.reason,
+      since: attention.since,
+      action: attention.action,
+    });
   }
   const bySince = (a: AttentionRow, b: AttentionRow) =>
     a.since < b.since ? -1 : a.since > b.since ? 1 : 0;
@@ -414,14 +476,18 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
   const decisions =
     task.kind === "refine"
       ? engine.store.decisions.listByTask(task.id).reduce(
-          (sum, decision) => ({
-            decisions: sum.decisions + (decision.kind === "decision" ? 1 : 0),
-            terms: sum.terms + (decision.kind === "term" ? 1 : 0),
-            adrs: sum.adrs + (decision.kind === "adr" ? 1 : 0),
-          }),
+          (sum, decision) =>
+            decision.answer === null
+              ? sum
+              : {
+                  decisions: sum.decisions + (decision.kind === "decision" ? 1 : 0),
+                  terms: sum.terms + (decision.kind === "term" ? 1 : 0),
+                  adrs: sum.adrs + (decision.kind === "adr" ? 1 : 0),
+                },
           { decisions: 0, terms: 0, adrs: 0 },
         )
       : null;
+  const attention = attentionOf(view, task);
   const update = maintainInputSchema.safeParse(task.input);
   return {
     id: task.id,
@@ -521,6 +587,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
           }
         : null,
     actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
+    attention: attention === null ? null : { source: attention.source, reason: attention.reason },
   };
 }
 
@@ -696,6 +763,7 @@ function humanNext(
   { task, process }: Loaded,
   gate: GateRun | null,
   stale: boolean,
+  attention: TaskAttention | null,
 ): string {
   const stage = stageOf(process, task.stage);
   if (task.status === "needs_human") {
@@ -705,6 +773,7 @@ function humanNext(
   if (task.status === "cancelled") return "Cancelled.";
   if (stage === null) return `Stage ${task.stage} is not part of ${process.title}.`;
   if (task.status === "done" || stage.terminal === true) return `${stage.title}.`;
+  if (attention?.tab === "decisions") return `Needs you: ${attention.reason}.`;
   if (stage.driver === "human") {
     return AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`;
   }
@@ -726,6 +795,10 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
   const view = await ViewContext.create(engine);
   const role = stageOf(process, task.stage)?.role ?? "worker";
   const gate = engine.store.gateRuns.latest(task.id);
+  const found = attentionOf(view, task);
+  const attention =
+    found === null ? null : { source: found.source, reason: found.reason, tab: found.tab };
+  const parent = task.parent_task_id === null ? null : engine.store.tasks.get(task.parent_task_id);
   return {
     ...task,
     process,
@@ -734,13 +807,20 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     sessions: engine.store.sessions.listByTask(task.id),
     handovers: engine.store.handovers.listByTask(task.id),
     feedback: engine.store.feedback.listByTask(task.id),
-    events: engine.store.events.listByTask(task.id).reverse(),
+    events: engine.store.events.pageByTask(task.id, TASK_GET_EVENTS),
+    eventCount: engine.store.events.countByTask(task.id),
     gate,
     reviewRound: reviewRound(engine, task, process),
     enteredStageAt: view.facts(task).enteredStageAt,
     stale: view.stale(task),
     next: nextFor(engine, loaded, role, false),
-    humanNext: humanNext(engine, loaded, gate, view.stale(task)),
+    humanNext: humanNext(engine, loaded, gate, view.stale(task), attention),
     actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
+    parent:
+      parent === null ? null : { id: parent.id, title: parent.title, area: areaOf(parent.kind) },
+    children: engine.store.tasks
+      .list({ parentTaskId: task.id })
+      .map((child) => ({ id: child.id, title: child.title, area: areaOf(child.kind) })),
+    attention,
   };
 }

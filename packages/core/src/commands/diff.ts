@@ -21,7 +21,9 @@ export const diffCommands = commandGroup(
   defineCommand({
     name: "diff.files",
     description: "List the files a task changed against its merge base, with line counts.",
-    input: z.strictObject({ id: taskIdSchema }),
+    input: z.strictObject({
+      id: taskIdSchema.describe("The task id, like B-14"),
+    }),
     output: z.strictObject({
       /** false when the task has no worktree on disk (never created, or removed). */
       worktree: z.boolean(),
@@ -37,7 +39,12 @@ export const diffCommands = commandGroup(
   defineCommand({
     name: "diff.file",
     description: "Get the unified diff of one changed file of a task.",
-    input: z.strictObject({ id: taskIdSchema, path: nonBlankSchema }),
+    input: z.strictObject({
+      id: taskIdSchema.describe("The task id, like B-14"),
+      path: nonBlankSchema.describe(
+        "Repository-relative path of a changed file, as diff files lists it",
+      ),
+    }),
     output: z.strictObject({
       path: z.string(),
       /** The whole unified diff text; the UI shows the first 2000 lines. */

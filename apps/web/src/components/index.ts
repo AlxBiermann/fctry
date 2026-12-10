@@ -10,12 +10,13 @@ export {
   type FieldControlProps,
   type FieldProps,
 } from "./Field.tsx";
-export { Kv, type KvItem } from "./Kv.tsx";
+export { Kv, sentenceCase, type KvItem } from "./Kv.tsx";
 export { Lamp, LAMP_WORDS, lampStateOf, type LampProps } from "./Lamp.tsx";
 export { LampBoard, type LampBoardProps, type LampCheck } from "./LampBoard.tsx";
 export { MachinePanel, type MachinePanelProps } from "./MachinePanel.tsx";
-export { Markdown } from "./Markdown.tsx";
+export { Markdown, type MarkdownProps } from "./Markdown.tsx";
 export { StageLine, type StageLineProps, type StageLineStage } from "./StageLine.tsx";
 export { RateBar, Table, type TableColumn, type TableProps } from "./Table.tsx";
 export { Tabs, type TabItem, type TabsProps } from "./Tabs.tsx";
 export { VerdictBar, type VerdictBarProps, type VerdictFill } from "./VerdictBar.tsx";
+export { useScrollEdges, type ScrollEdges } from "./useScrollEdges.ts";

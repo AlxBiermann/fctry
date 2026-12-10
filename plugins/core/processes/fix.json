@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "id": "fix",
+  "kind": "build",
+  "title": "Fix",
+  "idPrefix": "X",
+  "worktree": "branch",
+  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "detailTabs": ["ticket", "spec", "changes", "gates", "proofs", "review", "activity"],
+  "stages": [
+    { "id": "inbox", "title": "Inbox", "card": "ticket", "skill": null, "driver": "human" },
+    {
+      "id": "fixing",
+      "title": "Fixing",
+      "card": "working",
+      "skill": "core/fix",
+      "driver": "agent"
+    },
+    {
+      "id": "validating",
+      "title": "Validating",
+      "card": "gates",
+      "skill": "core/validate",
+      "driver": "system"
+    },
+    {
+      "id": "reviewing",
+      "title": "Reviewing",
+      "card": "findings",
+      "skill": "core/review",
+      "driver": "agent",
+      "role": "reviewer"
+    },
+    { "id": "pr", "title": "PR", "card": "pr", "skill": "core/ship", "driver": "agent" },
+    { "id": "merged", "title": "Merged", "card": "done", "skill": null, "terminal": true }
+  ],
+  "transitions": [
+    { "from": "inbox", "to": "fixing", "guards": [] },
+    { "from": "fixing", "to": "validating", "guards": ["worktree.present", "spec.frozen"] },
+    { "from": "validating", "to": "reviewing", "guards": ["gate.green", "proofs.complete"] },
+    { "from": "validating", "to": "fixing", "guards": [] },
+    { "from": "reviewing", "to": "pr", "guards": ["review.approved"] },
+    { "from": "reviewing", "to": "fixing", "guards": [] },
+    { "from": "pr", "to": "fixing", "guards": ["feedback.open"] },
+    { "from": "pr", "to": "merged", "guards": ["pr.merged"] }
+  ]
+}

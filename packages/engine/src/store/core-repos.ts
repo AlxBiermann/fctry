@@ -162,15 +162,17 @@ export function createTaskRepo(sql: Statements): TaskRepo {
   return {
     get: (id) => table.get(id),
     list(filter: TaskFilter = {}) {
-      return table.all(
-        `SELECT * FROM tasks
-         WHERE (:projectId IS NULL OR project_id = :projectId)
+      const where = `WHERE (:projectId IS NULL OR project_id = :projectId)
            AND (:kind IS NULL OR kind = :kind)
            AND (:processId IS NULL OR process_id = :processId)
            AND (:stage IS NULL OR stage = :stage)
            AND (:statuses IS NULL OR status IN (SELECT value FROM json_each(:statuses)))
-           AND (:parentTaskId IS NULL OR parent_task_id = :parentTaskId)
-         ORDER BY created_at, rowid`,
+           AND (:parentTaskId IS NULL OR parent_task_id = :parentTaskId)`;
+      return table.all(
+        `SELECT * FROM (
+           SELECT *, rowid AS position FROM tasks ${where}
+           ORDER BY created_at DESC, rowid DESC LIMIT :limit
+         ) ORDER BY created_at, position`,
         {
           projectId: filter.projectId ?? null,
           kind: filter.kind ?? null,
@@ -178,6 +180,7 @@ export function createTaskRepo(sql: Statements): TaskRepo {
           stage: filter.stage ?? null,
           statuses: asList(filter.status),
           parentTaskId: filter.parentTaskId ?? null,
+          limit: filter.limit ?? -1,
         },
       );
     },
@@ -241,6 +244,16 @@ export function createEventRepo(sql: Statements): EventRepo {
         taskId,
         sinceId,
       }),
+    pageByTask: (taskId, limit, before) =>
+      table.all(
+        `SELECT * FROM events WHERE task_id = :taskId AND (:before IS NULL OR id < :before)
+         ORDER BY id DESC LIMIT :limit`,
+        { taskId, before: before ?? null, limit },
+      ),
+    countByTask(taskId) {
+      const row = sql.get("SELECT count(*) AS n FROM events WHERE task_id = ?").get(taskId);
+      return Number(row?.n ?? 0);
+    },
     list(filter: EventFilter = {}) {
       return table.all(
         `SELECT * FROM events

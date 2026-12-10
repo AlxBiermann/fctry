@@ -13,16 +13,17 @@ You hold the brief of a refine task in `grilling`. The task has no worktree; the
 2. Call `decision_list` with `id`: answers already recorded are settled; do not ask them again.
 3. Read the code the ticket touches, `GLOSSARY.md` and `docs/adr/` in the repository, so you ask only what the code cannot answer.
 
-## 2. Interview in rounds
+## 2. Interview, one question at a time
 
-- Ask at most five questions per round, numbered. Each question carries your recommended answer and one sentence why, so the human can reply `yes` or correct it.
 - Before asking, check whether the codebase answers it. When it does, do not ask: record the answer with the file that shows it as `ref`.
-- Wait for the human's reply. Never answer on the human's behalf.
-- Ask follow-up rounds until no question is left that changes what gets built or how it is proven.
+- Ask through fctry, so the question reaches the human wherever they are: call `decision_ask` with `id`, `question` and `recommended` (your recommended answer and one sentence why, so the human can accept it as it is). One question per call; ask the next one only after this one is answered. The task shows up under Needs you until it is.
+- Wait for the answer: call `task_wait` with `id`, `sinceEvent` (the id of the last event you saw, 0 the first time) and `timeoutMs` (at most 50000), again and again until it returns a `decision.answered` event. Then call `decision_list` with `id` and read the `answer` of your question. Never answer on the human's behalf.
+- When the human answers in your chat instead, take that answer and record it with `decision_add` as step 3 says.
+- Ask follow-up questions until no question is left that changes what gets built or how it is proven.
 
 ## 3. Record every resolved answer at once
 
-Record an answer as soon as it is resolved, not at the end; anything unrecorded is lost with the conversation.
+Record an answer as soon as it is resolved, not at the end; anything unrecorded is lost with the conversation. An answer to `decision_ask` is recorded already as a decision; when it defines a term or needs an ADR, do that part below as well.
 
 - A term (a word the team must use with one meaning): add or update its entry in `GLOSSARY.md` at the repository root immediately, then call `decision_add` with `id`, `kind: "term"`, `question` (the term) and `answer` (the definition).
 - A decision that is hard to reverse, would surprise a reader without context, and was a real trade-off: write an ADR at `docs/adr/<nnnn>-<slug>.md` (context, decision, consequences, the options not taken), then call `decision_add` with `kind: "adr"`, `question`, `answer` and `ref` (the ADR path). All three conditions must hold; otherwise it is a plain decision.

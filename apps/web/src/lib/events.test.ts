@@ -73,6 +73,7 @@ describe("invalidationKeys", () => {
       ["board.get"],
       ["dashboard.get"],
       ["task.get", { id: "B-3" }],
+      ["task.events", { id: "B-3" }],
       ["review.get", { id: "B-3" }],
       ["stats.get"],
     ]);

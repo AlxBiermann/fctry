@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FctryError, PLUGIN_ENABLE_COUNTER_KEY, pluginApprovedShaKey } from "@fctry/core";
 import type { Store, NewTask } from "../types.ts";
 import {
+  MIGRATIONS_DIR,
   MIGRATIONS_DIR_ENV,
   listMigrations,
   migrate,
@@ -71,10 +72,12 @@ function newTask(overrides: Partial<NewTask> = {}): NewTask {
 }
 
 describe("migrations", () => {
-  it("applies the first migration once; reopening and migrating again is a no-op", () => {
+  it("applies every migration once; reopening and migrating again is a no-op", () => {
     store.close();
     const db = new DatabaseSync(file);
-    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(1);
+    expect(db.prepare("PRAGMA user_version").get()?.user_version).toBe(
+      listMigrations(MIGRATIONS_DIR).length,
+    );
     expect(migrate(db)).toEqual([]);
     db.close();
     store = openStore(file);
@@ -82,6 +85,33 @@ describe("migrations", () => {
     store.close();
     store = openStore(file);
     expect(store.projects.list().map((project) => project.id)).toEqual(["aletha"]);
+  });
+
+  it("keeps the decisions of a version 1 database as answered ones", () => {
+    const first = join(dir, "first");
+    mkdirSync(first);
+    copyFileSync(join(MIGRATIONS_DIR, "001-initial.sql"), join(first, "001-initial.sql"));
+    const db = new DatabaseSync(join(dir, "old.db"));
+    migrate(db, first);
+    db.exec(
+      `INSERT INTO decisions (id, task_id, kind, question, answer, ref, created_at)
+       VALUES ('d1', 'F-1', 'decision', 'Retry?', 'Yes', NULL, '2026-01-01T00:00:00.000Z')`,
+    );
+    migrate(db);
+    expect(db.prepare("SELECT * FROM decisions").all()).toEqual([
+      {
+        id: "d1",
+        task_id: "F-1",
+        kind: "decision",
+        question: "Retry?",
+        answer: "Yes",
+        recommended: null,
+        ref: null,
+        created_at: "2026-01-01T00:00:00.000Z",
+        answered_at: "2026-01-01T00:00:00.000Z",
+      },
+    ]);
+    db.close();
   });
 
   it("opens with WAL and foreign keys on", () => {
@@ -308,6 +338,9 @@ describe("transactions and events", () => {
     ]);
     expect(store.events.list({ from: "2999-01-01T00:00:00.000Z" })).toEqual([]);
     expect(store.events.latestId()).toBe(third.id);
+    expect(store.events.countByTask("B-1")).toBe(1);
+    expect(store.events.pageByTask("B-1", 10).map((event) => event.id)).toEqual([third.id]);
+    expect(store.events.pageByTask("B-1", 10, third.id)).toEqual([]);
   });
 });
 
@@ -474,6 +507,9 @@ describe("tasks", () => {
     expect(ids({ status: [] })).toEqual([]);
     expect(ids({ parentTaskId: "F-1" })).toEqual(["B-3"]);
     expect(ids({ projectId: "other" })).toEqual([]);
+    // A limit keeps the newest tasks, still listed oldest first.
+    expect(ids({ limit: 2 })).toEqual(["F-1", "B-3"]);
+    expect(ids({ processId: "core/build", limit: 1 })).toEqual(["B-3"]);
   });
 
   it("finds a ticket only on a task that is not cancelled", () => {
@@ -694,22 +730,38 @@ describe("task records", () => {
     expect(store.feedback.listByTask("B-1")).toHaveLength(2);
   });
 
-  it("decisions: newest first", () => {
+  it("decisions: newest first, open questions answered later", () => {
     const a = store.decisions.insert({
       taskId: "B-1",
       kind: "term",
       question: null,
       answer: "Gate",
+      recommended: null,
       ref: null,
     });
+    expect(a.answeredAt).toBe(a.createdAt);
     const b = store.decisions.insert({
       taskId: "B-1",
       kind: "adr",
       question: "Store?",
       answer: "SQLite",
+      recommended: null,
       ref: "docs/adr/0001.md",
     });
     expect(store.decisions.listByTask("B-1")).toEqual([b, a]);
+    const open = store.decisions.insert({
+      taskId: "B-1",
+      kind: "decision",
+      question: "Retry how often?",
+      answer: null,
+      recommended: "Three times",
+      ref: null,
+    });
+    expect(open).toMatchObject({ answer: null, answeredAt: null });
+    const answered = store.decisions.answer(open.id, "Twice");
+    expect(answered).toMatchObject({ answer: "Twice", recommended: "Three times" });
+    expect(answered.answeredAt).not.toBeNull();
+    expect(store.decisions.get(open.id)).toEqual(answered);
   });
 });
 

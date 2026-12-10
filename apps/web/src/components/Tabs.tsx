@@ -1,4 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useScrollEdges } from "./useScrollEdges.ts";
 import styles from "./Tabs.module.css";
 
 export interface TabItem {
@@ -19,13 +20,16 @@ export interface TabsProps {
 
 /**
  * WAI-ARIA tabs with automatic activation: arrow keys move and select, Home and End jump to the
- * first and last tab, and only the selected tab is in the tab order.
+ * first and last tab, and only the selected tab is in the tab order. A tab keeps its width when it
+ * turns bold, and an edge fades while more tabs lie outside the scrolling list.
  */
 export function Tabs({ tabs, value, onChange, label, children }: TabsProps) {
   const base = useId();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const tabId = (id: string) => `${base}-tab-${id}`;
   const panelId = `${base}-panel`;
+  const list = useRef<HTMLDivElement>(null);
+  const edges = useScrollEdges(list);
 
   function select(index: number) {
     const tab = tabs[(index + tabs.length) % tabs.length];
@@ -49,8 +53,12 @@ export function Tabs({ tabs, value, onChange, label, children }: TabsProps) {
 
   return (
     <div className={styles.tabs}>
-      <div className={styles.bar}>
-        <div role="tablist" aria-label={label} className={styles.list}>
+      <div
+        className={styles.bar}
+        data-more-before={edges.before > 0 ? "" : undefined}
+        data-more-after={edges.after > 0 ? "" : undefined}
+      >
+        <div ref={list} role="tablist" aria-label={label} className={styles.list}>
           {tabs.map((tab, index) => {
             const selected = tab.id === value;
             return (
@@ -74,7 +82,9 @@ export function Tabs({ tabs, value, onChange, label, children }: TabsProps) {
                   onKeyDown(event, index);
                 }}
               >
-                {tab.label}
+                <span className={styles.label} data-label={tab.label}>
+                  {tab.label}
+                </span>
               </button>
             );
           })}

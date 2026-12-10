@@ -10,6 +10,7 @@ import {
   textButtonClassName,
   cx,
 } from "../../components/index.ts";
+import { runDuration } from "./duration.ts";
 import { dateTime } from "./format.ts";
 import styles from "./GatesTab.module.css";
 
@@ -48,11 +49,6 @@ function RunMeta({ run, earlier }: { run: GateRun; earlier: boolean }) {
   );
 }
 
-function duration(ms: number | null): string | null {
-  if (ms === null) return null;
-  return ms < 1000 ? `${String(Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
 /** One check as a lamp board row: lamp, id, state word, duration and, with output, its toggle. */
 function CheckRow({ check, green }: { check: GateCheckState; green: boolean }) {
   const [open, setOpen] = useState(check.status === "fail");
@@ -67,7 +63,9 @@ function CheckRow({ check, green }: { check: GateCheckState; green: boolean }) {
         {LAMP_WORDS[state]}
         {check.reason === null ? null : `: ${check.reason}`}
       </span>
-      <span className={styles.time}>{duration(check.durationMs)}</span>
+      <span className={styles.time}>
+        {check.durationMs === null ? null : runDuration(check.durationMs)}
+      </span>
     </>
   );
   if (check.lines.length === 0 && check.fix === null) {

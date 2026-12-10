@@ -162,4 +162,10 @@ export const taskSchema = z.strictObject({
 });
 export type Task = z.infer<typeof taskSchema>;
 
+/** A row of `task.list`: the task without its spec Markdown and without the ticket's body. */
+export const taskSummarySchema = taskSchema.omit({ spec_md: true, ticket: true }).extend({
+  ticket: ticketSchema.omit({ body: true }).nullable(),
+});
+export type TaskSummary = z.infer<typeof taskSummarySchema>;
+
 export const DEFAULT_PRIORITY = 2;

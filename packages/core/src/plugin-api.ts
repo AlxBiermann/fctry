@@ -1,9 +1,10 @@
-import type { ZodType } from "zod";
+import type { ZodType, output } from "zod";
 import type * as zodV4 from "zod/v4";
 import type { CheckResult, SessionRole, Theme } from "./enums.ts";
 import type { EventType, FactoryEvent } from "./events.ts";
 import type { Actor } from "./ids.ts";
 import type { GateRun } from "./schemas/gate.ts";
+import type { PluginJob, PluginSettingValue } from "./schemas/plugin.ts";
 import type { Process, Transition } from "./schemas/process.ts";
 import type { Project } from "./schemas/project.ts";
 import type { Proof } from "./schemas/proof.ts";
@@ -11,6 +12,7 @@ import type { Feedback } from "./schemas/records.ts";
 import type { Review } from "./schemas/review.ts";
 import type { ProofCriterion, SpecParseResult } from "./schemas/spec.ts";
 import type { Task } from "./schemas/task.ts";
+import type { TaskDetail } from "./schemas/views.ts";
 
 /** A guard's verdict; `reason` is one sentence shown verbatim in the UI and tool errors. */
 export type GuardResult = { ok: true } | { ok: false; reason: string };
@@ -67,15 +69,16 @@ export interface PluginGateCheck {
   run(ctx: GateContext): Promise<GateCheckOutcome>;
 }
 
-export interface PluginCommand {
+export interface PluginCommand<S extends ZodType = ZodType> {
   /** `<pluginId>.<verb>`; any other name makes the registration throw. */
   name: string;
   description: string;
-  input: ZodType;
+  /** Parsed before `handler` runs; a failure is `invalid_input` with the issue lines. */
+  input: S;
   mcp?: boolean;
   /** Only a human (`ui` or `cli`) may run it; any other actor gets `forbidden_actor`. */
   human?: boolean;
-  handler(input: unknown, ctx: { actor: string }): unknown;
+  handler(input: output<S>, ctx: { actor: string }): unknown;
 }
 
 export interface PluginKv {
@@ -94,6 +97,59 @@ export interface BriefNoteContext {
 
 export type BriefNoteFn = (ctx: BriefNoteContext) => string | null | Promise<string | null>;
 
+/**
+ * The plugin's declared settings (`settings` in the manifest), validated on every write. A
+ * secret-typed setting is read here in plain text; commands only ever say whether it is set.
+ */
+export interface PluginSettings {
+  /**
+   * Every declared setting: the stored value, else the default, else null. A `scope: "project"`
+   * setting has the value of `projectId`; without `projectId` it has its default.
+   */
+  get(projectId?: string): Record<string, PluginSettingValue>;
+  /**
+   * Stores the given keys (null clears one), the project-scoped ones for `projectId`. Throws
+   * `invalid_input` for an unknown key, a wrong type, a value out of range, a project setting
+   * without `projectId` or a plugin setting with one; nothing is stored then.
+   */
+  set(values: Record<string, PluginSettingValue>, projectId?: string): void;
+  /** `fn` runs after every change, from the plugin page or from `set`, with the changed keys. */
+  onChange(fn: (change: { projectId: string | null; keys: string[] }) => void): void;
+}
+
+/** Secrets of the plugin, in a file only the owner can read (mode 0600); never in `plugin_kv`. */
+export interface PluginSecrets {
+  get(key: string): string | undefined;
+  set(key: string, value: string): void;
+  delete(key: string): void;
+  /** The keys, never the values. */
+  keys(): string[];
+}
+
+/** What a job function receives. */
+export interface PluginJobContext {
+  /** Aborted when the job runs past `PLUGIN_JOB_TIMEOUT_MS` or the plugin unloads. */
+  signal: AbortSignal;
+  /** `schedule` for an automatic run, `manual` for `plugin.run` or `jobs.run`. */
+  trigger: "schedule" | "manual";
+}
+
+export type PluginJobFn = (ctx: PluginJobContext) => void | Promise<void>;
+
+export interface PluginJobs {
+  /**
+   * Runs `fn` every `everyMinutes` minutes, counted from the end of the last run (persisted, so a
+   * daemon restart keeps the rhythm) and never sooner than `PLUGIN_JOB_FIRST_DELAY_MS` after the
+   * plugin loaded; `everyMinutes: 0` runs it only on request. A job never overlaps itself. A
+   * failure is the job's `lastError` and, when its message is new, an error row. Registering an
+   * id again replaces the job and keeps its history.
+   */
+  register(id: string, options: { everyMinutes: number }, fn: PluginJobFn): void;
+  unregister(id: string): void;
+  /** Runs a job now, or joins the run in flight, and resolves with its state afterwards. */
+  run(id: string): Promise<PluginJob>;
+}
+
 /** The argument of a plugin's `server.mjs` default export. */
 export interface PluginServerApi {
   z: typeof zodV4;
@@ -102,13 +158,18 @@ export interface PluginServerApi {
   guards: { register(id: string, fn: GuardFn): void };
   gate: { register(check: PluginGateCheck): void };
   commands: {
-    register(def: PluginCommand): void;
+    register<S extends ZodType>(def: PluginCommand<S>): void;
     /**
      * Drops a command this plugin registered. An action with `via: "command"` that names it is
      * no longer offered, so a plugin switches an optional action on and off with these two.
      */
     unregister(name: string): void;
   };
+  /**
+   * `fn` runs after each event of `type` was committed, outside the engine's dispatch: events
+   * reach one plugin in order, but a listener that takes longer than `PLUGIN_LISTENER_TIMEOUT_MS`
+   * is recorded as a plugin error and the next event goes on without it.
+   */
   on(type: EventType | "*", fn: (event: FactoryEvent) => void | Promise<void>): void;
   /**
    * Runs `fn` when the plugin is unloaded (disabled, reloaded, removed, or the daemon stops).
@@ -120,10 +181,18 @@ export interface PluginServerApi {
   call(command: string, input: unknown): Promise<unknown>;
   /** The fctry home directory (`~/.fctry`); a plugin keeps its own files below it. */
   home: string;
+  /**
+   * The daemon's address, `http://127.0.0.1:<port>`, as hooks get it in `FCTRY_URL`; a task
+   * page is `<url>/<area>/<task id>`. Read when the plugin loads.
+   */
+  url: string;
   /** An error for `throw`: reported as `<code>: <message>` and never written to the errors table. */
   error(code: "invalid_input" | "not_found" | "conflict", message: string): Error;
   /** `fn` runs for every `task.start` and `task.continue`; a non-blank string becomes a note of the brief. */
   brief: { register(fn: BriefNoteFn): void };
+  settings: PluginSettings;
+  secrets: PluginSecrets;
+  jobs: PluginJobs;
 }
 
 /** The default export of `server.mjs`. */
@@ -139,21 +208,64 @@ export const PLUGIN_ACTION_TIMEOUT_MS = 120_000;
 export const PLUGIN_ELEMENT_TIMEOUT_MS = 3_000;
 /** How long a brief note function may take before its note is left out. */
 export const PLUGIN_BRIEF_NOTE_TIMEOUT_MS = 2_000;
+/** How long an `on` listener may take before it is recorded as an error and skipped. */
+export const PLUGIN_LISTENER_TIMEOUT_MS = 10_000;
+/** How long one run of a job may take before its signal aborts and the run counts as failed. */
+export const PLUGIN_JOB_TIMEOUT_MS = 600_000;
+/** The earliest a job runs by itself after its plugin loaded. */
+export const PLUGIN_JOB_FIRST_DELAY_MS = 5_000;
+
+/** A child `el` appends: a node or text; null, undefined and false are left out. */
+export type PluginElChild = Node | string | null | undefined | false;
+
+/**
+ * The properties `el` sets: an element property where the element has it (`className`,
+ * `textContent`, `onclick`, `disabled`), an attribute otherwise (`data-*`, `aria-*`, `role`);
+ * `style` takes the CSS text. A null or undefined value is left out.
+ */
+export type PluginElProps<K extends keyof HTMLElementTagNameMap> = {
+  [P in Exclude<keyof HTMLElementTagNameMap[K], "style">]?:
+    HTMLElementTagNameMap[K][P] | null | undefined;
+} & { style?: string | null | undefined } & Record<string, unknown>;
 
 /** The `fctry` property the web app sets on every plugin element. */
 export interface PluginUiHost {
+  /**
+   * Runs a registry command (plugin commands included) as the human at the UI. `plugin.approve`
+   * is refused: a plugin cannot approve itself or another plugin.
+   */
   rpc(name: string, input: unknown): Promise<unknown>;
   navigate(path: string): void;
   theme: Theme;
-  /** The primitive classes `lamp`, `verdict`, `kv`, `panel`, `button` for `adoptedStyleSheets`. */
+  /**
+   * The shared classes for `adoptedStyleSheets`: `lamp`, `verdict`, `kv`, `panel`, `button`, the
+   * form primitives `field`, `label`, `control`, `select`, `check`, `error`, `meta`, `mono`, and
+   * `md` for the output of `markdown`.
+   */
   styles: CSSStyleSheet;
+  /** Creates an element with `props` and `children` (see `PluginElProps`). */
+  el<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    props?: PluginElProps<K> | null,
+    ...children: PluginElChild[]
+  ): HTMLElementTagNameMap[K];
+  /**
+   * Markdown (CommonMark and GFM) as a sanitised `div.md`, through the app's own renderer: raw
+   * HTML is dropped, links other than http, https and mailto are plain text, the others open in
+   * a new tab, and images show their alt text.
+   */
+  markdown(text: string): Promise<HTMLDivElement>;
+  /** `fn` runs for each event of `type` the page receives; returns the function that stops it. */
+  on(type: EventType | "*", fn: (event: FactoryEvent) => void): () => void;
+  /** The sentence the app shows for a failed call (`code: message` becomes the message). */
+  errorText(error: unknown): string;
 }
 
 /** Properties the host sets on a plugin element, again on every change. */
 export interface PluginElementProps {
   /** The `task.get` result (cards and tabs). */
-  task?: unknown;
-  /** The project (views). */
+  task?: TaskDetail;
+  /** The project selected in the sidebar, null for all projects (views). */
   project?: Project | null;
   fctry: PluginUiHost;
 }

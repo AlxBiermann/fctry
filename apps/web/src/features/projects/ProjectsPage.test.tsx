@@ -21,6 +21,8 @@ function renderPage(props: Partial<ProjectsPageProps> = {}) {
       onAdd={() => undefined}
       onSettingsChange={() => undefined}
       onHarnessChange={() => undefined}
+      onUpdate={() => undefined}
+      onRemove={() => undefined}
       defaults={defaults}
       onDefaultsChange={() => undefined}
       {...props}
@@ -134,7 +136,7 @@ describe("ProjectsPage", () => {
     renderPage({ projects: [], gateConfigs: {}, onAdd });
     expect(screen.getByText("No project yet. Add a git repository by its path.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Add project" }));
-    expect(screen.getByText("Type the path of a git repository.")).toBeTruthy();
+    expect(screen.getByText("Type the absolute path of a git repository.")).toBeTruthy();
     expect(onAdd).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Path"), { target: { value: " /tmp/x " } });
     fireEvent.click(screen.getByRole("button", { name: "Add project" }));
@@ -142,6 +144,71 @@ describe("ProjectsPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe(
         "conflict: /tmp/x is not a git repository",
+      );
+    });
+  });
+
+  it("refuses a relative path before sending it, and drops the field prefix of a refusal", async () => {
+    const onAdd = vi.fn(() => Promise.reject(new Error("path: /tmp/x is not a directory")));
+    renderPage({ projects: [], gateConfigs: {}, onAdd });
+    const path = screen.getByLabelText("Path");
+    for (const relative of ["relative/path", "./repo", "~/src/app"]) {
+      fireEvent.change(path, { target: { value: relative } });
+      fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+      expect(screen.getByText("Enter an absolute path, such as /Users/you/src/app.")).toBeTruthy();
+    }
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.change(path, { target: { value: "/tmp/x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add project" }));
+    expect(onAdd).toHaveBeenCalledWith({ path: "/tmp/x" });
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("/tmp/x is not a directory");
+    });
+  });
+
+  it("renames a project and changes its default branch with one patch", () => {
+    const onUpdate = vi.fn();
+    renderPage({ projects: projectsFixture.slice(2), onUpdate });
+    openRow("Field notes");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save name and branch" });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: " Notes " } });
+    fireEvent.change(screen.getByLabelText("Default branch"), { target: { value: "main" } });
+    fireEvent.click(save);
+    expect(onUpdate).toHaveBeenCalledWith("notes", { name: "Notes", defaultBranch: "main" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: " " } });
+    expect(save.disabled).toBe(true);
+  });
+
+  it("removes a project only after a confirmation that keeps the repository", async () => {
+    const onRemove = vi.fn();
+    renderPage({ projects: projectsFixture.slice(2), onRemove });
+    openRow("Field notes");
+    fireEvent.click(screen.getByRole("button", { name: "Remove project Field notes" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove Field notes?" });
+    expect(dialog.textContent).toContain("/Users/you/Develop/notes");
+    expect(dialog.textContent).toContain("are not touched");
+    expect(onRemove).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove project" }));
+    expect(onRemove).toHaveBeenCalledWith("notes");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("says a project with open tasks cannot be removed, and shows the refusal in the dialog", async () => {
+    const onRemove = vi.fn(() =>
+      Promise.reject(new Error("Project has 8 open tasks. Cancel them first.")),
+    );
+    renderPage({ projects: projectsFixture.slice(0, 1), onRemove });
+    openRow("aletha");
+    expect(screen.getByText(/8 tasks are still open/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remove project aletha" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove aletha?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove project" }));
+    await waitFor(() => {
+      expect(within(dialog).getByRole("alert").textContent).toBe(
+        "Project has 8 open tasks. Cancel them first.",
       );
     });
   });

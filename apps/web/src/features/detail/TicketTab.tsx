@@ -1,5 +1,6 @@
 import { maintainInputSchema, reviewInputSchema, type TaskDetail } from "@fctry/core";
 import { Kv, Markdown, type KvItem } from "../../components/index.ts";
+import { FOREIGN_MARKDOWN } from "./RemoteImage.tsx";
 import styles from "./TicketTab.module.css";
 
 /** The pull request a `core/review` or `core/maintain` task works on, from its `input`. */
@@ -68,7 +69,7 @@ export function TicketTab({ task }: { task: TaskDetail }) {
           {ticket.body.trim() === "" ? (
             <p className={styles.quiet}>The ticket has no body.</p>
           ) : (
-            <Markdown source={ticket.body} html />
+            <Markdown source={ticket.body} html components={FOREIGN_MARKDOWN} />
           )}
           {ticket.labels === undefined || ticket.labels.length === 0 ? null : (
             <ul role="list" aria-label="Labels" className={styles.labels}>

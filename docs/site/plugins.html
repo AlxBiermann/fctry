@@ -58,8 +58,11 @@
             <li>
               <a href="plugins.html" aria-current="page">Plugins</a>
               <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
                 <li><a href="github.html">GitHub connector</a></li>
                 <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
               </ul>
             </li>
             <li><a href="files.html">Files and settings</a></li>
@@ -76,8 +79,6 @@
           <li><a href="#locations">Where plugins live</a></li>
           <li><a href="#trust">Approval</a></li>
           <li><a href="#author">Write a plugin</a></li>
-          <li><a href="#server">Code in the daemon</a></li>
-          <li><a href="#ui">Cards, tabs and views</a></li>
           <li><a href="#actions">Actions, launchers and hooks</a></li>
           <li><a href="#shipped">Plugins shipped with fctry</a></li>
         </ol>
@@ -98,7 +99,7 @@
             A plugin is a directory with a manifest, <code>fctry-plugin.json</code>. Everything
             fctry knows about processes comes from plugins: the built-in plugin
             <code>core</code> carries the processes Build, Refine, Review, Maintain and Improve,
-            their 16 skills, one action and three launchers.
+            their 17 skills, one action and three launchers.
           </p>
           <p>A plugin can add:</p>
           <ul class="rests">
@@ -112,14 +113,19 @@
             </li>
             <li>gate checks, which run after the checks of the project</li>
             <li>actions, launchers and hooks</li>
+            <li>settings, which the plugin's page shows as a form</li>
             <li>
-              code in the daemon, in <code>server.mjs</code>: guards, gate checks, commands and
-              event listeners
+              code in the daemon, in <code>server.mjs</code>: guards, gate checks, commands, event
+              listeners and scheduled jobs
             </li>
             <li>
               elements in the web UI, in <code>ui.mjs</code>: cards, tabs of the task page and views
             </li>
           </ul>
+          <p>
+            To have an agent write one for you, see
+            <a href="create-plugin.html">Create your own plugin</a>.
+          </p>
         </section>
 
         <section class="dsec" id="manifest" aria-labelledby="manifest-title">
@@ -169,12 +175,10 @@
                 <tr>
                   <td><code>minFctryVersion</code></td>
                   <td data-label="Value">text, optional</td>
-                  <!-- x-release-please-start-version -->
                   <td data-label="What it does">
-                    The lowest fctry version the plugin is written for. fctry 0.1.5 does not check
-                    it.
+                    The lowest fctry version the plugin is written for. An older fctry refuses to
+                    enable, approve or load it.
                   </td>
-                  <!-- x-release-please-end -->
                 </tr>
                 <tr>
                   <td><code>processes</code></td>
@@ -223,6 +227,16 @@
                   <td data-label="What it does">Custom elements for the web UI.</td>
                 </tr>
                 <tr>
+                  <td><code>settings</code></td>
+                  <td data-label="Value">list, optional</td>
+                  <td data-label="What it does">
+                    Settings with a key, a type (text, number, on or off, a choice, or a secret), a
+                    label and an optional default. The plugin's page renders a form from them;
+                    <code>fctry plugin configure</code> sets them in the terminal. A secret is kept
+                    in a file only you can read and is never shown again.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>cards</code></td>
                   <td data-label="Value">map, optional</td>
                   <td data-label="What it does">Card name to custom element tag.</td>
@@ -258,7 +272,7 @@
             Every custom element tag of <code>cards</code>, <code>views</code> and
             <code>tabs</code> starts with <code>fctry-&lt;id&gt;-</code>, for example
             <code>fctry-hello-card</code>. <code>server</code> and <code>ui</code>
-            are always these two file names at the plugin root, so the approval covers them.
+            are always these two file names at the plugin root.
           </p>
         </section>
 
@@ -309,7 +323,9 @@
             <code>fctry plugin add</code> registers a directory anywhere else, globally or for one
             project. A new plugin starts disabled. <code>fctry plugin remove</code> unregisters a
             plugin and leaves its files; the directory stays out until it is added again. The
-            built-in plugin <code>core</code> cannot be removed.
+            built-in plugin <code>core</code> cannot be removed. On the Plugins page, Add plugin
+            from path registers a directory by its absolute path, and a plugin's page has Remove
+            plugin.
           </p>
           <p>
             A plugin is in one of four states: <code>enabled</code>, <code>disabled</code>,
@@ -320,13 +336,15 @@
         <section class="dsec" id="trust" aria-labelledby="trust-title">
           <h2 id="trust-title">Approval</h2>
           <p>
-            A plugin with <code>server</code>, <code>ui</code>, <code>hooks</code> or
-            <code>patches</code> runs code in the daemon or changes a process. It needs a human's
-            approval before it can be enabled. Until then its state is <code>needs_approval</code>.
-            An agent that tries to enable it is refused.
+            A plugin with <code>server</code>, <code>ui</code>, <code>hooks</code>,
+            <code>patches</code>, <code>gateChecks</code>, <code>actions</code> or
+            <code>launchers</code> runs code or shell commands, or changes a process. It needs a
+            human's approval before it can be enabled. Until then its state is
+            <code>needs_approval</code>. An agent that tries to enable it is refused. A plugin with
+            only skills, processes and settings needs no approval.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry plugin enable hello
-<span class="out">conflict: This plugin runs code in the daemon or changes a process. Approve it with "fctry plugin approve hello" or on the Plugins page.</span>
+<span class="out">conflict: This plugin runs code or shell commands, or changes a process. Approve it with "fctry plugin approve hello" or on the Plugins page.</span>
 <span class="prompt">$ </span>fctry plugin approve hello
 <span class="out">id             hello</span>
 <span class="out">scope          global</span>
@@ -338,237 +356,48 @@
 <span class="out">state          enabled</span>
 <span class="out">…</span></code></pre>
           <p>
-            On the Plugins page the same step is Approve and enable. The approval holds the sha256
-            of <code>fctry-plugin.json</code>, <code>server.mjs</code> and <code>ui.mjs</code>. When
-            one of these files changes, the approval is gone: the plugin is unloaded and waits in
-            <code>needs_approval</code> again.
+            On the Plugins page the same step is Approve and enable. The approval covers every file
+            of the plugin directory: it holds the sha256 of each. Left out are
+            <code>node_modules</code> and every file or folder whose name starts with a dot. A file
+            larger than 1 MiB is listed as not covered by the approval. When a covered file is
+            added, changed or removed, the approval is gone: the plugin is unloaded and waits in
+            <code>needs_approval</code> again, and its page names the files, such as
+            <code>Changed since approval: server.mjs, lib/api.mjs (new).</code>
+          </p>
+          <p>
+            Approvals made before fctry approved every file covered only
+            <code>fctry-plugin.json</code>, <code>server.mjs</code> and <code>ui.mjs</code>, so a
+            plugin could load files its approval never saw. After the upgrade every plugin you
+            approved earlier asks for your approval once more, with the reason
+            <code
+              >fctry now approves every file of a plugin, not only fctry-plugin.json, server.mjs and
+              ui.mjs. Review the files and approve it again.</code
+            >
+          </p>
+          <p>
+            A plugin's page lists what its manifest declares (server code, interface code, hooks,
+            patches, gate checks, actions, launchers), its declared settings as a form, its
+            scheduled jobs with their last run, last error and next run and Run now, and every file
+            with Show file to read it before you approve. Its server code runs inside the daemon
+            with the daemon's rights, and its commands run as shell commands on your machine.
           </p>
         </section>
 
         <section class="dsec" id="author" aria-labelledby="author-title">
           <h2 id="author-title">Write a plugin</h2>
           <p>
-            <code>fctry plugin scaffold</code> writes a working plugin skeleton (manifest and one
-            skill, plus a process, server.mjs or ui.mjs per with). <code>--with</code> takes
-            <code>skill</code>, <code>process</code>, <code>server</code> or <code>ui</code> and can
-            repeat. <code>--scope</code> is <code>global</code> (the default) or
-            <code>project</code> with <code>--project</code>.
-          </p>
-          <pre
-            class="term-block"
-          ><code><span class="prompt">$ </span>fctry plugin scaffold hello --with process --with server
-<span class="out">id     hello</span>
-<span class="out">path   ~/.fctry/plugins/hello</span>
-<span class="out">files  ["fctry-plugin.json","processes/hello.json","server.mjs","skills/hello/SKILL.md"]</span>
-<span class="prompt">$ </span>fctry plugin validate ~/.fctry/plugins/hello
-<span class="out">ok</span></code></pre>
-          <p>
-            <code>fctry plugin validate</code> checks a plugin directory: manifest, files, skills,
-            processes, prefixes and tags. Each problem names its path. After an edit,
-            <code>fctry plugin reload</code>
-            drops the plugin's registrations and loads it again.
+            The intended way is to ask an agent: <code>/fctry:plugins create</code> and what the
+            plugin should do. The agent follows a guide that ships with fctry and asks you to
+            approve the result. See <a href="create-plugin.html">Create your own plugin</a>, which
+            also links the guide with the manifest, the APIs for code in the daemon and for cards,
+            tabs and views, and complete examples.
           </p>
           <p>
-            An agent writes plugins with the same tools. The entry skill <code>plugins</code>
-            (<code>/fctry:plugins</code>) manages them and hands the writing to the skill
-            <code>author-plugin</code>. See <a href="mcp.html#skills">Skills</a>.
-          </p>
-        </section>
-
-        <section class="dsec" id="server" aria-labelledby="server-title">
-          <h2 id="server-title">Code in the daemon</h2>
-          <p>
-            <code>server.mjs</code> exports a default function. The daemon calls it with one
-            argument, <code>fctry</code>, when the plugin loads; the function has 10 seconds to
-            register. This is the <code>server.mjs</code> of the scaffold above:
-          </p>
-          <pre class="term-block"><code>/**
- * Runs inside the fctry daemon. `fctry` is the PluginServerApi of @fctry/core.
- * The guard hello:ready passes once hello.mark-ready was called for the task.
- */
-export default function register(fctry) {
-  fctry.guards.register("ready", (ctx) =&gt;
-    fctry.kv.get(`ready:${ctx.task.id}`) === true
-      ? { ok: true }
-      : { ok: false, reason: `Task ${ctx.task.id} is not marked ready. Run hello.mark-ready.` },
-  );
-  fctry.commands.register({
-    name: "hello.mark-ready",
-    description: "Mark a task ready to leave its working stage.",
-    input: fctry.z.strictObject({ id: fctry.z.string() }),
-    mcp: true,
-    handler(input) {
-      fctry.kv.set(`ready:${input.id}`, true);
-      return { id: input.id, ready: true };
-    },
-  });
-}</code></pre>
-          <div class="table-wrap">
-            <table class="dtable">
-              <thead>
-                <tr>
-                  <th scope="col">Member</th>
-                  <th scope="col">What it does</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><code>z</code></td>
-                  <td data-label="What it does">The zod library, for command input schemas.</td>
-                </tr>
-                <tr>
-                  <td><code>plugin</code></td>
-                  <td data-label="What it does">
-                    The plugin's <code>id</code>, <code>version</code> and directory
-                    (<code>dir</code>).
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>log(message, detail?)</code></td>
-                  <td data-label="What it does">
-                    Writes <code>fctry plugin &lt;id&gt;: &lt;message&gt;</code> to the daemon's
-                    output.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>guards.register(id, fn)</code></td>
-                  <td data-label="What it does">
-                    Registers the guard <code>&lt;pluginId&gt;:&lt;id&gt;</code>. It gets the task
-                    context and returns <code>{ ok: true }</code> or
-                    <code>{ ok: false, reason }</code>.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>gate.register(check)</code></td>
-                  <td data-label="What it does">
-                    Registers the gate check <code>&lt;pluginId&gt;:&lt;id&gt;</code>. It runs
-                    inside the daemon and gets the task, the worktree, the changed files, the
-                    scrubbed environment and an abort signal.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>commands.register(def)</code></td>
-                  <td data-label="What it does">
-                    Registers the command <code>&lt;pluginId&gt;.&lt;verb&gt;</code>, with
-                    <code>name</code>, <code>description</code>, <code>input</code>,
-                    <code>handler</code>, <code>mcp</code> (default false) and
-                    <code>human</code> (default false; true refuses every caller but a human).
-                    <code>commands.unregister(name)</code> drops it again.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>on(type, fn)</code></td>
-                  <td data-label="What it does">
-                    Listens to an event type, or <code>*</code> for all.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>onUnload(fn)</code></td>
-                  <td data-label="What it does">
-                    Runs <code>fn</code> when the plugin is disabled, reloaded or removed and when
-                    the daemon stops. A timer the module starts must end here.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>kv</code></td>
-                  <td data-label="What it does">
-                    A key value store of the plugin: <code>get</code>, <code>set</code>,
-                    <code>delete</code>, <code>list(prefix?)</code>.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>call(command, input)</code></td>
-                  <td data-label="What it does">
-                    Runs a registry command as the actor <code>plugin:&lt;id&gt;</code>.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>home</code></td>
-                  <td data-label="What it does">
-                    The fctry home directory, <code>~/.fctry</code>. A plugin keeps its own files
-                    below it.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>error(code, message)</code></td>
-                  <td data-label="What it does">
-                    An error for a command to throw, with the code <code>invalid_input</code>,
-                    <code>not_found</code> or <code>conflict</code>. The caller gets
-                    <code>&lt;code&gt;: &lt;message&gt;</code>. Any other throw is
-                    <code>internal</code> and is recorded as an error of the plugin.
-                  </td>
-                </tr>
-                <tr>
-                  <td><code>brief.register(fn)</code></td>
-                  <td data-label="What it does">
-                    Adds a note to the brief of every task an agent starts or continues.
-                    <code>fn</code> gets the task, the project and the role and returns one
-                    instruction for the agent, or <code>null</code>. It has 2 seconds.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p>
-            A plugin guard that takes longer than 5 seconds fails. A listener that throws is
-            recorded as an error of the plugin. A project plugin does not hear the events of other
-            projects; it hears those of its project and those that belong to no project.
-          </p>
-        </section>
-
-        <section class="dsec" id="ui" aria-labelledby="ui-title">
-          <h2 id="ui-title">Cards, tabs and views</h2>
-          <p>
-            <code>ui.mjs</code> defines custom elements. The web UI loads it only for an approved
-            plugin and places its elements in three spots:
-          </p>
-          <div class="table-wrap">
-            <table class="dtable">
-              <thead>
-                <tr>
-                  <th scope="col">Manifest key</th>
-                  <th scope="col">Where the element appears</th>
-                  <th scope="col">Properties it gets</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><code>cards</code></td>
-                  <td data-label="Where the element appears">
-                    On the board, for every stage whose process names this card.
-                  </td>
-                  <td data-label="Properties it gets"><code>task</code>, <code>fctry</code></td>
-                </tr>
-                <tr>
-                  <td><code>tabs</code></td>
-                  <td data-label="Where the element appears">
-                    As a tab of the task page, for the processes in <code>processes</code> (all when
-                    it is missing). A tab with the id of a built-in tab is ignored.
-                  </td>
-                  <td data-label="Properties it gets"><code>task</code>, <code>fctry</code></td>
-                </tr>
-                <tr>
-                  <td><code>views</code></td>
-                  <td data-label="Where the element appears">
-                    As a page linked from the sidebar, at
-                    <code>/views/&lt;plugin&gt;/&lt;view&gt;</code>.
-                  </td>
-                  <td data-label="Properties it gets"><code>project</code>, <code>fctry</code></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p>
-            <code>task</code> is the result of <code>task.get</code>. <code>fctry</code> gives the
-            element <code>rpc(name, input)</code>, which runs a command as the human at the UI,
-            <code>navigate(path)</code>, the <code>theme</code>, and <code>styles</code>: a
-            stylesheet with the classes <code>lamp</code>, <code>verdict</code>, <code>kv</code>,
-            <code>panel</code> and <code>button</code> for <code>adoptedStyleSheets</code>. The host
-            sets these properties again on every change.
-          </p>
-          <p>
-            When a tag is still undefined 3 seconds after the host mounts it, the UI shows
-            <code>Plugin &lt;id&gt; did not define &lt;tag&gt;.</code> instead.
+            <code>fctry plugin scaffold &lt;id&gt; --with server</code> writes a working skeleton
+            with the plugin's types (<code>--with</code> takes <code>process</code>,
+            <code>server</code> or <code>ui</code> and can repeat),
+            <code>fctry plugin validate &lt;path&gt;</code> checks a plugin directory, and
+            <code>fctry plugin reload &lt;id&gt;</code> loads it again after an edit.
           </p>
         </section>
 
@@ -666,8 +495,8 @@ export default function register(fctry) {
         <section class="dsec" id="shipped" aria-labelledby="shipped-title">
           <h2 id="shipped-title">Plugins shipped with fctry</h2>
           <p>
-            Two optional plugins come with fctry, beside the built-in <code>core</code>. Both run
-            code in the daemon and add a page to the web UI, so each waits in
+            These optional plugins come with fctry, beside the built-in <code>core</code>. Each runs
+            code in the daemon and adds a page to the web UI, so each waits in
             <code>needs_approval</code> until you approve it.
           </p>
           <div class="table-wrap">
@@ -695,6 +524,21 @@ export default function register(fctry) {
                     while they work.
                   </td>
                 </tr>
+                <tr>
+                  <td><a href="notify.html">Desktop notifications</a>, <code>notify</code></td>
+                  <td data-label="What it does">
+                    Tells you on the desktop when a task newly needs you, also when no fctry tab is
+                    open: terminal-notifier or osascript on macOS, notify-send on Linux.
+                  </td>
+                </tr>
+                <tr>
+                  <td><a href="sessions.html">Sessions</a>, <code>sessions</code></td>
+                  <td data-label="What it does">
+                    Reads the metadata of local harness logs and shows how much agent work in your
+                    projects ran through fctry tasks and how much bypassed them, per harness and
+                    model.
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -702,7 +546,7 @@ export default function register(fctry) {
 
         <nav class="pager" aria-label="Previous and next page">
           <a href="mcp.html"><span>Previous</span> MCP and skills</a>
-          <a href="github.html"><span>Next</span> GitHub connector</a>
+          <a href="create-plugin.html"><span>Next</span> Create your own plugin</a>
         </nav>
       </main>
     </div>

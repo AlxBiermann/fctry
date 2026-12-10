@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Create your own plugin: fctry docs</title>
+    <meta
+      name="description"
+      content="Have an agent write a fctry plugin for you: what a plugin can do, what to ask, and what you review and approve."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="create-plugin.html" aria-current="page">Create your own plugin</a></li>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#can">What a plugin can do</a></li>
+          <li><a href="#ask">Ask an agent</a></li>
+          <li><a href="#you">What you do</a></li>
+          <li><a href="#agents">For agents</a></li>
+          <li><a href="#examples">Examples</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Create your own plugin</h1>
+          <p class="doc__lead">
+            You describe what the plugin should do, an agent writes it, and you read it and approve
+            it. The agent follows one guide that ships with fctry.
+          </p>
+        </header>
+
+        <section class="dsec" id="can" aria-labelledby="can-title">
+          <h2 id="can-title">What a plugin can do</h2>
+          <ul class="rests">
+            <li>add a process of its own, with stages and the skills agents follow in them</li>
+            <li>change a process, such as an extra stage in Build that waits for a check</li>
+            <li>add gate checks, as shell commands or as code</li>
+            <li>bring in tasks from another tool on a schedule, with a token you enter once</li>
+            <li>react to what happens: a task created, a stage changed, a gate finished</li>
+            <li>give agents new MCP tools and a note in every brief</li>
+            <li>add buttons to task cards, and ways to start an agent on a task</li>
+            <li>add a card, a tab on the task page or a page in the sidebar</li>
+            <li>declare settings, which the Plugins page shows as a form</li>
+          </ul>
+          <p>The parts and their limits are on <a href="plugins.html">Plugins</a>.</p>
+        </section>
+
+        <section class="dsec" id="ask" aria-labelledby="ask-title">
+          <h2 id="ask-title">Ask an agent</h2>
+          <p>
+            In an agent harness with fctry set up (see <a href="install.html">Install</a>), give the
+            entry skill <code>plugins</code> the sub-command <code>create</code> and say in one or
+            two sentences what the plugin should do:
+          </p>
+          <pre
+            class="term-block"
+          ><code>/fctry:plugins create a connector that brings the open issues of our Linear team into Refine every 15 minutes</code></pre>
+          <p>
+            Without the slash command, ask for it in words, such as "Create a fctry plugin that
+            fails the gate when a change touches the migrations folder". The agent scaffolds the
+            plugin in <code>~/.fctry/plugins/&lt;id&gt;</code>, reads the guide, writes the files,
+            type-checks and validates them, and then stops and asks you to approve it. It cannot
+            approve a plugin itself.
+          </p>
+        </section>
+
+        <section class="dsec" id="you" aria-labelledby="you-title">
+          <h2 id="you-title">What you do</h2>
+          <ol class="olist">
+            <li>
+              Open the plugin's page, <code>/plugins/&lt;id&gt;</code> in the web UI. It says why
+              the plugin waits, lists what it declares (server code, interface code, hooks, process
+              changes, gate checks, actions, launchers, settings, scheduled jobs) and every file
+              with Show file.
+            </li>
+            <li>
+              Read what it runs. Server code runs inside the daemon with your rights; its shell
+              commands run on your machine.
+            </li>
+            <li>
+              Approve and enable, or in the terminal <code>fctry plugin approve &lt;id&gt;</code>.
+            </li>
+            <li>
+              Fill in its settings on the same page, such as a token or an interval, and run a
+              scheduled job once with Run now or
+              <code>fctry plugin run &lt;id&gt; &lt;job&gt;</code>.
+            </li>
+          </ol>
+          <p>
+            Every later change to a file of the plugin asks for your approval again; the page names
+            the files that changed. A plugin that only adds skills, processes and settings needs no
+            approval, and the agent enables it itself. See
+            <a href="plugins.html#trust">Approval</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="agents" aria-labelledby="agents-title">
+          <h2 id="agents-title">For agents</h2>
+          <p>
+            The guide is one Markdown document written for coding agents: what to use for which
+            goal, the manifest, the APIs with their limits and errors, approval, testing,
+            troubleshooting and four complete plugins. It is at
+            <a href="create-plugin.md">create-plugin.md</a> on this site, built from the main
+            branch. An installed fctry carries the guide of its own version; agents read it with the
+            MCP tool <code>skill_read</code> as <code>skill://core/create-plugin/guide.md</code> or
+            in the terminal:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry skill read skill://core/create-plugin/guide.md</code></pre>
+          <p>
+            The skill <code>create-plugin</code> points the agent to it. See
+            <a href="mcp.html#skills">Skills</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="examples" aria-labelledby="examples-title">
+          <h2 id="examples-title">Examples</h2>
+          <p>
+            The plugins shipped with fctry are complete examples, in
+            <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins">plugins/</a> of the
+            repository and of the installed package:
+          </p>
+          <ul class="rests">
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/notify"
+                ><code>notify</code></a
+              >: a small plugin that listens to events, with settings and a status page
+            </li>
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/github"
+                ><code>github</code></a
+              >: a connector with a token, a scheduled sync and an action
+            </li>
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/knowledge"
+                ><code>knowledge</code></a
+              >: storage, MCP tools, skills and a page with search
+            </li>
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/core"
+                ><code>core</code></a
+              >: the built-in processes and skills, without code
+            </li>
+          </ul>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="plugins.html"><span>Previous</span> Plugins</a>
+          <a href="github.html"><span>Next</span> GitHub connector</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

@@ -4,6 +4,7 @@ import {
   CARD_TEMPLATES,
   CORE_PLUGIN_ID,
   PLUGIN_MANIFEST_FILE,
+  compareVersions,
   isBuiltinGuard,
   parseRef,
   pluginManifestSchema,
@@ -14,6 +15,7 @@ import type { PluginManifest, PluginValidation, Process, Stage } from "@fctry/co
 import { skillsRoot } from "../../engine.ts";
 import type { Engine } from "../../types.ts";
 import { dirNames, frontmatter, isFile } from "./files.ts";
+import { tooOld } from "./host.ts";
 
 type Problem = PluginValidation["problems"][number];
 
@@ -60,6 +62,12 @@ export async function validatePlugin(engine: Engine, path: string): Promise<Plug
   }
   const manifest = parsed.data;
   const id = manifest.id;
+  if (
+    manifest.minFctryVersion !== undefined &&
+    compareVersions(engine.version, manifest.minFctryVersion) < 0
+  ) {
+    add(PLUGIN_MANIFEST_FILE, `minFctryVersion: ${tooOld(manifest, engine.version)}`);
+  }
   if (id !== basename(dir)) {
     add(PLUGIN_MANIFEST_FILE, `id: ${id} must equal the directory name ${basename(dir)}`);
   }

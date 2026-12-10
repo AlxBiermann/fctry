@@ -1,8 +1,44 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { PLUGIN_MANIFEST_FILE, qualifiedId } from "@fctry/core";
+import { FctryError, PLUGIN_MANIFEST_FILE, qualifiedId } from "@fctry/core";
 import type { PluginManifest, Process, ScaffoldPart } from "@fctry/core";
 import type { Engine } from "../../types.ts";
+import { isFile } from "./files.ts";
+
+/** What a scaffolded plugin calls the SDK types it is checked against. */
+export const SDK_TYPES_FILE = "fctry-plugin-sdk.d.ts";
+
+/**
+ * The SDK declaration file of this fctry: `sdk/plugin-sdk.d.ts` of the published package, or
+ * `packages/plugin-sdk/plugin-sdk.d.ts` of the repository (both two levels above `plugins/core`).
+ */
+export async function sdkTypesPath(engine: Engine): Promise<string> {
+  const root = dirname(dirname(engine.corePluginDir));
+  for (const file of [
+    join(root, "sdk", "plugin-sdk.d.ts"),
+    join(root, "packages", "plugin-sdk", "plugin-sdk.d.ts"),
+  ]) {
+    if (await isFile(file)) return file;
+  }
+  throw new FctryError("not_found", `The plugin SDK types are missing below ${root}`);
+}
+
+/** Checks `*.mjs` of the plugin against the SDK types: `npx tsc -p jsconfig.json`. */
+const JSCONFIG = {
+  compilerOptions: {
+    allowJs: true,
+    checkJs: true,
+    noEmit: true,
+    strict: true,
+    target: "es2024",
+    module: "nodenext",
+    moduleResolution: "nodenext",
+    lib: ["es2024", "dom", "dom.iterable"],
+    types: [],
+    skipLibCheck: true,
+  },
+  include: ["*.mjs", SDK_TYPES_FILE],
+};
 
 /** `my-plugin` as `My plugin`. */
 function title(id: string): string {
@@ -89,20 +125,25 @@ function processFile(engine: Engine, id: string, parts: ReadonlySet<ScaffoldPart
 }
 
 function serverFile(id: string): string {
-  return `/**
- * Runs inside the fctry daemon. \`fctry\` is the PluginServerApi of @fctry/core.
- * The guard ${id}:ready passes once ${id}.mark-ready was called for the task.
+  return `// @ts-check
+/** @import { PluginServerApi } from "@fctry/plugin-sdk" */
+
+/**
+ * Runs inside the fctry daemon. The guard ${id}:ready passes once ${id}.mark-ready was called for
+ * the task, or always while the setting requireReady is off.
+ * @param {PluginServerApi} fctry
  */
 export default function register(fctry) {
+  const { z } = fctry;
   fctry.guards.register("ready", (ctx) =>
-    fctry.kv.get(\`ready:\${ctx.task.id}\`) === true
+    fctry.settings.get().requireReady === false || fctry.kv.get(\`ready:\${ctx.task.id}\`) === true
       ? { ok: true }
       : { ok: false, reason: \`Task \${ctx.task.id} is not marked ready. Run ${id}.mark-ready.\` },
   );
   fctry.commands.register({
     name: "${id}.mark-ready",
     description: "Mark a task ready to leave its working stage.",
-    input: fctry.z.strictObject({ id: fctry.z.string() }),
+    input: z.strictObject({ id: z.string().describe("The task id, like B-14") }),
     mcp: true,
     handler(input) {
       fctry.kv.set(\`ready:\${input.id}\`, true);
@@ -114,47 +155,41 @@ export default function register(fctry) {
 }
 
 function uiFile(id: string): string {
-  return `// A browser ES module: fctry sets \`task\` and \`fctry\` on the element, again on every change.
+  return `// @ts-check
+/** @import { PluginUiHost, TaskDetail } from "@fctry/plugin-sdk" */
+
+// A browser ES module: fctry sets \`task\` and \`fctry\` on the element, again on every change.
 const tag = "fctry-${id}-card";
 
 class Card extends HTMLElement {
+  /** @type {TaskDetail | null} */
   #task = null;
-  #fctry = null;
+  #line = document.createElement("p");
 
   constructor() {
     super();
-    this.attachShadow({ mode: "open" });
+    this.attachShadow({ mode: "open" }).append(this.#line);
   }
 
+  /** @param {TaskDetail} value */
   set task(value) {
     this.#task = value;
     this.render();
   }
 
-  get task() {
-    return this.#task;
-  }
-
+  /** @param {PluginUiHost} value */
   set fctry(value) {
-    this.#fctry = value;
-    if (value?.styles) this.shadowRoot.adoptedStyleSheets = [value.styles];
+    if (this.shadowRoot !== null) this.shadowRoot.adoptedStyleSheets = [value.styles];
     this.render();
   }
 
-  get fctry() {
-    return this.#fctry;
-  }
-
   render() {
-    const root = this.shadowRoot;
-    root.replaceChildren();
-    if (this.#task === null) return;
+    const task = this.#task;
+    if (task === null) return;
     // The host card frame already shows the id and title; this line adds the plugin's view.
-    const stages = this.#task.process?.stages ?? [];
-    const stage = stages.find((candidate) => candidate.id === this.#task.stage);
-    const line = document.createElement("p");
-    line.textContent = \`${id}: \${stage?.title ?? this.#task.stage}\`;
-    root.append(line);
+    const stage = task.process.stages.find((candidate) => candidate.id === task.stage);
+    this.#line.className = "meta";
+    this.#line.textContent = \`${id}: \${stage?.title ?? task.stage}\`;
   }
 }
 
@@ -164,8 +199,9 @@ if (customElements.get(tag) === undefined) customElements.define(tag, Card);
 
 /**
  * Writes a working plugin skeleton into `dir`: the manifest and one skill, plus a process, a
- * `server.mjs` registering one guard, or a `ui.mjs` defining one card element per `with` entry.
- * Returns the written files, relative to `dir`.
+ * `server.mjs` registering one guard, one command and one setting, or a `ui.mjs` defining one
+ * card element per `with` entry. Code comes with the SDK types and a `jsconfig.json` that checks
+ * it. Returns the written files, relative to `dir`.
  */
 export async function writeScaffold(
   engine: Engine,
@@ -190,12 +226,25 @@ export async function writeScaffold(
   }
   if (parts.has("server")) {
     manifest.server = "server.mjs";
+    manifest.settings = [
+      {
+        key: "requireReady",
+        type: "boolean",
+        label: "Require mark-ready",
+        help: `On: a task leaves its working stage only after ${id}.mark-ready. Off: it leaves freely.`,
+        default: true,
+      },
+    ];
     files["server.mjs"] = serverFile(id);
   }
   if (parts.has("ui")) {
     manifest.ui = "ui.mjs";
     manifest.cards = { card: `fctry-${id}-card` };
     files["ui.mjs"] = uiFile(id);
+  }
+  if (parts.has("server") || parts.has("ui")) {
+    files[SDK_TYPES_FILE] = await readFile(await sdkTypesPath(engine), "utf8");
+    files["jsconfig.json"] = `${JSON.stringify(JSCONFIG, null, 2)}\n`;
   }
   files[PLUGIN_MANIFEST_FILE] = `${JSON.stringify(manifest, null, 2)}\n`;
   for (const [path, content] of Object.entries(files)) {

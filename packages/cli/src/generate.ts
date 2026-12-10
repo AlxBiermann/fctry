@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { formatErrorBody, invalidInput } from "@fctry/core";
-import type { AnyCommandDefinition } from "@fctry/core";
-import { Command, Option } from "commander";
+import type { AnyCommandDefinition, CommandName } from "@fctry/core";
+import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { ensureDaemon } from "./daemon.ts";
 import { formatText } from "./format.ts";
-import { CliError, EXIT, readAll, usageError, writeLine } from "./io.ts";
+import { readAll, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
 import { callRpc } from "./rpc.ts";
 
@@ -21,7 +21,36 @@ export interface InputField {
   /** The kind of each item of an array. */
   element: ValueKind;
   optional: boolean;
+  /** The field's `.describe()` text: the option help. */
+  description: string;
+  /** The allowed values of an enum field (of each item of an array). */
+  choices: readonly string[] | null;
 }
+
+type GroupOf<N extends string> = N extends `${infer G}.${string}` ? G : never;
+
+/** The help line of each command group, `fctry <group> --help` and `fctry --help`. */
+const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
+  project: "Add, list and change the git repositories fctry works on",
+  task: "Create, find and move tasks through the stages of their process",
+  spec: "Read, write and freeze a task's spec",
+  decision: "Record a task's decisions, ask open questions and answer them",
+  gate: "Run the gate on a task and read its runs and a project's gate file",
+  proof: "Run and attach the proof of a task's criteria",
+  review: "Submit, read and resolve the findings of a task's review",
+  feedback: "Bring in feedback on a task (PR comments, CI notes) and mark it addressed",
+  pr: "Report a task's pull request",
+  diff: "Show what a task changed against its merge base",
+  plugin: "Add, approve, enable and remove plugins, and run their actions",
+  skill: "List and read the skills of the enabled plugins",
+  correction: "Record corrected mistakes and the rules that now prevent them",
+  error: "Report, list and resolve errors that stopped work",
+  dashboard: "Home: what needs you, what is in flight, the last days",
+  board: "One area's board with its columns and cards",
+  stats: "Flow statistics: throughput, lead time, review and gate rates",
+  herdr: "Launch and focus task agents in herdr",
+  settings: "Read and change the daemon settings",
+};
 
 /**
  * Input keys that name a file or directory on the caller's machine; a relative value is
@@ -38,10 +67,13 @@ const LOCAL_PATH_KEYS: Readonly<Record<string, readonly string[]>> = {
 
 export const kebab = (key: string): string => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-function peel(schema: z.ZodType): { schema: z.ZodType; optional: boolean } {
+/** `schema` without its wrappers, whether one made it optional, and the outermost description. */
+function peel(schema: z.ZodType): { schema: z.ZodType; optional: boolean; description: string } {
   let current = schema;
   let optional = false;
+  let description = "";
   for (;;) {
+    description ||= current.description ?? "";
     if (
       current instanceof z.ZodOptional ||
       current instanceof z.ZodDefault ||
@@ -54,7 +86,7 @@ function peel(schema: z.ZodType): { schema: z.ZodType; optional: boolean } {
     } else if (current instanceof z.ZodPipe) {
       current = current.in as z.ZodType;
     } else {
-      return { schema: current, optional };
+      return { schema: current, optional, description };
     }
   }
 }
@@ -80,12 +112,22 @@ function valueKind(schema: z.ZodType): ValueKind {
   }
 }
 
+/** The string values an enum or string literal field allows, else null. */
+function choicesOf(schema: z.ZodType): string[] | null {
+  const inner = peel(schema).schema;
+  if (inner instanceof z.ZodEnum) return inner.options.map(String);
+  if (inner instanceof z.ZodLiteral && [...inner.values].every((v) => typeof v === "string")) {
+    return [...inner.values].map(String);
+  }
+  return null;
+}
+
 /** The top-level keys of a command's input with how each is given on the command line. */
 export function inputFields(definition: AnyCommandDefinition): InputField[] {
   const input = peel(definition.input).schema;
   if (!(input instanceof z.ZodObject)) return [];
   return Object.entries(input.shape as Record<string, z.ZodType>).map(([key, field]) => {
-    const { schema, optional } = peel(field);
+    const { schema, optional, description } = peel(field);
     const array = schema instanceof z.ZodArray;
     return {
       key,
@@ -93,6 +135,8 @@ export function inputFields(definition: AnyCommandDefinition): InputField[] {
       kind: array ? "array" : valueKind(schema),
       element: array ? valueKind(schema.element as z.ZodType) : "json",
       optional,
+      description,
+      choices: choicesOf(array ? (schema.element as z.ZodType) : schema),
     };
   });
 }
@@ -213,10 +257,30 @@ export function outputMode(options: Readonly<Record<string, unknown>>, io: Io): 
   return io.stdout.isTTY === true ? "text" : "json";
 }
 
-const collect = (value: string, previous: string[] | undefined): string[] => [
-  ...(previous ?? []),
-  value,
-];
+/** The parser of a repeatable option: each value is appended, checked against `choices`. */
+const collect =
+  (choices: readonly string[] | null) =>
+  (value: string, previous: string[] | undefined): string[] => {
+    if (choices !== null && !choices.includes(value)) {
+      throw new InvalidArgumentError(`Allowed choices are ${choices.join(", ")}.`);
+    }
+    return [...(previous ?? []), value];
+  };
+
+/** The option of one input field, with its help text and choices. */
+function fieldOption(field: InputField): Option {
+  if (field.kind === "boolean") return new Option(field.flag, field.description);
+  const hint = (field.kind === "array" ? field.element : field.kind) === "json" ? "json" : "value";
+  const array = field.kind === "array";
+  const option = new Option(
+    `${field.flag} <${hint}>`,
+    array ? `${field.description} (repeatable)` : field.description,
+  );
+  if (field.choices !== null) option.choices(field.choices);
+  // After `choices`: a repeatable option collects its values (and still lists its choices).
+  if (array) option.argParser(collect(field.choices));
+  return option;
+}
 
 /** `fctry <group> <verb>` for one definition; created on `group` so it inherits its settings. */
 function addCommandFor(
@@ -228,18 +292,13 @@ function addCommandFor(
   const command = group.command(verb).description(definition.description);
   const positional = new Set(definition.positional);
   const fields = inputFields(definition);
+  const byKey = new Map(fields.map((field) => [field.key, field]));
   // Optional on the command line: `--json` may supply them; the input schema still requires them.
-  for (const key of definition.positional ?? []) command.argument(`[${kebab(key)}]`);
+  for (const key of definition.positional ?? []) {
+    command.argument(`[${kebab(key)}]`, byKey.get(key)?.description ?? "");
+  }
   for (const field of fields) {
-    if (positional.has(field.key)) continue;
-    if (field.kind === "boolean") {
-      command.option(field.flag);
-    } else if (field.kind === "array") {
-      const hint = field.element === "json" ? "json" : "value";
-      command.option(`${field.flag} <${hint}>`, "repeatable", collect);
-    } else {
-      command.option(`${field.flag} <${field.kind === "json" ? "json" : "value"}>`);
-    }
+    if (!positional.has(field.key)) command.addOption(fieldOption(field));
   }
   command
     .option("--json <json>", "the input as a JSON object, @file or - for stdin")
@@ -264,7 +323,7 @@ function addCommandFor(
             : [`error: argument '${kebab(key)}': ${issue.message}`];
         });
         if (usage.length > 0) throw usageError(usage.join("\n"));
-        throw new CliError(EXIT.command, formatErrorBody(invalidInput(parsed.error).toBody()));
+        throw usageError(formatErrorBody(invalidInput(parsed.error).toBody()));
       }
       const url = await ensureDaemon(io.env);
       const result = await callRpc(url, definition.name, input);
@@ -285,7 +344,9 @@ export function addRegistryCommands(
     const group = definition.name.slice(0, dot);
     let parent = groups.get(group);
     if (parent === undefined) {
-      parent = program.command(group).description(`${group} commands`);
+      const description = (GROUP_DESCRIPTIONS as Readonly<Record<string, string>>)[group];
+      if (description === undefined) throw new Error(`Command group ${group} has no description`);
+      parent = program.command(group).description(description);
       groups.set(group, parent);
     }
     addCommandFor(parent, definition, definition.name.slice(dot + 1), io);

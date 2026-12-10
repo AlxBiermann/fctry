@@ -1,8 +1,10 @@
-import { mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, open, realpath } from "node:fs/promises";
+import { join, resolve, sep } from "node:path";
 import {
   CORE_PLUGIN_ID,
   FctryError,
+  PLUGIN_FILE_TEXT_CAP_BYTES,
+  compareVersions,
   isEventType,
   isHuman,
   needsApproval,
@@ -14,20 +16,22 @@ import type {
   CommandOutput,
   CommandParsedInput,
   PluginDetail,
+  PluginFileText,
+  PluginManifest,
   PluginSummary,
 } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine, EngineModule, Handler } from "../../types.ts";
 import { runAction } from "./actions.ts";
-import { dirNames, exists, pluginFiles } from "./files.ts";
-import { PluginHost, pluginRemovedKey } from "./host.ts";
+import { dirNames, exists, isFile, skippedName, snapshotPlugin } from "./files.ts";
+import { PluginHost, pluginRemovedKey, tooOld } from "./host.ts";
 import type { PluginLocation } from "./host.ts";
 import { writeScaffold } from "./scaffold.ts";
 import { validatePlugin } from "./validate.ts";
 
 /** The sentence an agent gets when it enables a plugin that needs a human's approval. */
 export const APPROVAL_REQUIRED =
-  "This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.";
+  "This plugin runs code or shell commands, or changes a process. A human approves it on the Plugins page.";
 
 const hosts = new Map<Engine, PluginHost>();
 
@@ -115,7 +119,9 @@ const handlers = [
       return {
         ...summary,
         manifest,
-        files: await pluginFiles(record.path),
+        files: (await snapshotPlugin(record.path)).files,
+        settings: await host.settingsView(record),
+        jobs: host.jobs(id),
         processes: manifest === null ? [] : await host.processRefs(record, manifest),
         skills: await dirNames(join(record.path, "skills")),
       };
@@ -165,11 +171,12 @@ const handlers = [
       if (id === CORE_PLUGIN_ID) return host.summary(record);
       await host.checkApproval(id);
       const manifest = await readManifest(record.path);
+      requireVersion(engine, manifest);
       if (needsApproval(manifest) && !host.record(id).approved) {
         if (!isHuman(actor)) throw new FctryError("forbidden_actor", APPROVAL_REQUIRED);
         throw new FctryError(
           "conflict",
-          `This plugin runs code in the daemon or changes a process. Approve it with "fctry plugin approve ${id}" or on the Plugins page.`,
+          `This plugin runs code or shell commands, or changes a process. Approve it with "fctry plugin approve ${id}" or on the Plugins page.`,
         );
       }
       enableRecord(engine, id);
@@ -183,6 +190,7 @@ const handlers = [
     return host.exclusive(async () => {
       const record = host.record(id);
       if (id === CORE_PLUGIN_ID) return host.summary(record);
+      requireVersion(engine, await readManifest(record.path));
       await host.approve(id);
       enableRecord(engine, id);
       await host.load(id);
@@ -233,12 +241,76 @@ const handlers = [
         // Discovery skips this directory until `plugin.add` registers it again; files stay.
         engine.store.meta.set(pluginRemovedKey(id), record.path);
       });
+      host.stateOf(id).remove();
       await changed(engine);
       return { id, removed: true as const };
     });
   }),
   handle("plugin.action", (input, { engine, actor }) => runAction(engine, actor, input)),
+  handle("plugin.file", async ({ id, path }, { engine }) =>
+    readPluginFile(hostOf(engine).record(id).path, path),
+  ),
+  handle("plugin.settings", async ({ id }, { engine }) => {
+    const host = hostOf(engine);
+    return host.settingsView(host.record(id));
+  }),
+  handle("plugin.configure", async ({ id, project, values }, { engine }) => {
+    const host = hostOf(engine);
+    return host.configure(host.record(id), project ?? null, values);
+  }),
+  handle("plugin.run", async ({ id, job }, { engine }) => hostOf(engine).runNow(id, job)),
 ];
+
+/** Refuses a plugin that needs a newer fctry than this one. */
+function requireVersion(engine: Engine, manifest: PluginManifest): void {
+  if (
+    manifest.minFctryVersion !== undefined &&
+    compareVersions(engine.version, manifest.minFctryVersion) < 0
+  ) {
+    throw new FctryError("conflict", tooOld(manifest, engine.version));
+  }
+}
+
+/**
+ * `plugin.file`: one file of the plugin directory as text, cut at `PLUGIN_FILE_TEXT_CAP_BYTES`.
+ * A path that leaves the directory (`..`, absolute, or a link pointing out) is refused; a file
+ * the plugin's file list leaves out (`node_modules`, dot names) is not found.
+ */
+export async function readPluginFile(dir: string, path: string): Promise<PluginFileText> {
+  const parts = path.split(/[\\/]/);
+  if (path.startsWith("/") || parts.includes("..")) {
+    throw new FctryError(
+      "invalid_input",
+      "path: must be a path inside the plugin, like server.mjs",
+    );
+  }
+  if (parts.some((part) => part === "" || skippedName(part))) {
+    throw new FctryError("not_found", `The plugin has no file ${path}`);
+  }
+  const target = join(dir, ...parts);
+  if (!(await isFile(target))) throw new FctryError("not_found", `The plugin has no file ${path}`);
+  const real = await realpath(target);
+  const root = await realpath(dir);
+  if (!real.startsWith(`${root}${sep}`)) {
+    throw new FctryError("invalid_input", `path: ${path} points outside the plugin`);
+  }
+  const handle = await open(real, "r");
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, PLUGIN_FILE_TEXT_CAP_BYTES);
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, 0);
+    if (buffer.includes(0)) return { path, text: "", truncated: false, binary: true };
+    return {
+      path,
+      text: buffer.toString("utf8"),
+      truncated: size > PLUGIN_FILE_TEXT_CAP_BYTES,
+      binary: false,
+    };
+  } finally {
+    await handle.close();
+  }
+}
 
 /** Marks a plugin enabled and takes the next enable sequence number (patch order). */
 function enableRecord(engine: Engine, id: string): void {
@@ -284,10 +356,12 @@ export const pluginsModule: EngineModule = {
           host.unload(record.id);
           engine.store.plugins.delete(record.id);
           engine.store.pluginKv.clear(record.id);
+          host.stateOf(record.id).remove();
         }
         if (gone.length > 0) await changed(engine);
       });
     }
-    await host.deliver(event);
+    // Plugin listeners and hooks run beside the engine's dispatch, never on it.
+    host.deliver(event);
   },
 };

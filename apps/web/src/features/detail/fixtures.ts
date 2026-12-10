@@ -4,6 +4,7 @@ import {
   formatGateReport,
   freezeHash,
   parseSpec,
+  sha256Hex,
   processSchema,
   type Area,
   type CheckStatus,
@@ -28,6 +29,7 @@ import buildJson from "../../../../../plugins/core/processes/build.json" with { 
 import maintainJson from "../../../../../plugins/core/processes/maintain.json" with { type: "json" };
 import refineJson from "../../../../../plugins/core/processes/refine.json" with { type: "json" };
 import reviewJson from "../../../../../plugins/core/processes/review.json" with { type: "json" };
+import fixJson from "../../../../../plugins/core/processes/fix.json" with { type: "json" };
 import type { DecisionList, DetailTabData, DiffFile, DiffFiles } from "./types.ts";
 
 /** The clock every fixture's ages are measured against. */
@@ -40,6 +42,7 @@ const PROCESSES = {
   refine: processSchema.parse(refineJson),
   review: processSchema.parse(reviewJson),
   maintain: processSchema.parse(maintainJson),
+  fix: processSchema.parse(fixJson),
 } satisfies Record<string, Process>;
 
 const PROJECT: Project = {
@@ -86,6 +89,7 @@ function specView(taskId: string, markdown: string, frozenMinutesAgo: number | n
   return {
     taskId,
     markdown,
+    hash: sha256Hex(markdown),
     valid: true,
     problems: [],
     spec: parsed.spec,
@@ -637,6 +641,10 @@ function task(init: TaskInit, more: Partial<TaskDetail> = {}): TaskDetail {
     next: `Follow the skill of the ${init.stage} stage, then call task_advance.`,
     humanNext: init.next,
     actions: [],
+    eventCount: more.events?.length ?? 0,
+    parent: null,
+    children: [],
+    attention: null,
     ...more,
   };
 }
@@ -756,6 +764,7 @@ function needsHuman(): DetailFixture {
       "A human decides how this task goes on.",
       {
         needs_human_reason: reason,
+        attention: { source: "needs_human", reason, tab: "review" },
         fix_rounds: 2,
         reviewRound: 3,
         gate: run,
@@ -810,6 +819,7 @@ function ready(): DetailFixture {
         base_ref: null,
         agent: null,
         parent_task_id: "F-2",
+        parent: { id: "F-2", title: "Retry on timeout", area: "refine" },
         events: newestFirst(events),
       },
       90,
@@ -907,6 +917,7 @@ function paused(): DetailFixture {
       "Continue the task to pick up the handover.",
       {
         handovers: [handover],
+        attention: { source: "paused", reason: handover.body.summary, tab: "activity" },
         events: newestFirst(events),
       },
       60 * 5,
@@ -1140,7 +1151,9 @@ function refineSpec(): DetailFixture {
       question: "Where is approval stored?",
       answer: "In the plugins table, reset when the sha256 of a code file changes.",
       ref: "docs/adr/0004-plugin-approval.md",
+      recommended: null,
       createdAt: ago(50),
+      answeredAt: ago(50),
     },
     {
       id: "d2",
@@ -1149,7 +1162,9 @@ function refineSpec(): DetailFixture {
       question: null,
       answer: "Approval: a human's consent that a plugin may run code in the daemon.",
       ref: "GLOSSARY.md",
+      recommended: null,
       createdAt: ago(70),
+      answeredAt: ago(70),
     },
     {
       id: "d1",
@@ -1158,7 +1173,9 @@ function refineSpec(): DetailFixture {
       question: "Can an agent enable a skills-only plugin?",
       answer: "Yes. Only code, hooks and patches need a human.",
       ref: null,
+      recommended: null,
       createdAt: ago(90),
+      answeredAt: ago(90),
     },
   ];
   const events = [
@@ -1186,6 +1203,11 @@ function refineSpec(): DetailFixture {
       },
       {
         spec_md: REFINE_SPEC,
+        attention: {
+          source: "awaiting_human",
+          reason: "Spec is ready for your approval",
+          tab: "spec",
+        },
         events: newestFirst(events),
         agent: null,
         ticket: {
@@ -1273,6 +1295,11 @@ function reviewTriage(): DetailFixture {
       },
       {
         ticket: null,
+        attention: {
+          source: "awaiting_human",
+          reason: "Findings are ready to triage",
+          tab: "review",
+        },
         input: {
           pr: {
             number: 431,
@@ -1314,6 +1341,7 @@ function reviewPosted(): DetailFixture {
       status: "done",
       finished_at: ago(5),
       humanNext: "This task is finished.",
+      attention: null,
     },
     data: triage.data,
   };
@@ -1356,6 +1384,7 @@ function maintainReady(): DetailFixture {
       },
       {
         ticket: null,
+        attention: { source: "awaiting_human", reason: "Ready to merge", tab: "ticket" },
         input: {
           pr: {
             number: 52,
@@ -1397,6 +1426,128 @@ function maintainReady(): DetailFixture {
   };
 }
 
+/** A build task cancelled in Ready: it can only be reopened. */
+function cancelled(): DetailFixture {
+  const base = ready();
+  const id = "B-18";
+  const events = [
+    event(id, 30, "task.cancelled", { note: "Superseded by B-19." }, "ui"),
+    event(id, 30, "task.status_changed", { from: "active", to: "cancelled" }, "ui"),
+  ];
+  return {
+    id: "cancelled",
+    label: "Cancelled",
+    task: {
+      ...base.task,
+      id,
+      status: "cancelled",
+      title: "Retry every request on any error",
+      parent: null,
+      parent_task_id: null,
+      finished_at: ago(30),
+      updated_at: ago(30),
+      humanNext: "Cancelled.",
+      events: newestFirst(events),
+      eventCount: events.length,
+    },
+    data: base.data,
+  };
+}
+
+/** A build task in Ready without a spec: its start is guarded by `spec.frozen`. */
+function readyWithoutSpec(): DetailFixture {
+  const base = ready();
+  const id = "B-22";
+  return {
+    id: "ready-no-spec",
+    label: "Ready without spec",
+    task: {
+      ...base.task,
+      id,
+      title: "Cache the orders list",
+      parent: null,
+      parent_task_id: null,
+      spec_md: null,
+    },
+    data: {
+      ...base.data,
+      spec: {
+        taskId: id,
+        markdown: null,
+        hash: null,
+        valid: false,
+        problems: ["The task has no spec."],
+        spec: null,
+        frozenHash: null,
+        frozenAt: null,
+      },
+      proofs: { criteria: [], proofs: [], changeKey: null },
+    },
+  };
+}
+
+/** A fix in its inbox: the fix starts without a spec, its agent writes one. */
+function fixInbox(): DetailFixture {
+  const id = "X-3";
+  return {
+    id: "fix-inbox",
+    label: "Fix inbox",
+    task: task(
+      {
+        id,
+        process: PROCESSES.fix,
+        area: "build",
+        stage: "inbox",
+        status: "active",
+        title: "Orders page crashes on an empty cart",
+        startedMinutesAgo: null,
+        enteredStageMinutesAgo: 15,
+        next: "Start the fix to create the worktree.",
+      },
+      { agent: null, worktree_path: null, branch: null, base_ref: null },
+    ),
+    data: { diffFiles: { worktree: false, mergeBase: null, changeKey: null, files: [] } },
+  };
+}
+
+/** A refine interview with a question that waits for the human's answer. */
+function refineQuestion(): DetailFixture {
+  const base = refineSpec();
+  const id = "F-5";
+  const decisions: DecisionList = [
+    {
+      id: "d5",
+      taskId: id,
+      kind: "decision",
+      question: "Does an approval survive a version bump without code changes?",
+      answer: null,
+      recommended: "Yes. Approval resets only when the sha256 of a code file changes.",
+      ref: null,
+      createdAt: ago(5),
+      answeredAt: null,
+    },
+    ...(base.data.decisions ?? []).map((decision) => ({ ...decision, taskId: id })),
+  ];
+  return {
+    id: "refine-question",
+    label: "Refine question",
+    task: {
+      ...base.task,
+      id,
+      stage: "grilling",
+      spec_md: null,
+      agent: { label: "claude", harness: "claude" },
+      humanNext: "claude is working on Grilling.",
+      attention: {
+        source: "awaiting_human",
+        reason: "1 question waits for your answer",
+        tab: "decisions",
+      },
+    },
+    data: { decisions },
+  };
+}
+
 /** One fixture per state the detail page distinguishes, across the four task kinds. */
 export const DETAIL_FIXTURES: readonly DetailFixture[] = [
   ready(),
@@ -1412,4 +1563,8 @@ export const DETAIL_FIXTURES: readonly DetailFixture[] = [
   reviewTriage(),
   reviewPosted(),
   maintainReady(),
+  cancelled(),
+  readyWithoutSpec(),
+  fixInbox(),
+  refineQuestion(),
 ];

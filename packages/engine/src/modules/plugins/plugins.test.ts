@@ -81,7 +81,9 @@ describe("scaffold, validate and approval", () => {
     });
     expect(scaffold.path).toBe(join(f.home, "plugins", "demo"));
     expect(scaffold.files).toEqual([
+      "fctry-plugin-sdk.d.ts",
       "fctry-plugin.json",
+      "jsconfig.json",
       "processes/demo.json",
       "server.mjs",
       "skills/demo/SKILL.md",
@@ -102,7 +104,7 @@ describe("scaffold, validate and approval", () => {
     const refused = await refusal(f.engine.invoke("plugin.enable", { id: "demo" }, "agent"));
     expect(refused.code).toBe("forbidden_actor");
     expect(refused.message).toBe(
-      "This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.",
+      "This plugin runs code or shell commands, or changes a process. A human approves it on the Plugins page.",
     );
     expect(APPROVAL_REQUIRED).toBe(refused.message);
     expect((await refusal(f.engine.invoke("plugin.approve", { id: "demo" }, "agent"))).code).toBe(
@@ -342,7 +344,7 @@ describe("actions", () => {
   it("refuses an unresolved placeholder, keeps titles literal, records the result and reports the PR", async () => {
     await f.call("project.add", { path: f.repo });
     await f.call("plugin.add", { path: acts() });
-    await f.call("plugin.enable", { id: "acts" });
+    await f.call("plugin.approve", { id: "acts" });
     const title = "it's $(touch pwned) `touch pwned2` $HOME";
     const task = await f.call<Task>("task.create", { project: "demo", kind: "build", title });
 
@@ -415,7 +417,7 @@ describe("hooks", () => {
     await f.call("plugin.approve", { id: "hooky" });
     const task = await f.call<Task>("task.create", { project: "demo", kind: "build", title: "Hi" });
     expect(f.engine.store.tasks.get(task.id)).not.toBeNull();
-    await hostOf(f.engine).hooksSettled();
+    await hostOf(f.engine).settled();
 
     const seen = JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")) as {
       type: string;
@@ -447,6 +449,7 @@ describe("review fixes", () => {
       await f.call("plugin.approve", { id });
     }
     await f.call("project.add", { path: f.repo });
+    await hostOf(f.engine).settled();
     for (const id of ["loud-a", "loud-b"]) {
       const seen = f.engine.store.pluginKv
         .list(id, "seen:")

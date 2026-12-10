@@ -62,8 +62,11 @@ textarea {
   color: inherit;
 }
 
+/* A placeholder is a hint from the UI, not a value: sans also in a mono (machine) control. */
 ::placeholder {
   color: var(--text-quiet);
+  font-family: var(--sans);
+  font-stretch: 100%;
   opacity: 1;
 }
 

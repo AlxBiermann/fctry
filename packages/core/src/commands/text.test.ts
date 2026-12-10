@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Card } from "../schemas/views.ts";
 import type { CommandName, CommandOutput } from "./index.ts";
 import { definitions } from "./index.ts";
 
@@ -72,6 +73,97 @@ describe("CLI text formatters", () => {
     expect(text("gate.get", { run: running, history: [] })).toBe("Gate running: ok-file");
     expect(text("gate.get", { run: null, history: [] })).toBe(
       "No gate has run. The gate starts when the task moves to Validating.",
+    );
+  });
+
+  it("print needs you, in flight per area and the last days for dashboard.get", () => {
+    const cell = { inFlight: 0, waiting: 0 };
+    const out = text("dashboard.get", {
+      projectId: null,
+      needsYou: [
+        {
+          source: "needs_human",
+          taskId: "B-8",
+          projectId: "aletha",
+          projectName: "Aletha",
+          area: "build",
+          title: "Retry budget per host",
+          reason: "Gate report did not change between rounds: lint",
+          since: "2026-12-09T10:00:00.000Z",
+          action: "open",
+        },
+      ],
+      areaCounts: { review: 0, refine: 0, build: 1, maintain: 0 },
+      inFlight: [
+        {
+          projectId: "aletha",
+          projectName: "Aletha",
+          cells: { review: cell, refine: cell, build: { inFlight: 2, waiting: 1 }, maintain: cell },
+        },
+      ],
+      lastDays: {
+        days: 7,
+        merged: 3,
+        medianLeadTimeHours: 4.25,
+        firstPassReviewRate: null,
+        escalated: 1,
+      },
+      openErrors: 2,
+    });
+    expect(out).toBe(
+      [
+        "Needs you (1)",
+        "id   project  title                  reason",
+        "B-8  aletha   Retry budget per host  Gate report did not change between rounds: lint",
+        "",
+        "In flight (waiting)",
+        "project  review  refine  build  maintain",
+        "aletha   0 (0)   0 (0)   2 (1)  0 (0)",
+        "",
+        "Last 7 days: 3 merged, median lead time 4.3 h, first-pass review not measured, 1 escalated",
+        "2 open errors: fctry error list",
+      ].join("\n"),
+    );
+  });
+
+  it("print the summary and each column with its cards for board.get", () => {
+    const card = (id: string, title: string) =>
+      ({ id, projectId: "aletha", status: "active", title }) as Card;
+    const stage = (id: string, title: string) => ({
+      id,
+      title,
+      card: "default",
+      driver: null,
+      terminal: false,
+    });
+    const out = text("board.get", {
+      area: "build",
+      projectId: null,
+      processes: [{ ref: "core/build", title: "Build" }],
+      process: "core/build",
+      summary: { needsYou: 0, inFlight: 2, finishedLast7Days: 5 },
+      needsYou: [],
+      columns: [
+        { stage: stage("inbox", "Inbox"), cards: [] },
+        {
+          stage: stage("building", "Building"),
+          cards: [card("B-3", "Add retries\nwith a second line"), card("B-12", "Docs")],
+        },
+      ],
+    });
+    expect(out).toBe(
+      [
+        "Build board, process core/build",
+        "0 need you  2 in flight  5 finished in 7 days",
+        "",
+        "Inbox (0)",
+        "No tasks.",
+        "",
+        "Building (2)",
+        "id    project  status  title",
+        "B-3   aletha   active  Add retries",
+        "B-12  aletha   active  Docs",
+      ].join("\n"),
     );
   });
 });

@@ -11,7 +11,7 @@
     "dev": "pnpm --filter @fctry/web dev",
     "build": "pnpm --filter @fctry/web build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core && tsc --noEmit -p packages/engine && tsc --noEmit -p packages/mcp && tsc --noEmit -p packages/cli && tsc --noEmit -p apps/web",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p packages/core && tsc --noEmit -p packages/engine && tsc --noEmit -p packages/mcp && tsc --noEmit -p packages/cli && tsc --noEmit -p apps/web && tsc --noEmit -p packages/plugin-sdk",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

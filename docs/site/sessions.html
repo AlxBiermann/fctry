@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sessions: fctry docs</title>
+    <meta
+      name="description"
+      content="The optional Sessions plugin of fctry: which agent sessions in your projects ran through fctry tasks and which bypassed them, per harness and model, read from local harness logs."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html" aria-current="page">Sessions</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#does">What it does</a></li>
+          <li><a href="#on">Turn it on</a></li>
+          <li><a href="#reads">What it reads</a></li>
+          <li><a href="#attribution">How sessions are attributed</a></li>
+          <li><a href="#page">The Sessions page</a></li>
+          <li><a href="#commands">Commands and tools</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#limits">Limits</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Sessions</h1>
+          <p class="doc__lead">
+            The plugin <code>sessions</code> shows how much of the agent work in your projects ran
+            through fctry tasks, with their gate, proofs and review, and how much bypassed them: per
+            harness and per model, read from the logs your agent harnesses keep on this machine.
+          </p>
+        </header>
+
+        <section class="dsec" id="does" aria-labelledby="does-title">
+          <h2 id="does-title">What it does</h2>
+          <p>
+            fctry only sees the work an agent does through a task. An agent you start in a
+            repository without a task leaves no trace in fctry, although it changes the same code.
+            The harnesses log every session themselves, and this plugin reads those logs.
+          </p>
+          <ul class="rests">
+            <li>
+              It counts the sessions in your registered projects that ran through the factory and
+              the ones that did not, and the share through the factory, per harness and model, with
+              wall time, tokens and cost where the log has them.
+            </li>
+            <li>
+              It lists the direct sessions, the work that bypassed the factory: when, harness,
+              model, duration, project, branch or directory.
+            </li>
+            <li>
+              For the factory sessions it joins what became of their tasks per harness: how many
+              merged, how many stopped and needed you, and the review rounds. So you can see which
+              harness does better inside the factory.
+            </li>
+            <li>
+              It keeps metadata only. No prompt, response or tool text is stored, and nothing leaves
+              your machine.
+            </li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="on" aria-labelledby="on-title">
+          <h2 id="on-title">Turn it on</h2>
+          <p>
+            Sessions ships with fctry and is optional. It waits in <code>needs_approval</code> until
+            you approve it, on the Plugins page or in the terminal. See
+            <a href="plugins.html#trust">Approval</a>.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry plugin approve sessions
+<span class="prompt">$ </span>fctry plugin run sessions scan</code></pre>
+          <p>
+            Approving it means it may read the logs below your home directory. The first scan starts
+            by itself a few seconds after the plugin loads and then every hour; the second command
+            runs one now. The sidebar shows the Sessions page.
+          </p>
+        </section>
+
+        <section class="dsec" id="reads" aria-labelledby="reads-title">
+          <h2 id="reads-title">What it reads</h2>
+          <p>
+            One reader per harness. Each takes from a log only the session id, the working
+            directory, the git branch where the harness records it, the start and end, the models
+            with their token counts and cost, and the names of the fctry MCP tools the session
+            called.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Harness</th>
+                  <th scope="col">Logs</th>
+                  <th scope="col">What the log has</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Claude Code</td>
+                  <td data-label="Logs"><code>~/.claude/projects/*/*.jsonl</code></td>
+                  <td data-label="What the log has">
+                    Directory, branch, models and tokens per message, the cost Claude Code reports.
+                    A subagent's log counts into its session.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Codex</td>
+                  <td data-label="Logs">
+                    <code>~/.codex/sessions</code> and <code>~/.codex/archived_sessions</code>,
+                    <code>.jsonl</code> and <code>.jsonl.zst</code>
+                  </td>
+                  <td data-label="What the log has">
+                    Directory, branch, the model of each turn and its tokens. No cost.
+                  </td>
+                </tr>
+                <tr>
+                  <td>omp</td>
+                  <td data-label="Logs"><code>~/.omp/agent/sessions</code></td>
+                  <td data-label="What the log has">
+                    Directory, models, tokens and cost per message. No branch. A subagent's log
+                    counts into its session.
+                  </td>
+                </tr>
+                <tr>
+                  <td>OpenCode</td>
+                  <td data-label="Logs"><code>~/.local/share/opencode/opencode.db</code></td>
+                  <td data-label="What the log has">
+                    Directory, models, tokens and cost per message, read with SQL. No branch.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Cursor, Gemini CLI</td>
+                  <td data-label="Logs">Not read yet</td>
+                  <td data-label="What the log has">
+                    fctry works with them, but no reader understands their logs yet.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A scan reads only logs that are new or changed since the last one, and a growing log
+            from where it stopped. A record it does not know is skipped, and a last line still being
+            written waits for the next scan. The index lies in
+            <code>~/.fctry/sessions/index.db</code>.
+          </p>
+        </section>
+
+        <section class="dsec" id="attribution" aria-labelledby="attribution-title">
+          <h2 id="attribution-title">How sessions are attributed</h2>
+          <p>
+            A session belongs to a project when its working directory is the project's repository, a
+            directory below it, or a task worktree of it
+            (<code>&lt;repo&gt;-worktrees/&lt;task&gt;</code>). It is a factory session when the
+            first of these rules holds, and the page and the list say which one:
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Rule</th>
+                  <th scope="col">Holds when</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>worktree</code></td>
+                  <td data-label="Holds when">
+                    Its directory is a fctry task worktree or below one. The task is the worktree's.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>overlap</code></td>
+                  <td data-label="Holds when">
+                    A fctry session of the same harness and directory, opened with
+                    <code>task_start</code> or <code>task_continue</code>, overlaps it in time. The
+                    task is that session's.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>mcp</code></td>
+                  <td data-label="Holds when">
+                    Its log shows calls of fctry MCP tools. The task is the one the calls name, when
+                    fctry knows it.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Every other session in a registered project is a direct session. Sessions in other
+            directories are counted, but not listed.
+          </p>
+        </section>
+
+        <section class="dsec" id="page" aria-labelledby="page-title">
+          <h2 id="page-title">The Sessions page</h2>
+          <p>
+            The page starts with the share of sessions through the factory in the period, and the
+            factory and direct counts. Below it: a table per harness (factory, direct, share, time,
+            tokens, cost) whose rows open to the models, what became of the factory tasks per
+            harness, the share per day, and the list of direct sessions. The period and the project
+            filter all of it; <b>Scan now</b> reads the logs at once.
+          </p>
+          <p>
+            Time is wall time from the first to the last record of a session. Tokens are input and
+            output without cache reads and writes. A session counts once for its harness and once
+            for every model it used, with that model's tokens and cost.
+          </p>
+        </section>
+
+        <section class="dsec" id="commands" aria-labelledby="commands-title">
+          <h2 id="commands-title">Commands and tools</h2>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>sessions.stats</code></td>
+                  <td data-label="What it does">
+                    The numbers of a period (<code>days</code>, 30 by default; optional
+                    <code>project</code>): per harness and model, the daily share and the outcome of
+                    the factory tasks. Also the MCP tool <code>sessions_stats</code>, so an agent
+                    can answer which harness does better inside the factory.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>sessions.list</code></td>
+                  <td data-label="What it does">
+                    Sessions in registered projects, newest first, filtered by
+                    <code>project</code>, <code>harness</code>, <code>factory</code> and
+                    <code>days</code>, paged with <code>offset</code> and <code>limit</code>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>sessions.scan</code></td>
+                  <td data-label="What it does">Runs a scan now and answers what it did.</td>
+                </tr>
+                <tr>
+                  <td><code>sessions.status</code></td>
+                  <td data-label="What it does">
+                    What is read, from which directories, what is not read yet, and the last scan.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Only <code>sessions.stats</code> is an MCP tool; listing and scanning are for you.</p>
+        </section>
+
+        <section class="dsec" id="settings" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <p>
+            On the plugin's page under Plugins, or with
+            <code>fctry plugin configure sessions --values '{"keepDays": 30}'</code>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">Meaning</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <code>readClaude</code>, <code>readCodex</code>, <code>readOmp</code>,
+                    <code>readOpencode</code>
+                  </td>
+                  <td data-label="Default">on</td>
+                  <td data-label="Meaning">Which harnesses are read.</td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>claudeDirs</code>, <code>codexDirs</code>, <code>ompDirs</code>,
+                    <code>opencodeDirs</code>
+                  </td>
+                  <td data-label="Default">empty</td>
+                  <td data-label="Meaning">
+                    More directories per harness, absolute and separated by commas, read besides the
+                    default ones.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>intervalMinutes</code></td>
+                  <td data-label="Default">60</td>
+                  <td data-label="Meaning">
+                    Minutes between scans; 0 turns the automatic scan off.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>keepDays</code></td>
+                  <td data-label="Default">90</td>
+                  <td data-label="Meaning">
+                    Sessions that ended earlier leave the index, and older logs are not read.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dsec" id="limits" aria-labelledby="limits-title">
+          <h2 id="limits-title">Limits</h2>
+          <ul class="rests">
+            <li>
+              Only Claude Code, Codex, omp and OpenCode are read. Cursor and Gemini CLI are not read
+              yet.
+            </li>
+            <li>
+              A log the harness deleted before a scan is gone: the plugin cannot count what it never
+              read. A session already in the index stays until <code>keepDays</code>.
+            </li>
+            <li>
+              Cost is as the harness reports it. Codex reports none, and a session whose harness
+              reports none shows a dash.
+            </li>
+            <li>
+              A scan reads at most 256 MiB of one log and stops after five minutes; the rest follows
+              with the next scan.
+            </li>
+            <li>
+              The overlap rule needs a fctry session that names its harness and directory, as the
+              skills ask agents to do. A session started before you registered a project counts once
+              the project is registered and the next scan ran.
+            </li>
+          </ul>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="notify.html"><span>Previous</span> Desktop notifications</a>
+          <a href="files.html"><span>Next</span> Files and settings</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

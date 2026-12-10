@@ -5,12 +5,25 @@ import { nonBlankSchema } from "../schemas/common.ts";
 import {
   pluginActionResultSchema,
   pluginDetailSchema,
+  pluginFileTextSchema,
+  pluginJobSchema,
+  pluginSettingValueSchema,
+  pluginSettingsViewSchema,
   pluginSummarySchema,
   pluginValidationSchema,
 } from "../schemas/plugin.ts";
 import { commandGroup, defineCommand } from "./define.ts";
 
-const byId = z.strictObject({ id: pluginIdSchema });
+const pluginId = pluginIdSchema.describe(
+  "The plugin id, like github, as plugin_list shows it (the name of its directory)",
+);
+const byId = z.strictObject({ id: pluginId });
+const scope = pluginAddScopeSchema
+  .optional()
+  .describe("global (every project, the default) or project (one project only)");
+const project = projectIdSchema
+  .optional()
+  .describe("The project id, like aletha, as project_list shows it; needed for scope project");
 
 export const pluginCommands = commandGroup(
   defineCommand({
@@ -22,7 +35,8 @@ export const pluginCommands = commandGroup(
   }),
   defineCommand({
     name: "plugin.get",
-    description: "Get a plugin with its manifest and its files with sizes and sha256.",
+    description:
+      "Get a plugin with its manifest, every file with size, sha256 and whether the approval covers it, its settings and its scheduled jobs.",
     input: byId,
     output: pluginDetailSchema,
     mcp: true,
@@ -32,9 +46,11 @@ export const pluginCommands = commandGroup(
     name: "plugin.add",
     description: "Register a plugin directory, globally or for one project. It starts disabled.",
     input: z.strictObject({
-      path: nonBlankSchema,
-      scope: pluginAddScopeSchema.optional(),
-      project: projectIdSchema.optional(),
+      path: nonBlankSchema.describe(
+        "The plugin directory, absolute or relative to the caller's directory; it holds fctry-plugin.json",
+      ),
+      scope,
+      project,
     }),
     output: pluginSummarySchema,
     mcp: true,
@@ -43,12 +59,15 @@ export const pluginCommands = commandGroup(
   defineCommand({
     name: "plugin.scaffold",
     description:
-      "Write a working plugin skeleton (manifest and one skill, plus a process, server.mjs or ui.mjs per with).",
+      "Write a working plugin skeleton (manifest, one skill and the SDK types, plus a process, a typed server.mjs with one command and one setting, or ui.mjs per with).",
     input: z.strictObject({
-      id: pluginIdSchema,
-      scope: pluginAddScopeSchema.optional(),
-      project: projectIdSchema.optional(),
-      with: z.array(scaffoldPartSchema).optional(),
+      id: pluginId,
+      scope,
+      project,
+      with: z
+        .array(scaffoldPartSchema)
+        .optional()
+        .describe("The optional parts to write: process, server and ui"),
     }),
     output: z.strictObject({ id: pluginIdSchema, path: z.string(), files: z.array(z.string()) }),
     mcp: true,
@@ -56,8 +75,13 @@ export const pluginCommands = commandGroup(
   }),
   defineCommand({
     name: "plugin.validate",
-    description: "Check a plugin directory: manifest, files, skills, processes, prefixes and tags.",
-    input: z.strictObject({ path: nonBlankSchema }),
+    description:
+      "Check a plugin directory: manifest, files, skills, settings, processes, prefixes, tags and the fctry version it needs.",
+    input: z.strictObject({
+      path: nonBlankSchema.describe(
+        "The plugin directory, absolute or relative to the caller's directory",
+      ),
+    }),
     output: pluginValidationSchema,
     text: (validation) =>
       validation.ok
@@ -69,7 +93,7 @@ export const pluginCommands = commandGroup(
   defineCommand({
     name: "plugin.enable",
     description:
-      "Enable a plugin. A plugin that runs code in the daemon or changes a process needs a human's approval first.",
+      "Enable a plugin. A plugin that runs code or shell commands, or changes a process, needs a human's approval first.",
     input: byId,
     output: pluginSummarySchema,
     mcp: true,
@@ -87,14 +111,19 @@ export const pluginCommands = commandGroup(
     name: "plugin.reload",
     description:
       "Drop a plugin's registrations and load it again. Without id, rescan every plugin location (project plugins included) and reload all.",
-    input: z.strictObject({ id: pluginIdSchema.optional() }),
+    input: z.strictObject({
+      id: pluginIdSchema
+        .optional()
+        .describe("The plugin id, like github; without it every plugin is reloaded"),
+    }),
     output: z.array(pluginSummarySchema),
     mcp: true,
     positional: ["id"],
   }),
   defineCommand({
     name: "plugin.remove",
-    description: "Unregister a plugin. The built-in core plugin cannot be removed.",
+    description:
+      "Unregister a plugin and delete its stored data, settings and secrets. The built-in core plugin cannot be removed.",
     input: byId,
     output: z.strictObject({ id: pluginIdSchema, removed: z.literal(true) }),
     mcp: true,
@@ -104,23 +133,83 @@ export const pluginCommands = commandGroup(
     name: "plugin.action",
     description: "Run a plugin action on a task. Actions run only for a human caller.",
     input: z.strictObject({
-      plugin: pluginIdSchema,
-      action: slugSchema,
-      task: taskIdSchema.optional(),
+      plugin: pluginId,
+      action: slugSchema.describe(
+        "The action id from the plugin's manifest, like approve-merge, as the task card offers it",
+      ),
+      task: taskIdSchema
+        .optional()
+        .describe("The task id, like M-3, as task_list or the board shows it"),
     }),
     output: pluginActionResultSchema,
-    mcp: true,
+    mcp: false,
     human: true,
     positional: ["plugin", "action", "task"],
   }),
   defineCommand({
     name: "plugin.approve",
     description:
-      "Approve a plugin that runs code in the daemon or changes a process, and enable it.",
+      "Approve every file of a plugin that runs code or shell commands, or changes a process, and enable it.",
     input: byId,
     output: pluginSummarySchema,
     mcp: false,
     human: true,
     positional: ["id"],
+  }),
+  defineCommand({
+    name: "plugin.file",
+    description:
+      "Show one file of a plugin as text, to read it before approving the plugin. Long files are cut.",
+    input: z.strictObject({
+      id: pluginId,
+      path: nonBlankSchema.describe(
+        "The file's path inside the plugin directory, like server.mjs, as plugin get lists it",
+      ),
+    }),
+    output: pluginFileTextSchema,
+    text: (file) => file.text,
+    mcp: false,
+    human: true,
+    positional: ["id", "path"],
+  }),
+  defineCommand({
+    name: "plugin.settings",
+    description:
+      "Show the values of a plugin's declared settings; a secret only says whether it is set.",
+    input: byId,
+    output: pluginSettingsViewSchema,
+    mcp: true,
+    positional: ["id"],
+  }),
+  defineCommand({
+    name: "plugin.configure",
+    description:
+      "Change declared settings of a plugin. Each value is checked against the manifest; null resets a setting to its default.",
+    input: z.strictObject({
+      id: pluginId,
+      project: projectIdSchema
+        .optional()
+        .describe("The project id, like aletha; needed for settings with scope project"),
+      values: z
+        .record(z.string(), pluginSettingValueSchema)
+        .describe('The settings to change by key, like {"intervalMinutes": 30}'),
+    }),
+    output: pluginSettingsViewSchema,
+    mcp: false,
+    human: true,
+    positional: ["id"],
+  }),
+  defineCommand({
+    name: "plugin.run",
+    description:
+      "Run a scheduled job of a loaded plugin now, or wait for the run in flight, and show its state.",
+    input: z.strictObject({
+      id: pluginId,
+      job: nonBlankSchema.describe("The job id, like sync, as plugin get lists it under jobs"),
+    }),
+    output: pluginJobSchema,
+    mcp: false,
+    human: true,
+    positional: ["id", "job"],
   }),
 );

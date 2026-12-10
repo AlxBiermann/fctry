@@ -10,7 +10,9 @@ type CardFrameProps = Omit<CardViewProps, "stage"> & { children?: ReactNode };
 
 /**
  * The anatomy every card shares: id line (project right-aligned for `All projects`), the title
- * linking to the detail page, the template's lines, the launch slot, and the state footers.
+ * linking to the detail page, the template's lines, the launch slot, and the state footers. A
+ * card under `Needs you` gets the hold bar; its reason is not repeated on the card, the board's
+ * `Needs you` list states it. A paused or stale card offers `Continue task` in its footer.
  */
 export function CardFrame({
   card,
@@ -23,12 +25,22 @@ export function CardFrame({
   children,
 }: CardFrameProps) {
   const footers: ReactNode[] = [];
-  if (card.status === "needs_human" && card.needsHumanReason !== null) {
-    footers.push(<p key="needs">Needs you: {card.needsHumanReason}</p>);
-  }
+  const continueTask = (
+    <span className={styles.footerActions}>
+      {copyPrompt === true ? (
+        <CopyPrompt taskId={card.id} launcher="continue" onAction={onAction} />
+      ) : null}
+      <TextButton onClick={() => onAction?.(card.id, { type: "continue" })}>
+        Continue task
+      </TextButton>
+    </span>
+  );
   if (card.paused !== null) {
     footers.push(
-      <p key="paused">Paused {ageOf(card.paused.at, now)} ago</p>,
+      <p key="paused" className={styles.footerRow}>
+        <span>Paused {ageOf(card.paused.at, now)} ago</span>
+        {card.status === "paused" ? continueTask : null}
+      </p>,
       <p key="summary">{truncate(card.paused.summary, 80)}</p>,
     );
   }
@@ -39,14 +51,7 @@ export function CardFrame({
     footers.push(
       <p key="stale" className={styles.footerRow}>
         <span>No agent attached</span>
-        <span className={styles.footerActions}>
-          {copyPrompt === true ? (
-            <CopyPrompt taskId={card.id} launcher="continue" onAction={onAction} />
-          ) : null}
-          <TextButton onClick={() => onAction?.(card.id, { type: "continue" })}>
-            Continue task
-          </TextButton>
-        </span>
+        {continueTask}
       </p>,
     );
   }
@@ -56,7 +61,7 @@ export function CardFrame({
       id={card.id}
       {...(showProject ? { project: card.projectName } : {})}
       title={<AppLink href={taskHref(area, card.id)}>{card.title}</AppLink>}
-      attention={card.status === "needs_human"}
+      attention={card.attention !== null}
       footer={footers.length === 0 ? undefined : footers}
     >
       {children === undefined && launch === undefined ? undefined : (
