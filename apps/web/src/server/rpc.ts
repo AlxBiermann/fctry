@@ -6,14 +6,15 @@ export const ACTOR_HEADER = "x-fctry-actor";
 const RPC_PREFIX = "/api/rpc/";
 
 /**
- * The actor of an HTTP caller: `ui` and `cli` as sent, a missing header is `cli`. `agent` is
- * accepted as sent because `fctry mcp` (stdio) relays an agent's calls over `/api/rpc`; MCP over
- * `/mcp` is always `agent`. Any other value (`system`, `plugin:<id>`, a typo) is refused, since
- * only the daemon itself acts as those.
+ * The actor of an HTTP caller: `ui`, `cli` and `agent` as sent; a missing header is `agent`, so
+ * a caller that does not say who it is never counts as a human (least privilege). The web UI
+ * sends `ui`; the CLI sends `cli` only when a person runs it, else `agent`; `fctry mcp` (stdio)
+ * relays an agent's calls as `agent`; MCP over `/mcp` is always `agent`. Any other value
+ * (`system`, `plugin:<id>`, a typo) is refused, since only the daemon itself acts as those.
  */
 export function actorFrom(request: Request): Actor {
   const header = request.headers.get(ACTOR_HEADER);
-  if (header === null) return "cli";
+  if (header === null) return "agent";
   const value = header.trim();
   if (value === "ui" || value === "cli" || value === "agent") return value;
   throw new FctryError("invalid_input", `${ACTOR_HEADER}: must be ui, cli or agent`);

@@ -6,6 +6,13 @@ import { tuiClient } from "./tui.ts";
 /** How long a plugin action may run before its terminal is left open. */
 export const ACTION_WAIT_MS = 120_000;
 
+/**
+ * Set in the environment of an agent fctry launches through herdr (`workspace create --env`): a
+ * `fctry` call the agent makes counts as an agent's, even in a terminal. herdr-app's `hc run` has
+ * no environment option; there the harness's own markers apply (see the CLI's agent markers).
+ */
+export const AGENT_ENV = "FCTRY_ACTOR=agent";
+
 /** A live agent as a client knows it: what `herdrWorkspace` and `herdrPane` hold, and its state. */
 export interface LiveAgent {
   workspace: string;

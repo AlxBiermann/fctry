@@ -5,6 +5,7 @@ import { z } from "zod";
 import { foreignMessage, lookupDaemon, notRunningMessage } from "./daemon.ts";
 import { HARNESSES, detectHarnesses, harnessSetup } from "./harnesses.ts";
 import type { SetupHarness } from "./harnesses.ts";
+import type { CliActor } from "./actor.ts";
 import { callRpc } from "./rpc.ts";
 import { daemonPort, mcpUrl } from "./skills.ts";
 
@@ -47,7 +48,9 @@ function nodeLine(): Line {
 }
 
 async function gateLines(url: string): Promise<Line[]> {
-  const projects = z.array(projectSummarySchema).parse(await callRpc(url, "project.list", {}));
+  const projects = z
+    .array(projectSummarySchema)
+    .parse(await callRpc(url, "project.list", {}, READER));
   if (projects.length === 0) {
     return [
       { state: "info", text: 'No project yet. Add a repository: "fctry project add <path>".' },
@@ -56,7 +59,7 @@ async function gateLines(url: string): Promise<Line[]> {
   const lines: Line[] = [];
   for (const project of projects) {
     const view = gateConfigViewSchema.parse(
-      await callRpc(url, "gate.config", { project: project.id }),
+      await callRpc(url, "gate.config", { project: project.id }, READER),
     );
     if (!view.exists) {
       lines.push({
@@ -82,6 +85,9 @@ async function gateLines(url: string): Promise<Line[]> {
   return lines;
 }
 
+/** The doctor only reads, so it never asks as a human. */
+const READER: CliActor = { actor: "agent", why: null };
+
 /** The fields of `plugin.list` the doctor reads. */
 const pluginStateSchema = z.object({
   id: z.string(),
@@ -92,7 +98,7 @@ const pluginStateSchema = z.object({
 
 /** A line per plugin that failed to load or waits for approval, else one line for all. */
 async function pluginLines(url: string): Promise<Line[]> {
-  const plugins = z.array(pluginStateSchema).parse(await callRpc(url, "plugin.list", {}));
+  const plugins = z.array(pluginStateSchema).parse(await callRpc(url, "plugin.list", {}, READER));
   const lines: Line[] = [];
   for (const plugin of plugins) {
     if (plugin.state === "error") {
@@ -114,7 +120,7 @@ async function pluginLines(url: string): Promise<Line[]> {
 }
 
 async function errorLine(url: string): Promise<Line> {
-  const errors = z.array(errorRecordSchema).parse(await callRpc(url, "error.list", {}));
+  const errors = z.array(errorRecordSchema).parse(await callRpc(url, "error.list", {}, READER));
   if (errors.length === 0) return { state: "ok", text: "no open errors" };
   const count = errors.length === 1 ? "1 open error" : `${String(errors.length)} open errors`;
   return {

@@ -436,6 +436,13 @@
             <code>plugin.configure</code>, <code>plugin.run</code> and <code>settings.set</code>.
             None of them is offered as a tool.
           </p>
+          <p>
+            Who counts as a human: the web UI, and the CLI when a person runs it in a terminal (see
+            <a href="cli.html#humans">Humans and agents</a>); a request that does not say who sends
+            it counts as an agent's. This keeps a cooperating agent and accidental calls out of a
+            human's decisions; it is not a security boundary, since any process of your user can
+            send the header a person's CLI sends.
+          </p>
           <p>A few steps inside agent tools also need a human:</p>
           <ul class="rests">
             <li>

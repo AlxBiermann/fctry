@@ -144,10 +144,10 @@ describe("/api/rpc", () => {
     });
   });
 
-  it("maps the actor header: missing is cli, ui, cli and agent as sent", async () => {
+  it("maps the actor header: missing is agent, ui, cli and agent as sent", async () => {
     const actorOf = async (headers: Record<string, string>) =>
       resultResponse.parse(await (await api.rpc(rpc("probe.run", {}, headers))).json()).result;
-    expect(await actorOf({})).toEqual({ actor: "cli" });
+    expect(await actorOf({})).toEqual({ actor: "agent" });
     expect(await actorOf({ "x-fctry-actor": "ui" })).toEqual({ actor: "ui" });
     expect(await actorOf({ "x-fctry-actor": "cli" })).toEqual({ actor: "cli" });
     expect(await actorOf({ "x-fctry-actor": "agent" })).toEqual({ actor: "agent" });
@@ -160,13 +160,15 @@ describe("/api/rpc", () => {
     }
   });
 
-  it("refuses a human command from an agent with 403 and allows it for the CLI", async () => {
+  it("refuses a human command from an agent or an unnamed caller and allows it for the CLI", async () => {
     const asAgent = await api.rpc(
       rpc("plugin.approve", { id: "ghost" }, { "x-fctry-actor": "agent" }),
     );
     expect(asAgent.status).toBe(403);
     expect(await asAgent.json()).toMatchObject({ error: { code: "forbidden_actor" } });
-    const asCli = await api.rpc(rpc("plugin.approve", { id: "ghost" }));
+    const unnamed = await api.rpc(rpc("plugin.approve", { id: "ghost" }));
+    expect(unnamed.status).toBe(403);
+    const asCli = await api.rpc(rpc("plugin.approve", { id: "ghost" }, { "x-fctry-actor": "cli" }));
     expect(asCli.status).not.toBe(403);
   });
 });

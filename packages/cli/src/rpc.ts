@@ -1,16 +1,25 @@
 import { formatErrorBody, rpcResponseSchema } from "@fctry/core";
+import { humanDecisionNote } from "./actor.ts";
+import type { CliActor } from "./actor.ts";
 import { CliError, EXIT } from "./io.ts";
 
 /**
- * `POST <url>/api/rpc/<name>` as actor `cli`. A command error throws exit 1 (exit 2 for
- * `invalid_input`) with `<code>: <message>` and its reasons; an unreachable daemon throws exit 3.
+ * `POST <url>/api/rpc/<name>` as `caller.actor` (`cli` only for a person, see `cliActor`). A
+ * command error throws exit 1 (exit 2 for `invalid_input`) with `<code>: <message>` and its
+ * reasons, and for an agent refused a human's decision, how a person takes it; an unreachable
+ * daemon throws exit 3.
  */
-export async function callRpc(url: string, name: string, input: unknown): Promise<unknown> {
+export async function callRpc(
+  url: string,
+  name: string,
+  input: unknown,
+  caller: CliActor,
+): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`${url}/api/rpc/${name}`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-fctry-actor": "cli" },
+      headers: { "content-type": "application/json", "x-fctry-actor": caller.actor },
       body: JSON.stringify(input),
     });
   } catch {
@@ -33,7 +42,9 @@ export async function callRpc(url: string, name: string, input: unknown): Promis
     const { error } = parsed.data;
     // Input the daemon refuses is a usage error, like input the CLI refuses itself.
     const code = error.code === "invalid_input" ? EXIT.usage : EXIT.command;
-    throw new CliError(code, formatErrorBody(error));
+    const note = caller.why === null ? null : humanDecisionNote(name, error, caller.why);
+    const text = formatErrorBody(error);
+    throw new CliError(code, note === null ? text : `${text}\n${note}`);
   }
   return parsed.data.result;
 }

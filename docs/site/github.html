@@ -169,11 +169,13 @@
           <p>
             Save the token on the GitHub page. A fine-grained token needs the repository permissions
             Pull requests, Checks, Commit statuses and Contents, each read-only; a classic token
-            needs the <code>repo</code> scope. Without the web UI:
+            needs the <code>repo</code> scope. Without the web UI, run this yourself in your own
+            terminal. Saving the token is a human's step: the header says a person sends it, and
+            without it the daemon takes the request as an agent's and refuses it.
           </p>
           <pre
             class="term-block"
-          ><code><span class="prompt">$ </span>curl -d '{"token":"github_pat_…"}' http://127.0.0.1:4780/api/rpc/github.connect</code></pre>
+          ><code><span class="prompt">$ </span>curl -H 'x-fctry-actor: cli' -d '{"token":"github_pat_…"}' http://127.0.0.1:4780/api/rpc/github.connect</code></pre>
           <p>
             The token is a plugin secret: it lies in <code>~/.fctry/secrets/github.json</code>, a
             file only your user can read (mode 0600, in a directory only you can open), and is sent

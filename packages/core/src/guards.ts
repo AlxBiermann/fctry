@@ -110,8 +110,11 @@ function prMerged(ctx: GuardContext): GuardResult {
   return ctx.task.pr.state === "merged" ? OK : fail("The pull request is not merged.");
 }
 
+/** The reason of a failed `actor.human` guard; the CLI recognises it to explain the refusal. */
+export const HUMAN_STEP_REASON = "Only a human can take this step.";
+
 function actorHuman(ctx: GuardContext): GuardResult {
-  return isHuman(ctx.actor) ? OK : fail("Only a human can take this step.");
+  return isHuman(ctx.actor) ? OK : fail(HUMAN_STEP_REASON);
 }
 
 function correctionRuled(ctx: GuardContext): GuardResult {

@@ -124,7 +124,17 @@ describe("herdr.launch", () => {
     const worktree = join(`${f.repo}-worktrees`, "B-1");
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-w"],
-      ["workspace", "create", "--cwd", worktree, "--label", "B-1 Demo", "--no-focus"],
+      [
+        "workspace",
+        "create",
+        "--cwd",
+        worktree,
+        "--label",
+        "B-1 Demo",
+        "--env",
+        "FCTRY_ACTOR=agent",
+        "--no-focus",
+      ],
       ["agent", "start", "fctry-b1-w", "--kind", "claude", "--pane", "p1"],
       ["agent", "prompt", "fctry-b1-w", "/fctry:start B-1"],
     ]);
@@ -340,7 +350,17 @@ describe("auto-launch", () => {
     const worktree = join(`${f.repo}-worktrees`, "B-1");
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-r"],
-      ["workspace", "create", "--cwd", worktree, "--label", "B-1 Demo", "--no-focus"],
+      [
+        "workspace",
+        "create",
+        "--cwd",
+        worktree,
+        "--label",
+        "B-1 Demo",
+        "--env",
+        "FCTRY_ACTOR=agent",
+        "--no-focus",
+      ],
       ["agent", "start", "fctry-b1-r", "--kind", "claude", "--pane", "p1"],
       ["agent", "prompt", "fctry-b1-r", "/fctry:start B-1 reviewer"],
     ]);

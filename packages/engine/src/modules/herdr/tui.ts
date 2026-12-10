@@ -1,6 +1,6 @@
 import { FctryError, agentStateSchema } from "@fctry/core";
 import { z } from "zod";
-import { ACTION_WAIT_MS } from "./client.ts";
+import { ACTION_WAIT_MS, AGENT_ENV } from "./client.ts";
 import type { HerdrClient } from "./client.ts";
 import { cli, herdrVersion, parseJson, parseResult, run, unavailable } from "./connector.ts";
 
@@ -60,7 +60,17 @@ export const tuiClient: HerdrClient = {
   async start(opts) {
     const created = parseResult(
       workspaceCreatedSchema,
-      await herdr(["workspace", "create", "--cwd", opts.cwd, "--label", opts.label, "--no-focus"]),
+      await herdr([
+        "workspace",
+        "create",
+        "--cwd",
+        opts.cwd,
+        "--label",
+        opts.label,
+        "--env",
+        AGENT_ENV,
+        "--no-focus",
+      ]),
       "herdr workspace create",
     );
     const pane = created.root_pane.pane_id;

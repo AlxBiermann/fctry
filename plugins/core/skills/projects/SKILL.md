@@ -14,3 +14,5 @@ Arguments: `<sub-command> [arguments]`. Without a sub-command, run `list`.
 | `remove <id>` | Removing a project is a human's step; there is no tool for it. Tell the user to run `fctry project remove <id>` in their own terminal or to remove it on the Projects page. fctry deletes its own records only and never touches the repository.                                                                                                                                                               |
 
 The removal is refused while the project has open tasks (`Project has <n> open tasks. Cancel them first.`): a human cancels them on their detail page or with `fctry task cancel <id>` first.
+
+A human's step stays the human's: tell the user what to run or where to click, and never retry it another way (the `fctry` CLI from your shell, curl, another tool): fctry counts those calls as an agent's too.

@@ -407,7 +407,10 @@ We deploy through Coolify on Hetzner. Merging to `main` builds the image.</code>
               the result says so with <code>matched: "any"</code>.
             </li>
           </ul>
-          <p>Every command of the plugin also answers over HTTP:</p>
+          <p>
+            Every command of the plugin also answers over HTTP. A request without the
+            <code>x-fctry-actor</code> header counts as an agent's, which is enough for search:
+          </p>
           <pre
             class="term-block"
           ><code><span class="prompt">$ </span>curl -d '{"query":"helix"}' http://127.0.0.1:4780/api/rpc/knowledge.search

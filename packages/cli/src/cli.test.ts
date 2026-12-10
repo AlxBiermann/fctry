@@ -9,8 +9,9 @@ import { join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { ENTRY_SKILLS } from "@fctry/core";
+import { ENTRY_SKILLS, HUMAN_STEP_REASON } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AGENT_MARKERS } from "./actor.ts";
 import { VERSION } from "./paths.ts";
 import { main } from "./program.ts";
 
@@ -118,14 +119,20 @@ interface RunResult {
 
 async function run(
   argv: string[],
-  options: { tty?: boolean; env?: Record<string, string>; stdin?: string } = {},
+  options: {
+    tty?: boolean;
+    /** A person runs it: standard input is a terminal. */
+    person?: boolean;
+    env?: Record<string, string>;
+    stdin?: string;
+  } = {},
 ): Promise<RunResult> {
   let stdout = "";
   let stderr = "";
   const code = await main(argv, {
     env: { HOME: userHome, FCTRY_HOME: home, PATH: process.env.PATH, ...options.env },
     cwd,
-    stdin: Readable.from([options.stdin ?? ""]),
+    stdin: Object.assign(Readable.from([options.stdin ?? ""]), { isTTY: options.person === true }),
     stdout: {
       isTTY: options.tty ?? false,
       write: (text: string) => (stdout += text),
@@ -150,17 +157,20 @@ async function closedPort(): Promise<number> {
 
 describe("generated registry commands", () => {
   it("maps positional arguments, kebab options, JSON objects and local paths", async () => {
-    const result = await run([
-      "task",
-      "start",
-      "B-14",
-      "--role",
-      "reviewer",
-      "--agent",
-      '{"label":"claude","harness":"claude"}',
-      "--cwd",
-      "sub/dir",
-    ]);
+    const result = await run(
+      [
+        "task",
+        "start",
+        "B-14",
+        "--role",
+        "reviewer",
+        "--agent",
+        '{"label":"claude","harness":"claude"}',
+        "--cwd",
+        "sub/dir",
+      ],
+      { person: true },
+    );
     expect(result).toMatchObject({ code: 0, stderr: "" });
     expect(calls).toEqual([
       {
@@ -883,5 +893,91 @@ describe("doctor", () => {
     );
     expect(result.stdout).toContain("✔ plugins: 0 enabled, none with problems\n");
     expect(result.stdout).toContain("✔ no open errors\n");
+  });
+});
+
+describe("who runs the CLI", () => {
+  const actorOf = async (options: Parameters<typeof run>[1]) => {
+    calls = [];
+    expect((await run(["task", "get", "B-1"], options)).code).toBe(0);
+    return calls[0]?.actor;
+  };
+
+  it("is a person (cli) only with a terminal on standard input and no agent marker", async () => {
+    expect(await actorOf({ person: true })).toBe("cli");
+    expect(await actorOf({})).toBe("agent");
+    expect(await actorOf({ tty: true })).toBe("agent");
+  });
+
+  it.each(AGENT_MARKERS.map(({ name }) => name))("is an agent when %s is set", async (name) => {
+    expect(await actorOf({ person: true, env: { [name]: "1" } })).toBe("agent");
+    expect(await actorOf({ person: true, env: { [name]: " " } })).toBe("cli");
+  });
+
+  it("is never raised to a person by the environment", async () => {
+    for (const value of ["human", "cli", "ui"]) {
+      expect(await actorOf({ person: true, env: { FCTRY_ACTOR: value } })).toBe("agent");
+      expect(await actorOf({ env: { FCTRY_ACTOR: value } })).toBe("agent");
+    }
+  });
+
+  it("says how a person takes a human's decision that an agent call was refused", async () => {
+    replies.set("task.resolve", {
+      status: 403,
+      body: {
+        ok: false,
+        error: { code: "forbidden_actor", message: "Only a human can run task.resolve." },
+      },
+    });
+    const refused = await run(["task", "resolve", "B-1", "--action", "override", "--note", "x"]);
+    expect(refused).toEqual({
+      code: 1,
+      stdout: "",
+      stderr: [
+        "forbidden_actor: Only a human can run task.resolve.",
+        "This is a human's decision. fctry ran this command as an agent (standard input is not a terminal).",
+        "A person takes it by running the same command in their own terminal, or on the task's page in the web UI. An agent reports this and stops.",
+        "",
+      ].join("\n"),
+    });
+    const marked = await run(["task", "resolve", "B-1", "--action", "override", "--note", "x"], {
+      person: true,
+      env: { CLAUDECODE: "1" },
+    });
+    expect(marked.stderr).toContain("as an agent (CLAUDECODE is set)");
+    const person = await run(["task", "resolve", "B-1", "--action", "override", "--note", "x"], {
+      person: true,
+    });
+    expect(person.stderr).toBe("forbidden_actor: Only a human can run task.resolve.\n");
+  });
+
+  it("explains a failed actor.human guard, but not a worker session refused as reviewer", async () => {
+    replies.set("task.advance", {
+      status: 409,
+      body: {
+        ok: false,
+        error: { code: "guard_failed", message: "F-1 cannot move", reasons: [HUMAN_STEP_REASON] },
+      },
+    });
+    expect((await run(["task", "advance", "F-1"])).stderr).toContain("This is a human's decision.");
+    replies.set("review.submit", {
+      status: 403,
+      body: {
+        ok: false,
+        error: { code: "forbidden_actor", message: "The author does not review its own work." },
+      },
+    });
+    const review = await run([
+      "review",
+      "submit",
+      "B-1",
+      "--session-id",
+      "S-1",
+      "--verdict",
+      "approve",
+      "--json",
+      '{"findings":[]}',
+    ]);
+    expect(review.stderr).toBe("forbidden_actor: The author does not review its own work.\n");
   });
 });

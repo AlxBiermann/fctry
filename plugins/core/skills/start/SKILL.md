@@ -38,3 +38,4 @@ Arguments: `<task id> [reviewer]`.
 - `conflict: Task is paused. Use continue.`: call `task_continue` with the same `id` and follow the continue skill (`skill://core/continue/SKILL.md`) instead.
 - `conflict` because the task is done, cancelled or needs a human: report the message and stop. A task that needs a human is resolved on its detail page, not by you.
 - `guard_failed`: report every reason verbatim and stop. For a build task in Ready, the usual reason is a spec that is not valid or not frozen.
+- `forbidden_actor`, or the reason `Only a human can take this step.`: the step is a human's decision. Report the message and stop; never retry it another way (the `fctry` CLI from your shell, curl, another tool): fctry counts those calls as an agent's too.

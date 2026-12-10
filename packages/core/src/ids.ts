@@ -61,7 +61,12 @@ export const actorSchema = z
   .string()
   .regex(ACTOR_PATTERN, "expected ui, cli, agent, system or plugin:<id>")
   .transform((value) => value as Actor);
-/** "Human" means `ui` or `cli`: a visibility rule, not a security boundary. */
+/**
+ * "Human" means `ui` or `cli`. A visibility rule that keeps cooperating agents and accidental
+ * calls out of a human's decisions, not a security boundary: any process of the same user can
+ * send `x-fctry-actor: cli`. The daemon takes a request without the header as `agent`, and the
+ * CLI sends `cli` only from a terminal without an agent marker.
+ */
 export function isHuman(actor: Actor): boolean {
   return actor === "ui" || actor === "cli";
 }

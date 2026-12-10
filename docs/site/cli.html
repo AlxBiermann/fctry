@@ -394,12 +394,38 @@ Dry run: nothing was written or run.</span></code></pre>
             class="term-block"
           ><code><span class="prompt">$ </span>FCTRY_NO_AUTOSTART=1 fctry task list
 <span class="out">The fctry daemon is not running. Start it with "fctry up".</span></code></pre>
-          <h3>Humans and agents</h3>
+          <h3 id="humans">Humans and agents</h3>
           <p>
-            The CLI calls the daemon as the actor <code>cli</code>, and the daemon counts
-            <code>cli</code> and <code>ui</code> as humans. Agents call through MCP as the actor
-            <code>agent</code> and see only the commands marked for agents. A humans-only command
-            called by an agent fails with <code>forbidden_actor</code>.
+            The daemon counts the actors <code>cli</code> and <code>ui</code> as humans. The CLI
+            calls as <code>cli</code> only when a person runs it: standard input is a terminal and
+            none of these agent markers is set in the environment: <code>FCTRY_ACTOR</code> (agents
+            fctry launches through herdr get <code>FCTRY_ACTOR=agent</code>; elsewhere, including
+            herdr-app, the harness's own marker below applies; set it yourself for any other agent),
+            <code>CLAUDECODE</code> (Claude Code, also in its IDE terminals),
+            <code>CODEX_THREAD_ID</code> (Codex), <code>GEMINI_CLI</code> (Gemini CLI),
+            <code>CURSOR_AGENT</code> (Cursor), <code>OPENCODE</code> (OpenCode),
+            <code>OMPCODE</code> (omp), <code>AGENT</code> and <code>AI_AGENT</code>. Otherwise it
+            calls as <code>agent</code>. A marker set to anything but blank counts, whatever its
+            value; no variable or flag makes a call a human's.
+          </p>
+          <p>
+            Agents also call through MCP as <code>agent</code> and see only the commands marked for
+            agents. A humans-only command, or a step guarded by <code>actor.human</code>, called as
+            an agent fails, and the CLI then says that this is a human's decision and how a person
+            takes it:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry task resolve B-8 --action override --note "Checked by hand" &lt;/dev/null
+<span class="out">forbidden_actor: Only a human can run task.resolve.
+This is a human's decision. fctry ran this command as an agent (standard input is not a terminal).
+A person takes it by running the same command in their own terminal, or on the task's page in the web UI. An agent reports this and stops.</span></code></pre>
+          <p>
+            Scripts count as agents too. A cron job, a CI step or a plugin hook runs without a
+            terminal, so it cannot run a humans-only command or pass an <code>actor.human</code>
+            guard; those stay a person's step in a terminal or in the web UI. This keeps a
+            cooperating agent and accidental calls out of a human's decisions; it is not a security
+            boundary, since any process of your user can send what a person's CLI sends.
           </p>
         </section>
 

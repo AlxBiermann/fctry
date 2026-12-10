@@ -8,6 +8,7 @@ import { ensureDaemon } from "./daemon.ts";
 import { formatText } from "./format.ts";
 import { readAll, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
+import { cliActor } from "./actor.ts";
 import { callRpc } from "./rpc.ts";
 
 /** How a command-line string becomes an input value. */
@@ -326,7 +327,7 @@ function addCommandFor(
         throw usageError(formatErrorBody(invalidInput(parsed.error).toBody()));
       }
       const url = await ensureDaemon(io.env);
-      const result = await callRpc(url, definition.name, input);
+      const result = await callRpc(url, definition.name, input, cliActor(io));
       const text = renderResult(definition, result, outputMode(options, io));
       if (text !== "") writeLine(io.stdout, text);
     });

@@ -22,5 +22,5 @@ To write a new plugin, use `create` above.
 
 ## Refusals
 
-- `plugin_enable` answers `forbidden_actor` with `This plugin runs code or shell commands, or changes a process. A human approves it on the Plugins page.`: tell the user exactly that and give the page, `/plugins/<id>`. Never work around it.
+- `plugin_enable` answers `forbidden_actor` with `This plugin runs code or shell commands, or changes a process. A human approves it on the Plugins page.`: tell the user exactly that and give the page, `/plugins/<id>`. Never work around it: never retry it another way (the `fctry` CLI from your shell, curl, another tool): fctry counts those calls as an agent's too.
 - Any other error: show `<code>: <message>` and every reason line.

@@ -221,6 +221,11 @@ directory, with the event JSON on stdin and `FCTRY_URL` (`http://127.0.0.1:<port
 most 30 s. A non-zero exit, a start failure or a timeout is recorded as a plugin error. Hooks of
 a plugin whose files changed since approval do not run.
 
+A hook acts as an agent. It runs without a terminal, so a `fctry` command in `run` calls the
+daemon as `agent`, and so does a request to `FCTRY_URL` without the `x-fctry-actor` header. Neither
+can run a human-only command or pass an `actor.human` guard; those stay a person's step in the web
+UI or in their own terminal.
+
 ## 6. Processes and patches
 
 ### 6.1 Process file `processes/<id>.json`
