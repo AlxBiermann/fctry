@@ -51,6 +51,9 @@ function ProjectsRoute() {
               onSettingsChange={(id, settings) =>
                 action.runAsync(() => rpc("project.update", { id, settings }))
               }
+              onHarnessChange={(id, harness) =>
+                action.runAsync(() => rpc("project.update", { id, harness }))
+              }
             />
           )}
         </Loaded>

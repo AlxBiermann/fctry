@@ -5,6 +5,7 @@ import type { SettingsView, SkillEntry } from "@fctry/core";
 import { skillsRoot } from "../../engine.ts";
 import type { Handler } from "../../types.ts";
 import { herdrAppVersion, herdrVersion } from "../herdr/connector.ts";
+import { checkAgentsPatch } from "./agents.ts";
 import { readConfig, writeConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 
@@ -99,5 +100,8 @@ export const skillHandlers: [string, Handler][] = [
       herdrApp,
     };
   }),
-  handle("settings.set", (patch, { engine }) => writeConfig(engine.home, patch)),
+  handle("settings.set", (patch, { engine }) => {
+    if (patch.agents !== undefined) checkAgentsPatch(engine, "", patch.agents);
+    return writeConfig(engine.home, patch);
+  }),
 ];

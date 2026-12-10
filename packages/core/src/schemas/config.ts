@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { DEFAULT_PORT, herdrClientSchema } from "../enums.ts";
+import { DEFAULT_HARNESS, DEFAULT_PORT, herdrClientSchema } from "../enums.ts";
+import { agentsPatchSchema, agentsSchema } from "./agents.ts";
+import { harnessSchema } from "./common.ts";
 import { launcherSchema } from "./plugin.ts";
 import { projectSettingsPatchSchema, projectSettingsSchema } from "./project.ts";
 import type { Launcher } from "./plugin.ts";
@@ -13,6 +15,20 @@ export const DEFAULT_LAUNCHERS: readonly Launcher[] = [
 
 export const portSchema = z.int().min(1).max(65_535);
 
+/**
+ * `config.projectDefaults`: what `project.add` gives a new project, its harness and settings.
+ * Agent values for all projects live in `config.agents` and apply to every project at once.
+ */
+export const projectDefaultsSchema = projectSettingsSchema.omit({ agents: true }).extend({
+  harness: harnessSchema.default(DEFAULT_HARNESS),
+});
+export type ProjectDefaults = z.infer<typeof projectDefaultsSchema>;
+
+export const projectDefaultsPatchSchema = projectSettingsPatchSchema
+  .omit({ agents: true })
+  .extend({ harness: harnessSchema.optional() });
+export type ProjectDefaultsPatch = z.infer<typeof projectDefaultsPatchSchema>;
+
 /** `~/.fctry/config.json`; missing keys take their defaults. */
 export const configSchema = z.strictObject({
   port: portSchema.default(DEFAULT_PORT),
@@ -23,8 +39,10 @@ export const configSchema = z.strictObject({
     })
     .prefault({}),
   launchers: z.array(launcherSchema).default(() => [...DEFAULT_LAUNCHERS]),
-  /** The settings `project.add` gives a new project. */
-  projectDefaults: projectSettingsSchema.prefault({}),
+  /** What `project.add` gives a new project. */
+  projectDefaults: projectDefaultsSchema.prefault({}),
+  /** Agent values for all projects; a project's `settings.agents` wins over them. */
+  agents: agentsSchema.default({}),
 });
 export type Config = z.infer<typeof configSchema>;
 
@@ -58,7 +76,9 @@ export const settingsPatchSchema = z.strictObject({
     .strictObject({ enabled: z.boolean().optional(), client: herdrClientSchema.optional() })
     .optional(),
   launchers: z.array(launcherSchema).optional(),
-  projectDefaults: projectSettingsPatchSchema.optional(),
+  projectDefaults: projectDefaultsPatchSchema.optional(),
+  /** Per process: its new agent values, or null to remove them. */
+  agents: agentsPatchSchema.optional(),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 

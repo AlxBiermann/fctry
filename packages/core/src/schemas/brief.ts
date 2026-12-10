@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sessionRoleSchema, severitySchema, taskStatusSchema } from "../enums.ts";
+import { stageHintsSchema } from "./agents.ts";
 import { positiveIntSchema } from "./common.ts";
 import { handoverSchema } from "./session.ts";
 import { proofCriterionSchema } from "./spec.ts";
@@ -58,6 +59,11 @@ export const briefSchema = z.strictObject({
   sessionId: z.string(),
   /** The current stage's skill, `{uri: "skill://core/build/SKILL.md", name: "build"}`. */
   skill: z.strictObject({ uri: z.string(), name: z.string() }).nullable(),
+  /**
+   * The model and effort this stage asks for, keyed by harness program (`claude`, `codex`): an
+   * agent that can start a subagent on them works the stage there. Null when none is set.
+   */
+  run: stageHintsSchema.nullable(),
   handover: handoverSchema.nullable(),
   feedback: z.array(briefFeedbackSchema),
   /** Instructions of enabled plugins for the agent, in registration order. */

@@ -6,7 +6,7 @@ import {
   type Launcher,
   type SettingsView,
 } from "@fctry/core";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Field, Input, Kv, Select, TextButton } from "../../components/index.ts";
 import {
   ActionError,
@@ -58,6 +58,8 @@ export interface SettingsPageProps {
   /** Runs `settings.set` with `launchers`. A rejection shows its message. */
   onLaunchersChange: (launchers: Launcher[]) => void | Promise<void>;
   copy?: CopyText;
+  /** Links to the other pages of Settings. */
+  nav?: ReactNode;
 }
 
 /** Settings: port, herdr, launchers, skill install commands and MCP config snippets. */
@@ -67,13 +69,14 @@ export function SettingsPage({
   onHerdrClientChange,
   onLaunchersChange,
   copy,
+  nav,
 }: SettingsPageProps) {
   const { config } = settings;
   const clients = { herdr: settings.herdr, "herdr-app": settings.herdrApp };
   const client = clients[config.herdr.client];
   const copyProp = copy === undefined ? {} : { copy };
   return (
-    <AdminPage title="Settings" summary={`fctry ${settings.version}`}>
+    <AdminPage title="Settings" summary={`fctry ${settings.version}`} nav={nav}>
       <AdminSection
         title="Daemon"
         note={
@@ -451,7 +454,10 @@ function LaunchersEditor({
                       />
                     )}
                   </Field>
-                  <Field label="Harness" hint="Empty uses the project's.">
+                  <Field
+                    label="Harness"
+                    hint="A command such as codex --model o3. Empty uses the project's."
+                  >
                     {(control) => (
                       <Input
                         {...control}

@@ -1,4 +1,11 @@
-import { CORE_PLUGIN_ID, FctryError, herdrAgentName, stageOf } from "@fctry/core";
+import {
+  CORE_PLUGIN_ID,
+  FctryError,
+  harnessArgv,
+  herdrAgentName,
+  resolveAgents,
+  stageOf,
+} from "@fctry/core";
 import type { Config, Launcher, Project, Task, TaskAgent } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
@@ -155,7 +162,11 @@ export async function launch(
   const process = engine.processes.effective(project.id, task.process_id);
   const role = stageOf(process, task.stage)?.role ?? "worker";
   const name = herdrAgentName(task.id, role);
-  const harness = launcher.harness ?? project.harness;
+  // The launcher's harness, else the one of the role in this process, else the project's.
+  const roleHarness = resolveAgents(config.agents, project.settings.agents, task.process_id)
+    .harness[role];
+  const command = harnessArgv(launcher.harness ?? roleHarness ?? project.harness);
+  const harness = command[0];
 
   const client = clientFor(config);
   const live = await client.agent(name);
@@ -167,7 +178,7 @@ export async function launch(
   if (live === null) {
     agent = await client.start({
       name,
-      harness,
+      command,
       cwd: task.worktree_path ?? project.repoPath,
       taskId: task.id,
       label: `${task.id} ${task.title}`,

@@ -163,8 +163,9 @@ describe("pluginManifestSchema", () => {
 });
 
 describe("configSchema", () => {
-  it("gives a config without projectDefaults the default project settings", () => {
+  it("gives a config without projectDefaults the default harness and project settings", () => {
     expect(configSchema.parse({ port: 4780 }).projectDefaults).toEqual({
+      harness: "claude",
       worktrees: true,
       autoLaunch: { reviewer: true, worker: false },
     });

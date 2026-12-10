@@ -1,6 +1,7 @@
 import { isEventType } from "@fctry/core";
 import { afterGate } from "../../flow.ts";
 import type { EngineModule } from "../../types.ts";
+import { agentHandlers } from "./agents.ts";
 import { diffHandlers } from "./diff.ts";
 import { handle } from "./handle.ts";
 import { projectHandlers } from "./projects.ts";
@@ -30,6 +31,7 @@ export const tasksModule: EngineModule = {
     ...reviewHandlers,
     ...diffHandlers,
     ...skillHandlers,
+    ...agentHandlers,
     ...viewHandlers,
   ]),
   start(engine) {

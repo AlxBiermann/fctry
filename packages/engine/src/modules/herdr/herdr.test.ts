@@ -152,6 +152,58 @@ describe("herdr.launch", () => {
     expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: null, to: "idle" }]);
   });
 
+  it("starts the project's harness with its arguments and records its program", async () => {
+    const task = await buildTask();
+    await f.call("project.update", { id: "demo", harness: `claude --model "opus 4"` });
+    respond({
+      "agent get": NOT_FOUND,
+      "workspace create": CREATED,
+      "agent start": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+    });
+    await f.call("herdr.launch", { id: task.id });
+    expect(calls()[2]).toEqual([
+      "agent",
+      "start",
+      "fctry-b1-w",
+      "--kind",
+      "claude",
+      "--pane",
+      "p1",
+      "--",
+      "--model",
+      "opus 4",
+    ]);
+    expect(f.engine.store.tasks.get(task.id)?.agent?.harness).toBe("claude");
+  });
+
+  it("starts the harness of the stage's role in the process when the launcher names none", async () => {
+    const task = await buildTask();
+    await f.call("settings.set", {
+      agents: { "core/build": { harness: { worker: "codex -m gpt-5.5" } } },
+    });
+    await f.call("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { harness: { worker: "claude --model sonnet" } } } },
+    });
+    respond({
+      "agent get": NOT_FOUND,
+      "workspace create": CREATED,
+      "agent start": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+    });
+    await f.call("herdr.launch", { id: task.id });
+    expect(calls()[2]?.slice(3)).toEqual([
+      "--kind",
+      "claude",
+      "--pane",
+      "p1",
+      "--",
+      "--model",
+      "sonnet",
+    ]);
+  });
+
   it("only prompts an agent that is already live", async () => {
     const task = await buildTask();
     respond({

@@ -14,6 +14,49 @@
   gap: 1rem 2rem;
 }
 
+.top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+/* The pages of a view: links on one rule, the current one underlined like a selected tab. The
+   list reaches 5px past the bar so a focus ring is not clipped by the scroll container. */
+.subnav {
+  border-bottom: 1px solid var(--line);
+}
+
+/* Two classes: the reset for `ul[role="list"]` must not take the padding away. */
+.subnav .subnavList {
+  display: flex;
+  gap: 1.5rem;
+  margin: -5px;
+  padding: 5px;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.subnavLink {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  border-bottom: 3px solid transparent;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.subnavLink:hover {
+  color: var(--text);
+}
+
+.subnavLink[aria-current="page"] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+  font-weight: 700;
+}
+
 .heading {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

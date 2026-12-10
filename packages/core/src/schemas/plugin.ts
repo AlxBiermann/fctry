@@ -2,7 +2,13 @@ import { z } from "zod";
 import { actionViaSchema, pluginScopeSchema, pluginStateSchema, prStateSchema } from "../enums.ts";
 import { EVENT_TYPES } from "../events.ts";
 import { PLUGIN_COMMAND_PATTERN, pluginIdSchema, pluginRefSchema, slugSchema } from "../ids.ts";
-import { commandTextSchema, nonBlankSchema, sha256Schema, timestampSchema } from "./common.ts";
+import {
+  commandTextSchema,
+  harnessSchema,
+  nonBlankSchema,
+  sha256Schema,
+  timestampSchema,
+} from "./common.ts";
 import { gateCheckConfigSchema } from "./gate.ts";
 import { processPatchSchema } from "./process.ts";
 
@@ -48,7 +54,7 @@ export type PluginAction = z.infer<typeof pluginActionSchema>;
 export const launcherSchema = z.strictObject({
   id: slugSchema,
   title: nonBlankSchema,
-  harness: nonBlankSchema.optional(),
+  harness: harnessSchema.optional(),
   prompt: nonBlankSchema,
 });
 export type Launcher = z.infer<typeof launcherSchema>;

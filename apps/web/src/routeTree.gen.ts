@@ -17,7 +17,6 @@ import { Route as McpRouteImport } from './routes/mcp'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as RefineRouteImport } from './routes/refine'
 import { Route as ReviewRouteImport } from './routes/review'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as StatsRouteImport } from './routes/stats'
 import { Route as AreaTaskIdRouteImport } from './routes/$area.$taskId'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
@@ -28,6 +27,8 @@ import { Route as DevDetailRouteImport } from './routes/dev/detail'
 import { Route as DevPrimitivesRouteImport } from './routes/dev/primitives'
 import { Route as PluginsIndexRouteImport } from './routes/plugins.index'
 import { Route as PluginsIdRouteImport } from './routes/plugins.$id'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
 import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
@@ -72,11 +73,6 @@ const RefineRoute = RefineRouteImport.update({
 const ReviewRoute = ReviewRouteImport.update({
   id: '/review',
   path: '/review',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatsRoute = StatsRouteImport.update({
@@ -129,6 +125,16 @@ const PluginsIdRoute = PluginsIdRouteImport.update({
   path: '/plugins/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
+  id: '/settings/agents',
+  path: '/settings/agents',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiArtifactsSplatRoute = ApiArtifactsSplatRouteImport.update({
   id: '/api/artifacts/$',
   path: '/api/artifacts/$',
@@ -164,7 +170,6 @@ export interface FileRoutesByFullPath {
   '/projects': typeof ProjectsRoute
   '/refine': typeof RefineRoute
   '/review': typeof ReviewRoute
-  '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
   '/api/events': typeof ApiEventsRoute
@@ -174,7 +179,9 @@ export interface FileRoutesByFullPath {
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/plugins/': typeof PluginsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
@@ -190,7 +197,6 @@ export interface FileRoutesByTo {
   '/projects': typeof ProjectsRoute
   '/refine': typeof RefineRoute
   '/review': typeof ReviewRoute
-  '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
   '/api/events': typeof ApiEventsRoute
@@ -200,7 +206,9 @@ export interface FileRoutesByTo {
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/plugins': typeof PluginsIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
@@ -217,7 +225,6 @@ export interface FileRoutesById {
   '/projects': typeof ProjectsRoute
   '/refine': typeof RefineRoute
   '/review': typeof ReviewRoute
-  '/settings': typeof SettingsRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
   '/api/events': typeof ApiEventsRoute
@@ -227,7 +234,9 @@ export interface FileRoutesById {
   '/dev/detail': typeof DevDetailRoute
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/plugins/': typeof PluginsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
@@ -245,7 +254,6 @@ export interface FileRouteTypes {
     | '/projects'
     | '/refine'
     | '/review'
-    | '/settings'
     | '/stats'
     | '/$area/$taskId'
     | '/api/events'
@@ -255,7 +263,9 @@ export interface FileRouteTypes {
     | '/dev/detail'
     | '/dev/primitives'
     | '/plugins/$id'
+    | '/settings/agents'
     | '/plugins/'
+    | '/settings/'
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
@@ -271,7 +281,6 @@ export interface FileRouteTypes {
     | '/projects'
     | '/refine'
     | '/review'
-    | '/settings'
     | '/stats'
     | '/$area/$taskId'
     | '/api/events'
@@ -281,7 +290,9 @@ export interface FileRouteTypes {
     | '/dev/detail'
     | '/dev/primitives'
     | '/plugins/$id'
+    | '/settings/agents'
     | '/plugins'
+    | '/settings'
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
@@ -297,7 +308,6 @@ export interface FileRouteTypes {
     | '/projects'
     | '/refine'
     | '/review'
-    | '/settings'
     | '/stats'
     | '/$area/$taskId'
     | '/api/events'
@@ -307,7 +317,9 @@ export interface FileRouteTypes {
     | '/dev/detail'
     | '/dev/primitives'
     | '/plugins/$id'
+    | '/settings/agents'
     | '/plugins/'
+    | '/settings/'
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
@@ -324,7 +336,6 @@ export interface RootRouteChildren {
   ProjectsRoute: typeof ProjectsRoute
   RefineRoute: typeof RefineRoute
   ReviewRoute: typeof ReviewRoute
-  SettingsRoute: typeof SettingsRoute
   StatsRoute: typeof StatsRoute
   AreaTaskIdRoute: typeof AreaTaskIdRoute
   ApiEventsRoute: typeof ApiEventsRoute
@@ -334,7 +345,9 @@ export interface RootRouteChildren {
   DevDetailRoute: typeof DevDetailRoute
   DevPrimitivesRoute: typeof DevPrimitivesRoute
   PluginsIdRoute: typeof PluginsIdRoute
+  SettingsAgentsRoute: typeof SettingsAgentsRoute
   PluginsIndexRoute: typeof PluginsIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
   ApiArtifactsSplatRoute: typeof ApiArtifactsSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiTranscriptsSplatRoute: typeof ApiTranscriptsSplatRoute
@@ -398,13 +411,6 @@ declare module '@tanstack/react-router' {
       path: '/review'
       fullPath: '/review'
       preLoaderRoute: typeof ReviewRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stats': {
@@ -477,6 +483,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PluginsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/agents': {
+      id: '/settings/agents'
+      path: '/settings/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof SettingsAgentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/artifacts/$': {
       id: '/api/artifacts/$'
       path: '/api/artifacts/$'
@@ -524,7 +544,6 @@ const rootRouteChildren: RootRouteChildren = {
   ProjectsRoute: ProjectsRoute,
   RefineRoute: RefineRoute,
   ReviewRoute: ReviewRoute,
-  SettingsRoute: SettingsRoute,
   StatsRoute: StatsRoute,
   AreaTaskIdRoute: AreaTaskIdRoute,
   ApiEventsRoute: ApiEventsRoute,
@@ -534,7 +553,9 @@ const rootRouteChildren: RootRouteChildren = {
   DevDetailRoute: DevDetailRoute,
   DevPrimitivesRoute: DevPrimitivesRoute,
   PluginsIdRoute: PluginsIdRoute,
+  SettingsAgentsRoute: SettingsAgentsRoute,
   PluginsIndexRoute: PluginsIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
   ApiArtifactsSplatRoute: ApiArtifactsSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiTranscriptsSplatRoute: ApiTranscriptsSplatRoute,

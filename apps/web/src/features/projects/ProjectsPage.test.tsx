@@ -7,7 +7,11 @@ import { EXAMPLE_GATE_FILE, gateFileLabel, NO_GATE_FILE, ProjectsPage } from "./
 
 afterEach(cleanup);
 
-const defaults = { worktrees: true, autoLaunch: { reviewer: true, worker: false } };
+const defaults = {
+  harness: "claude",
+  worktrees: true,
+  autoLaunch: { reviewer: true, worker: false },
+};
 
 function renderPage(props: Partial<ProjectsPageProps> = {}) {
   return render(
@@ -16,6 +20,7 @@ function renderPage(props: Partial<ProjectsPageProps> = {}) {
       gateConfigs={gateConfigsFixture}
       onAdd={() => undefined}
       onSettingsChange={() => undefined}
+      onHarnessChange={() => undefined}
       defaults={defaults}
       onDefaultsChange={() => undefined}
       {...props}
@@ -85,6 +90,30 @@ describe("ProjectsPage", () => {
       ),
     );
     expect(onSettingsChange).toHaveBeenCalledWith("aletha", { autoLaunch: { worker: true } });
+  });
+
+  it("saves a project's harness as typed, and the default harness of new projects", async () => {
+    const onHarnessChange = vi.fn(() => Promise.reject(new Error("invalid_input: harness: bad")));
+    const onDefaultsChange = vi.fn();
+    renderPage({ projects: projectsFixture.slice(0, 1), onHarnessChange, onDefaultsChange });
+    openRow("aletha");
+    const [project, fallback] = screen.getAllByLabelText<HTMLInputElement>("Harness");
+    const [saveProject, saveDefault] = screen.getAllByRole<HTMLButtonElement>("button", {
+      name: "Save harness",
+    });
+    if (!project || !fallback || !saveProject || !saveDefault) throw new Error("fields missing");
+    expect(saveProject.disabled).toBe(true);
+    fireEvent.change(project, { target: { value: " codex --model o3 " } });
+    fireEvent.click(saveProject);
+    expect(onHarnessChange).toHaveBeenCalledWith("aletha", "codex --model o3");
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("invalid_input: harness: bad");
+    });
+
+    expect(fallback.value).toBe("claude");
+    fireEvent.change(fallback, { target: { value: "omp" } });
+    fireEvent.click(saveDefault);
+    expect(onDefaultsChange).toHaveBeenCalledWith({ harness: "omp" });
   });
 
   it("sends a patch for the one default that changed and shows a refusal", async () => {

@@ -35,7 +35,7 @@ function addProject(id = "aletha", repoPath = `/repos/${id}`) {
     repoPath,
     defaultBranch: "main",
     harness: "claude",
-    settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+    settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
   });
 }
 
@@ -339,12 +339,13 @@ describe("projects", () => {
     expect(store.projects.getByPath("/repos/none")).toBeNull();
     const updated = store.projects.update("aletha", {
       name: "Aletha",
-      settings: { worktrees: false, autoLaunch: { reviewer: false, worker: true } },
+      settings: { worktrees: false, autoLaunch: { reviewer: false, worker: true }, agents: {} },
     });
     expect(updated.name).toBe("Aletha");
     expect(updated.settings).toEqual({
       worktrees: false,
       autoLaunch: { reviewer: false, worker: true },
+      agents: {},
     });
     expect(store.projects.get("aletha")).toEqual(updated);
   });

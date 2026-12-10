@@ -20,11 +20,13 @@ export interface AppLinkProps {
   href: string;
   className?: string | undefined;
   title?: string | undefined;
+  /** Marks the link as the page shown (`aria-current="page"`). */
+  current?: boolean;
   children: ReactNode;
 }
 
 /** An `<a href>` that uses the provided client-side navigation for plain left clicks. */
-export function AppLink({ href, className, title, children }: AppLinkProps) {
+export function AppLink({ href, className, title, current = false, children }: AppLinkProps) {
   const navigate = use(NavigateContext);
 
   function onClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -35,7 +37,13 @@ export function AppLink({ href, className, title, children }: AppLinkProps) {
   }
 
   return (
-    <a href={href} className={className} title={title} onClick={onClick}>
+    <a
+      href={href}
+      className={className}
+      title={title}
+      aria-current={current ? "page" : undefined}
+      onClick={onClick}
+    >
       {children}
     </a>
   );

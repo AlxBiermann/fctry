@@ -102,7 +102,7 @@ export const appClient: HerdrClient = {
       opts.taskId,
       opts.cwd,
       ["--name", opts.name],
-      [opts.harness, opts.prompt],
+      [...opts.command, opts.prompt],
     );
     return { workspace: space, pane: terminal, state: "unknown" };
   },

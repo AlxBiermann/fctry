@@ -138,6 +138,21 @@ describe("herdr.launch with herdr-app", () => {
     });
   });
 
+  it("runs any program of the harness with its arguments before the prompt", async () => {
+    const task = await buildTask();
+    await f.call("project.update", { id: "demo", harness: "my-agent --fast 'two words'" });
+    respond({ "hc get": NOT_FOUND, "hc run": { json: { address: "t7", state: "live" } } });
+    await f.call("herdr.launch", { id: task.id });
+    expect(calls()[1]?.slice(-5)).toEqual([
+      "--",
+      "my-agent",
+      "--fast",
+      "two words",
+      "/fctry:start B-1",
+    ]);
+    expect(f.engine.store.tasks.get(task.id)?.agent?.harness).toBe("my-agent");
+  });
+
   it("sends only the prompt to a live agent, and starts a new one when its terminal finished", async () => {
     const task = await buildTask();
     respond({ "hc get": terminal("live", "idle"), "hc send": { json: { started: null } } });

@@ -1,10 +1,10 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename, resolve } from "node:path";
 import {
-  DEFAULT_HARNESS,
   FctryError,
   OPEN_TASK_STATUSES,
   TASK_STATUSES,
+  applyAgentsPatch,
   projectSettingsSchema,
   slugify,
 } from "@fctry/core";
@@ -12,6 +12,7 @@ import type { Project, ProjectSummary, StatusCounts } from "@fctry/core";
 import { getProject } from "../../flow.ts";
 import { defaultBranch, topLevel } from "../../git.ts";
 import type { Engine, Handler } from "../../types.ts";
+import { checkAgentsPatch } from "./agents.ts";
 import { readConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 
@@ -46,7 +47,7 @@ export const projectHandlers: [string, Handler][] = [
       throw new FctryError("invalid_input", "id: the directory name gives no id. Pass an id.");
     }
     const branch = input.defaultBranch ?? (await defaultBranch(repoPath));
-    const { projectDefaults } = await readConfig(engine.home);
+    const { harness, ...settings } = (await readConfig(engine.home)).projectDefaults;
     return engine.store.transaction(() => {
       const byPath = engine.store.projects.getByPath(repoPath);
       if (byPath !== null) {
@@ -60,8 +61,8 @@ export const projectHandlers: [string, Handler][] = [
         name: input.name ?? basename(repoPath),
         repoPath,
         defaultBranch: branch,
-        harness: input.harness ?? DEFAULT_HARNESS,
-        settings: projectDefaults,
+        harness: input.harness ?? harness,
+        settings: { ...settings, agents: {} },
       });
       engine.emit({
         projectId: project.id,
@@ -75,6 +76,7 @@ export const projectHandlers: [string, Handler][] = [
   }),
   handle("project.update", ({ id, settings, ...fields }, { engine }) => {
     const project = getProject(engine, id);
+    if (settings?.agents !== undefined) checkAgentsPatch(engine, id, settings.agents);
     return engine.store.projects.update(id, {
       ...(fields.name === undefined ? {} : { name: fields.name }),
       ...(fields.defaultBranch === undefined ? {} : { defaultBranch: fields.defaultBranch }),
@@ -85,6 +87,10 @@ export const projectHandlers: [string, Handler][] = [
             settings: projectSettingsSchema.parse({
               worktrees: settings.worktrees ?? project.settings.worktrees,
               autoLaunch: { ...project.settings.autoLaunch, ...settings.autoLaunch },
+              agents:
+                settings.agents === undefined
+                  ? project.settings.agents
+                  : applyAgentsPatch(project.settings.agents, settings.agents),
             }),
           }),
     });

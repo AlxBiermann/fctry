@@ -1,9 +1,12 @@
-import type {
-  GateConfigView,
-  ProjectSettings,
-  ProjectSettingsPatch,
-  ProjectSummary,
-  TaskStatus,
+import {
+  HERDR_AGENT_KINDS,
+  type GateConfigView,
+  type ProjectDefaults,
+  type ProjectDefaultsPatch,
+  type ProjectSettings,
+  type ProjectSettingsPatch,
+  type ProjectSummary,
+  type TaskStatus,
 } from "@fctry/core";
 import { useId, useState, type ReactNode, type SyntheticEvent } from "react";
 import {
@@ -61,10 +64,12 @@ export interface ProjectsPageProps {
   onAdd: (input: AddProjectInput) => void | Promise<void>;
   /** Runs `project.update` with a settings patch. A rejection shows its message. */
   onSettingsChange: (project: string, patch: ProjectSettingsPatch) => void | Promise<void>;
-  /** The settings a project gets when it is added: `config.projectDefaults`. */
-  defaults: ProjectSettings;
+  /** Runs `project.update` with a harness. A rejection shows its message. */
+  onHarnessChange: (project: string, harness: string) => void | Promise<void>;
+  /** The harness and settings a project gets when it is added: `config.projectDefaults`. */
+  defaults: ProjectDefaults;
   /** Runs `settings.set` with a `projectDefaults` patch. A rejection shows its message. */
-  onDefaultsChange: (patch: ProjectSettingsPatch) => void | Promise<void>;
+  onDefaultsChange: (patch: ProjectDefaultsPatch) => void | Promise<void>;
   copy?: CopyText;
 }
 
@@ -77,6 +82,7 @@ export function ProjectsPage({
   gateConfigs,
   onAdd,
   onSettingsChange,
+  onHarnessChange,
   defaults,
   onDefaultsChange,
   copy,
@@ -125,6 +131,7 @@ export function ProjectsPage({
             projects={projects}
             gateConfigs={gateConfigs}
             onSettingsChange={onSettingsChange}
+            onHarnessChange={onHarnessChange}
             copy={copy}
           />
         )}
@@ -134,11 +141,18 @@ export function ProjectsPage({
         title="Default project settings"
         note="New projects start with these settings; projects already added keep their own."
       >
-        <SettingsFields
-          label="Default project settings"
-          settings={defaults}
-          onChange={onDefaultsChange}
-        />
+        <div className={styles.fields}>
+          <HarnessField
+            key={defaults.harness}
+            harness={defaults.harness}
+            onSave={(harness) => onDefaultsChange({ harness })}
+          />
+          <SettingsFields
+            label="Default project settings"
+            settings={defaults}
+            onChange={onDefaultsChange}
+          />
+        </div>
       </AdminSection>
     </AdminPage>
   );
@@ -264,11 +278,13 @@ function ProjectList({
   projects,
   gateConfigs,
   onSettingsChange,
+  onHarnessChange,
   copy,
 }: {
   projects: readonly ProjectSummary[];
   gateConfigs: ProjectsPageProps["gateConfigs"];
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
+  onHarnessChange: ProjectsPageProps["onHarnessChange"];
   copy: CopyText | undefined;
 }) {
   return (
@@ -286,6 +302,7 @@ function ProjectList({
             project={project}
             gate={gateConfigs[project.id]}
             onSettingsChange={onSettingsChange}
+            onHarnessChange={onHarnessChange}
             copy={copy}
           />
         ))}
@@ -299,11 +316,13 @@ function ProjectRow({
   project,
   gate,
   onSettingsChange,
+  onHarnessChange,
   copy,
 }: {
   project: ProjectSummary;
   gate: GateConfigView | undefined;
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
+  onHarnessChange: ProjectsPageProps["onHarnessChange"];
   copy: CopyText | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -322,7 +341,9 @@ function ProjectRow({
         <Cell label="Default branch" machine>
           {project.defaultBranch}
         </Cell>
-        <Cell label="Harness">{project.harness}</Cell>
+        <Cell label="Harness" machine>
+          {project.harness}
+        </Cell>
         <Cell label="Tasks">
           <TaskCounts project={project} />
         </Cell>
@@ -344,12 +365,21 @@ function ProjectRow({
           <div className={styles.project}>
             <div className={styles.settings}>
               <h4 className={styles.subhead}>Settings</h4>
-              <p className="t-meta">The two launch settings take effect while herdr is enabled.</p>
-              <SettingsFields
-                label={`Settings of ${project.name}`}
-                settings={project.settings}
-                onChange={(patch) => onSettingsChange(project.id, patch)}
-              />
+              <p className="t-meta">
+                The harness and the two launch settings take effect while herdr is enabled.
+              </p>
+              <div className={styles.fields}>
+                <HarnessField
+                  key={project.harness}
+                  harness={project.harness}
+                  onSave={(harness) => onHarnessChange(project.id, harness)}
+                />
+                <SettingsFields
+                  label={`Settings of ${project.name}`}
+                  settings={project.settings}
+                  onChange={(patch) => onSettingsChange(project.id, patch)}
+                />
+              </div>
             </div>
             <div className={styles.gate}>
               <h4 className={styles.subhead}>Gate checks</h4>
@@ -380,6 +410,69 @@ function Cell({
   );
 }
 
+/**
+ * The command that starts an agent through herdr: a known agent from the list, or any program
+ * with its arguments. Saved with its button; key it by the saved harness to reset the draft.
+ */
+function HarnessField({
+  harness,
+  onSave,
+}: {
+  harness: string;
+  onSave: (harness: string) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState(harness);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const listId = useId();
+  const next = draft.trim();
+
+  function save(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setFailure(null);
+    Promise.resolve(onSave(next))
+      .catch((reason: unknown) => {
+        setFailure(errorMessage(reason));
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  }
+
+  return (
+    <form className={styles.harness} noValidate onSubmit={save}>
+      <Field
+        label="Harness"
+        hint="The agent fctry starts, with its arguments: codex --model o3. The herdr client starts only the agents it knows; herdr-app runs any program."
+      >
+        {(control) => (
+          <Input
+            {...control}
+            machine
+            list={listId}
+            spellCheck={false}
+            autoComplete="off"
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+            }}
+          />
+        )}
+      </Field>
+      <datalist id={listId}>
+        {HERDR_AGENT_KINDS.map((kind) => (
+          <option key={kind} value={kind} />
+        ))}
+      </datalist>
+      <TextButton type="submit" disabled={busy || next === "" || next === harness}>
+        Save harness
+      </TextButton>
+      <ActionError message={failure} />
+    </form>
+  );
+}
+
 /** The three settings of a project, or of new projects; each change is saved at once. */
 function SettingsFields({
   label,
@@ -388,7 +481,7 @@ function SettingsFields({
 }: {
   /** Names the group for assistive technology. */
   label: string;
-  settings: ProjectSettings;
+  settings: Pick<ProjectSettings, "worktrees" | "autoLaunch">;
   onChange: (patch: ProjectSettingsPatch) => void | Promise<void>;
 }) {
   const [failure, setFailure] = useState<string | null>(null);

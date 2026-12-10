@@ -65,8 +65,18 @@ export const tuiClient: HerdrClient = {
     );
     const pane = created.root_pane.pane_id;
     // `agent start` waits up to 30 s for the agent to be ready for input.
+    const [kind, ...args] = opts.command;
     const started = agentInfoSchema.safeParse(
-      await herdr(["agent", "start", opts.name, "--kind", opts.harness, "--pane", pane]),
+      await herdr([
+        "agent",
+        "start",
+        opts.name,
+        "--kind",
+        kind,
+        "--pane",
+        pane,
+        ...(args.length === 0 ? [] : ["--", ...args]),
+      ]),
     );
     await herdr(["agent", "prompt", opts.name, opts.prompt]);
     return {

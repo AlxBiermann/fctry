@@ -231,6 +231,7 @@
 <span class="out">role       worker</span>
 <span class="out">sessionId  c3374bec-d53c-4dcd-b7e5-141902e6635e</span>
 <span class="out">skill      {"uri":"skill://core/build/SKILL.md","name":"build"}</span>
+<span class="out">run</span>
 <span class="out">handover</span>
 <span class="out">feedback   []</span>
 <span class="out">gate</span>
@@ -270,6 +271,14 @@
                   <td data-label="What it holds">
                     The skill of the current stage, for example
                     <code>skill://core/build/SKILL.md</code>; empty in a stage without one.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>run</code></td>
+                  <td data-label="What it holds">
+                    The model and effort this stage asks for, per harness program, as set under
+                    Settings, Agents; empty when none is set. An agent that can start a subagent on
+                    that model works the stage there; any other works it on its own model.
                   </td>
                 </tr>
                 <tr>

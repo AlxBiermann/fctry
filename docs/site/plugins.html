@@ -646,7 +646,8 @@ export default function register(fctry) {
           <p>
             A launcher is a prompt that starts an agent on a task: <code>id</code>,
             <code>title</code>, <code>prompt</code> with the same placeholders, and optionally
-            <code>harness</code>, which defaults to the project's. The launchers of
+            <code>harness</code>, the command line of the agent such as
+            <code>codex --model o3</code>, which defaults to the project's. The launchers of
             <code>config.json</code> come first, then those of the core plugin, then those of the
             enabled plugins of the project. Launch agent on a task offers them: with herdr it starts
             an agent, without herdr it shows the prompt and the working directory to copy. See

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { splitCommandLine } from "../command-line.ts";
 
 /** An ISO 8601 UTC timestamp, as the store writes them (`2026-12-09T17:00:00.000Z`). */
 export const timestampSchema = z.iso.datetime({ error: "must be an ISO 8601 UTC timestamp" });
@@ -8,6 +9,15 @@ export const nonBlankSchema = z.string().regex(/\S/, "must not be blank");
 
 /** Non-blank text without a NUL byte, which no shell command can carry. */
 export const commandTextSchema = nonBlankSchema.regex(/^[^\0]*$/, "must not contain a NUL byte");
+
+/**
+ * The command line that starts an agent: the program, then its arguments, quoted as in a shell
+ * (`claude`, `codex --model o3`).
+ */
+export const harnessSchema = commandTextSchema.refine(
+  (line) => (splitCommandLine(line)?.[0] ?? "") !== "",
+  "must be a program and its arguments; close every quote",
+);
 
 /** A path glob: only `*`, `?` and `**` are supported. */
 export const globSchema = z

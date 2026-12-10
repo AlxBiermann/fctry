@@ -68,7 +68,7 @@ function context(overrides: Partial<GuardContext> = {}): GuardContext {
       repoPath: "/tmp/demo",
       defaultBranch: "main",
       harness: "claude",
-      settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+      settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
       createdAt: TS,
     },
     process: PROCESS,

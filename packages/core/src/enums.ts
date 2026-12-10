@@ -120,6 +120,37 @@ export const herdrClientSchema = z.enum(HERDR_CLIENTS, {
   error: `must be one of ${HERDR_CLIENTS.join(", ")}`,
 });
 
+/**
+ * The agents herdr's `agent start --kind` knows (herdr 0.9): the programs a harness may start
+ * with the `herdr` client. herdr-app runs any program.
+ */
+export const HERDR_AGENT_KINDS = [
+  "claude",
+  "codex",
+  "gemini",
+  "cursor",
+  "opencode",
+  "omp",
+  "pi",
+  "amp",
+  "copilot",
+  "droid",
+  "devin",
+  "agy",
+  "cline",
+  "mastracode",
+  "kimi",
+  "kiro",
+  "grok",
+  "hermes",
+  "kilo",
+  "qodercli",
+  "qwen",
+  "letta",
+  "maki",
+  "muse",
+] as const;
+
 export const DECISION_KINDS = ["decision", "term", "adr"] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 export const decisionKindSchema = z.enum(DECISION_KINDS, {

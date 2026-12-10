@@ -48,7 +48,7 @@ const PROJECT: Project = {
   repoPath: "/Users/dev/aletha",
   defaultBranch: "main",
   harness: "claude",
-  settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+  settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
   createdAt: ago(60 * 24 * 30),
 };
 

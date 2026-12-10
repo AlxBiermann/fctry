@@ -18,7 +18,7 @@ skill.list skill.read
 correction.add correction.list correction.classify correction.report correction.rule error.report error.list* error.resolve*
 dashboard.get* board.get* stats.get
 herdr.status* herdr.launch* herdr.focus*
-settings.get* settings.set*
+settings.get* settings.set* settings.agents*
 `;
 
 const entries = SPEC_TABLE.trim()

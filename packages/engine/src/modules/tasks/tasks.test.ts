@@ -9,7 +9,16 @@ import {
   dashboardSchema,
   taskDetailSchema,
 } from "@fctry/core";
-import type { Brief, Config, Project, Review, SettingsView, Task, TaskDetail } from "@fctry/core";
+import type {
+  AgentsView,
+  Brief,
+  Config,
+  Project,
+  Review,
+  SettingsView,
+  Task,
+  TaskDetail,
+} from "@fctry/core";
 import { settled } from "../../engine.ts";
 import { SPEC, fixture, gitIn } from "./test-helpers.ts";
 import type { Fixture } from "./test-helpers.ts";
@@ -89,6 +98,7 @@ describe("projects", () => {
     expect(project.settings).toEqual({
       worktrees: true,
       autoLaunch: { reviewer: true, worker: false },
+      agents: {},
     });
     await rejects(f.call("project.add", { path: f.repo, id: "other" }), "conflict");
     await rejects(f.call("project.add", { path: f.root }), "invalid_input");
@@ -96,30 +106,48 @@ describe("projects", () => {
 
   it("gives a new project the projectDefaults of config.json", async () => {
     await f.call<Config>("settings.set", {
-      projectDefaults: { worktrees: false, autoLaunch: { worker: true } },
+      projectDefaults: {
+        harness: "codex --model o3",
+        worktrees: false,
+        autoLaunch: { worker: true },
+      },
     });
     const project = await addProject();
+    expect(project.harness).toBe("codex --model o3");
     expect(project.settings).toEqual({
       worktrees: false,
       autoLaunch: { reviewer: true, worker: true },
+      agents: {},
     });
   });
 
   it("keeps the other project defaults on a partial settings.set", async () => {
+    await f.call<Config>("settings.set", { projectDefaults: { harness: "codex" } });
     await f.call<Config>("settings.set", { projectDefaults: { autoLaunch: { reviewer: false } } });
     const config = await f.call<Config>("settings.set", {
       projectDefaults: { autoLaunch: { worker: true } },
     });
     expect(config.projectDefaults).toEqual({
+      harness: "codex",
       worktrees: true,
       autoLaunch: { reviewer: false, worker: true },
     });
+  });
+
+  it("refuses a harness that is not a command line", async () => {
+    await rejects(
+      f.call("settings.set", { projectDefaults: { harness: 'claude --model "opus' } }),
+      "invalid_input",
+    );
+    await addProject();
+    await rejects(f.call("project.update", { id: "demo", harness: "''" }), "invalid_input");
   });
 
   it("reads a config.json without projectDefaults as the default project settings", async () => {
     writeFileSync(join(f.home, "config.json"), JSON.stringify({ port: 4790 }));
     const { config } = await f.call<SettingsView>("settings.get", {});
     expect(config.projectDefaults).toEqual({
+      harness: "claude",
       worktrees: true,
       autoLaunch: { reviewer: true, worker: false },
     });
@@ -226,6 +254,26 @@ describe("task.start", () => {
     expect(gitIn(path, "rev-parse", "--abbrev-ref", "HEAD")).toBe("fctry/b-1-retry-on-timeout");
     expect(task(id).spec_frozen_hash).not.toBeNull();
     expect(task(id).agent).toEqual({ label: "claude-1", harness: "claude" });
+    expect(brief.run).toBeNull();
+  });
+
+  it("gives the stage's model hints in the brief, the project's over those for all projects", async () => {
+    const id = await buildTask();
+    await f.call("settings.set", {
+      agents: {
+        "core/build": {
+          stages: { building: { claude: { model: "opus" }, codex: { effort: "high" } } },
+        },
+      },
+    });
+    await f.call("project.update", {
+      id: "demo",
+      settings: {
+        agents: { "core/build": { stages: { building: { claude: { model: "sonnet" } } } } },
+      },
+    });
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.run).toEqual({ claude: { model: "sonnet" }, codex: { effort: "high" } });
   });
 
   it("refuses to leave Ready without a valid spec and creates no worktree", async () => {
@@ -250,6 +298,80 @@ describe("task.start", () => {
     const second = await f.call<Brief>("task.start", { id }, "agent");
     expect(f.engine.store.sessions.get(first.sessionId)?.endReason).toBe("replaced");
     expect(f.engine.store.sessions.get(second.sessionId)?.endedAt).toBeNull();
+  });
+});
+
+describe("agents", () => {
+  it("lists the processes with their stages and the values of the scope", async () => {
+    await addProject();
+    await f.call("settings.set", {
+      agents: { "core/build": { harness: { reviewer: "claude --model opus" } } },
+    });
+    await f.call("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { harness: { worker: "codex" } } } },
+    });
+    const all = await f.call<AgentsView>("settings.agents", {});
+    expect(all.project).toBeNull();
+    expect(all.overrides).toBeNull();
+    expect(all.defaults).toEqual({
+      "core/build": { harness: { reviewer: "claude --model opus" } },
+    });
+    const build = all.processes.find((process) => process.ref === "core/build");
+    expect(build?.stages.find((stage) => stage.id === "reviewing")).toMatchObject({
+      driver: "agent",
+      role: "reviewer",
+      skill: "core/review",
+    });
+    expect(build?.stages.find((stage) => stage.id === "pr")?.role).toBe("worker");
+    expect(build?.stages.find((stage) => stage.id === "merged")?.driver).toBeNull();
+
+    const own = await f.call<AgentsView>("settings.agents", { project: "demo" });
+    expect(own.project).toEqual({ id: "demo", name: "demo", harness: "claude" });
+    expect(own.overrides).toEqual({ "core/build": { harness: { worker: "codex" } } });
+  });
+
+  it("replaces a process's values, removes empty ones and keeps the other settings", async () => {
+    await addProject();
+    await f.call("project.update", { id: "demo", settings: { worktrees: false } });
+    await f.call("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { harness: { worker: "codex" } } } },
+    });
+    let project = await f.call<Project>("project.update", {
+      id: "demo",
+      settings: { agents: { "core/refine": { harness: { worker: "claude" } } } },
+    });
+    expect(project.settings.worktrees).toBe(false);
+    expect(Object.keys(project.settings.agents)).toEqual(["core/build", "core/refine"]);
+    project = await f.call<Project>("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { harness: {}, stages: { building: {} } } } },
+    });
+    expect(Object.keys(project.settings.agents)).toEqual(["core/refine"]);
+    const config = await f.call<Config>("settings.set", { agents: { "core/refine": null } });
+    expect(config.agents).toEqual({});
+  });
+
+  it("refuses an unknown process and a model hint for a stage no agent works", async () => {
+    await rejects(
+      f.call("settings.set", { agents: { "core/nope": { harness: { worker: "claude" } } } }),
+      "invalid_input",
+      "agents: core/nope is not a process here",
+    );
+    await rejects(
+      f.call("settings.set", {
+        agents: { "core/build": { stages: { validating: { claude: { model: "opus" } } } } },
+      }),
+      "invalid_input",
+      "agents.core/build.stages: validating is not an agent stage of core/build",
+    );
+    await rejects(
+      f.call("settings.set", {
+        agents: { "core/build": { stages: { building: { claude: {} } } } },
+      }),
+      "invalid_input",
+    );
   });
 });
 

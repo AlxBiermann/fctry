@@ -5,6 +5,7 @@ import {
   nextSentence,
   parseRef,
   pluginActor,
+  resolveAgents,
   skillUri,
   stageOf,
 } from "@fctry/core";
@@ -21,6 +22,20 @@ import { recordError } from "../../engine.ts";
 import { parsedSpec } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
 import type { Engine } from "../../types.ts";
+import { readConfig } from "./config.ts";
+
+/**
+ * The model hints of the task's stage for an agent stage, or null. A broken `config.json` is
+ * reported by `settings.get`; the brief then has only the project's hints.
+ */
+async function stageRun(engine: Engine, loaded: Loaded): Promise<Brief["run"]> {
+  const { task, project } = loaded;
+  const defaults = (await readConfig(engine.home).catch(() => null))?.agents ?? {};
+  const hints = resolveAgents(defaults, project.settings.agents, task.process_id).stages[
+    task.stage
+  ];
+  return hints === undefined || Object.keys(hints).length === 0 ? null : hints;
+}
 
 /** Whether findings of this process are fixed by the worker: a review stage that can send back. */
 function findingsAreFixed(process: Process): boolean {
@@ -153,6 +168,7 @@ export async function buildBrief(
   const gate = engine.store.gateRuns.latest(task.id);
   const feedback = briefFeedback(engine, loaded);
   const notes = await briefNotes(engine, loaded, role);
+  const run = skill === null ? null : await stageRun(engine, loaded);
   return {
     task: {
       id: task.id,
@@ -177,6 +193,7 @@ export async function buildBrief(
     role,
     sessionId,
     skill: skill === null ? null : { uri: skillUri(skill.pluginId, skill.id), name: skill.id },
+    run,
     handover,
     feedback,
     notes,

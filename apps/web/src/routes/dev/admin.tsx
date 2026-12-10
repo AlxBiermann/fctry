@@ -1,5 +1,7 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import { applyAgentsPatch } from "@fctry/core";
 import type {
+  AgentsView,
   Launcher,
   ProjectSettings,
   ProjectSettingsPatch,
@@ -26,8 +28,15 @@ import {
 } from "../../features/plugins/fixtures.ts";
 import { ProjectsPage } from "../../features/projects/ProjectsPage.tsx";
 import { gateConfigsFixture, projectsFixture } from "../../features/projects/fixtures.ts";
+import { AgentsPage } from "../../features/settings/AgentsPage.tsx";
+import { SettingsNav } from "../../features/settings/SettingsNav.tsx";
 import { SettingsPage } from "../../features/settings/SettingsPage.tsx";
-import { noHerdrSettingsFixture, settingsFixture } from "../../features/settings/fixtures.ts";
+import {
+  agentsFixture,
+  agentsProjectFixture,
+  noHerdrSettingsFixture,
+  settingsFixture,
+} from "../../features/settings/fixtures.ts";
 import { StatsPage } from "../../features/stats/StatsPage.tsx";
 import { emptyStatsFixture, statsFixture } from "../../features/stats/fixtures.ts";
 import { stressOf, stressed, type Stress } from "./-stress.ts";
@@ -46,6 +55,8 @@ const PAGES = [
   { id: "projects-empty", title: "Projects, empty" },
   { id: "settings", title: "Settings" },
   { id: "settings-no-herdr", title: "Settings without herdr" },
+  { id: "agents", title: "Agents, all projects" },
+  { id: "agents-project", title: "Agents of a project" },
 ] as const;
 type PageId = (typeof PAGES)[number]["id"];
 
@@ -152,6 +163,10 @@ function AdminView({ page, stress }: { page: PageId; stress: Stress | undefined 
       return <SettingsDemo initial={stressed(settingsFixture, stress)} />;
     case "settings-no-herdr":
       return <SettingsDemo initial={stressed(noHerdrSettingsFixture, stress)} />;
+    case "agents":
+      return <AgentsDemo initial={stressed(agentsFixture, stress)} />;
+    case "agents-project":
+      return <AgentsDemo initial={stressed(agentsProjectFixture, stress)} />;
   }
 }
 
@@ -216,13 +231,17 @@ function ProjectsDemo({
       defaults={defaults}
       onDefaultsChange={async (patch) => {
         await pause();
-        setDefaults((current) => mergeSettings(current, patch));
+        setDefaults((current) => ({
+          ...mergeSettings(current, patch),
+          harness: patch.harness ?? current.harness,
+        }));
       }}
       gateConfigs={stressed(gateConfigsFixture, stress)}
       onAdd={async ({ path, name }) => {
         await pause();
         if (!path.startsWith("/")) throw new Error("invalid_input: path: must be an absolute path");
         const id = path.split("/").at(-1)?.toLowerCase() ?? "repo";
+        const { harness, ...settings } = defaults;
         setProjects((rows) => [
           ...rows,
           {
@@ -230,8 +249,8 @@ function ProjectsDemo({
             name: name ?? id,
             repoPath: path,
             defaultBranch: "main",
-            harness: "claude",
-            settings: defaults,
+            harness,
+            settings: { ...settings, agents: {} },
             createdAt: new Date().toISOString(),
             taskCounts: { active: 0, paused: 0, needs_human: 0, done: 0, cancelled: 0 },
           },
@@ -245,19 +264,54 @@ function ProjectsDemo({
           ),
         );
       }}
+      onHarnessChange={async (id, harness) => {
+        await pause();
+        setProjects((rows) => rows.map((row) => (row.id === id ? { ...row, harness } : row)));
+      }}
     />
   );
 }
 
 /** Settings with a patch applied: values the patch leaves out keep their value. */
-function mergeSettings(settings: ProjectSettings, patch: ProjectSettingsPatch): ProjectSettings {
+function mergeSettings<T extends Pick<ProjectSettings, "worktrees" | "autoLaunch">>(
+  settings: T,
+  patch: ProjectSettingsPatch,
+): T {
   return {
+    ...settings,
     worktrees: patch.worktrees ?? settings.worktrees,
     autoLaunch: {
       reviewer: patch.autoLaunch?.reviewer ?? settings.autoLaunch.reviewer,
       worker: patch.autoLaunch?.worker ?? settings.autoLaunch.worker,
     },
   };
+}
+
+function AgentsDemo({ initial }: { initial: AgentsView }) {
+  const [view, setView] = useState(initial);
+  return (
+    <AgentsPage
+      view={view}
+      nav={<SettingsNav current="agents" />}
+      onSave={async (process, entry) => {
+        await pause();
+        if (entry?.harness?.worker === "fail") {
+          throw new Error("invalid_input: harness: must be a program and its arguments");
+        }
+        setView((current) =>
+          current.project === null
+            ? { ...current, defaults: applyAgentsPatch(current.defaults, { [process]: entry }) }
+            : {
+                ...current,
+                overrides: applyAgentsPatch(current.overrides ?? {}, { [process]: entry }),
+              },
+        );
+      }}
+      onShowAll={() => {
+        setView(agentsFixture);
+      }}
+    />
+  );
 }
 
 function SettingsDemo({ initial }: { initial: SettingsView }) {

@@ -1,4 +1,4 @@
-import { DEFAULT_LAUNCHERS, type SettingsView } from "@fctry/core";
+import { DEFAULT_LAUNCHERS, type AgentsView, type SettingsView } from "@fctry/core";
 
 /** herdr installed and enabled, the default launchers plus one of the owner's. */
 export const settingsFixture: SettingsView = {
@@ -14,7 +14,12 @@ export const settingsFixture: SettingsView = {
         prompt: "/fctry:start {task.id}",
       },
     ],
-    projectDefaults: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+    projectDefaults: {
+      harness: "claude",
+      worktrees: true,
+      autoLaunch: { reviewer: true, worker: false },
+    },
+    agents: {},
   },
   home: "/Users/you/.fctry",
   version: "0.1.0",
@@ -31,8 +36,80 @@ export const noHerdrSettingsFixture: SettingsView = {
     port: 4791,
     herdr: { enabled: false, client: "herdr" },
     launchers: [...DEFAULT_LAUNCHERS],
-    projectDefaults: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+    projectDefaults: {
+      harness: "claude",
+      worktrees: true,
+      autoLaunch: { reviewer: true, worker: false },
+    },
+    agents: {},
   },
   herdr: { available: false, version: null },
   herdrApp: { available: false, version: null },
+};
+
+const PROCESSES: AgentsView["processes"] = [
+  {
+    ref: "core/build",
+    title: "Build",
+    kind: "build",
+    stages: [
+      { id: "ready", title: "Ready", driver: "human", role: null, skill: null },
+      { id: "building", title: "Building", driver: "agent", role: "worker", skill: "core/build" },
+      {
+        id: "validating",
+        title: "Validating",
+        driver: "system",
+        role: null,
+        skill: "core/validate",
+      },
+      {
+        id: "reviewing",
+        title: "Reviewing",
+        driver: "agent",
+        role: "reviewer",
+        skill: "core/review",
+      },
+      { id: "pr", title: "PR", driver: "agent", role: "worker", skill: "core/ship" },
+      { id: "merged", title: "Merged", driver: null, role: null, skill: null },
+    ],
+  },
+  {
+    ref: "core/refine",
+    title: "Refine",
+    kind: "refine",
+    stages: [
+      { id: "inbox", title: "Inbox", driver: "human", role: null, skill: null },
+      { id: "grilling", title: "Grilling", driver: "agent", role: "worker", skill: "core/refine" },
+      { id: "spec", title: "Spec", driver: "human", role: null, skill: null },
+      { id: "approved", title: "Approved", driver: null, role: null, skill: null },
+    ],
+  },
+];
+
+/** Agents for all projects: a strong reviewer, a cheap model for shipping. */
+export const agentsFixture: AgentsView = {
+  project: null,
+  processes: PROCESSES,
+  defaults: {
+    "core/build": {
+      harness: {
+        worker: "claude --model sonnet",
+        reviewer: "claude --model opus --effort high",
+      },
+      stages: { pr: { claude: { model: "haiku", effort: "low" }, codex: { effort: "low" } } },
+    },
+  },
+  overrides: null,
+};
+
+/** One project's agents: its own reviewer and a codex model for shipping. */
+export const agentsProjectFixture: AgentsView = {
+  ...agentsFixture,
+  project: { id: "aletha", name: "aletha", harness: "claude" },
+  overrides: {
+    "core/build": {
+      harness: { reviewer: "codex -m gpt-5.5" },
+      stages: { pr: { codex: { model: "gpt-5.5-mini" } } },
+    },
+  },
 };

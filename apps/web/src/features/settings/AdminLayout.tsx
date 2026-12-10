@@ -1,5 +1,6 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { MachinePanel, TextButton } from "../../components/index.ts";
+import { AppLink } from "../cards/link.tsx";
 import styles from "./AdminLayout.module.css";
 
 /** Renders an in-app link. Routes pass one that navigates client-side; the default is an `<a>`. */
@@ -15,23 +16,58 @@ export interface AdminPageProps {
   actions?: ReactNode;
   /** A line above the title, e.g. the way back to a list. */
   trail?: ReactNode;
+  /** Links to the other pages of the view, under the title ({@link SubNav}). */
+  nav?: ReactNode;
   children: ReactNode;
 }
 
 /** Frame of an admin view: title row with its actions, then the sections. */
-export function AdminPage({ title, summary, actions, trail, children }: AdminPageProps) {
+export function AdminPage({ title, summary, actions, trail, nav, children }: AdminPageProps) {
+  const header = (
+    <header className={styles.header}>
+      <div className={styles.heading}>
+        {trail === undefined ? null : <p className="t-meta">{trail}</p>}
+        <h1 className="t-view">{title}</h1>
+        {summary === undefined ? null : <p className="t-meta">{summary}</p>}
+      </div>
+      {actions === undefined ? null : <div className={styles.actions}>{actions}</div>}
+    </header>
+  );
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <div className={styles.heading}>
-          {trail === undefined ? null : <p className="t-meta">{trail}</p>}
-          <h1 className="t-view">{title}</h1>
-          {summary === undefined ? null : <p className="t-meta">{summary}</p>}
+      {nav === undefined ? (
+        header
+      ) : (
+        <div className={styles.top}>
+          {header}
+          {nav}
         </div>
-        {actions === undefined ? null : <div className={styles.actions}>{actions}</div>}
-      </header>
+      )}
       {children}
     </div>
+  );
+}
+
+export interface SubNavItem {
+  href: string;
+  title: string;
+  current: boolean;
+}
+
+/** The pages of one admin view as a row of links, the current one underlined. */
+export function SubNav({ label, items }: { label: string; items: readonly SubNavItem[] }) {
+  return (
+    <nav aria-label={label} className={styles.subnav}>
+      <ul role="list" className={styles.subnavList}>
+        {items.map((item) => (
+          <li key={item.href}>
+            <AppLink href={item.href} className={styles.subnavLink} current={item.current}>
+              {item.title}
+            </AppLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

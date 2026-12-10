@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { TaskStatus } from "../enums.ts";
 import { projectIdSchema } from "../ids.ts";
 import { nonBlankSchema, nonNegativeIntSchema, timestampSchema } from "./common.ts";
+import { agentsPatchSchema, agentsSchema } from "./agents.ts";
 
 /** `projects.settings_json`; missing keys take their defaults. */
 export const projectSettingsSchema = z.strictObject({
@@ -12,6 +13,8 @@ export const projectSettingsSchema = z.strictObject({
       worker: z.boolean().default(false),
     })
     .prefault({}),
+  /** The project's agent values, over those of `config.agents`. */
+  agents: agentsSchema.default({}),
 });
 export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
 
@@ -21,6 +24,7 @@ export const projectSettingsPatchSchema = z.strictObject({
   autoLaunch: z
     .strictObject({ reviewer: z.boolean().optional(), worker: z.boolean().optional() })
     .optional(),
+  agents: agentsPatchSchema.optional(),
 });
 export type ProjectSettingsPatch = z.infer<typeof projectSettingsPatchSchema>;
 

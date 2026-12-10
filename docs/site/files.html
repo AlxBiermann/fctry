@@ -234,6 +234,14 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>projectDefaults.harness</code></td>
+                  <td data-label="Default"><code>claude</code></td>
+                  <td data-label="What it sets">
+                    The harness of a new project: the command that starts its agents through herdr.
+                    See <a href="#herdr">herdr</a>.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>projectDefaults.worktrees</code></td>
                   <td data-label="Default"><code>true</code></td>
                   <td data-label="What it sets">
@@ -255,6 +263,15 @@
                   <td data-label="What it sets">
                     Whether a new project launches a worker through herdr when a task enters an
                     agent stage and no worker is live.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>agents</code></td>
+                  <td data-label="Default"><code>{}</code></td>
+                  <td data-label="What it sets">
+                    Per process, the harness of each role's agent and the model each agent stage
+                    asks for, for all projects. A project's own values win. See
+                    <a href="#herdr">herdr</a>.
                   </td>
                 </tr>
               </tbody>
@@ -296,9 +313,9 @@
             </table>
           </div>
           <p>
-            <code>projectDefaults</code> holds the settings <code>fctry project add</code> gives a
-            new project. A change applies to projects added afterwards only; a project added before
-            keeps its own settings.
+            <code>projectDefaults</code> holds the harness and settings
+            <code>fctry project add</code> gives a new project. A change applies to projects added
+            afterwards only; a project added before keeps its own.
           </p>
           <p>
             The Settings page of the web UI changes the same keys, and so does
@@ -445,6 +462,25 @@
             <code>Copy prompt</code> beside a launcher, and beside Start build and Continue task,
             starts nothing and copies the prompt for the task. Without herdr, Launch agent shows the
             prompt and the working directory to copy.
+          </p>
+          <p>
+            The agent started is the launcher's harness, else the harness of its role in the task's
+            process, else the project's: a command line with the program first, such as
+            <code>claude</code> or <code>codex --model o3</code>, quoted as in a shell. A project's
+            harness and the one new projects get are set on the Projects page, or with
+            <code>fctry project update &lt;id&gt; --harness "&lt;command&gt;"</code>. herdr starts
+            only the agents it knows (<code>claude</code>, <code>codex</code>, <code>gemini</code>,
+            <code>opencode</code>, <code>omp</code> and more) and passes the arguments on; herdr-app
+            runs any program.
+          </p>
+          <p>
+            Settings, Agents sets per process the harness of each role, the worker and the reviewer,
+            and the model each agent stage asks for: for all projects, or with a project chosen in
+            the sidebar for that project, whose values win. A model a stage asks for is given per
+            harness program, such as <code>claude</code> with model <code>haiku</code> and effort
+            <code>low</code>. It reaches the agent in its brief as <code>run</code>; an agent that
+            can start a subagent on that model works the stage there, any other works it on its own
+            model. fctry does not check which model ran.
           </p>
           <p>
             Every 5 seconds the daemon reads the state of each task's herdr agent:

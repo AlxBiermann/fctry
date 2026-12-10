@@ -163,6 +163,17 @@
   gap: 0.9rem;
 }
 
+.harness {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.harness > :first-child {
+  justify-self: stretch;
+}
+
 .project {
   display: grid;
   grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);

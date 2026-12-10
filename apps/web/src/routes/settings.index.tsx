@@ -1,17 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { SettingsNav } from "../features/settings/SettingsNav.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
 import { titleHead } from "../lib/title.ts";
 
-export const Route = createFileRoute("/settings")({
+export const Route = createFileRoute("/settings/")({
   head: titleHead("Settings"),
   component: SettingsRoute,
 });
 
 function SettingsRoute() {
+  const { project } = Route.useSearch();
   const settings = useQuery(rpcQuery("settings.get", {}));
   // The herdr toggle and the launchers change the launch controls on every task.
   const action = useAction([["settings.get"], ["board.get"], ["task.get"]]);
@@ -20,6 +22,7 @@ function SettingsRoute() {
       {(data) => (
         <SettingsPage
           settings={data}
+          nav={<SettingsNav current="general" project={project} />}
           onHerdrChange={(enabled) =>
             action.runAsync(() => rpc("settings.set", { herdr: { enabled } }))
           }

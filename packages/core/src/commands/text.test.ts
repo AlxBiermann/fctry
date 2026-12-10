@@ -27,7 +27,7 @@ describe("CLI text formatters", () => {
         repoPath: "/r",
         defaultBranch: "main",
         harness: "claude",
-        settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+        settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
         createdAt: "2026-12-09T10:00:00.000Z",
       }),
     ).toBe("aletha");

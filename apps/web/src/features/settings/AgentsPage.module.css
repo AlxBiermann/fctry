@@ -1,0 +1,182 @@
+.lead {
+  max-width: 62ch;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.quiet {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+/* Each process opens on a strong rule: the processes are the objects of this page. */
+.process {
+  min-width: 0;
+  padding-top: 1.25rem;
+  border-top: 2px solid var(--text);
+}
+
+.roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 23rem));
+  gap: 1rem 2rem;
+}
+
+/* The stages of a process in their order, on one rail: a filled square where an agent works, a
+   hollow one where you or fctry do, a faint one at the end. */
+.track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.stage::before {
+  content: "";
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0;
+  left: calc(0.75rem - 0.5px);
+  width: 1px;
+  background: var(--line);
+}
+
+.stage:last-child {
+  padding-bottom: 0;
+}
+
+.stage:last-child::before {
+  display: none;
+}
+
+.node {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: center;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-top: 0.45rem;
+  border: 1.5px solid var(--text-quiet);
+  background: var(--bg);
+}
+
+.stage[data-driver="agent"] .node {
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: 0.325rem;
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.stage[data-driver="end"] .node {
+  border-color: var(--text-faint);
+}
+
+.stageHead {
+  display: flex;
+  grid-column: 2;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  min-width: 0;
+}
+
+.stageTitle {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.stage[data-driver="agent"] .stageTitle {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.who {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.skill {
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+
+.models {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+}
+
+.modelsEmpty {
+  grid-column: 2;
+  margin-top: 0.25rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) minmax(8rem, 16rem) minmax(6rem, 9rem) auto;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  justify-self: stretch;
+  max-width: 48rem;
+}
+
+.row {
+  display: contents;
+}
+
+.colHead {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.inherited > span {
+  min-width: 0;
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+
+.inheritedAction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+}
+
+/* Narrow: harness, model and effort stay side by side under their headings; the action of a row
+   takes the line below it. */
+@media (max-width: 39.98rem) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .colHead:empty {
+    display: none;
+  }
+
+  .row > :last-child {
+    grid-column: 1 / -1;
+  }
+}

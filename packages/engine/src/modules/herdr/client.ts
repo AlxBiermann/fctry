@@ -16,8 +16,8 @@ export interface LiveAgent {
 export interface AgentStart {
   /** `fctry-b14-w`. */
   name: string;
-  /** The agent's executable: `claude`, `codex`. */
-  harness: string;
+  /** The agent's program and arguments: `["claude"]`, `["codex", "--model", "o3"]`. */
+  command: readonly [string, ...string[]];
   cwd: string;
   taskId: string;
   /** `<task id> <task title>`, for a client that labels its workspaces. */

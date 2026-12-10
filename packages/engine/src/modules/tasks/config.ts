@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { FctryError, configSchema, zodIssueLines } from "@fctry/core";
+import { FctryError, applyAgentsPatch, configSchema, zodIssueLines } from "@fctry/core";
 import type { Config, SettingsPatch } from "@fctry/core";
 
 export function configPath(home: string): string {
@@ -42,10 +42,14 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
           },
         }),
     ...(patch.launchers === undefined ? {} : { launchers: patch.launchers }),
+    ...(patch.agents === undefined
+      ? {}
+      : { agents: applyAgentsPatch(current.agents, patch.agents) }),
     ...(patch.projectDefaults === undefined
       ? {}
       : {
           projectDefaults: {
+            harness: patch.projectDefaults.harness ?? current.projectDefaults.harness,
             worktrees: patch.projectDefaults.worktrees ?? current.projectDefaults.worktrees,
             autoLaunch: {
               ...current.projectDefaults.autoLaunch,

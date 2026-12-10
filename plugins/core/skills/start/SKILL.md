@@ -16,8 +16,15 @@ Arguments: `<task id> [reviewer]`.
    - `cwd`: your current working directory.
 2. Keep the returned brief. `brief.sessionId` identifies your session; pass it as `sessionId` to `task_pause` and, as a reviewer, to `review_submit`.
 3. Read `brief.notes`: each entry (`plugin`, `text`) is an instruction of an enabled plugin, for example a knowledge base to search before you work and to record into. Follow every note while you work the task.
-4. When `brief.skill` is not null, read `brief.skill.uri` with `skill_read` (`{uri}`) and follow that skill to the letter. It is the instruction for this stage.
+4. When `brief.skill` is not null, read `brief.skill.uri` with `skill_read` (`{uri}`) and follow that skill to the letter. It is the instruction for this stage. When `brief.run` is not null, first read "When the stage asks for a model" below.
 5. When `brief.skill` is null, the stage is not worked by an agent. Tell the user `brief.next` and stop.
+
+## When the stage asks for a model
+
+`brief.run` holds the model and effort this stage asks for, keyed by harness program: `claude` for Claude Code, `codex` for Codex, `opencode`, `gemini` and so on. Take the entry of the harness you run in. Without one, ignore `brief.run`.
+
+- When you can start a subagent on that model, with that effort if your harness lets you set one, work the stage in it. Give it the whole brief and tell it to read `brief.skill.uri` with `skill_read`, follow that skill to the letter in `brief.task.worktree.path`, and pass `brief.sessionId` wherever a tool asks for `sessionId`. Wait for its result and check it against `brief.next`. Questions to the user and `task_pause` stay with you.
+- When your harness cannot start a subagent on that model, work the stage yourself. Do not stop or ask because of it.
 
 ## Without a task id
 

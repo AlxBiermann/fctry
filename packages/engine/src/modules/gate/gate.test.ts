@@ -119,7 +119,7 @@ beforeEach(() => {
     repoPath: repo,
     defaultBranch: "main",
     harness: "claude",
-    settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false } },
+    settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
   });
   store.tasks.insert({
     id: "B-1",

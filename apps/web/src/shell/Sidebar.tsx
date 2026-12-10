@@ -19,7 +19,6 @@ const ADMIN_LINKS: readonly { href: string; title: string; icon: NavIconName }[]
   { href: "/corrections", title: "Corrections", icon: "improve" },
   { href: "/plugins", title: "Plugins", icon: "plugins" },
   { href: "/projects", title: "Projects", icon: "projects" },
-  { href: "/settings", title: "Settings", icon: "settings" },
 ];
 
 export interface PluginViewLink {
@@ -34,7 +33,7 @@ export interface SidebarProps {
   onProjectChange: (value: string | null) => void;
   /** Per area, how many of its tasks need the human. Zero or missing shows no number. */
   counts?: Partial<Record<Area, number>>;
-  /** Views declared by enabled plugins, listed after `Settings`. */
+  /** Views declared by enabled plugins, listed after the admin links and before `Settings`. */
   pluginViews?: readonly PluginViewLink[];
 }
 
@@ -163,6 +162,17 @@ export function Sidebar({
                 </NavLink>
               </li>
             ))}
+            <li>
+              <NavLink
+                href="/settings"
+                className={styles.link}
+                title={tip("Settings")}
+                onNavigate={close}
+              >
+                <NavIcon name="settings" />
+                <span className={styles.label}>Settings</span>
+              </NavLink>
+            </li>
           </ul>
         </nav>
         <ThemeToggle />

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { projectIdSchema } from "../ids.ts";
-import { nonBlankSchema } from "../schemas/common.ts";
+import { harnessSchema, nonBlankSchema } from "../schemas/common.ts";
 import {
   projectSchema,
   projectSettingsPatchSchema,
@@ -27,7 +27,7 @@ export const projectCommands = commandGroup(
       id: projectIdSchema.optional(),
       name: nonBlankSchema.optional(),
       defaultBranch: nonBlankSchema.optional(),
-      harness: nonBlankSchema.optional(),
+      harness: harnessSchema.optional(),
     }),
     output: projectSchema,
     text: (project) => project.id,
@@ -49,7 +49,7 @@ export const projectCommands = commandGroup(
       id: projectIdSchema,
       name: nonBlankSchema.optional(),
       defaultBranch: nonBlankSchema.optional(),
-      harness: nonBlankSchema.optional(),
+      harness: harnessSchema.optional(),
       settings: projectSettingsPatchSchema.optional(),
     }),
     output: projectSchema,
