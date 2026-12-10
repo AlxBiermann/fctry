@@ -346,12 +346,16 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
     beforeEach(async () => {
       f = await fixture([tasksModule, improveModule, pluginsModule]);
       await f.call("project.add", { path: f.repo });
-      // Stand-ins for the delivery tools: each call appends its arguments, then a separator.
+      // Stand-ins for the delivery tools: each call appends its arguments, each ended by the unit
+      // separator U+001F, then the record separator U+001E: an argument may be `--` or hold a line break.
       const bin = join(f.root, "bin");
-      calls = join(f.root, "calls.txt");
+      calls = join(f.root, "calls.bin");
       mkdirSync(bin);
       for (const name of ["terminal-notifier", "notify-send"]) {
-        writeFileSync(join(bin, name), `#!/bin/sh\nprintf '%s\\n' "$@" -- >> '${calls}'\n`);
+        writeFileSync(
+          join(bin, name),
+          `#!/bin/sh\nprintf '%s\\037' "$@" >> '${calls}'\nprintf '\\036' >> '${calls}'\n`,
+        );
         chmodSync(join(bin, name), 0o755);
       }
       process.env.PATH = `${bin}:${path ?? ""}`;
@@ -362,12 +366,13 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
       await f.cleanup();
     });
 
+    /** The argument lists of the calls so far, in order. */
     const callsMade = () =>
       existsSync(calls)
         ? readFileSync(calls, "utf8")
-            .split("--\n")
-            .filter((call) => call !== "")
-            .map((call) => call.trimEnd().split("\n"))
+            .split("\u001e")
+            .slice(0, -1)
+            .map((call) => call.split("\u001f").slice(0, -1))
         : [];
     const ask = async (title: string) => {
       const { id } = await f.call<{ id: string }>("task.create", {
@@ -398,12 +403,16 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
         state: "enabled",
       });
       const id = await ask("Pick a retry policy");
+      // The stand-in writes its arguments before it exits; the delivery counts once it exited.
       await vi.waitFor(
-        () => {
-          expect(callsMade()).toHaveLength(1);
+        async () => {
+          expect(await f.call("notify.status", {}, "agent")).toMatchObject({
+            last: { outcome: "sent" },
+          });
         },
         { timeout: 5000, interval: 100 },
       );
+      expect(callsMade()).toHaveLength(1);
       const kind = process.platform === "darwin" ? "terminal-notifier" : "notify-send";
       const [args] = callsMade();
       expect(args).toEqual(
@@ -412,8 +421,7 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
               "-title",
               `${id} needs you`,
               "-message",
-              "Pick a retry policy",
-              "1 question waits for your answer",
+              "Pick a retry policy\n1 question waits for your answer",
               "-open",
               `${BASE}/refine/${id}`,
               "-group",
@@ -423,8 +431,7 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
               "--app-name=fctry",
               "--",
               `${id} needs you`,
-              "Pick a retry policy",
-              "1 question waits for your answer",
+              "Pick a retry policy\n1 question waits for your answer",
             ],
       );
 
