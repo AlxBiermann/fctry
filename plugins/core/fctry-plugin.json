@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "core",
   "name": "fctry core",
-  "version": "0.1.5",
+  "version": "0.2.0",
   "description": "The built-in processes (build, fix, refine, review, maintain, improve) and the skills agents follow in them",
   "processes": [
     "processes/build.json",
