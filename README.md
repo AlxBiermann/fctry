@@ -8,7 +8,7 @@ guards pass: a green gate, proven criteria, an approving review.
 fctry has no model and no agent of its own. Agents reach it from the harness you already use, and
 everything stays on your machine: the daemon listens on 127.0.0.1 only.
 
-> **Status: pre-release.** Version 0.1.1 is on npm as
+> **Status: pre-release.** Version 0.1.2 is on npm as
 > [`@alxbiermann/fctry`](https://www.npmjs.com/package/@alxbiermann/fctry), see
 > [Quick start](#quick-start).
 
