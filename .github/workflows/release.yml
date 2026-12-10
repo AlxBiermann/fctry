@@ -55,7 +55,11 @@ jobs:
           node-version: "24"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      # Typed linting of the whole repository needs about 3.5 GB of heap; Node's default limit
+      # depends on the runner's memory and is close to that.
       - run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: pnpm test
       - run: pnpm package
       - run: npm publish
