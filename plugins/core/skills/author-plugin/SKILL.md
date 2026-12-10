@@ -24,7 +24,7 @@ description: Write or change a fctry plugin (skills, processes, process patches,
   ui.mjs                 optional, browser ES module
 ```
 
-Locations: global plugins in `~/.fctry/plugins/<id>/` or any directory registered with `plugin_add`; project plugins in `<repo>/.fctry/plugins/<id>/`, which apply to that project's tasks only. The directory name equals the plugin id. Never use symlinks: a symlinked skill is dropped.
+Locations: global plugins in `~/.fctry/plugins/<id>/` or any directory registered with `plugin_add`; project plugins in `<repo>/.fctry/plugins/<id>/`, which apply to that project's tasks only. Plugins shipped with fctry (`github`) lie beside the built-in `core` plugin and are global. The directory name equals the plugin id. Never use symlinks: a symlinked skill is dropped.
 
 ## Manifest `fctry-plugin.json`
 
@@ -37,7 +37,7 @@ Strict JSON: unknown keys are errors. Required: `schema` (`1`), `id`, `name`, `v
 | `processes`       | paths of process files, `["processes/security.json"]`                                                                     |
 | `patches`         | changes to other processes, see below                                                                                     |
 | `gateChecks`      | `[{id, run, fix?, files?}]`, run in the task's worktree; ids become `<pluginId>:<id>`                                     |
-| `actions`         | `[{id, title, appliesTo: {process, stages?}, run, via: "daemon" or "herdr", confirm?, onSuccess?: {prState}}]`            |
+| `actions`         | `[{id, title, appliesTo: {process, stages?}, run, via: "daemon", "herdr" or "command", confirm?, onSuccess?: {prState}}]` |
 | `launchers`       | `[{id, title, harness?, prompt}]`                                                                                         |
 | `hooks`           | `[{on: <event type or *>, run}]`, run in the plugin directory with the event JSON on stdin, env `FCTRY_URL`, 30 s timeout |
 | `server`          | `"server.mjs"`                                                                                                            |
@@ -49,6 +49,8 @@ Strict JSON: unknown keys are errors. Required: `schema` (`1`), `id`, `name`, `v
 Ids are kebab-case (`a-z`, `0-9`, `-`). Element tags start with `fctry-<pluginId>-`. Globs in `files` allow only `*`, `?` and `**`.
 
 Templates in action `run` and launcher `prompt`: `{task.id}`, `{task.title}`, `{task.branch}`, `{task.worktree}`, `{project.id}`, `{project.repoPath}`, `{pr.number}`, `{pr.url}`. Values are shell-quoted when inserted into `run`; an unresolved placeholder refuses the action. Actions run only when a human clicks them or calls `plugin action`.
+
+An action's `via` says where `run` runs: `daemon` is a shell in the task's worktree (else the repository), `herdr` a herdr terminal. With `command`, `run` names a command your `server.mjs` registers (`<pluginId>.<verb>`): it is called with `{id: <task id>}` as the human who clicked and returns `{ok: true, lines?}` or `{ok: false, message, lines?}`, where `message` is the one sentence shown as the error. Such an action is offered only while the command is registered, so `commands.register` and `commands.unregister` switch it on and off.
 
 ## Processes `processes/<id>.json`
 
@@ -158,8 +160,9 @@ The API (`PluginServerApi`):
 - `z`: zod v4. `plugin`: `{id, version, dir}`. `log(message, detail?)`.
 - `guards.register(id, fn)`: `fn(ctx)` returns `{ok: true}` or `{ok: false, reason}` (one sentence, shown verbatim). `ctx` holds `task`, `project`, `process`, `transition`, `actor`, `spec`, `criteria`, `changeKey`, `gate`, `proofs`, `reviews`, `feedback`, `correctionRule`. The guard is named `<pluginId>:<id>`. A guard that throws or takes over 5 s fails closed.
 - `gate.register({id, run(ctx)})`: `ctx` holds `task`, `project`, `cwd`, `changeKey`, `changedFiles`, `env`, `signal` (aborted at the gate budget). Returns `{status: "pass" | "fail" | "skip", lines, fix?}`. A throw is a `fail`.
-- `commands.register({name, description, input, mcp?, handler})`: `name` must be `<pluginId>.<verb>`.
+- `commands.register({name, description, input, mcp?, human?, handler})`: `name` must be `<pluginId>.<verb>`. `human: true` refuses every actor but a human with `forbidden_actor`. `commands.unregister(name)` drops it again.
 - `on(type | "*", fn)`: runs after the event's transaction; errors are recorded, never block.
+- `onUnload(fn)`: runs when the plugin is disabled, reloaded or removed and when the daemon stops. A timer or connection the module opens must end here; nothing else stops it.
 - `kv`: `get`, `set`, `delete`, `list(prefix?)`, persistent per plugin.
 - `call(command, input)`: runs a registry command as actor `plugin:<id>`.
 

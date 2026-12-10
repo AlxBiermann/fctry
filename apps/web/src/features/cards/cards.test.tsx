@@ -132,6 +132,18 @@ describe("card templates", () => {
     expect(text(passing.container)).not.toContain("to address");
   });
 
+  it("pr: offers the plugin actions of its stage", () => {
+    const onAction = vi.fn<OnCardAction>();
+    show({ ...CARD_FIXTURES.pr, actions: CARD_FIXTURES.bump.actions }, { onAction });
+    fireEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
+    expect(onAction).toHaveBeenCalledWith("B-9", {
+      type: "plugin",
+      plugin: "core",
+      action: "approve-merge",
+      confirm: true,
+    });
+  });
+
   it("done: a single row with the terminal verb and lead time", () => {
     const { container } = show(CARD_FIXTURES.done);
     expect(container.querySelector("h3")).toBeNull();
@@ -225,6 +237,38 @@ describe("card templates", () => {
     show({ ...CARD_FIXTURES.bump, title: "Update the test runner" });
     expect(screen.getByText("vitest").className).toContain("mono");
     expect(screen.getByText("5.1.0 to 5.2.0")).toBeTruthy();
+  });
+
+  it("bump: one lamp per CI step, the steps not passing named, merge conflicts and staleness", () => {
+    const { container } = show({
+      ...CARD_FIXTURES.bump,
+      pr: {
+        number: 77,
+        url: "https://github.com/acme/aletha/pull/77",
+        state: "open",
+        comments: null,
+        ci: "failing",
+        checks: [
+          { name: "lint", state: "passing" },
+          { name: "test", state: "failing" },
+          { name: "e2e", state: "pending" },
+        ],
+        conflicts: true,
+        behind: 3,
+      },
+    });
+    const content = text(container);
+    expect(screen.getByRole("list", { name: "CI steps of M-7" }).children).toHaveLength(3);
+    expect(content).toContain("failing: test");
+    expect(content).toContain("pending: e2e");
+    expect(content).toContain("Merge conflicts");
+    expect(content).toContain("Stale: 3 commits behind its base");
+  });
+
+  it("bump: a clean pull request shows neither problem line", () => {
+    const content = text(show(CARD_FIXTURES.bump).container);
+    expect(content).not.toContain("Merge conflicts");
+    expect(content).not.toContain("Stale");
   });
 });
 

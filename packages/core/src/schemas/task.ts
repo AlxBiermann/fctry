@@ -76,13 +76,36 @@ export const INPUT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   "core/improve": improveInputSchema,
 };
 
+/**
+ * The CI steps of a pull request, each with the state of `ci` and, when there is one, the page
+ * of its run; names are unique.
+ */
+export const prChecksSchema = z
+  .array(z.strictObject({ name: nonBlankSchema, state: ciStateSchema, url: z.string().optional() }))
+  .refine(
+    (checks) => new Set(checks.map((check) => check.name)).size === checks.length,
+    "names must be unique",
+  );
+export type PrCheck = z.infer<typeof prChecksSchema>[number];
+
+/** What `pr.set` may report besides number, url and state; a field left out keeps its value. */
+export const prFactsSchema = {
+  ci: ciStateSchema.optional(),
+  comments: nonNegativeIntSchema.optional(),
+  /** The CI steps behind `ci`. */
+  checks: prChecksSchema.optional(),
+  /** The pull request has merge conflicts with its base. */
+  conflicts: z.boolean().optional(),
+  /** Commits its base is ahead of it: above 0 the pull request is stale. */
+  behind: nonNegativeIntSchema.optional(),
+};
+
 /** The pull request a task reports through `pr.set` (`tasks.pr_json`). */
 export const taskPrSchema = z.strictObject({
   number: positiveIntSchema,
   url: z.string(),
   state: prStateSchema,
-  ci: ciStateSchema.optional(),
-  comments: nonNegativeIntSchema.optional(),
+  ...prFactsSchema,
 });
 export type TaskPr = z.infer<typeof taskPrSchema>;
 

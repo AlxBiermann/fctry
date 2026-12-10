@@ -239,6 +239,11 @@ export function createCommandRegistry(onListenerError: (error: unknown) => void)
     },
     get: (name) => commands.get(name) ?? null,
     list: () => [...commands.values()],
+    remove(pluginId, name) {
+      if (commands.get(name)?.pluginId !== pluginId) return;
+      commands.delete(name);
+      changed();
+    },
     removePlugin(pluginId) {
       let removed = false;
       for (const [name, command] of commands) {

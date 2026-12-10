@@ -26,7 +26,7 @@ The worktree `brief.task.worktree.path` is detached at the default branch. In it
 ## 3. Push and report
 
 1. When you committed repairs, push them to the pull request's branch: `git push origin HEAD:<headRef>`. Never force-push.
-2. Read the pull request's CI state with your own tools and call `pr_set` with `id`, `number`, `url`, `state: "open"` and `ci` (`passing`, `failing`, `pending` or `unknown`). Report again when it changes while you are still here.
+2. Read the pull request's CI state with your own tools and call `pr_set` with `id`, `number`, `url`, `state: "open"` and `ci` (`passing`, `failing`, `pending` or `unknown`). When you know them, add `checks` (`[{name, state}]`, one per CI step), `conflicts` (it has merge conflicts) and `behind` (commits its base is ahead): the card shows them. Report again when it changes while you are still here.
 3. When the pull request is merged, call `pr_set` with `state: "merged"`; the task finishes.
 
 Merging is the human's decision (`Approve and merge` on the task page). Report the gate verdict, the repairs you pushed and the CI state; your stage is finished.

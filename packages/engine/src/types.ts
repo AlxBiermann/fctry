@@ -302,10 +302,12 @@ export interface CommandRegistry {
   get(name: string): RegisteredCommand | null;
   /** Plugin commands in registration order. */
   list(): RegisteredCommand[];
+  /** Drops one command of a plugin; nothing happens when the plugin has no such command. */
+  remove(pluginId: string, name: string): void;
   removePlugin(pluginId: string): void;
   /**
-   * Calls `fn` after every `register`, and after a `removePlugin` that removed at least one
-   * command (the `/mcp` route rebuilds its tool list); returns the unsubscribe function.
+   * Calls `fn` after every `register`, and after a `remove` or `removePlugin` that removed at
+   * least one command (the `/mcp` route rebuilds its tool list); returns the unsubscribe function.
    */
   onChange(fn: () => void): () => void;
 }

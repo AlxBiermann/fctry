@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { CORE_PLUGIN_ID, PLUGIN_MANIFEST_FILE } from "@fctry/core";
 import type { AvailableAction, PluginManifest, Task } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
-import type { Engine } from "../../types.ts";
+import type { CommandRegistry, Engine } from "../../types.ts";
 
 export interface LoadedManifest {
   pluginId: string;
@@ -50,12 +50,13 @@ export async function enabledManifests(engine: Engine): Promise<LoadedManifest[]
 
 /**
  * The plugin actions offered on a task in its current stage; `via: "herdr"` actions only while
- * herdr is enabled.
+ * herdr is enabled, `via: "command"` actions only while their command is registered.
  */
 export function availableActions(
   manifests: readonly LoadedManifest[],
   task: Task,
   herdrEnabled: boolean,
+  commands: Pick<CommandRegistry, "get">,
 ): AvailableAction[] {
   return manifests
     .filter((entry) => entry.projectId === null || entry.projectId === task.project_id)
@@ -65,7 +66,8 @@ export function availableActions(
           (action) =>
             action.appliesTo.process === task.process_id &&
             (action.appliesTo.stages?.includes(task.stage) ?? true) &&
-            (action.via !== "herdr" || herdrEnabled),
+            (action.via !== "herdr" || herdrEnabled) &&
+            (action.via !== "command" || commands.get(action.run) !== null),
         )
         .map((action) => ({
           plugin: entry.pluginId,

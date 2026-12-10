@@ -497,6 +497,9 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             state: task.pr.state,
             ci: task.pr.ci ?? "unknown",
             comments: task.pr.comments ?? null,
+            checks: task.pr.checks ?? [],
+            conflicts: task.pr.conflicts ?? false,
+            behind: task.pr.behind ?? 0,
           },
     openFeedback: engine.store.feedback.listByTask(task.id, { open: true }).length,
     decisions,
@@ -517,7 +520,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             author: reviewInput.data.pr.author,
           }
         : null,
-    actions: availableActions(view.manifests, task, view.herdrEnabled),
+    actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
   };
 }
 
@@ -738,6 +741,6 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     stale: view.stale(task),
     next: nextFor(engine, loaded, role, false),
     humanNext: humanNext(engine, loaded, gate, view.stale(task)),
-    actions: availableActions(view.manifests, task, view.herdrEnabled),
+    actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
   };
 }

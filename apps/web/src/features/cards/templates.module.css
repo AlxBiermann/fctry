@@ -45,6 +45,12 @@
   display: inline-flex;
 }
 
+/* A fact that holds a merge back. */
+.hold {
+  color: var(--hold-text);
+  font-weight: 700;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

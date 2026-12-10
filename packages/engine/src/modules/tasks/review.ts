@@ -173,13 +173,19 @@ export const reviewHandlers: [string, Handler][] = [
   handle("pr.set", async (input, { engine, actor }) => {
     const updated = engine.store.transaction(() => {
       const { task } = load(engine, input.id);
+      // A fact the caller leaves out keeps the value reported for the same pull request.
+      const kept = task.pr?.number === input.number ? task.pr : undefined;
       const pr: TaskPr = { number: input.number, url: input.url, state: input.state };
-      if (input.ci !== undefined) pr.ci = input.ci;
-      else if (task.pr?.ci !== undefined && task.pr.number === input.number) pr.ci = task.pr.ci;
-      if (input.comments !== undefined) pr.comments = input.comments;
-      else if (task.pr?.comments !== undefined && task.pr.number === input.number) {
-        pr.comments = task.pr.comments;
-      }
+      const ci = input.ci ?? kept?.ci;
+      if (ci !== undefined) pr.ci = ci;
+      const comments = input.comments ?? kept?.comments;
+      if (comments !== undefined) pr.comments = comments;
+      const checks = input.checks ?? kept?.checks;
+      if (checks !== undefined) pr.checks = checks;
+      const conflicts = input.conflicts ?? kept?.conflicts;
+      if (conflicts !== undefined) pr.conflicts = conflicts;
+      const behind = input.behind ?? kept?.behind;
+      if (behind !== undefined) pr.behind = behind;
       const after = engine.store.tasks.update(task.id, { pr });
       engine.emit({
         projectId: task.project_id,

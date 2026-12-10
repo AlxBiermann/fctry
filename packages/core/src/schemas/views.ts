@@ -17,7 +17,7 @@ import { processSchema } from "./process.ts";
 import { projectSchema } from "./project.ts";
 import { feedbackSchema } from "./records.ts";
 import { handoverSchema, sessionSchema } from "./session.ts";
-import { taskSchema } from "./task.ts";
+import { prChecksSchema, taskSchema } from "./task.ts";
 
 const countSchema = nonNegativeIntSchema;
 
@@ -155,6 +155,11 @@ export const cardSchema = z.strictObject({
       state: prStateSchema,
       ci: ciStateSchema,
       comments: countSchema.nullable(),
+      /** The CI steps behind `ci`; empty when none were reported. */
+      checks: prChecksSchema,
+      conflicts: z.boolean(),
+      /** Commits the base is ahead; above 0 the pull request is stale. */
+      behind: countSchema,
     })
     .nullable(),
   /** Unresolved feedback (`2 comments to address`). */

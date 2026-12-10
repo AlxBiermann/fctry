@@ -149,4 +149,70 @@ describe("TaskDetail", () => {
     const alert = screen.getByRole("alert");
     expect(alert.previousElementSibling?.getAttribute("role")).toBe("status");
   });
+
+  it("names every CI step with its state, merge conflicts and staleness in the fact rail", () => {
+    const fixture = DETAIL_FIXTURES.find((entry) => entry.id === "maintain-ready");
+    if (fixture === undefined) throw new Error("no fixture maintain-ready");
+    renderFixture("maintain-ready", {
+      task: {
+        ...fixture.task,
+        pr: {
+          number: 52,
+          url: "https://github.com/acme/aletha/pull/52",
+          state: "open",
+          ci: "failing",
+          checks: [
+            { name: "lint", state: "passing" },
+            { name: "test", state: "failing", url: "https://github.com/acme/aletha/runs/7" },
+          ],
+          conflicts: true,
+          behind: 3,
+        },
+      },
+    });
+    const rail = screen.getByRole("complementary", { name: "Facts" });
+    const facts = rail.textContent.replace(/\s+/g, " ");
+    expect(facts).toContain("checks failing");
+    expect(facts).toContain("lint passing");
+    expect(facts).toContain("test failing");
+    expect(facts).toContain("Merge conflicts");
+    expect(facts).toContain("Stale: 3 commits behind its base");
+    expect(within(rail).getByRole("link", { name: "test" }).getAttribute("href")).toBe(
+      "https://github.com/acme/aletha/runs/7",
+    );
+    expect(within(rail).queryByRole("link", { name: "lint" })).toBeNull();
+  });
+
+  it("renders the HTML of a pull request description without scripts, handlers or script links", () => {
+    const fixture = DETAIL_FIXTURES.find((entry) => entry.id === "maintain-ready");
+    if (fixture === undefined) throw new Error("no fixture maintain-ready");
+    renderFixture("maintain-ready", {
+      task: {
+        ...fixture.task,
+        ticket: {
+          source: "github:acme/aletha#52",
+          title: "Bump vitest from 5.1.2 to 5.2.0",
+          body: [
+            "Bumps [vitest](https://github.com/vitest-dev/vitest) from 5.1.2 to 5.2.0.",
+            "<details>",
+            "<summary>Release notes</summary>",
+            "<blockquote>",
+            "<h2>v5.2.0</h2>",
+            '<ul><li>Faster <a href="javascript:alert(1)">watch mode</a></li></ul>',
+            "</blockquote>",
+            "</details>",
+            '<img src="https://example.com/badge.svg" onerror="alert(1)">',
+            "<script>alert(1)</script>",
+          ].join("\n"),
+        },
+      },
+    });
+    const panel = screen.getByRole("tabpanel");
+    expect(within(panel).getByText("Release notes").tagName).toBe("SUMMARY");
+    expect(within(panel).getByRole("heading", { name: "v5.2.0" })).toBeTruthy();
+    expect(within(panel).getByText("watch mode")).toBeTruthy();
+    expect(panel.querySelector("img")?.getAttribute("src")).toBe("https://example.com/badge.svg");
+    expect(panel.innerHTML).not.toContain("alert");
+    expect(panel.querySelector("script")).toBeNull();
+  });
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { actionViaSchema, pluginScopeSchema, pluginStateSchema, prStateSchema } from "../enums.ts";
 import { EVENT_TYPES } from "../events.ts";
-import { pluginIdSchema, pluginRefSchema, slugSchema } from "../ids.ts";
+import { PLUGIN_COMMAND_PATTERN, pluginIdSchema, pluginRefSchema, slugSchema } from "../ids.ts";
 import { commandTextSchema, nonBlankSchema, sha256Schema, timestampSchema } from "./common.ts";
 import { gateCheckConfigSchema } from "./gate.ts";
 import { processPatchSchema } from "./process.ts";
@@ -32,7 +32,11 @@ export const pluginActionSchema = z.strictObject({
     process: pluginRefSchema,
     stages: z.array(slugSchema).optional(),
   }),
-  /** A shell command with `{task.id}`-style placeholders, shell-quoted when inserted. */
+  /**
+   * A shell command with `{task.id}`-style placeholders, shell-quoted when inserted. With
+   * `via: "command"` the name of a command of this plugin (`<pluginId>.<verb>`), called with
+   * `{ id: <task id> }`; the action is offered only while that command is registered.
+   */
   run: commandTextSchema,
   via: actionViaSchema,
   confirm: z.boolean().optional(),
@@ -107,6 +111,16 @@ export const pluginManifestSchema = z
     });
     manifest.tabs?.forEach((tab, index) => {
       check(tab.element, ["tabs", index, "element"]);
+    });
+    manifest.actions?.forEach((action, index) => {
+      if (action.via !== "command") return;
+      if (PLUGIN_COMMAND_PATTERN.exec(action.run)?.[1] !== manifest.id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["actions", index, "run"],
+          message: `must name a command of this plugin, ${manifest.id}.<verb>`,
+        });
+      }
     });
   });
 export type PluginManifest = z.infer<typeof pluginManifestSchema>;

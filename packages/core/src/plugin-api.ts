@@ -73,6 +73,8 @@ export interface PluginCommand {
   description: string;
   input: ZodType;
   mcp?: boolean;
+  /** Only a human (`ui` or `cli`) may run it; any other actor gets `forbidden_actor`. */
+  human?: boolean;
   handler(input: unknown, ctx: { actor: string }): unknown;
 }
 
@@ -90,8 +92,20 @@ export interface PluginServerApi {
   log(message: string, detail?: unknown): void;
   guards: { register(id: string, fn: GuardFn): void };
   gate: { register(check: PluginGateCheck): void };
-  commands: { register(def: PluginCommand): void };
+  commands: {
+    register(def: PluginCommand): void;
+    /**
+     * Drops a command this plugin registered. An action with `via: "command"` that names it is
+     * no longer offered, so a plugin switches an optional action on and off with these two.
+     */
+    unregister(name: string): void;
+  };
   on(type: EventType | "*", fn: (event: FactoryEvent) => void | Promise<void>): void;
+  /**
+   * Runs `fn` when the plugin is unloaded (disabled, reloaded, removed, or the daemon stops).
+   * Stop timers and close connections here: nothing else ends them.
+   */
+  onUnload(fn: () => void): void;
   kv: PluginKv;
   /** Runs a registry command as actor `plugin:<id>`. */
   call(command: string, input: unknown): Promise<unknown>;

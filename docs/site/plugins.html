@@ -73,6 +73,7 @@
           <li><a href="#server">Code in the daemon</a></li>
           <li><a href="#ui">Cards, tabs and views</a></li>
           <li><a href="#actions">Actions, launchers and hooks</a></li>
+          <li><a href="#github">The GitHub connector</a></li>
         </ol>
       </nav>
 
@@ -270,6 +271,15 @@
                   <td data-label="Applies to">every project</td>
                 </tr>
                 <tr>
+                  <td><code>global</code></td>
+                  <td data-label="Where">
+                    <code>plugins/&lt;id&gt;</code> of the package or the checkout, beside
+                    <code>plugins/core</code>: the plugins shipped with fctry, such as
+                    <a href="#github"><code>github</code></a>
+                  </td>
+                  <td data-label="Applies to">every project</td>
+                </tr>
+                <tr>
                   <td><code>project</code></td>
                   <td data-label="Where"><code>&lt;repo&gt;/.fctry/plugins/&lt;id&gt;/</code></td>
                   <td data-label="Applies to">the one project</td>
@@ -424,13 +434,22 @@ export default function register(fctry) {
                   <td data-label="What it does">
                     Registers the command <code>&lt;pluginId&gt;.&lt;verb&gt;</code>, with
                     <code>name</code>, <code>description</code>, <code>input</code>,
-                    <code>handler</code> and <code>mcp</code> (default false).
+                    <code>handler</code>, <code>mcp</code> (default false) and
+                    <code>human</code> (default false; true refuses every caller but a human).
+                    <code>commands.unregister(name)</code> drops it again.
                   </td>
                 </tr>
                 <tr>
                   <td><code>on(type, fn)</code></td>
                   <td data-label="What it does">
                     Listens to an event type, or <code>*</code> for all.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>onUnload(fn)</code></td>
+                  <td data-label="What it does">
+                    Runs <code>fn</code> when the plugin is disabled, reloaded or removed and when
+                    the daemon stops. A timer the module starts must end here.
                   </td>
                 </tr>
                 <tr>
@@ -545,14 +564,20 @@ export default function register(fctry) {
                 </tr>
                 <tr>
                   <td><code>run</code></td>
-                  <td data-label="What it sets">The command, with placeholders.</td>
+                  <td data-label="What it sets">
+                    The command, with placeholders. With <code>via: "command"</code> the name of a
+                    command of the plugin, <code>&lt;pluginId&gt;.&lt;verb&gt;</code>.
+                  </td>
                 </tr>
                 <tr>
                   <td><code>via</code></td>
                   <td data-label="What it sets">
                     <code>daemon</code>: the daemon runs it in the task's worktree, else in the
                     repository, for at most 120 seconds. <code>herdr</code>: it runs in a herdr
-                    terminal.
+                    terminal. <code>command</code>: the daemon calls the plugin's command with
+                    <code>{ id: &lt;task id&gt; }</code>; it answers
+                    <code>{ ok, message?, lines? }</code>, and the action is offered only while the
+                    command is registered.
                   </td>
                 </tr>
                 <tr>
@@ -593,6 +618,91 @@ export default function register(fctry) {
             runs in the plugin directory with the event as JSON on stdin and
             <code>FCTRY_URL</code> set to the daemon's address. A hook may run for 30 seconds. A
             non-zero exit, a start failure or a timeout is recorded as an error of the plugin.
+          </p>
+        </section>
+
+        <section class="dsec" id="github" aria-labelledby="github-title">
+          <h2 id="github-title">The GitHub connector</h2>
+          <p>
+            The plugin <code>github</code> ships with fctry and is optional. It waits in
+            <code>needs_approval</code> until you approve it, on the Plugins page or with
+            <code>fctry plugin approve github</code>. With a personal access token it reads the
+            GitHub API for every project whose remote <code>origin</code> is a github.com
+            repository. It reads only, unless you switch on
+            <a href="#github-merge">Approve and merge</a>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">What it reads</th>
+                  <th scope="col">What it creates</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    Open pull requests that request a review from the owner of the token. Drafts and
+                    requests to a team are left out.
+                  </td>
+                  <td data-label="What it creates">
+                    A Review task with the pull request as its input.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Open pull requests of Dependabot.</td>
+                  <td data-label="What it creates">
+                    A Maintain task with the update (ecosystem, package, versions, semver step). Its
+                    card shows the CI steps, merge conflicts and how far the pull request is behind
+                    its base.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A pull request comes in once: a task you cancel is not created again while its pull
+            request is open. Every sync updates the open Maintain tasks: one lamp per CI step with
+            the failing and pending steps named, <code>Merge conflicts</code>, and
+            <code>Stale: 3 commits behind its base</code> when the base moved on. The task page
+            lists every CI step with its state and a link to its run, and shows the description of
+            the pull request with its release notes and commits. When a Dependabot pull request is
+            merged on GitHub, its task moves to Merged; a closed one is reported as closed. A Review
+            task whose pull request was merged or closed gets a note.
+          </p>
+          <h3>The token</h3>
+          <p>
+            Save the token on the GitHub page, which the sidebar shows once the plugin is enabled. A
+            fine-grained token needs the repository permissions Pull requests, Checks, Commit
+            statuses and Contents, each read-only; a classic token needs the
+            <code>repo</code> scope. Without the web UI:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>curl -d '{"token":"github_pat_…"}' http://127.0.0.1:4780/api/rpc/github.connect</code></pre>
+          <p>
+            The token lies in plain text in <code>~/.fctry/fctry.db</code> and is sent to
+            <code>api.github.com</code> only. No command returns it, and only a human can save or
+            delete it. Disconnect on the GitHub page deletes it, and so does
+            <code>fctry plugin remove github</code>.
+          </p>
+          <h3 id="github-merge">Approve and merge</h3>
+          <p>
+            Off by default. Switched on on the GitHub page, Maintain cards in Inbox and Ready offer
+            Approve and merge via API: after a confirmation the connector approves the pull request
+            and merges it with the chosen method (squash, merge commit or rebase), and the task
+            moves to Merged. Only a human can switch it on and run it. It is refused, with the
+            reason, while the pull request has merge conflicts or its CI is failing or still
+            running. The token then needs write access: the repository permissions Pull requests and
+            Contents for a fine-grained token, the <code>repo</code> scope for a classic one.
+          </p>
+          <h3>Syncing</h3>
+          <p>
+            The connector syncs every 15 minutes; the GitHub page sets the interval (0 turns the
+            automatic sync off), chooses which of the two kinds come in, and has Sync now. An agent
+            syncs with the MCP tool <code>github_sync</code> and reads the state with
+            <code>github_status</code>. A sync that fails, for example because the token expired or
+            cannot read a repository, is recorded as an error once and shown on the GitHub page.
           </p>
         </section>
 

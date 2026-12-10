@@ -68,7 +68,7 @@ export function TicketTab({ task }: { task: TaskDetail }) {
           {ticket.body.trim() === "" ? (
             <p className={styles.quiet}>The ticket has no body.</p>
           ) : (
-            <Markdown source={ticket.body} />
+            <Markdown source={ticket.body} html />
           )}
           {ticket.labels === undefined || ticket.labels.length === 0 ? null : (
             <ul role="list" aria-label="Labels" className={styles.labels}>

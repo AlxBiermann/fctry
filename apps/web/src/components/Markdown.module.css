@@ -96,3 +96,13 @@
 .md img {
   max-width: 100%;
 }
+
+/* Sanitized HTML of a ticket body: a folded section of a pull request description. */
+.md summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.md details > :not(summary) {
+  margin: 0.85rem 0 0;
+}

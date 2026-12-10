@@ -6,6 +6,7 @@ export { AppLink, NavigateProvider, areaHref, taskHref, type Navigate } from "./
 export { BUILTIN_CARD_RENDERERS, cardRenderers, rendererFor } from "./renderers.ts";
 export {
   BumpCard,
+  CI_LAMP,
   CiState,
   FindingsCard,
   GatesCard,

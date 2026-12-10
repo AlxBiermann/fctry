@@ -9,6 +9,8 @@ Arguments: what to bring in, for example `github issues labelled ready`, `PRs wa
 
 fctry never talks to a tracker or a code host. You read them with your own tools (for example `gh`, a Linear or Jira MCP server, a browser) and write what you find into fctry. Read only; do not comment on, label or close anything at the source.
 
+One exception: the optional `github` plugin reads the GitHub API itself. When `plugin_list` shows it as `enabled`, pull requests that wait for the user's review and Dependabot pull requests come in on their own; call `github_sync` to fetch them now, and do not create those tasks yourself. Everything else (issues, other trackers, Renovate) still goes through the steps below.
+
 ## 1. Find the project
 
 Call `project_list` and pick the project whose `repoPath` is the current directory or contains it, or the one the user named. A ticket that belongs to a repository fctry does not know is skipped; list it at the end with `fctry project add <path>` as the next step.

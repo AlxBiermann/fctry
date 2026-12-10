@@ -77,6 +77,34 @@
   border-left: 1px solid var(--line);
 }
 
+/* The CI steps of the pull request in the fact rail: lamp, name, state. */
+.steps {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.steps li {
+  display: flex;
+  gap: 0.5em;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.stepLamp {
+  display: inline-flex;
+}
+
+.stepState {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* A fact that holds a merge back. */
+.hold {
+  color: var(--hold-text);
+  font-weight: 700;
+}
+
 @media (max-width: 899.98px) {
   .body {
     grid-template-columns: minmax(0, 1fr);

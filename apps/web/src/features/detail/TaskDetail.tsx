@@ -3,17 +3,21 @@ import {
   stageOf,
   type DetailTab,
   type TaskDetail as TaskDetailData,
+  type TaskPr,
 } from "@fctry/core";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Button,
   Kv,
+  Lamp,
   StageLine,
   Tabs,
   TextButton,
   VerdictBar,
+  type KvItem,
   type TabItem,
 } from "../../components/index.ts";
+import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { ActionError } from "../settings/AdminLayout.tsx";
 import { actionLabel, actionsOf, NOTE_PROMPTS, type DetailAction } from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
@@ -87,7 +91,62 @@ function isBuiltinTab(id: string): id is DetailTab {
   return (DETAIL_TABS as readonly string[]).includes(id);
 }
 
-function factItems(task: TaskDetailData, now: number) {
+/**
+ * The rows of the fact rail about a task's pull request: its state, the CI state, every CI step
+ * with its state (linked to its run when one was reported), merge conflicts and staleness.
+ */
+function prFacts(pr: TaskPr | null): KvItem[] {
+  if (pr === null) return [{ key: "PR", value: "none" }];
+  const items: KvItem[] = [
+    {
+      key: "PR",
+      value: (
+        <a href={pr.url} target="_blank" rel="noreferrer">
+          <span className="mono">#{pr.number}</span> {pr.state}
+        </a>
+      ),
+    },
+  ];
+  if (pr.ci !== undefined) items.push({ key: "CI", value: <CiState ci={pr.ci} /> });
+  if (pr.checks !== undefined && pr.checks.length > 0) {
+    items.push({
+      key: "CI steps",
+      value: (
+        <ul role="list" className={styles.steps}>
+          {pr.checks.map((check) => (
+            <li key={check.name}>
+              <span aria-hidden="true" className={styles.stepLamp}>
+                <Lamp state={CI_LAMP[check.state]} green={pr.ci === "passing"} />
+              </span>
+              <span>
+                {check.url === undefined ? (
+                  check.name
+                ) : (
+                  <a href={check.url} target="_blank" rel="noreferrer">
+                    {check.name}
+                  </a>
+                )}{" "}
+                <span className={styles.stepState}>{check.state}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ),
+    });
+  }
+  if (pr.conflicts === true) {
+    items.push({ key: "merge", value: <strong className={styles.hold}>Merge conflicts</strong> });
+  }
+  if (pr.behind !== undefined && pr.behind > 0) {
+    items.push({
+      key: "base",
+      value: `Stale: ${counted(pr.behind, "commit", "commits")} behind its base`,
+    });
+  }
+  return items;
+}
+
+function factItems(task: TaskDetailData, now: number): KvItem[] {
   return [
     { key: "project", value: task.project.name },
     task.branch === null
@@ -105,16 +164,7 @@ function factItems(task: TaskDetailData, now: number) {
       key: "started",
       value: task.started_at === null ? "not started" : `${ageOf(task.started_at, now)} ago`,
     },
-    task.pr === null
-      ? { key: "PR", value: "none" }
-      : {
-          key: "PR",
-          value: (
-            <a href={task.pr.url} target="_blank" rel="noreferrer">
-              <span className="mono">#{task.pr.number}</span> {task.pr.state}
-            </a>
-          ),
-        },
+    ...prFacts(task.pr),
     ...(task.worktree_path === null
       ? []
       : [{ key: "worktree", value: task.worktree_path, machine: true }]),

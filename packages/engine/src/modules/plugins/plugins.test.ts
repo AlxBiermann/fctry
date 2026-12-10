@@ -470,6 +470,23 @@ describe("review fixes", () => {
     expect(ids(await f.call<PluginSummary[]>("plugin.list", {}))).toContain("gone");
   });
 
+  it("runs a plugin's onUnload functions when it is disabled", async () => {
+    const dir = writePlugin(join(f.root, "ticker"), {
+      "fctry-plugin.json": manifest("ticker", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.onUnload(() => {
+    fctry.kv.set("stopped", true);
+  });
+}
+`,
+    });
+    await f.call("plugin.add", { path: dir });
+    await f.call("plugin.approve", { id: "ticker" });
+    expect(f.engine.store.pluginKv.get("ticker", "stopped")).toBeUndefined();
+    await f.call("plugin.disable", { id: "ticker" });
+    expect(f.engine.store.pluginKv.get("ticker", "stopped")).toBe(true);
+  });
+
   it("bounds a server module that never finishes loading", async () => {
     hostOf(f.engine).serverLoadTimeoutMs = 100;
     const dir = writePlugin(join(f.root, "stuck"), {

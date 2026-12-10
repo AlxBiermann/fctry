@@ -129,12 +129,12 @@ All cards: `--surface` ground, no radius, padding 0.75rem, first line task id (m
 | Building | `working` | agent label and harness; elapsed time since stage entry; `+120 -14 in 6 files`; when `fixRound > 0` a line `Fix round 1 of 2` |
 | Validating | `gates` | compact lamp strip; `2 of 3 proofs`; while running, the id of the running check in mono |
 | Reviewing | `findings` | `Review round 2 of 3`; one row of counts `1 blocker  2 major  0 minor  1 nit` (zero counts in `--text-quiet`, other counts in `--text`); `3 of 4 answered` |
-| PR | `pr` | `#413` in mono; CI state as one lamp plus word (`checks passing`, `checks failing`, `checks pending`, `checks unknown`); `2 comments to address` when feedback is open |
+| PR | `pr` | `#413` in mono; CI state as one lamp plus word (`checks passing`, `checks failing`, `checks pending`, `checks unknown`); when CI steps were reported, one lamp per step and the lines `failing: <names>` and `pending: <names>`; `Merge conflicts` in the hold colour; `Stale: 3 commits behind its base`; `2 comments to address` when feedback is open; the plugin actions of the stage as text buttons |
 | Merged | `done` | row, not a card: id and title on the first line; `merged 3 h ago` and lead time beside them while the title keeps 14rem, else on a second line |
 | Refine inbox, Review inbox | `ticket` | source string; first 120 characters of the ticket body; for a review task the pull request number, its title only when the card title does not already hold it, and the author |
 | Refine grilling | `grill` | `7 decisions  2 terms  1 ADR`; agent label |
 | Refine spec | `spec` | `Goal` first 120 characters; `3 proof criteria`; text button `Review spec` |
-| Maintain inbox | `bump` | package in mono and `1.4.2 to 1.5.0`, both left out when the title names the package and the target version; `minor`; CI lamp and word; text buttons `Start` and, with herdr enabled, `Approve and merge` |
+| Maintain inbox | `bump` | package in mono and `1.4.2 to 1.5.0`, both left out when the title names the package and the target version; `minor`; CI lamp and word, CI steps, `Merge conflicts` and `Stale: ...` as on the `pr` card; text buttons `Start` and the plugin actions (`Approve and merge` with herdr enabled) |
 
 ### Motion
 
@@ -163,6 +163,7 @@ packages/mcp/       @fctry/mcp      builds an McpServer from the command definit
 packages/cli/       @fctry/cli      bin `fctry`
 apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
 plugins/core/                       built-in plugin: processes and skills
+plugins/github/                     optional plugin shipped with fctry: the GitHub connector
 tools/seed.mjs                      fills a throwaway FCTRY_HOME with demo data
 tools/package.mjs                   builds the publishable npm package
 ```
@@ -348,7 +349,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 | proof | `proof.run {id, criterion}`, `proof.attach`, `proof.list` |
 | review | `review.submit`, `review.resolve`, `review.get`, `review.select*` |
 | feedback | `feedback.add {id, items: [{source, body, file?, line?}]}`, `feedback.resolve {id, feedback}` |
-| pr | `pr.set {id, number, url, state: "open"\|"merged"\|"closed", ci?: "passing"\|"failing"\|"pending"\|"unknown", comments?: number}` |
+| pr | `pr.set {id, number, url, state: "open"\|"merged"\|"closed", ci?: "passing"\|"failing"\|"pending"\|"unknown", comments?: number, checks?: [{name, state, url?}], conflicts?: boolean, behind?: number}`; `checks` are the CI steps behind `ci` (unique names, the states of `ci`, `url` the page of the run), `behind` the commits the base is ahead; a field left out keeps the value reported for the same pull request. The fact rail of the detail page lists the CI state, every step with its state (linked to `url`), `Merge conflicts` and `Stale: 3 commits behind its base` |
 | diff | `diff.files* {id}`, `diff.file* {id, path}` |
 | plugin | `plugin.list`, `plugin.get`, `plugin.add {path, scope?: "global"\|"project", project?}`, `plugin.scaffold {id, scope?, project?, with?: ("skill"\|"process"\|"server"\|"ui")[]}`, `plugin.validate {path}`, `plugin.enable`, `plugin.disable`, `plugin.reload`, `plugin.remove`, `plugin.action {plugin, action, task?}`, `plugin.approve*` |
 | skill | `skill.list`, `skill.read {uri}` |
@@ -408,7 +409,7 @@ Every stage skill ends with the same rule: stop work only through `task_pause`, 
 
 ### Plugins
 
-Locations: built-in `plugins/core` (always enabled, cannot be removed); global `~/.fctry/plugins/<id>/` or any directory registered with `plugin.add`; project `<repo>/.fctry/plugins/<id>/`, discovered on `project.add` and `plugin.reload` and applied to that project's tasks only.
+Locations: built-in `plugins/core` (always enabled, cannot be removed); plugins shipped beside it (`plugins/github`), global and disabled until a human approves them; global `~/.fctry/plugins/<id>/` or any directory registered with `plugin.add`; project `<repo>/.fctry/plugins/<id>/`, discovered on `project.add` and `plugin.reload` and applied to that project's tasks only.
 
 ```
 <plugin>/
@@ -445,7 +446,7 @@ Manifest (`pluginManifestSchema`, strict; every key except `schema`, `id`, `name
 
 - Patches apply to the base process in the order plugins were enabled; `insertStages` splits the transition leaving `after`: `after` to the new stage keeps the original guards, the new stage to the original target gets the patch's `guards`. A patch naming an unknown process, stage or guard puts the plugin in state `error`.
 - Templates in `run`, `prompt`: `{task.id}`, `{task.title}`, `{task.branch}`, `{task.worktree}`, `{project.id}`, `{project.repoPath}`, `{pr.number}`, `{pr.url}`; an unresolved placeholder refuses the action with `invalid_input`. Values are shell-quoted when inserted into `run`.
-- Actions run only from an explicit human click or `plugin.action` by a human actor. `via: "daemon"` runs `spawn` in the worktree (or repo when the task has none) with a 120 s timeout; `via: "herdr"` uses the herdr connector. Exit 0 with `onSuccess.prState` calls `pr.set`. The result (exit code, last 40 lines) is stored as a `task.note` event.
+- Actions run only from an explicit human click or `plugin.action` by a human actor. `via: "daemon"` runs `spawn` in the worktree (or repo when the task has none) with a 120 s timeout; `via: "herdr"` uses the herdr connector; `via: "command"` calls the command of the same plugin that `run` names (`<pluginId>.<verb>`) with `{id: <task id>}` as the acting human, expects `{ok, message?, lines?}` back (`ok: false` is exit code 1 with `message` as the error), and is offered only while that command is registered. Exit 0 with `onSuccess.prState` calls `pr.set`. The result (exit code, last 40 lines) is stored as a `task.note` event.
 - Hooks are external commands run in the plugin directory with the event JSON on stdin, env `FCTRY_URL`, a 30 s timeout; a failure writes an `errors` row with source `plugin:<id>` and never blocks a transition.
 - Trust: a plugin whose manifest has `server`, `ui`, `hooks` or `patches` needs `approved = 1`, set only by a human through `plugin.approve` (UI button `Approve and enable` on the plugin page, which lists the plugin's files with sizes and sha256). `plugin.enable` by an agent on such a plugin returns `forbidden_actor` with `This plugin runs code in the daemon or changes a process. A human approves it on the Plugins page.` A change of the sha256 of `fctry-plugin.json`, `server.mjs` or `ui.mjs` resets `approved`. Plugins with only skills, processes, gate checks, actions and launchers can be enabled by agents.
 
@@ -458,14 +459,15 @@ interface PluginServerApi {
   log(message: string, detail?: unknown): void;
   guards: { register(id: string, fn: (ctx: GuardContext) => GuardResult | Promise<GuardResult>): void };
   gate: { register(check: { id: string; run(ctx: GateContext): Promise<{ status: 'pass' | 'fail' | 'skip'; lines: string[]; fix?: string }> }): void };
-  commands: { register(def: { name: string; description: string; input: ZodType; mcp?: boolean; handler(input: unknown, ctx: { actor: string }): unknown | Promise<unknown> }): void };
+  commands: { register(def: { name: string; description: string; input: ZodType; mcp?: boolean; human?: boolean; handler(input: unknown, ctx: { actor: string }): unknown | Promise<unknown> }): void; unregister(name: string): void };
   on(type: EventType | '*', fn: (event: FactoryEvent) => void | Promise<void>): void;
+  onUnload(fn: () => void): void;
   kv: { get(key: string): unknown; set(key: string, value: unknown): void; delete(key: string): void; list(prefix?: string): string[] };
   call(command: string, input: unknown): Promise<unknown>;
 }
 ```
 
-- Guard ids become `<pluginId>:<id>`, gate check ids `<pluginId>:<id>`, command names must be `<pluginId>.<verb>` (else the registration throws). `call` runs a registry command as actor `plugin:<id>`.
+- Guard ids become `<pluginId>:<id>`, gate check ids `<pluginId>:<id>`, command names must be `<pluginId>.<verb>` (else the registration throws). A command with `human: true` answers `forbidden_actor` to every actor but `ui` and `cli`. `call` runs a registry command as actor `plugin:<id>`. `onUnload` functions run when the plugin is disabled, reloaded or removed and when the daemon stops; a module ends its timers there.
 - The host imports the module with `import(pathToFileURL(file).href + '?v=' + mtimeMs)`. Load errors, and any throw during registration, set state `error` with the message and leave the daemon running. A guard that throws or exceeds 5 s fails closed with reason `Guard <id> failed: <message>`. A gate check that throws is `fail` with the message. Event handlers run after the transaction; their errors go to `errors`.
 - `plugin.reload` drops all registrations of the plugin and imports again.
 

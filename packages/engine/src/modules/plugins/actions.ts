@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { CORE_PLUGIN_ID, FctryError, PLUGIN_ACTION_TIMEOUT_MS, isHuman } from "@fctry/core";
-import type { Actor, PluginActionResult, Project, Task } from "@fctry/core";
+import type { Actor, PluginAction, PluginActionResult, Project, Task } from "@fctry/core";
 import { z } from "zod";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
@@ -77,6 +77,39 @@ interface Outcome {
   exitCode: number | null;
   lines: string[];
   message: string | null;
+}
+
+/** What the command of a `via: "command"` action returns. */
+const commandOutcomeSchema = z.object({
+  ok: z.boolean(),
+  /** Why it did not happen, one sentence; shown as the action's error. */
+  message: z.string().optional(),
+  lines: z.array(z.string()).optional(),
+});
+
+/** Calls the plugin command a `via: "command"` action names with the task id, as `actor`. */
+async function runCommand(
+  engine: Engine,
+  actor: Actor,
+  action: PluginAction,
+  taskId: string,
+): Promise<Outcome> {
+  if (engine.commands.get(action.run) === null) {
+    throw new FctryError(
+      "conflict",
+      `${action.title} is not available: the command ${action.run} is not registered.`,
+    );
+  }
+  const parsed = commandOutcomeSchema.safeParse(
+    await engine.invoke(action.run, { id: taskId }, actor),
+  );
+  if (!parsed.success) {
+    throw new FctryError("plugin_error", `${action.run} did not return { ok, message?, lines? }`);
+  }
+  const { ok, lines = [] } = parsed.data;
+  if (ok) return { exitCode: 0, lines: lines.slice(-ACTION_LINES), message: null };
+  const message = parsed.data.message ?? `${action.title} failed.`;
+  return { exitCode: 1, lines: [message, ...lines].slice(0, ACTION_LINES), message };
 }
 
 /** Runs `command` through the shell in `cwd`, stopped after 120 s. */
@@ -174,34 +207,36 @@ export async function runAction(
       `${action.title} does not apply to ${task.id} in stage ${task.stage}.`,
     );
   }
-  const values = templateValues(task, project);
-  const command = renderTemplate(action.run, values, "run", shellQuote);
-  const cwd =
-    task.worktree_path !== null && (await isDirectory(task.worktree_path))
-      ? task.worktree_path
-      : project.repoPath;
-
   let outcome: Outcome;
-  if (action.via === "daemon") {
-    outcome = await runDaemon(command, cwd);
+  if (action.via === "command") {
+    outcome = await runCommand(engine, actor, action, task.id);
   } else {
-    const result = await runHerdrAction(engine, {
-      cwd: project.repoPath,
-      taskId: task.id,
-      command,
-    });
-    outcome = {
-      exitCode: result.exitCode,
-      lines: result.lines.slice(-ACTION_LINES),
-      message:
-        result.exitCode === 0
-          ? null
-          : result.workspaceOpen
-            ? ACTION_FAILED_OPEN
-            : result.exitCode === null
-              ? `The command did not finish within ${String(PLUGIN_ACTION_TIMEOUT_MS / 1000)} s.`
-              : `The command failed with exit code ${String(result.exitCode)}.`,
-    };
+    const command = renderTemplate(action.run, templateValues(task, project), "run", shellQuote);
+    if (action.via === "daemon") {
+      const cwd =
+        task.worktree_path !== null && (await isDirectory(task.worktree_path))
+          ? task.worktree_path
+          : project.repoPath;
+      outcome = await runDaemon(command, cwd);
+    } else {
+      const result = await runHerdrAction(engine, {
+        cwd: project.repoPath,
+        taskId: task.id,
+        command,
+      });
+      outcome = {
+        exitCode: result.exitCode,
+        lines: result.lines.slice(-ACTION_LINES),
+        message:
+          result.exitCode === 0
+            ? null
+            : result.workspaceOpen
+              ? ACTION_FAILED_OPEN
+              : result.exitCode === null
+                ? `The command did not finish within ${String(PLUGIN_ACTION_TIMEOUT_MS / 1000)} s.`
+                : `The command failed with exit code ${String(result.exitCode)}.`,
+      };
+    }
   }
 
   const exitText =

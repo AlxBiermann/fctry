@@ -45,6 +45,13 @@ export default tseslint.config(
     },
   },
   {
+    // A plugin's `ui.mjs` is a browser module.
+    files: ["plugins/*/ui.mjs"],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
+  {
     // `@fctry/core` is pure: it runs in the browser, the daemon and plugins alike.
     files: ["packages/core/**/*.ts"],
     rules: {

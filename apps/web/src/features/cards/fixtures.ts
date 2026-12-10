@@ -208,6 +208,9 @@ export const CARD_FIXTURES = {
       state: "open",
       ci: "failing",
       comments: 2,
+      checks: [],
+      conflicts: false,
+      behind: 0,
     },
     openFeedback: 0,
   }),
@@ -225,6 +228,9 @@ export const CARD_FIXTURES = {
       state: "open",
       ci: "passing",
       comments: 0,
+      checks: [],
+      conflicts: false,
+      behind: 0,
     },
     // Open feedback alone (it sends the task back to Building) is not a PR comment.
     openFeedback: 1,
@@ -291,6 +297,9 @@ export const CARD_FIXTURES = {
       state: "open",
       ci: "passing",
       comments: null,
+      checks: [],
+      conflicts: false,
+      behind: 0,
     },
     actions: [
       {

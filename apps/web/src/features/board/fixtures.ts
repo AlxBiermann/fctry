@@ -224,6 +224,9 @@ export const MAINTAIN_BOARD_FIXTURE: Board = {
           state: "open",
           ci: "failing",
           comments: null,
+          checks: [],
+          conflicts: false,
+          behind: 0,
         },
       }),
       makeCard({
@@ -270,6 +273,9 @@ export const MAINTAIN_BOARD_FIXTURE: Board = {
           state: "open",
           ci: "pending",
           comments: null,
+          checks: [],
+          conflicts: false,
+          behind: 0,
         },
       }),
       makeCard({

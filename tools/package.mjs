@@ -4,7 +4,7 @@
 //   bin/fctry.mjs       the CLI bundled with rolldown (core, mcp, MCP SDK, zod, commander inlined)
 //   server/             the Nitro node-server output of apps/web (entry server/index.mjs)
 //   public/             the static assets, beside server/ where Nitro looks for them (../public)
-//   plugins/core/       the built-in plugin
+//   plugins/            the built-in core plugin and the optional plugins shipped with it
 //   migrations/         the engine's SQL migrations
 import { execFileSync } from "node:child_process";
 import {
@@ -71,10 +71,10 @@ if (!binText.startsWith("#!/usr/bin/env node")) {
 }
 chmodSync(binFile, 0o755);
 
-step("copying the daemon, the core plugin and the migrations");
+step("copying the daemon, the plugins and the migrations");
 cpSync(join(webOutput, "server"), join(out, "server"), { recursive: true });
 cpSync(join(webOutput, "public"), join(out, "public"), { recursive: true });
-cpSync(join(root, "plugins", "core"), join(out, "plugins", "core"), {
+cpSync(join(root, "plugins"), join(out, "plugins"), {
   recursive: true,
   filter: (source) => !/\.test\.[cm]?[jt]s$/.test(source) && !source.includes("node_modules"),
 });

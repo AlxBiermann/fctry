@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Script, constants as vmConstants } from "node:vm";
 import {
@@ -57,6 +57,8 @@ interface Loaded {
   listeners: Listener[];
   /** Cleared on unload, so a stale API object cannot register any more. */
   active: { value: boolean };
+  /** The plugin's `onUnload` functions. */
+  disposers: (() => void)[];
 }
 
 /** The scope a discovered or added plugin directory gets. */
@@ -163,13 +165,21 @@ export class PluginHost {
   // Discovery
   // -------------------------------------------------------------------------------------------
 
-  /** Every plugin directory of the home and of each project, as found on disk now. */
+  /**
+   * Every plugin directory of the home, of the directory holding the built-in plugin (plugins
+   * shipped with fctry, such as `github`) and of each project, as found on disk now.
+   */
   async locations(projectId?: string): Promise<PluginLocation[]> {
     const found: PluginLocation[] = [];
     if (projectId === undefined) {
       const root = join(this.engine.home, "plugins");
       for (const name of await dirNames(root)) {
         found.push({ dir: join(root, name), scope: "global", projectId: null });
+      }
+      const shipped = dirname(this.engine.corePluginDir);
+      for (const name of await dirNames(shipped)) {
+        if (name === basename(this.engine.corePluginDir)) continue;
+        found.push({ dir: join(shipped, name), scope: "global", projectId: null });
       }
     }
     const projects =
@@ -266,10 +276,22 @@ export class PluginHost {
   // Loading
   // -------------------------------------------------------------------------------------------
 
+  /** Ends a plugin's API object and runs its `onUnload` functions; one that throws is recorded. */
+  private dispose(loaded: Loaded): void {
+    loaded.active.value = false;
+    for (const fn of loaded.disposers.splice(0)) {
+      try {
+        fn();
+      } catch (error) {
+        recordError(this.engine, pluginActor(loaded.pluginId), error);
+      }
+    }
+  }
+
   /** Drops every registration of a plugin. */
   unload(id: string): void {
     const loaded = this.loaded.get(id);
-    if (loaded !== undefined) loaded.active.value = false;
+    if (loaded !== undefined) this.dispose(loaded);
     this.loaded.delete(id);
     this.engine.processes.removePlugin(id);
     this.engine.guards.removePlugin(id);
@@ -312,6 +334,7 @@ export class PluginHost {
       hooks: manifest.hooks ?? [],
       listeners: [],
       active,
+      disposers: [],
     };
     try {
       for (const process of await readPluginProcesses(record.path, manifest)) {
@@ -347,6 +370,7 @@ export class PluginHost {
         if (after.state === "error") throw new Error(after.error ?? "A patch was refused");
       }
     } catch (error) {
+      this.dispose(loaded);
       this.unload(id);
       return this.fail(id, error);
     }
@@ -450,14 +474,23 @@ export class PluginHost {
               input: def.input,
               output: z.unknown(),
               mcp: def.mcp ?? false,
+              ...(def.human === true ? { human: true as const } : {}),
             },
             handler: (input, ctx) => def.handler(input, { actor: ctx.actor }),
           });
+        },
+        unregister(name) {
+          live();
+          engine.commands.remove(id, name);
         },
       },
       on(type, fn) {
         live();
         loaded.listeners.push({ type, fn });
+      },
+      onUnload(fn) {
+        live();
+        loaded.disposers.push(fn);
       },
       kv: {
         get: (key) => engine.store.pluginKv.get(id, key),

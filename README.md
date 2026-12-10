@@ -124,6 +124,22 @@ Over stdio, which starts the daemon when needed and needs a `fctry` command on y
 }
 ```
 
+## GitHub connector
+
+The plugin `github` ships with fctry and is optional. With a personal access token it reads the
+GitHub API for every project whose `origin` is a github.com repository: a pull request that waits
+for your review becomes a Review task, a Dependabot pull request becomes a Maintain task whose
+card shows the CI steps, merge conflicts and how far it is behind its base. It syncs every 15
+minutes and reads only, unless you switch on Approve and merge: then a Maintain card can approve
+and merge its pull request.
+
+```sh
+fctry plugin approve github   # or Approve and enable on the Plugins page
+```
+
+Then save the token on the GitHub page of the web UI. See
+[The GitHub connector](https://alxbiermann.github.io/fctry/plugins.html#github).
+
 ## From a checkout
 
 To work on fctry itself, run it from the repository; this also needs pnpm. In the checkout,
@@ -162,6 +178,7 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 | `packages/cli`    | The `fctry` command                                                                                      |
 | `apps/web`        | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
 | `plugins/core`    | The built-in plugin: the five processes and their skills                                                 |
+| `plugins/github`  | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
 | `tools/`          | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
 | `docs/site/`      | The website, deployed to GitHub Pages                                                                    |
 | `docs/spec.md`    | The original build plan                                                                                  |

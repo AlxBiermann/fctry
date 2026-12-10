@@ -141,7 +141,8 @@ export const scaffoldPartSchema = z.enum(SCAFFOLD_PARTS, {
   error: `must be one of ${SCAFFOLD_PARTS.join(", ")}`,
 });
 
-export const ACTION_VIAS = ["daemon", "herdr"] as const;
+/** `command` calls a command the plugin's `server.mjs` registered instead of a shell. */
+export const ACTION_VIAS = ["daemon", "herdr", "command"] as const;
 export type ActionVia = (typeof ACTION_VIAS)[number];
 export const actionViaSchema = z.enum(ACTION_VIAS, {
   error: `must be one of ${ACTION_VIAS.join(", ")}`,

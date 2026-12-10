@@ -1,4 +1,4 @@
-import { SEVERITIES, type CiState, type LampState } from "@fctry/core";
+import { SEVERITIES, type Card, type CiState, type LampState } from "@fctry/core";
 import type { ReactNode } from "react";
 import { Lamp, LampBoard, TextButton, cx } from "../../components/index.ts";
 import { CardFrame } from "./CardFrame.tsx";
@@ -6,7 +6,8 @@ import { ageOf, counted, truncate } from "./format.ts";
 import type { CardViewProps } from "./types.ts";
 import styles from "./templates.module.css";
 
-const CI_LAMP: Readonly<Record<CiState, LampState>> = {
+/** The lamp of a CI state, of the whole pull request or of one step. */
+export const CI_LAMP: Readonly<Record<CiState, LampState>> = {
   passing: "ok",
   failing: "fail",
   pending: "run",
@@ -31,6 +32,64 @@ function Line({ children, quiet = false }: { children: ReactNode; quiet?: boolea
 
 function Actions({ children }: { children: ReactNode }) {
   return <p className={styles.actions}>{children}</p>;
+}
+
+/** A card's plugin actions as text buttons. */
+function PluginActions({ card, onAction }: Pick<CardViewProps, "card" | "onAction">) {
+  return card.actions.map((action) => (
+    <TextButton
+      key={`${action.plugin}/${action.id}`}
+      onClick={() =>
+        onAction?.(card.id, {
+          type: "plugin",
+          plugin: action.plugin,
+          action: action.id,
+          confirm: action.confirm,
+        })
+      }
+    >
+      {action.title}
+    </TextButton>
+  ));
+}
+
+/**
+ * What stands between a pull request and its merge: the CI lamp and word, one lamp per CI step
+ * with the steps that are not passing named, merge conflicts, and how far it is behind its base.
+ */
+function PrHealth({ id, pr }: { id: string; pr: NonNullable<Card["pr"]> }) {
+  const named = (state: CiState) =>
+    pr.checks
+      .filter((check) => check.state === state)
+      .map((check) => check.name)
+      .join(", ");
+  const failing = named("failing");
+  const pending = named("pending");
+  return (
+    <>
+      <Line>
+        <CiState ci={pr.ci} />
+      </Line>
+      {pr.checks.length === 0 ? null : (
+        <LampBoard
+          variant="strip"
+          checks={pr.checks.map((check) => ({ id: check.name, state: CI_LAMP[check.state] }))}
+          green={pr.ci === "passing"}
+          label={`CI steps of ${id}`}
+        />
+      )}
+      {failing === "" ? null : <Line>failing: {failing}</Line>}
+      {pending === "" ? null : <Line quiet>pending: {pending}</Line>}
+      {pr.conflicts ? (
+        <Line>
+          <strong className={styles.hold}>Merge conflicts</strong>
+        </Line>
+      ) : null}
+      {pr.behind > 0 ? (
+        <Line>Stale: {counted(pr.behind, "commit", "commits")} behind its base</Line>
+      ) : null}
+    </>
+  );
 }
 
 /** Ready (`ready`): proof criteria, scope globs, `Start build`. */
@@ -157,9 +216,9 @@ export function FindingsCard(props: CardViewProps) {
   );
 }
 
-/** PR (`pr`): number, CI lamp and word, open comments. */
+/** PR (`pr`): number, CI and merge state, open comments, plugin actions. */
 export function PrCard(props: CardViewProps) {
-  const { card } = props;
+  const { card, onAction } = props;
   return (
     <CardFrame {...props}>
       {card.pr === null ? (
@@ -171,13 +230,16 @@ export function PrCard(props: CardViewProps) {
               #{card.pr.number}
             </a>
           </Line>
-          <Line>
-            <CiState ci={card.pr.ci} />
-          </Line>
+          <PrHealth id={card.id} pr={card.pr} />
         </>
       )}
       {card.pr !== null && card.pr.comments !== null && card.pr.comments > 0 ? (
         <Line>{counted(card.pr.comments, "comment", "comments")} to address</Line>
+      ) : null}
+      {card.actions.length > 0 ? (
+        <Actions>
+          <PluginActions card={card} onAction={onAction} />
+        </Actions>
       ) : null}
     </CardFrame>
   );
@@ -280,29 +342,19 @@ export function BumpCard(props: CardViewProps) {
           <Line quiet>{update.semver}</Line>
         </>
       )}
-      <Line>
-        <CiState ci={card.pr?.ci ?? "unknown"} />
-      </Line>
+      {card.pr === null ? (
+        <Line>
+          <CiState ci="unknown" />
+        </Line>
+      ) : (
+        <PrHealth id={card.id} pr={card.pr} />
+      )}
       {canStart || card.actions.length > 0 ? (
         <Actions>
           {canStart ? (
             <TextButton onClick={() => onAction?.(card.id, { type: "start" })}>Start</TextButton>
           ) : null}
-          {card.actions.map((action) => (
-            <TextButton
-              key={`${action.plugin}/${action.id}`}
-              onClick={() =>
-                onAction?.(card.id, {
-                  type: "plugin",
-                  plugin: action.plugin,
-                  action: action.id,
-                  confirm: action.confirm,
-                })
-              }
-            >
-              {action.title}
-            </TextButton>
-          ))}
+          <PluginActions card={card} onAction={onAction} />
         </Actions>
       ) : null}
     </CardFrame>

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "github",
+  "name": "GitHub connector",
+  "version": "0.1.0",
+  "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests; on request it approves and merges them",
+  "actions": [
+    {
+      "id": "approve-merge",
+      "title": "Approve and merge via API",
+      "appliesTo": { "process": "core/maintain", "stages": ["inbox", "ready"] },
+      "run": "github.merge",
+      "via": "command",
+      "confirm": true,
+      "onSuccess": { "prState": "merged" }
+    }
+  ],
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "views": [{ "id": "settings", "title": "GitHub", "element": "fctry-github-settings" }]
+}

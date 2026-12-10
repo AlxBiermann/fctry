@@ -110,8 +110,10 @@
             <dd>
               The daemon has no connection to a tracker or a code host of its own. An agent reads
               tickets and opens pull requests with its own tools, such as <code>gh</code>, and
-              reports what it sees. The one exception is the Maintain action Approve and merge: a
-              human starts it, and it runs <code>gh</code> in a herdr workspace.
+              reports what it sees. There are two exceptions. The Maintain action Approve and merge:
+              a human starts it, and it runs <code>gh</code> in a herdr workspace. And the optional
+              <a href="plugins.html#github">GitHub connector</a>: once you approve it and save a
+              token, the daemon reads pull requests from the GitHub API.
             </dd>
             <dt>One board per area</dt>
             <dd>
