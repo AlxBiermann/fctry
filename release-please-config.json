@@ -61,6 +61,11 @@
           "path": "plugins/notify/fctry-plugin.json",
           "jsonpath": "$.version"
         },
+        {
+          "type": "json",
+          "path": "packages/plugin-sdk/package.json",
+          "jsonpath": "$.version"
+        },
         "README.md",
         "docs/site/index.html",
         "docs/site/install.html",
