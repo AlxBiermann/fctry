@@ -14,6 +14,7 @@ import {
 import {
   declarations,
   PluginDetailPage,
+  pluginActionLabel,
   pluginActions,
   TRUST_SENTENCE,
   type PluginDetailPageProps,
@@ -78,14 +79,28 @@ describe("plugin pages", () => {
       primary: "reload",
       secondary: ["disable"],
     });
-    // An approved plugin whose code changed is disabled with approved reset: approve again.
+    // A disabled plugin whose approval was reset: approve again.
     expect(
       pluginActions({ ...dependabotPluginFixture, state: "disabled", approved: false }).primary,
     ).toBe("approve");
-    expect(pluginActions({ ...dependabotPluginFixture, state: "enabled", enabled: true })).toEqual({
-      primary: null,
-      secondary: ["disable", "reload"],
-    });
+    expect(
+      pluginActions({
+        ...dependabotPluginFixture,
+        state: "enabled",
+        enabled: true,
+        approved: true,
+      }),
+    ).toEqual({ primary: null, secondary: ["disable", "reload"] });
+    // An enabled plugin whose files changed stays enabled and waits for approval again.
+    const changed = {
+      ...dependabotPluginFixture,
+      state: "needs_approval" as const,
+      enabled: true,
+      approved: false,
+    };
+    expect(pluginActions(changed)).toEqual({ primary: "approve", secondary: ["disable"] });
+    expect(pluginActionLabel("approve", changed)).toBe("Approve");
+    expect(pluginActionLabel("approve", dependabotPluginFixture)).toBe("Approve and enable");
   });
 
   it("says why approval is needed, what the code may do, and what the manifest declares", () => {

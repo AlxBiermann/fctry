@@ -26,12 +26,22 @@ import styles from "./PluginDetailPage.module.css";
 
 export type PluginAction = "approve" | "enable" | "disable" | "reload";
 
-export const PLUGIN_ACTION_LABELS: Readonly<Record<PluginAction, string>> = {
+const PLUGIN_ACTION_LABELS: Readonly<Record<PluginAction, string>> = {
   approve: "Approve and enable",
   enable: "Enable plugin",
   disable: "Disable plugin",
   reload: "Reload",
 };
+
+/** The button text of an action; approving a plugin that is already enabled only approves it. */
+export function pluginActionLabel(action: PluginAction, plugin: PluginDetail): string {
+  return action === "approve" && plugin.enabled ? "Approve" : PLUGIN_ACTION_LABELS[action];
+}
+
+/** Whether the plugin's code waits for a human's approval: never approved, or changed since. */
+function awaitsApproval(plugin: PluginDetail): boolean {
+  return plugin.state === "needs_approval" || (plugin.needsApproval && !plugin.approved);
+}
 
 /** The view's one primary action and its text actions for a plugin in its current state. */
 export function pluginActions(plugin: PluginDetail): {
@@ -43,9 +53,12 @@ export function pluginActions(plugin: PluginDetail): {
   if (plugin.state === "error") {
     return { primary: "reload", secondary: plugin.enabled ? ["disable"] : [] };
   }
+  // Approval comes first: an enabled plugin whose files changed stays enabled and waits for it.
+  if (awaitsApproval(plugin)) {
+    return { primary: "approve", secondary: plugin.enabled ? ["disable"] : [] };
+  }
   if (plugin.enabled) return { primary: null, secondary: ["disable", "reload"] };
-  const approve = plugin.state === "needs_approval" || (plugin.needsApproval && !plugin.approved);
-  return { primary: approve ? "approve" : "enable", secondary: [] };
+  return { primary: "enable", secondary: [] };
 }
 
 export interface PluginDetailPageProps {
@@ -180,8 +193,7 @@ export function PluginDetailPage({
   const [failure, setFailure] = useState<string | null>(null);
   const { primary, secondary } = pluginActions(plugin);
   const manifest = plugin.manifest;
-  const awaitsApproval =
-    plugin.state === "needs_approval" || (plugin.needsApproval && !plugin.approved);
+  const waiting = awaitsApproval(plugin);
 
   function run(action: PluginAction) {
     setBusy(action);
@@ -214,13 +226,13 @@ export function PluginDetailPage({
               run(primary);
             }}
           >
-            {PLUGIN_ACTION_LABELS[primary]}
+            {pluginActionLabel(primary, plugin)}
           </Button>
         )
       }
     >
       <div className={styles.top}>
-        {awaitsApproval ? (
+        {waiting ? (
           <div className={styles.approval}>
             <p>
               This plugin waits for your approval before it runs.
@@ -246,7 +258,11 @@ export function PluginDetailPage({
             { key: "path", value: plugin.path, machine: true },
             {
               key: "loaded",
-              value: plugin.loadedAt === null ? "not loaded" : formatMoment(plugin.loadedAt),
+              // `loadedAt` keeps the last load; a plugin that is not enabled now is not loaded.
+              value:
+                plugin.state === "enabled" && plugin.loadedAt !== null
+                  ? formatMoment(plugin.loadedAt)
+                  : "not loaded",
             },
           ]}
         />
@@ -260,7 +276,7 @@ export function PluginDetailPage({
                   run(action);
                 }}
               >
-                {PLUGIN_ACTION_LABELS[action]}
+                {pluginActionLabel(action, plugin)}
               </TextButton>
             ))}
             {plugin.scope === "builtin" ? null : (
