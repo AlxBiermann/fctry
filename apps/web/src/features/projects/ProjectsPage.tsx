@@ -2,7 +2,6 @@ import type { GateConfigView, ProjectSettingsPatch, ProjectSummary, TaskStatus }
 import { useId, useState, type SyntheticEvent } from "react";
 import {
   Button,
-  cx,
   Field,
   Input,
   Kv,
@@ -247,7 +246,9 @@ function AddProjectForm({
         <Button type="submit" disabled={busy}>
           Add project
         </Button>
-        {onCancel === undefined ? null : <TextButton onClick={onCancel}>Cancel</TextButton>}
+        {onCancel === undefined ? null : (
+          <TextButton onClick={onCancel}>Discard changes</TextButton>
+        )}
       </div>
     </form>
   );
@@ -281,10 +282,7 @@ function ProjectSection({
   }
 
   return (
-    <AdminSection
-      title={project.name}
-      note={<span className={cx("mono", styles.wrap)}>{project.repoPath}</span>}
-    >
+    <AdminSection title={project.name}>
       <div className={styles.project}>
         <div className={styles.settings}>
           <h3 className={styles.subhead}>Settings</h3>
@@ -318,18 +316,26 @@ function ProjectSection({
         </div>
         <div className={styles.gate}>
           <h3 className={styles.subhead}>Gate checks</h3>
-          <GateChecks gate={gate} copy={copy} />
+          <GateChecks gate={gate} repoPath={project.repoPath} copy={copy} />
         </div>
       </div>
     </AdminSection>
   );
 }
 
+/** The gate file relative to the repository when it lies inside it, absolute otherwise. */
+export function gateFileLabel(path: string, repoPath: string): string {
+  const root = repoPath.endsWith("/") ? repoPath : `${repoPath}/`;
+  return path.startsWith(root) ? path.slice(root.length) : path;
+}
+
 function GateChecks({
   gate,
+  repoPath,
   copy,
 }: {
   gate: GateConfigView | undefined;
+  repoPath: string;
   copy: CopyText | undefined;
 }) {
   if (gate === undefined) return <p className="t-meta">Reading the gate file.</p>;
@@ -351,15 +357,13 @@ function GateChecks({
       </>
     );
   }
+  const file = gateFileLabel(gate.path, repoPath);
   if (gate.config === null) {
     return (
       <>
-        <p className={styles.invalid}>
-          The gate file is invalid, so every gate run is red with the check <code>gate-config</code>
-          . Fix these lines in the main checkout.
-        </p>
+        <ActionError message="The gate file is invalid, so every gate run is red with the check gate-config. Fix these lines in the main checkout." />
         <MachinePanel
-          caption={gate.path}
+          caption={file}
           badge={`${String(gate.problems.length)} problems`}
           tone="hold"
           pre
@@ -374,12 +378,12 @@ function GateChecks({
     <>
       <Kv
         items={[
-          { key: "file", value: gate.path, machine: true },
+          { key: "file", value: file, machine: true },
           { key: "budget", value: `${String(config.budgetSeconds)} s` },
         ]}
       />
       <Table
-        caption={`Gate checks of ${gate.path}`}
+        caption={`Gate checks of ${file}`}
         rows={config.checks}
         rowKey={(row) => row.id}
         empty="The gate file lists no check. Only proofs run."
@@ -391,7 +395,7 @@ function GateChecks({
             machine: true,
             cell: (row) => <span className={styles.wrap}>{row.run}</span>,
           },
-          { key: "fix", header: "Fix", machine: true, cell: (row) => row.fix ?? null },
+          { key: "fix", header: "Fix", cell: (row) => row.fix ?? null },
           {
             key: "files",
             header: "Files",

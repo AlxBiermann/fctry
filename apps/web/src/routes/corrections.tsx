@@ -5,12 +5,14 @@ import { ImprovePage } from "../features/improve/ImprovePage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
+import { titleHead } from "../lib/title.ts";
 
-export const Route = createFileRoute("/improve")({
-  component: ImproveRoute,
+export const Route = createFileRoute("/corrections")({
+  head: titleHead("Corrections"),
+  component: CorrectionsRoute,
 });
 
-function ImproveRoute() {
+function CorrectionsRoute() {
   const { project } = Route.useSearch();
   const scope = project === undefined ? {} : { project };
   const report = useQuery(rpcQuery("correction.report", scope));

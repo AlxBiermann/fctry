@@ -95,7 +95,7 @@ describe("TaskDetail", () => {
     expect(props.onAction).toHaveBeenCalledWith("start", null);
     cleanup();
     renderFixture("ready", { tab: "proofs" });
-    expect(screen.getAllByText("No proof yet.")).toHaveLength(4);
+    expect(screen.getAllByText(/^No proof yet\./)).toHaveLength(4);
   });
 
   it("offers to continue a stale task and says no agent is attached", () => {
@@ -111,7 +111,9 @@ describe("TaskDetail", () => {
     expect(screen.getByText("The worktree was removed when the task finished.")).toBeTruthy();
     cleanup();
     renderFixture("ready", { tab: "changes" });
-    expect(screen.getByText("This task has no worktree yet.")).toBeTruthy();
+    expect(
+      screen.getByText("This task has no worktree yet. Starting the task creates it."),
+    ).toBeTruthy();
   });
 
   it("writes one sentence per start, naming the agent", () => {

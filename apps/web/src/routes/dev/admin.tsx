@@ -1,5 +1,5 @@
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
-import type { Launcher, ProjectSummary, SettingsView, Stats, Theme } from "@fctry/core";
+import type { Launcher, ProjectSummary, SettingsView, Stats } from "@fctry/core";
 import { useState } from "react";
 import { Field, Select } from "../../components/index.ts";
 import { ImprovePage } from "../../features/improve/ImprovePage.tsx";
@@ -22,18 +22,13 @@ import { gateConfigsFixture, projectsFixture } from "../../features/projects/fix
 import { SettingsPage } from "../../features/settings/SettingsPage.tsx";
 import { noHerdrSettingsFixture, settingsFixture } from "../../features/settings/fixtures.ts";
 import { StatsPage } from "../../features/stats/StatsPage.tsx";
-import {
-  emptyStatsFixture,
-  statsFixture,
-  statsProjectsFixture,
-} from "../../features/stats/fixtures.ts";
-import { applyTheme, readTheme } from "../../shell/index.ts";
+import { emptyStatsFixture, statsFixture } from "../../features/stats/fixtures.ts";
 
 const PAGES = [
   { id: "stats", title: "Stats" },
   { id: "stats-empty", title: "Stats, nothing measured" },
-  { id: "improve", title: "Improve" },
-  { id: "improve-empty", title: "Improve, empty" },
+  { id: "improve", title: "Corrections" },
+  { id: "improve-empty", title: "Corrections, empty" },
   { id: "plugins", title: "Plugins" },
   { id: "plugin-approval", title: "Plugin needing approval" },
   { id: "plugin-core", title: "Built-in plugin" },
@@ -161,10 +156,6 @@ function StatsDemo({ initial }: { initial: Stats }) {
   return (
     <StatsPage
       stats={stats}
-      projects={statsProjectsFixture}
-      onProjectChange={(projectId) => {
-        setStats({ ...stats, projectId });
-      }}
       onPeriodChange={(days) => {
         setStats({ ...stats, days });
       }}
@@ -245,15 +236,9 @@ function ProjectsDemo({ initial }: { initial: ProjectSummary[] }) {
 
 function SettingsDemo({ initial }: { initial: SettingsView }) {
   const [settings, setSettings] = useState(initial);
-  const [theme, setTheme] = useState<Theme>(readTheme);
   return (
     <SettingsPage
       settings={settings}
-      theme={theme}
-      onThemeChange={(next) => {
-        applyTheme(next);
-        setTheme(next);
-      }}
       onHerdrChange={async (enabled) => {
         await pause();
         setSettings((view) => ({ ...view, config: { ...view.config, herdr: { enabled } } }));

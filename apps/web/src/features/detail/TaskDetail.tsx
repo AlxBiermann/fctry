@@ -14,10 +14,12 @@ import {
   VerdictBar,
   type TabItem,
 } from "../../components/index.ts";
+import { ActionError } from "../settings/AdminLayout.tsx";
 import { actionLabel, actionsOf, NOTE_PROMPTS, type DetailAction } from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { DecisionsTab } from "./DecisionsTab.tsx";
+import { rpc } from "../../lib/rpc.ts";
 import { ageOf, apiFileUrl, areaTitle } from "./format.ts";
 import { GatesTab } from "./GatesTab.tsx";
 import { NoteDialog } from "./NoteDialog.tsx";
@@ -40,7 +42,7 @@ const TAB_LABELS: Readonly<Record<DetailTab, string>> = {
   activity: "Activity",
 };
 
-/** Files from the daemon: artifacts by URL, transcripts fetched as text. */
+/** Files from the daemon: artifacts by URL, transcripts fetched as text, diffs by command. */
 export const DAEMON_FILES: FileAccess = {
   artifactUrl: (taskId, path) => apiFileUrl("artifacts", taskId, path),
   loadTranscript: async (taskId, path) => {
@@ -48,6 +50,7 @@ export const DAEMON_FILES: FileAccess = {
     if (!response.ok) throw new Error(`transcript answered ${String(response.status)}`);
     return response.text();
   },
+  loadDiff: (taskId, path, signal) => rpc("diff.file", { id: taskId, path }, signal),
 };
 
 export interface TaskDetailProps {
@@ -65,7 +68,6 @@ export interface TaskDetailProps {
   /** The board this task belongs to, for the breadcrumb link. */
   boardHref: string;
   onSaveSpec?: (markdown: string, criteriaChanged: string | null) => void;
-  onSelectFile?: (path: string) => void;
   onSelectRun?: (runId: string) => void;
   onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
   /** Launch controls (herdr launchers or the copy field), placed before the header actions. */
@@ -108,7 +110,7 @@ function factItems(task: TaskDetailData, now: number) {
       : {
           key: "PR",
           value: (
-            <a href={task.pr.url}>
+            <a href={task.pr.url} target="_blank" rel="noreferrer">
               <span className="mono">#{task.pr.number}</span> {task.pr.state}
             </a>
           ),
@@ -171,6 +173,8 @@ export function TaskDetail(props: TaskDetailProps) {
     if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
   }
   const selected = tabs.find((tab) => tab.id === props.tab)?.id ?? tabs[0]?.id ?? "activity";
+  // Diffs need the width: on the Changes tab the fact rail gives way to them.
+  const wide = selected === "changes" && tabRenderers.changes === undefined;
 
   function run(action: DetailAction) {
     if (NOTE_PROMPTS[action] === undefined) onAction(action, null);
@@ -203,10 +207,10 @@ export function TaskDetail(props: TaskDetailProps) {
       case "changes":
         return (
           <ChangesTab
+            taskId={task.id}
             files={data.diffFiles}
             finished={task.status === "done" || task.status === "cancelled"}
-            file={data.diffFile}
-            onSelectFile={props.onSelectFile}
+            access={files}
           />
         );
       case "gates":
@@ -299,21 +303,19 @@ export function TaskDetail(props: TaskDetailProps) {
           {verdict.text}
           {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
         </VerdictBar>
-        {props.error === undefined || props.error === null ? null : (
-          <p className={styles.error} role="alert">
-            {props.error}
-          </p>
-        )}
+        <ActionError message={props.error} />
       </header>
-      <div className={styles.body}>
+      <div className={styles.body} data-wide={wide ? "" : undefined}>
         <div className={styles.main}>
           <Tabs tabs={tabs} value={selected} onChange={onTabChange} label="Task">
             {panel(selected)}
           </Tabs>
         </div>
-        <aside className={styles.rail} aria-label="Facts">
-          <Kv items={factItems(task, now)} />
-        </aside>
+        {wide ? null : (
+          <aside className={styles.rail} aria-label="Facts">
+            <Kv items={factItems(task, now)} />
+          </aside>
+        )}
       </div>
       {prompting === null || prompt === undefined ? null : (
         <NoteDialog

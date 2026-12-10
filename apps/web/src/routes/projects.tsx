@@ -5,8 +5,10 @@ import { ProjectsPage } from "../features/projects/ProjectsPage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
+import { titleHead } from "../lib/title.ts";
 
 export const Route = createFileRoute("/projects")({
+  head: titleHead("Projects"),
   component: ProjectsRoute,
 });
 

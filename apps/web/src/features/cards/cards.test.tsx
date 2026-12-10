@@ -109,7 +109,7 @@ describe("card templates", () => {
     expect(green.container.querySelectorAll("[data-green]")).toHaveLength(4);
   });
 
-  it("findings: round, counts with zero counts faint, answered", () => {
+  it("findings: round, counts with zero counts quiet, answered", () => {
     const { container } = show(CARD_FIXTURES.findings);
     const content = text(container);
     expect(content).toContain("Review round 2 of 3");
@@ -168,6 +168,25 @@ describe("card templates", () => {
     expect(screen.queryByText("No ticket.")).toBeNull();
   });
 
+  it("ticket: a pull request title the card title already holds is not repeated", () => {
+    const card = makeCard({
+      id: "R-41",
+      title: "Review #41 Cart totals with discounts",
+      process: "core/review",
+      stage: "inbox",
+      card: "ticket",
+      reviewPr: {
+        number: 41,
+        url: "https://example.com/pr/41",
+        title: "Cart totals with discounts",
+        author: "octocat",
+      },
+    });
+    show(card);
+    expect(screen.getByRole("link", { name: "#41" }).parentElement?.textContent).toBe("#41");
+    expect(screen.getAllByText(/Cart totals with discounts/)).toHaveLength(1);
+  });
+
   it("grill: decisions, terms and ADRs with the agent", () => {
     const { container } = show(CARD_FIXTURES.grill);
     expect(text(container)).toContain("7 decisions2 terms1 ADR");
@@ -183,12 +202,12 @@ describe("card templates", () => {
     expect(onAction).toHaveBeenCalledWith("F-2", { type: "review-spec" });
   });
 
-  it("bump: package, versions, semver, CI, Start and the plugin action", () => {
+  it("bump: semver, CI, Start and the plugin action; no package or version line the title holds", () => {
     const onAction = vi.fn<OnCardAction>();
     const { container } = show(CARD_FIXTURES.bump, { onAction });
     const content = text(container);
-    expect(screen.getByText("vitest").className).toContain("mono");
-    expect(content).toContain("5.1.0 to 5.2.0");
+    expect(screen.queryByText("vitest")).toBeNull();
+    expect(screen.queryByText("5.1.0 to 5.2.0")).toBeNull();
     expect(content).toContain("minor");
     expect(content).toContain("checks passing");
     fireEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
@@ -200,6 +219,12 @@ describe("card templates", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(onAction).toHaveBeenLastCalledWith("M-7", { type: "start" });
+  });
+
+  it("bump: package and versions when the title does not name them", () => {
+    show({ ...CARD_FIXTURES.bump, title: "Update the test runner" });
+    expect(screen.getByText("vitest").className).toContain("mono");
+    expect(screen.getByText("5.1.0 to 5.2.0")).toBeTruthy();
   });
 });
 

@@ -165,6 +165,7 @@ describe("verdictOf", () => {
       ["needs-human", "needs_human"],
       ["paused", "paused"],
       ["stale", "stage"],
+      ["many-files", "stage"],
       ["gate-running", "gate_running"],
       ["red-gate", "gate_red"],
       ["reviewing", "reviewing"],

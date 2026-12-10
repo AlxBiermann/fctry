@@ -1,13 +1,12 @@
 .menu {
-  position: relative;
   display: inline-flex;
 }
 
-/* A surface step above the page, separated by one rule; no shadow. */
+/* A surface step above the page, separated by one rule; no shadow. Fixed to the viewport (the
+   component sets top or bottom and the button's edges) so a scrolling board does not clip it. */
 .list {
-  position: absolute;
-  top: calc(100% + 0.25rem);
-  right: 0;
+  position: fixed;
+  right: var(--menu-right);
   z-index: 10;
   display: grid;
   min-width: 12rem;
@@ -43,9 +42,9 @@
   outline-offset: -3px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 899.98px) {
   .list {
     right: auto;
-    left: 0;
+    left: var(--menu-left);
   }
 }

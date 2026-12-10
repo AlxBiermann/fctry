@@ -1,28 +1,24 @@
 import { statsSchema } from "@fctry/core";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { emptyStatsFixture, statsFixture, statsProjectsFixture } from "./fixtures.ts";
+import { emptyStatsFixture, statsFixture } from "./fixtures.ts";
 import { formatHours } from "./format.ts";
 import { StatsPage } from "./StatsPage.tsx";
 
 afterEach(cleanup);
 
 function renderStats(stats = statsFixture) {
-  return render(
-    <StatsPage
-      stats={stats}
-      projects={statsProjectsFixture}
-      onProjectChange={() => undefined}
-      onPeriodChange={() => undefined}
-    />,
-  );
+  return render(<StatsPage stats={stats} onPeriodChange={() => undefined} />);
 }
 
-function row(table: string, label: string): HTMLElement {
-  const caption = screen.getByText(table, { selector: "caption" });
-  const element = caption.closest("table");
-  if (element === null) throw new Error(`no table ${table}`);
-  const cell = within(element).getByText(label);
+function table(caption: string): HTMLElement {
+  const element = screen.getByText(caption, { selector: "caption" }).closest("table");
+  if (element === null) throw new Error(`no table ${caption}`);
+  return element;
+}
+
+function row(caption: string, label: string): HTMLElement {
+  const cell = within(table(caption)).getByText(label);
   const tr = cell.closest("tr");
   if (tr === null) throw new Error(`no row ${label}`);
   return tr;
@@ -34,16 +30,13 @@ describe("StatsPage", () => {
     expect(() => statsSchema.parse(emptyStatsFixture)).not.toThrow();
   });
 
-  it("renders a null figure as an empty cell titled not measured, never as zero", () => {
+  it("writes not measured in place of a null figure, never a zero or a bar", () => {
     renderStats();
     const coverage = row("Review, escalation, proof and pause figures", "Proof coverage");
     const [, value, bar] = Array.from(coverage.querySelectorAll("td"));
-    for (const cell of [value, bar]) {
-      expect(cell?.querySelector('[title="not measured"]')).not.toBeNull();
-      // Only the visually hidden word: nothing is drawn, and no zero is claimed.
-      expect(cell?.querySelector('[role="img"]')).toBeNull();
-      expect(cell?.textContent).toBe("not measured");
-    }
+    expect(value?.textContent).toBe("not measured");
+    expect(bar?.textContent).toBe("");
+    expect(coverage.querySelector('[role="img"]')).toBeNull();
   });
 
   it("renders a measured rate as a percentage with a bar", () => {
@@ -52,7 +45,8 @@ describe("StatsPage", () => {
     expect(lint.textContent).toContain("31%");
     expect(within(lint).getByRole("img", { name: "lint red rate: 31%" })).toBeTruthy();
     const audit = row("Red rate per gate check", "dependabot:audit");
-    expect(audit.querySelectorAll('[title="not measured"]')).toHaveLength(2);
+    expect(within(audit).getAllByText("not measured")).toHaveLength(1);
+    expect(audit.querySelector('[role="img"]')).toBeNull();
   });
 
   it("names stages by title in body type and falls back to the id", () => {
@@ -62,6 +56,22 @@ describe("StatsPage", () => {
     expect(screen.queryByText("pr")).toBeNull();
     const grilling = screen.getByText("grilling");
     expect(grilling.closest("code, .mono")).toBeNull();
+  });
+
+  it("names processes by title and falls back to the id in mono", () => {
+    renderStats();
+    expect(row("Lead time per process", "Build").textContent).toContain("5.4 h");
+    const maintain = within(table("Lead time per process")).getByText("core/maintain");
+    expect(maintain.closest(".mono")).not.toBeNull();
+    expect(screen.queryByText("core/build")).toBeNull();
+  });
+
+  it("shows the process once per group of stages and keeps it for every row", () => {
+    renderStats();
+    const builds = within(table("Median time per stage")).getAllByText("Build");
+    expect(builds).toHaveLength(4);
+    expect(builds.filter((cell) => cell.closest(".visually-hidden") === null)).toHaveLength(1);
+    expect(row("Median time per stage", "Validating").textContent).toContain("Build");
   });
 
   it("states the empty sections with the period", () => {

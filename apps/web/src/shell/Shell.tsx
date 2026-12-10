@@ -7,7 +7,7 @@ export interface ShellProps {
   children: ReactNode;
 }
 
-/** Page frame: fixed 15rem navigation and a scrolling content column with fluid padding. */
+/** Page frame: fixed navigation (13rem, or a 3.5rem icon rail) and a scrolling content column with fluid padding. */
 export function Shell({ sidebar, children }: ShellProps) {
   return (
     <div className={styles.shell}>

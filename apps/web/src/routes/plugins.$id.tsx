@@ -5,8 +5,11 @@ import { PluginDetailPage, type PluginAction } from "../features/plugins/PluginD
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
+import { pageTitle, useDocumentTitle } from "../lib/title.ts";
 
 export const Route = createFileRoute("/plugins/$id")({
+  // The plugin's name arrives with `plugin.get`; until then the id stands in.
+  head: ({ params }) => ({ meta: [{ title: pageTitle(params.id) }] }),
   component: PluginRoute,
 });
 
@@ -26,6 +29,7 @@ function run(action: PluginAction, id: string): Promise<unknown> {
 function PluginRoute() {
   const { id } = Route.useParams();
   const plugin = useQuery(rpcQuery("plugin.get", { id }));
+  useDocumentTitle(plugin.data?.name);
   // Enabling or disabling a plugin can change processes, cards and skills everywhere.
   const action = useAction([
     ["plugin.get", { id }],

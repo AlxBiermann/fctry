@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from "react";
 import type { Area } from "@fctry/core";
+import { NavIcon, type NavIconName } from "./NavIcon.tsx";
 import { NavLink } from "./NavLink.tsx";
 import { ProjectSwitcher, type ProjectOption } from "./ProjectSwitcher.tsx";
+import { applyRail, useRail } from "./rail.ts";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import styles from "./Sidebar.module.css";
 
@@ -12,12 +14,12 @@ const AREA_LINKS: readonly { area: Area; href: string; title: string }[] = [
   { area: "maintain", href: "/maintain", title: "Maintain" },
 ];
 
-const ADMIN_LINKS: readonly { href: string; title: string }[] = [
-  { href: "/stats", title: "Stats" },
-  { href: "/improve", title: "Improve" },
-  { href: "/plugins", title: "Plugins" },
-  { href: "/projects", title: "Projects" },
-  { href: "/settings", title: "Settings" },
+const ADMIN_LINKS: readonly { href: string; title: string; icon: NavIconName }[] = [
+  { href: "/stats", title: "Stats", icon: "stats" },
+  { href: "/corrections", title: "Corrections", icon: "improve" },
+  { href: "/plugins", title: "Plugins", icon: "plugins" },
+  { href: "/projects", title: "Projects", icon: "projects" },
+  { href: "/settings", title: "Settings", icon: "settings" },
 ];
 
 export interface PluginViewLink {
@@ -36,7 +38,10 @@ export interface SidebarProps {
   pluginViews?: readonly PluginViewLink[];
 }
 
-/** The fixed navigation column; below 900px a top bar with a `Menu` disclosure. */
+/**
+ * The fixed navigation column, collapsible to a rail of icons; below 900px a top bar with a
+ * `Menu` disclosure.
+ */
 export function Sidebar({
   projects,
   project,
@@ -45,11 +50,15 @@ export function Sidebar({
   pluginViews = [],
 }: SidebarProps) {
   const [open, setOpen] = useState(false);
+  const rail = useRail();
   const panelId = useId();
   const menu = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
   };
+  // On the rail the labels are hidden, so each link carries its name as a tooltip.
+  const tip = (title: string) => (rail ? title : undefined);
+  const toggleLabel = rail ? "Expand sidebar" : "Collapse sidebar";
 
   return (
     <aside
@@ -63,8 +72,19 @@ export function Sidebar({
       <div className={styles.bar}>
         <NavLink href="/" className={styles.mark} onNavigate={close} markCurrent={false}>
           <img className={styles.markIcon} src="/fctry-mark.png" alt="" width={32} height={32} />
-          fctry
+          <span className={styles.label}>fctry</span>
         </NavLink>
+        <button
+          type="button"
+          className={styles.railToggle}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => {
+            applyRail(!rail);
+          }}
+        >
+          <NavIcon name="rail" />
+        </button>
         <button
           type="button"
           ref={menu}
@@ -83,8 +103,9 @@ export function Sidebar({
         <nav aria-label="Main" className={styles.nav}>
           <ul role="list" className={styles.group}>
             <li>
-              <NavLink href="/" className={styles.link} onNavigate={close}>
-                Home
+              <NavLink href="/" className={styles.link} title={tip("Home")} onNavigate={close}>
+                <NavIcon name="home" />
+                <span className={styles.label}>Home</span>
               </NavLink>
             </li>
           </ul>
@@ -93,8 +114,14 @@ export function Sidebar({
               const count = counts[link.area] ?? 0;
               return (
                 <li key={link.area}>
-                  <NavLink href={link.href} className={styles.link} onNavigate={close}>
-                    {link.title}
+                  <NavLink
+                    href={link.href}
+                    className={styles.link}
+                    title={tip(link.title)}
+                    onNavigate={close}
+                  >
+                    <NavIcon name={link.area} />
+                    <span className={styles.label}>{link.title}</span>
                     {count > 0 ? (
                       <span className={styles.count}>
                         <span className="visually-hidden">, </span>
@@ -110,10 +137,29 @@ export function Sidebar({
             })}
           </ul>
           <ul role="list" className={styles.group}>
-            {[...ADMIN_LINKS, ...pluginViews].map((link) => (
+            {ADMIN_LINKS.map((link) => (
               <li key={link.href}>
-                <NavLink href={link.href} className={styles.link} onNavigate={close}>
-                  {link.title}
+                <NavLink
+                  href={link.href}
+                  className={styles.link}
+                  title={tip(link.title)}
+                  onNavigate={close}
+                >
+                  <NavIcon name={link.icon} />
+                  <span className={styles.label}>{link.title}</span>
+                </NavLink>
+              </li>
+            ))}
+            {pluginViews.map((link) => (
+              <li key={link.href}>
+                <NavLink
+                  href={link.href}
+                  className={styles.link}
+                  title={tip(link.title)}
+                  onNavigate={close}
+                >
+                  <NavIcon name="view" />
+                  <span className={styles.label}>{link.title}</span>
                 </NavLink>
               </li>
             ))}

@@ -1,5 +1,5 @@
 import type { Launcher } from "@fctry/core";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { TextButton, textButtonClassName } from "../../components/index.ts";
 import { CopyLaunchDialog, type ResolveCopy } from "./CopyLaunchDialog.tsx";
 import styles from "./LaunchControl.module.css";
@@ -33,16 +33,44 @@ export function LaunchControl(props: LaunchControlProps) {
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
 
+  // The menu is fixed to the viewport so the board's scrolling column strip cannot clip it: below
+  // its button, or above when the viewport has no room below.
+  useLayoutEffect(() => {
+    const button = toggle.current;
+    const menu = list.current;
+    if (!open || button === null || menu === null) return;
+    const rect = button.getBoundingClientRect();
+    const viewport = document.documentElement;
+    const above =
+      rect.bottom + menu.offsetHeight > viewport.clientHeight && rect.top > menu.offsetHeight;
+    menu.style.setProperty("--menu-left", `${String(rect.left)}px`);
+    menu.style.setProperty("--menu-right", `${String(viewport.clientWidth - rect.right)}px`);
+    if (above) {
+      menu.style.bottom = `calc(${String(viewport.clientHeight - rect.top)}px + 0.25rem)`;
+    } else {
+      menu.style.top = `calc(${String(rect.bottom)}px + 0.25rem)`;
+    }
+  }, [open]);
+
+  // A click outside closes the menu; so does any scroll or resize, which would detach it.
   useEffect(() => {
     if (!open) return;
     function onPointerDown(event: PointerEvent) {
       if (event.target instanceof Node && root.current?.contains(event.target) === true) return;
       setOpen(false);
     }
+    function close() {
+      setOpen(false);
+    }
     document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
     };
   }, [open]);
 
@@ -100,6 +128,7 @@ export function LaunchControl(props: LaunchControlProps) {
         {open ? (
           <ul
             id={menuId}
+            ref={list}
             role="list"
             className={styles.list}
             aria-label={`Launchers for ${taskId}`}

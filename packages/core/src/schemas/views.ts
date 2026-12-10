@@ -110,6 +110,11 @@ export const cardSchema = z.strictObject({
     .nullable(),
   /** Active in an agent stage, no event for 30 minutes and no live herdr agent. */
   stale: z.boolean(),
+  /**
+   * In an agent stage: an agent holds an open session in the stage's role or lives in herdr.
+   * `agent` alone does not say so: it names the last agent, also after its session ended.
+   */
+  agentAttached: z.boolean(),
   paused: z.strictObject({ at: timestampSchema, summary: z.string(), by: z.string() }).nullable(),
   needsHumanReason: z.string().nullable(),
   ticket: z.strictObject({ source: z.string(), title: z.string(), body: z.string() }).nullable(),
@@ -260,6 +265,8 @@ export const statsSchema = z.strictObject({
   leadTime: z.array(
     z.strictObject({
       process: z.string(),
+      /** The title of the effective process; absent when the process is gone. */
+      processTitle: z.string().optional(),
       n: countSchema,
       p50Hours: z.number().nonnegative().nullable(),
       p90Hours: z.number().nonnegative().nullable(),
@@ -268,6 +275,7 @@ export const statsSchema = z.strictObject({
   stageTime: z.array(
     z.strictObject({
       process: z.string(),
+      processTitle: z.string().optional(),
       stage: z.string(),
       /** The stage's title in the effective process; absent when the process is gone. */
       stageTitle: z.string().optional(),

@@ -35,6 +35,9 @@
 
 .badge {
   color: var(--machine-text);
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
   white-space: nowrap;
 }
 
@@ -51,6 +54,11 @@
   padding: 1rem;
   overflow-x: auto;
   font: inherit;
+}
+
+.body:focus-visible {
+  /* Inside the dark ground: outside it the light ring would vanish on paper. */
+  outline-offset: -3px;
 }
 
 pre.body {

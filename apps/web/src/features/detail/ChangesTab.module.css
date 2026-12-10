@@ -10,45 +10,93 @@
   font-size: var(--fs-card);
 }
 
-.files {
+.columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid var(--line);
+  grid-template-columns: 17rem minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+  min-width: 0;
 }
 
-.file {
+/* The tree stays beside the diffs while they scroll, and scrolls on its own when it is longer
+   than the window. */
+.side {
+  position: sticky;
+  top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: calc(100dvh - 2rem);
+  min-width: 0;
+}
+
+.list {
   display: grid;
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+  min-width: 0;
+}
+
+/* A file on a machine panel, as MachinePanel draws one, with a caption that can be pressed. */
+.file {
+  min-width: 0;
+  margin: 0;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+  line-height: 1.6;
+  scroll-margin-top: var(--topbar);
+}
+
+.file :focus-visible {
+  outline-color: var(--machine-text);
+}
+
+/* The caption of the file being read stays at the top of the page. */
+.caption {
+  position: sticky;
+  z-index: 1;
+  top: var(--topbar);
+  display: flex;
+  gap: 1rem;
   align-items: baseline;
-  width: 100%;
-  min-height: var(--target);
-  padding: 0.5rem 0.75rem 0.5rem 0.5rem;
+  justify-content: space-between;
+  padding-right: 1rem;
+  background: var(--machine-bar);
+}
+
+.toggle {
+  display: flex;
+  flex: 1;
+  gap: 0.625rem;
+  align-items: baseline;
+  min-width: 0;
+  padding: 0.6rem 0 0.6rem 1rem;
   border: 0;
-  border-bottom: 1px solid var(--line);
-  border-left: 3px solid transparent;
   border-radius: 0;
   background: none;
+  color: inherit;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.file:hover {
-  background: var(--surface);
-}
-
-.file[aria-current="true"] {
-  border-left-color: var(--text);
-  background: var(--surface);
-  font-weight: 700;
-}
-
-.file:focus-visible {
+.toggle:focus-visible {
   outline-offset: -3px;
 }
 
-.status {
-  color: var(--text-quiet);
+.caret {
+  flex: none;
+  border-top: 0.25rem solid transparent;
+  border-bottom: 0.25rem solid transparent;
+  border-left: 0.3125rem solid var(--machine-text);
+}
+
+.caret[data-open] {
+  rotate: 90deg;
 }
 
 .path {
@@ -56,9 +104,38 @@
   overflow-wrap: anywhere;
 }
 
-.count {
-  color: var(--text-quiet);
+/* A label and counts, so not in mono. */
+.badge {
+  flex: none;
+  font-family: var(--sans);
   font-size: var(--fs-meta);
+  font-stretch: 100%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Prose about a file (binary, failed to load) leaves the machine ground. */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: baseline;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  color: var(--text-quiet);
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
+}
+
+@media (max-width: 899.98px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .side {
+    position: static;
+    max-height: none;
+  }
 }

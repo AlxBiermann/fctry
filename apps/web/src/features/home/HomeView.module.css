@@ -24,12 +24,12 @@
 }
 
 .waiting {
-  color: var(--text-quiet);
+  color: var(--text);
   font-size: var(--fs-meta);
 }
 
 .zero {
-  color: var(--text-faint);
+  color: var(--text-quiet);
 }
 
 .figures {

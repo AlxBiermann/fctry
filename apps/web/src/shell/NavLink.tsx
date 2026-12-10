@@ -4,6 +4,8 @@ import type { MouseEvent, ReactNode } from "react";
 export interface NavLinkProps {
   href: string;
   className?: string | undefined;
+  /** Tooltip, for a link that shows only its icon. */
+  title?: string | undefined;
   children: ReactNode;
   /** Called after a client-side navigation, e.g. to close the mobile menu. */
   onNavigate?: () => void;
@@ -24,6 +26,7 @@ export function isCurrentPath(pathname: string, href: string): boolean {
 export function NavLink({
   href,
   className,
+  title,
   children,
   onNavigate,
   markCurrent = true,
@@ -44,6 +47,7 @@ export function NavLink({
     <a
       href={href}
       className={className}
+      title={title}
       aria-current={current ? "page" : undefined}
       onClick={onClick}
     >

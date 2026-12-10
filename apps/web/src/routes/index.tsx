@@ -4,8 +4,10 @@ import { HomeView } from "../features/home/index.ts";
 import { LaunchError, useLaunch } from "../features/launch/index.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpcQuery } from "../lib/rpc.ts";
+import { titleHead } from "../lib/title.ts";
 
 export const Route = createFileRoute("/")({
+  head: titleHead("Home"),
   component: Home,
 });
 

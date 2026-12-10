@@ -2,7 +2,7 @@ import { gateConfigSchema, gateConfigViewSchema, projectSummarySchema } from "@f
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gateConfigsFixture, projectsFixture } from "./fixtures.ts";
-import { EXAMPLE_GATE_FILE, NO_GATE_FILE, ProjectsPage } from "./ProjectsPage.tsx";
+import { EXAMPLE_GATE_FILE, gateFileLabel, NO_GATE_FILE, ProjectsPage } from "./ProjectsPage.tsx";
 
 afterEach(cleanup);
 
@@ -27,6 +27,14 @@ describe("ProjectsPage", () => {
     expect(screen.getByText("1 needs you")).toBeTruthy();
     expect(screen.getByText("pnpm lint --fix")).toBeTruthy();
     expect(screen.getByText(/budgetSeconds: must be a positive integer/)).toBeTruthy();
+  });
+
+  it("names the gate file relative to the repository only when it lies inside it", () => {
+    expect(gateFileLabel("/r/aletha/.fctry/gate.json", "/r/aletha")).toBe(".fctry/gate.json");
+    expect(gateFileLabel("/r/aletha/.fctry/gate.json", "/r/aletha/")).toBe(".fctry/gate.json");
+    expect(gateFileLabel("/r/aletha-2/.fctry/gate.json", "/r/aletha")).toBe(
+      "/r/aletha-2/.fctry/gate.json",
+    );
   });
 
   it("sends a settings patch from a checkbox", () => {

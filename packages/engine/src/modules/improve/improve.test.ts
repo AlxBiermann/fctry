@@ -411,15 +411,23 @@ describe("stats.get", () => {
     expect(stats.finishedPerDay.reduce((sum, d) => sum + d.count, 0)).toBe(6);
     expect(stats.leadTime).toEqual(
       expect.arrayContaining([
-        { process: "core/build", n: 5, p50Hours: 6, p90Hours: 10 },
-        { process: "core/refine", n: 1, p50Hours: null, p90Hours: null },
+        { process: "core/build", processTitle: "Build", n: 5, p50Hours: 6, p90Hours: 10 },
+        { process: "core/refine", processTitle: "Refine", n: 1, p50Hours: null, p90Hours: null },
       ]),
     );
     expect(stats.stageTime).toEqual(
       expect.arrayContaining([
-        { process: "core/build", stage: "ready", stageTitle: "Ready", n: 5, medianHours: 1 },
         {
           process: "core/build",
+          processTitle: "Build",
+          stage: "ready",
+          stageTitle: "Ready",
+          n: 5,
+          medianHours: 1,
+        },
+        {
+          process: "core/build",
+          processTitle: "Build",
           stage: "building",
           stageTitle: "Building",
           n: 5,

@@ -57,7 +57,7 @@ export const correctionSchema = z.strictObject({
 });
 export type Correction = z.infer<typeof correctionSchema>;
 
-/** A class with its occurrences (`correction.report`, the Improve page). */
+/** A class with its occurrences (`correction.report`, the Corrections page). */
 export const correctionClassSummarySchema = z.strictObject({
   class: correctionClassSchema,
   occurrences: z.int().nonnegative(),

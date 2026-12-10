@@ -59,6 +59,9 @@ describe("plugin pages", () => {
     }
     expect(screen.getAllByText(dependabotPluginFixture.files[1]?.sha256 ?? "")).toHaveLength(1);
     expect(screen.getByText("3.5 kB")).toBeTruthy();
+    const others = screen.getByText("3 other files").closest("details");
+    expect(others?.open).toBe(false);
+    expect(others?.textContent).toContain("hooks/notify.mjs");
     fireEvent.click(screen.getByRole("button", { name: "Approve and enable" }));
     expect(onAction).toHaveBeenCalledWith("approve");
   });

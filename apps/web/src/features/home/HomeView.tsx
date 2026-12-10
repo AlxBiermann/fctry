@@ -135,8 +135,8 @@ export function HomeView({ dashboard, now: nowProp, onAction }: HomeViewProps) {
         <Region id="home-errors" title="Open errors">
           <p className={styles.errors}>
             <span>{counted(dashboard.openErrors, "error is", "errors are")} open.</span>
-            <AppLink href="/improve" className={textButtonClassName}>
-              Open Improve
+            <AppLink href="/corrections" className={textButtonClassName}>
+              Open Corrections
             </AppLink>
           </p>
         </Region>

@@ -20,8 +20,6 @@ export interface DetailTabData {
   spec?: SpecView;
   decisions?: DecisionList;
   diffFiles?: DiffFiles;
-  /** The diff of the selected file of the Changes tab. */
-  diffFile?: DiffFile;
   gate?: GateView;
   proofs?: ProofList;
   review?: ReviewView;
@@ -40,4 +38,6 @@ export interface FileAccess {
   artifactUrl: (taskId: string, path: string) => string;
   /** Text of a transcript (`transcripts/<taskId>/<file>`). */
   loadTranscript: (taskId: string, path: string) => Promise<string>;
+  /** The unified diff of one changed file of a task (`diff.file`). */
+  loadDiff: (taskId: string, path: string, signal: AbortSignal) => Promise<DiffFile>;
 }

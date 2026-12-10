@@ -8,8 +8,8 @@
   font-size: var(--fs-meta);
 }
 
-.faint {
-  color: var(--text-faint);
+.zero {
+  color: var(--text-quiet);
 }
 
 .tabular {

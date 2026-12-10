@@ -4,8 +4,10 @@ import { AppLink } from "../features/cards/index.ts";
 import { PluginsPage } from "../features/plugins/PluginsPage.tsx";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpcQuery } from "../lib/rpc.ts";
+import { titleHead } from "../lib/title.ts";
 
 export const Route = createFileRoute("/plugins/")({
+  head: titleHead("Plugins"),
   component: PluginsRoute,
 });
 

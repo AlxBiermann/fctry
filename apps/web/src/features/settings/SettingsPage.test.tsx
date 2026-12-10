@@ -13,8 +13,6 @@ function renderSettings(
   return render(
     <SettingsPage
       settings={settings}
-      theme="paper"
-      onThemeChange={() => undefined}
       onHerdrChange={overrides.onHerdrChange ?? (() => undefined)}
       onLaunchersChange={() => undefined}
       copy={() => Promise.resolve()}
@@ -61,8 +59,6 @@ describe("SettingsPage", () => {
     render(
       <SettingsPage
         settings={settingsFixture}
-        theme="ink"
-        onThemeChange={() => undefined}
         onHerdrChange={() => undefined}
         onLaunchersChange={() => undefined}
         copy={copy}
@@ -75,13 +71,28 @@ describe("SettingsPage", () => {
     });
   });
 
+  it("enables Save launchers only while the launchers differ from the saved ones", () => {
+    renderSettings(noHerdrSettingsFixture);
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save launchers" });
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText("Unsaved changes.")).toBeNull();
+
+    const prompt = screen.getAllByRole<HTMLInputElement>("textbox", { name: "Prompt" })[0];
+    if (prompt === undefined) throw new Error("no Prompt field");
+    fireEvent.change(prompt, { target: { value: "/fctry:start {task.id} now" } });
+    expect(save.disabled).toBe(false);
+    expect(screen.getByText("Unsaved changes.").getAttribute("role")).toBe("status");
+
+    fireEvent.change(prompt, { target: { value: "/fctry:start {task.id}" } });
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText("Unsaved changes.")).toBeNull();
+  });
+
   it("saves edited launchers and refuses invalid ones", async () => {
     const onLaunchersChange = vi.fn();
     render(
       <SettingsPage
         settings={noHerdrSettingsFixture}
-        theme="paper"
-        onThemeChange={() => undefined}
         onHerdrChange={() => undefined}
         onLaunchersChange={onLaunchersChange}
       />,

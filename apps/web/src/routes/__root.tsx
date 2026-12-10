@@ -15,7 +15,7 @@ import { PluginsProvider, useEnabledPlugins, usePluginUi } from "../features/plu
 import { followEvents } from "../lib/events.ts";
 import { pluginViewLinks } from "../lib/renderers.ts";
 import { RpcError, rpcQuery } from "../lib/rpc.ts";
-import { Shell, Sidebar, THEME_HEAD_SCRIPT } from "../shell/index.ts";
+import { RAIL_HEAD_SCRIPT, Shell, Sidebar, THEME_HEAD_SCRIPT } from "../shell/index.ts";
 import appCss from "../styles/app.css?url";
 
 /** The project every view is filtered to; absent is `All projects`. Kept across navigations. */
@@ -57,10 +57,10 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    // The head script sets `data-theme` before hydration.
+    // The head script sets `data-theme` and `data-nav` before hydration.
     <html lang="en" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_HEAD_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: THEME_HEAD_SCRIPT + RAIL_HEAD_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

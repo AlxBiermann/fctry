@@ -51,6 +51,14 @@ export function areaOf(kind: string): Area | null {
  * `feedback.added` event (the count the escalation rule uses). Otherwise the round of the latest
  * review submitted in that cycle (at least 1). Never above `maxFixRounds + 1`.
  */
+/** An agent holds an open session in the stage's role, or one lives in herdr for the task. */
+function agentAttached(engine: Engine, task: Task, stage: Stage): boolean {
+  return (
+    task.agent?.herdrName !== undefined ||
+    engine.store.sessions.listOpen(task.id, stage.role ?? "worker").length > 0
+  );
+}
+
 function reviewRound(engine: Engine, task: Task, process: Process): number {
   let changes = 0;
   let submitted = 0;
@@ -447,6 +455,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             herdrName: task.agent.herdrName ?? null,
           },
     stale: view.stale(task),
+    agentAttached: stage?.driver === "agent" && agentAttached(engine, task, stage),
     paused:
       handover === null
         ? null
@@ -700,10 +709,10 @@ function humanNext(
     return gate !== null && gate.green === null ? "Gate running." : "Waiting for the gate.";
   }
   if (stage.card === "pr") return "Waiting for the pull request to merge.";
-  const session = engine.store.sessions.listOpen(task.id, stage.role ?? "worker").at(-1);
-  if (stale || (session === undefined && task.agent?.herdrName === undefined)) {
+  if (stale || !agentAttached(engine, task, stage)) {
     return "No agent attached. Start or continue the task.";
   }
+  const session = engine.store.sessions.listOpen(task.id, stage.role ?? "worker").at(-1);
   const label = session?.agentLabel ?? task.agent?.label ?? "An agent";
   return `${label} is working on ${stage.title}.`;
 }

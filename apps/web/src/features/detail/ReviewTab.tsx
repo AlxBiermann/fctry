@@ -1,6 +1,11 @@
-import type { Finding, ReviewView } from "@fctry/core";
+import type { Finding, ReviewView, Verdict } from "@fctry/core";
 import { dateTime } from "./format.ts";
 import styles from "./ReviewTab.module.css";
+
+const VERDICT_WORDS: Readonly<Record<Verdict, string>> = {
+  approve: "Approved",
+  "changes-requested": "Changes requested",
+};
 
 export interface ReviewTabProps {
   review: ReviewView | undefined;
@@ -74,7 +79,7 @@ export function ReviewTab({ review, onSelectFindings, showPosted = false }: Revi
             <h2 id={`round-${round.id}`} className={styles.title}>
               Round {round.round} of {review.maxRounds}
             </h2>
-            <span className="mono">{round.verdict}</span>
+            <span className={styles.verdict}>{VERDICT_WORDS[round.verdict]}</span>
             <span className={styles.meta}>{round.reviewer}</span>
             <span className={styles.meta}>{dateTime(round.createdAt)}</span>
           </div>

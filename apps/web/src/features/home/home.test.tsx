@@ -67,11 +67,11 @@ describe("HomeView", () => {
     ).toBeTruthy();
   });
 
-  it("links open errors to Improve", () => {
+  it("links open errors to Corrections", () => {
     render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
     expect(screen.getByText("3 errors are open.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Improve" }).getAttribute("href")).toBe(
-      "/improve",
+    expect(screen.getByRole("link", { name: "Open Corrections" }).getAttribute("href")).toBe(
+      "/corrections",
     );
   });
 });

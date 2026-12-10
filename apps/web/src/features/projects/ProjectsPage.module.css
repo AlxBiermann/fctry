@@ -37,7 +37,7 @@
   align-items: start;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 899.98px) {
   .project {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -54,12 +54,6 @@
   color: var(--text-quiet);
   font-size: var(--fs-meta);
   font-weight: 400;
-}
-
-.invalid {
-  padding-left: 1rem;
-  border-left: 4px solid var(--hold);
-  font-size: var(--fs-card);
 }
 
 /* Paths and commands break anywhere so a narrow screen does not scroll sideways. */

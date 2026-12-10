@@ -6,7 +6,10 @@ export interface ProcessControlProps {
   onChange?: ((ref: string) => void) | undefined;
 }
 
-/** Segmented control over the processes of an area (`Maintain`, `Improve`). */
+/**
+ * Switch between the processes of an area (`Maintain`, `Improve`). Drawn like tabs, but each
+ * process is a toggle button that reloads the board: the pressed one is the shown process.
+ */
 export function ProcessControl({ processes, value, onChange }: ProcessControlProps) {
   return (
     <div role="group" aria-label="Process" className={styles.control}>

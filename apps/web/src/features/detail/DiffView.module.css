@@ -1,35 +1,91 @@
-.view {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  min-width: 0;
+/* No inline padding: the gutter sits at the panel's edge, so it sticks there while lines scroll. */
+.body {
+  margin: 0;
+  padding-block: 1rem;
+  overflow-x: auto;
+  font: inherit;
+  white-space: pre;
+}
+
+.body:focus-visible {
+  outline: 3px solid var(--machine-text);
+  outline-offset: -3px;
+}
+
+/* As wide as the longest line, so the tint of a changed line does not end where the panel does. */
+.lines {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  font: inherit;
 }
 
 .line {
-  display: block;
-  min-width: max-content;
-  padding-inline: 0.25rem;
+  --ground: var(--machine-bg);
+
+  /* A line of only white space is not rendered in a flex box; the height keeps it. */
+  display: flex;
+  min-height: 1lh;
+  padding-right: 1rem;
+  background: var(--ground);
+}
+
+/* The gutter: the old line number, then the new one, from `data-o` and `data-n`. Opaque and
+   sticky, so it stays while a long line scrolls; generated content, so it is not copied. */
+.line::before,
+.line::after {
+  position: sticky;
+  flex: none;
+  width: 5ch;
+  box-sizing: content-box;
+  background: var(--ground);
+  color: var(--text-faint);
+  text-align: right;
+  user-select: none;
+}
+
+.line::before {
+  content: attr(data-o);
+  content: attr(data-o) / "";
+  left: 0;
+  order: -2;
+  padding-inline: 1rem 1ch;
+}
+
+.line::after {
+  content: attr(data-n);
+  content: attr(data-n) / "";
+  left: calc(1rem + 6ch);
+  order: -1;
+  padding-inline: 0 1.5ch;
 }
 
 .line[data-k="add"] {
-  background: rgb(47 212 124 / 0.12);
+  --ground: var(--diff-add);
+
   color: var(--go);
 }
 
 .line[data-k="del"] {
-  background: rgb(255 90 60 / 0.12);
+  --ground: var(--diff-del);
+
   color: var(--hold);
 }
 
 .line[data-k="hunk"] {
-  background: var(--machine-bar);
+  --ground: var(--machine-bar);
 }
 
+/* Prose, so it leaves the machine ground. */
 .cut {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
   align-items: baseline;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
   color: var(--text-quiet);
+  font-family: var(--sans);
   font-size: var(--fs-meta);
+  font-stretch: 100%;
 }

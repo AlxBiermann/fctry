@@ -4,15 +4,15 @@ import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
-import { applyTheme, useTheme } from "../shell/index.ts";
+import { titleHead } from "../lib/title.ts";
 
 export const Route = createFileRoute("/settings")({
+  head: titleHead("Settings"),
   component: SettingsRoute,
 });
 
 function SettingsRoute() {
   const settings = useQuery(rpcQuery("settings.get", {}));
-  const theme = useTheme();
   // The herdr toggle and the launchers change the launch controls on every task.
   const action = useAction([["settings.get"], ["board.get"], ["task.get"]]);
   return (
@@ -20,8 +20,6 @@ function SettingsRoute() {
       {(data) => (
         <SettingsPage
           settings={data}
-          theme={theme}
-          onThemeChange={applyTheme}
           onHerdrChange={(enabled) =>
             action.runAsync(() => rpc("settings.set", { herdr: { enabled } }))
           }

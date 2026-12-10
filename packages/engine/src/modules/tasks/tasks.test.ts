@@ -673,6 +673,43 @@ describe("read models", () => {
     expect(await diffOf()).toEqual({ added: 3, removed: 0, files: 2 });
   });
 
+  it("says on the card whether an agent is attached, which the last agent's name does not", async () => {
+    const id = await buildTask();
+    const card = async () =>
+      boardSchema
+        .parse(await f.call("board.get", { area: "build" }))
+        .columns.flatMap((column) => column.cards)
+        .find((candidate) => candidate.id === id);
+    expect((await card())?.agentAttached).toBe(false);
+    await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
+    expect(await card()).toMatchObject({ agentAttached: true });
+    await f.call("task.pause", { id, handover }, "agent");
+    expect(await card()).toMatchObject({ agentAttached: false, agent: { label: "claude-1" } });
+  });
+
+  it("reads the diff of one changed file, tracked or untracked, and of no other path", async () => {
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    writeFileSync(join(worktree, "a.txt"), "one\n");
+    gitIn(worktree, "add", "a.txt");
+    gitIn(worktree, "commit", "-q", "-m", "a");
+    writeFileSync(join(worktree, "new file.txt"), "two\n");
+    const read = (path: string) =>
+      f.call<{ diff: string; lines: number }>("diff.file", { id, path });
+
+    const tracked = await read("a.txt");
+    expect(tracked.diff).toContain("+one\n");
+    expect(tracked.lines).toBe(tracked.diff.split("\n").length - 1);
+    expect((await read("new file.txt")).diff).toContain("+two\n");
+    await rejects(read("README.md"), "not_found", `README.md is not changed in ${id}`);
+    // A wildcard is a file name here, not a pattern over the changed files.
+    await rejects(read("*.txt"), "not_found");
+    // A path outside the worktree is never read, whatever is there.
+    writeFileSync(join(worktree, "..", "outside.txt"), "secret\n");
+    const outside = await read("../outside.txt").catch((error: unknown) => error);
+    expect(outside).toBeInstanceOf(FctryError);
+  });
+
   it("counts the board summary over the selected process only", async () => {
     await addProject();
     const { id } = await f.call<{ id: string }>("task.create", {

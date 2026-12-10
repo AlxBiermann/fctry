@@ -7,6 +7,7 @@ import {
   processSchema,
   type Area,
   type CheckStatus,
+  type DiffFileEntry,
   type EventDataMap,
   type EventType,
   type FactoryEvent,
@@ -318,7 +319,7 @@ const RETRY_DIFF = `diff --git a/src/retry.ts b/src/retry.ts
 index 3b18e51..a6f20c4 100644
 --- a/src/retry.ts
 +++ b/src/retry.ts
-@@ -8,14 +8,22 @@ import { log } from "./log.ts";
+@@ -8,7 +8,16 @@ import { log } from "./log.ts";
  export async function fetchWithRetry(url: string): Promise<Response> {
 -  let attempt = 0;
 -  const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -361,15 +362,15 @@ const retryDiff = (): DiffFile => ({
 });
 
 /** A diff of 2400 added lines: the Changes tab shows 2000 and `Show whole diff`. */
-export function longDiff(): DiffFile {
+function longDiff(): DiffFile {
   const lines = [
     "diff --git a/test/fixtures/timeouts.json b/test/fixtures/timeouts.json",
     "new file mode 100644",
     "--- /dev/null",
     "+++ b/test/fixtures/timeouts.json",
-    "@@ -0,0 +1,2396 @@",
+    "@@ -0,0 +1,2400 @@",
     ...Array.from(
-      { length: 2396 },
+      { length: 2400 },
       (_, i) => `+  { "attempt": ${String((i % 3) + 1)}, "ms": ${String(5000 + i)} },`,
     ),
   ];
@@ -377,6 +378,64 @@ export function longDiff(): DiffFile {
     path: "test/fixtures/timeouts.json",
     diff: `${lines.join("\n")}\n`,
     lines: lines.length,
+  };
+}
+
+/**
+ * The diff of a fixture file, as `diff.file` would answer: the written one of `src/retry.ts`,
+ * the long one, and for every other file lines made up to its counts.
+ */
+export function fixtureDiff(entry: DiffFileEntry): DiffFile {
+  if (entry.path === "src/retry.ts") return retryDiff();
+  if (entry.path === "test/fixtures/timeouts.json") return longDiff();
+  const { path, added, removed } = entry;
+  const created = entry.status === "A" || entry.status === "?";
+  const deleted = entry.status === "D";
+  const kept = !created && !deleted;
+  const lines = [
+    `diff --git a/${path} b/${path}`,
+    ...(created ? ["new file mode 100644", "--- /dev/null"] : []),
+    ...(deleted ? ["deleted file mode 100644"] : []),
+    ...(created ? [] : [`--- a/${path}`]),
+    deleted ? "+++ /dev/null" : `+++ b/${path}`,
+    created
+      ? `@@ -0,0 +1,${String(added)} @@`
+      : deleted
+        ? `@@ -1,${String(removed)} +0,0 @@`
+        : `@@ -1,${String(removed + 2)} +1,${String(added + 2)} @@`,
+    ...(kept ? [` // ${path}`] : []),
+    ...Array.from({ length: removed }, (_, i) => `-  before(${String(i + 1)});`),
+    ...Array.from({ length: added }, (_, i) => `+  after(${String(i + 1)});`),
+    ...(kept ? [" // end", "\\ No newline at end of file"] : []),
+  ];
+  return { path, diff: `${lines.join("\n")}\n`, lines: lines.length };
+}
+
+/** 304 changed files across a monorepo: what an agent leaves behind after a wide refactoring. */
+function manyDiffFiles(): DiffFiles {
+  const group = (dir: string, extension: string, count: number, seed: number): DiffFileEntry[] =>
+    Array.from({ length: count }, (_, i) => ({
+      path: `${dir}/part-${String(i + 1).padStart(2, "0")}.${extension}`,
+      status: i % 9 === 0 ? "A" : i % 13 === 5 ? "D" : "M",
+      added: i % 13 === 5 ? 0 : 3 + ((seed * 31 + i * 17) % 90),
+      removed: i % 9 === 0 ? 0 : 1 + ((seed * 13 + i * 7) % 40),
+      binary: false,
+    }));
+  const features = ["board", "cards", "detail", "home", "improve", "launch", "plugins", "stats"];
+  return {
+    worktree: true,
+    mergeBase: "8d2c4b6a0e1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c",
+    changeKey: CURRENT_KEY,
+    files: [
+      ...features.flatMap((name, seed) => group(`apps/web/src/features/${name}`, "tsx", 26, seed)),
+      ...group("packages/core/src/schemas", "ts", 34, 11),
+      ...group("packages/engine/src/modules/tasks", "ts", 40, 12),
+      ...group("docs/adr", "md", 18, 13),
+      { path: "package.json", status: "M", added: 3, removed: 3, binary: false },
+      { path: "pnpm-lock.yaml", status: "M", added: 1840, removed: 1612, binary: false },
+      { path: "docs/site/card-frame.png", status: "?", added: 0, removed: 0, binary: true },
+      { path: "README.md", status: "M", added: 14, removed: 6, binary: false },
+    ],
   };
 }
 
@@ -619,7 +678,6 @@ function buildData(id: string, more: Partial<DetailTabData> = {}): DetailTabData
     spec,
     proofs: retryProofs(id, spec, false),
     diffFiles: diffFiles(),
-    diffFile: retryDiff(),
     review: { taskId: id, rounds: [], maxRounds: 3 },
     ...more,
   };
@@ -792,6 +850,32 @@ function stale(): DetailFixture {
   };
 }
 
+function manyFiles(): DetailFixture {
+  const id = "B-21";
+  const events = [
+    event(id, 50, "task.stage_changed", { from: "ready", to: "building", forced: false }, "ui"),
+    event(id, 50, "session.started", {
+      sessionId: `${id}-s1`,
+      role: "worker",
+      agentLabel: "claude",
+    }),
+  ];
+  return {
+    id: "many-files",
+    label: "Many files",
+    task: buildTask(
+      id,
+      "building",
+      "active",
+      "Move every feature to the new card frame",
+      "claude is working on Building.",
+      { events: newestFirst(events) },
+      50,
+    ),
+    data: buildData(id, { diffFiles: manyDiffFiles(), gate: { run: null, history: [] } }),
+  };
+}
+
 function paused(): DetailFixture {
   const id = "B-15";
   const handover = HANDOVER(id, 125);
@@ -935,7 +1019,6 @@ function redGate(): DetailFixture {
     ),
     data: buildData(id, {
       gate: gateView(run, [earlier]),
-      diffFile: longDiff(),
       review: { taskId: id, rounds: [ROUND_1(id)], maxRounds: 3 },
     }),
   };
@@ -1310,11 +1393,6 @@ function maintainReady(): DetailFixture {
           { path: "pnpm-lock.yaml", status: "M", added: 38, removed: 36, binary: false },
         ],
       },
-      diffFile: {
-        path: "package.json",
-        diff: '--- a/package.json\n+++ b/package.json\n@@ -21,7 +21,7 @@\n     "typescript": "~6.0.2",\n-    "vitest": "^5.1.2"\n+    "vitest": "^5.2.0"\n   }\n',
-        lines: 7,
-      },
     },
   };
 }
@@ -1325,6 +1403,7 @@ export const DETAIL_FIXTURES: readonly DetailFixture[] = [
   needsHuman(),
   paused(),
   stale(),
+  manyFiles(),
   gateRunning(),
   redGate(),
   reviewing(),

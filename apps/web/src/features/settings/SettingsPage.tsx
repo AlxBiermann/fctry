@@ -1,11 +1,4 @@
-import {
-  DEFAULT_LAUNCHERS,
-  THEMES,
-  launcherSchema,
-  type Launcher,
-  type SettingsView,
-  type Theme,
-} from "@fctry/core";
+import { DEFAULT_LAUNCHERS, launcherSchema, type Launcher, type SettingsView } from "@fctry/core";
 import { useId, useState } from "react";
 import { Field, Input, Kv, TextButton } from "../../components/index.ts";
 import {
@@ -20,8 +13,6 @@ import {
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
-
-const THEME_LABELS: Readonly<Record<Theme, string>> = { paper: "Paper", ink: "Ink" };
 
 /** The placeholders a launcher prompt may use. */
 const PROMPT_PLACEHOLDERS = [
@@ -52,8 +43,6 @@ export const STDIO_MCP_CONFIG = `${JSON.stringify(
 
 export interface SettingsPageProps {
   settings: SettingsView;
-  theme: Theme;
-  onThemeChange: (theme: Theme) => void;
   /** Runs `settings.set` with `herdr.enabled`. A rejection shows its message. */
   onHerdrChange: (enabled: boolean) => void | Promise<void>;
   /** Runs `settings.set` with `launchers`. A rejection shows its message. */
@@ -61,42 +50,17 @@ export interface SettingsPageProps {
   copy?: CopyText;
 }
 
-/** Settings: theme, port, herdr, launchers, skill install commands and MCP config snippets. */
+/** Settings: port, herdr, launchers, skill install commands and MCP config snippets. */
 export function SettingsPage({
   settings,
-  theme,
-  onThemeChange,
   onHerdrChange,
   onLaunchersChange,
   copy,
 }: SettingsPageProps) {
   const { config, herdr } = settings;
   const copyProp = copy === undefined ? {} : { copy };
-  const themeName = useId();
-
   return (
     <AdminPage title="Settings" summary={`fctry ${settings.version}`}>
-      <AdminSection title="Theme">
-        <fieldset className={styles.themes}>
-          <legend className="visually-hidden">Theme</legend>
-          {THEMES.map((option) => (
-            <label key={option} className={styles.themeOption}>
-              <input
-                type="radio"
-                name={themeName}
-                value={option}
-                checked={theme === option}
-                className={styles.radio}
-                onChange={() => {
-                  onThemeChange(option);
-                }}
-              />
-              {THEME_LABELS[option]}
-            </label>
-          ))}
-        </fieldset>
-      </AdminSection>
-
       <AdminSection
         title="Daemon"
         note={
@@ -278,6 +242,22 @@ export function parseLaunchers(
   return problems.length === 0 ? { launchers } : { problems };
 }
 
+/** The drafts would save exactly these launchers. */
+function matchesLaunchers(drafts: readonly Draft[], launchers: readonly Launcher[]): boolean {
+  return (
+    drafts.length === launchers.length &&
+    drafts.every((draft, index) => {
+      const launcher = launchers[index];
+      return (
+        draft.id.trim() === launcher?.id &&
+        draft.title.trim() === launcher.title &&
+        draft.harness.trim() === (launcher.harness ?? "") &&
+        draft.prompt.trim() === launcher.prompt
+      );
+    })
+  );
+}
+
 function LaunchersEditor({
   launchers,
   onSave,
@@ -285,15 +265,17 @@ function LaunchersEditor({
   launchers: readonly Launcher[];
   onSave: (launchers: Launcher[]) => void | Promise<void>;
 }) {
+  const [baseline, setBaseline] = useState(launchers);
   const [drafts, setDrafts] = useState(() => toDrafts(launchers, 0));
   const [nextKey, setNextKey] = useState(launchers.length);
   const [problems, setProblems] = useState<string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
+  const headingId = useId();
+  const dirty = !matchesLaunchers(drafts, baseline);
 
   function update(key: number, patch: Partial<Omit<Draft, "key">>) {
-    setSaved("");
     setDrafts(drafts.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)));
   }
 
@@ -308,6 +290,7 @@ function LaunchersEditor({
     setBusy(true);
     Promise.resolve(onSave(result.launchers))
       .then(() => {
+        setBaseline(result.launchers);
         setSaved("Launchers saved.");
       })
       .catch((reason: unknown) => {
@@ -331,7 +314,6 @@ function LaunchersEditor({
         <>
           <TextButton
             onClick={() => {
-              setSaved("");
               setDrafts([...drafts, { key: nextKey, id: "", title: "", harness: "", prompt: "" }]);
               setNextKey(nextKey + 1);
             }}
@@ -340,7 +322,6 @@ function LaunchersEditor({
           </TextButton>
           <TextButton
             onClick={() => {
-              setSaved("");
               setDrafts(toDrafts(DEFAULT_LAUNCHERS, nextKey));
               setNextKey(nextKey + DEFAULT_LAUNCHERS.length);
             }}
@@ -356,13 +337,15 @@ function LaunchersEditor({
         </p>
       ) : (
         <ul role="list" className={styles.launchers}>
-          {drafts.map((draft, index) => (
-            <li key={draft.key} className={styles.launcher}>
-              <fieldset className={styles.launcherFields}>
-                <legend className={styles.launcherLegend}>
-                  {draft.title.trim() === "" ? `Launcher ${String(index + 1)}` : draft.title}
-                </legend>
-                <div className={styles.launcherGrid}>
+          {drafts.map((draft, index) => {
+            const name = draft.title.trim() === "" ? `Launcher ${String(index + 1)}` : draft.title;
+            const titleId = `${headingId}-${String(draft.key)}`;
+            return (
+              <li key={draft.key} className={styles.launcher}>
+                <h3 id={titleId} className={styles.launcherTitle}>
+                  {name}
+                </h3>
+                <div role="group" aria-labelledby={titleId} className={styles.launcherGrid}>
                   <Field label="Id">
                     {(control) => (
                       <Input
@@ -415,36 +398,28 @@ function LaunchersEditor({
                       />
                     )}
                   </Field>
+                  <TextButton
+                    className={styles.remove}
+                    aria-label={`Remove launcher ${draft.title.trim() === "" ? String(index + 1) : draft.title}`}
+                    onClick={() => {
+                      setDrafts(drafts.filter((other) => other.key !== draft.key));
+                    }}
+                  >
+                    Remove
+                  </TextButton>
                 </div>
-              </fieldset>
-              <TextButton
-                className={styles.remove}
-                aria-label={`Remove launcher ${draft.title.trim() === "" ? String(index + 1) : draft.title}`}
-                onClick={() => {
-                  setSaved("");
-                  setDrafts(drafts.filter((other) => other.key !== draft.key));
-                }}
-              >
-                Remove
-              </TextButton>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
-      {problems.length === 0 ? null : (
-        <ul role="alert" className={styles.problems}>
-          {problems.map((problem) => (
-            <li key={problem}>{problem}</li>
-          ))}
-        </ul>
-      )}
-      <ActionError message={failure} />
+      <ActionError message={problems.length === 0 ? failure : problems.join("\n")} />
       <div className={styles.saveRow}>
-        <TextButton disabled={busy} onClick={save}>
+        <TextButton disabled={busy || !dirty} onClick={save}>
           Save launchers
         </TextButton>
         <span className="t-meta" role="status">
-          {saved}
+          {dirty ? "Unsaved changes." : saved}
         </span>
       </div>
     </AdminSection>

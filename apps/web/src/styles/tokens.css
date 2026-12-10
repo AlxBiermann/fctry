@@ -39,6 +39,11 @@
   --machine-text: #cfcfcf;
   --go: #2fd47c;
   --hold: #ff5a3c;
+  /* Added and removed lines of a diff: the signal at 12% on the machine ground, opaque. */
+  --diff-add: color-mix(in srgb, var(--go) 12%, var(--machine-bg));
+  --diff-del: color-mix(in srgb, var(--hold) 12%, var(--machine-bg));
+  /* The dimmed page behind a dialog. */
+  --backdrop: rgb(0 0 0 / 0.6);
   --on-signal: #000000;
   --nav-bg: #000000;
   --nav-text: #ffffff;
@@ -57,7 +62,9 @@
   --sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --mono: "Martian Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  --sidebar: 15rem;
+  --sidebar: 13rem;
+  /* Height of the bar the sidebar becomes below 900px; sticky elements start under it. */
+  --topbar: 0rem;
   --pad: clamp(20px, 3vw, 48px);
   --target: 2.75rem;
 
@@ -65,4 +72,17 @@
   --lamp-ease: 120ms ease;
   --verdict-ease: 420ms cubic-bezier(0.2, 0.7, 0.1, 1);
   --move-ease: 180ms ease;
+}
+
+/* The sidebar collapsed to its icon rail. */
+@media (min-width: 900px) {
+  :root[data-nav="rail"] {
+    --sidebar: 3.5rem;
+  }
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --topbar: 3.25rem;
+  }
 }

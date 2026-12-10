@@ -11,7 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BuildRouteImport } from './routes/build'
-import { Route as ImproveRouteImport } from './routes/improve'
+import { Route as CorrectionsRouteImport } from './routes/corrections'
 import { Route as MaintainRouteImport } from './routes/maintain'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as ProjectsRouteImport } from './routes/projects'
@@ -44,9 +44,9 @@ const BuildRoute = BuildRouteImport.update({
   path: '/build',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ImproveRoute = ImproveRouteImport.update({
-  id: '/improve',
-  path: '/improve',
+const CorrectionsRoute = CorrectionsRouteImport.update({
+  id: '/corrections',
+  path: '/corrections',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MaintainRoute = MaintainRouteImport.update({
@@ -158,7 +158,7 @@ const ApiPluginsIdUiDotmjsRoute = ApiPluginsIdUiDotmjsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/build': typeof BuildRoute
-  '/improve': typeof ImproveRoute
+  '/corrections': typeof CorrectionsRoute
   '/maintain': typeof MaintainRoute
   '/mcp': typeof McpRoute
   '/projects': typeof ProjectsRoute
@@ -184,7 +184,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/build': typeof BuildRoute
-  '/improve': typeof ImproveRoute
+  '/corrections': typeof CorrectionsRoute
   '/maintain': typeof MaintainRoute
   '/mcp': typeof McpRoute
   '/projects': typeof ProjectsRoute
@@ -211,7 +211,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/build': typeof BuildRoute
-  '/improve': typeof ImproveRoute
+  '/corrections': typeof CorrectionsRoute
   '/maintain': typeof MaintainRoute
   '/mcp': typeof McpRoute
   '/projects': typeof ProjectsRoute
@@ -239,7 +239,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/build'
-    | '/improve'
+    | '/corrections'
     | '/maintain'
     | '/mcp'
     | '/projects'
@@ -265,7 +265,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/build'
-    | '/improve'
+    | '/corrections'
     | '/maintain'
     | '/mcp'
     | '/projects'
@@ -291,7 +291,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/build'
-    | '/improve'
+    | '/corrections'
     | '/maintain'
     | '/mcp'
     | '/projects'
@@ -318,7 +318,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BuildRoute: typeof BuildRoute
-  ImproveRoute: typeof ImproveRoute
+  CorrectionsRoute: typeof CorrectionsRoute
   MaintainRoute: typeof MaintainRoute
   McpRoute: typeof McpRoute
   ProjectsRoute: typeof ProjectsRoute
@@ -358,11 +358,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BuildRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/improve': {
-      id: '/improve'
-      path: '/improve'
-      fullPath: '/improve'
-      preLoaderRoute: typeof ImproveRouteImport
+    '/corrections': {
+      id: '/corrections'
+      path: '/corrections'
+      fullPath: '/corrections'
+      preLoaderRoute: typeof CorrectionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/maintain': {
@@ -518,7 +518,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BuildRoute: BuildRoute,
-  ImproveRoute: ImproveRoute,
+  CorrectionsRoute: CorrectionsRoute,
   MaintainRoute: MaintainRoute,
   McpRoute: McpRoute,
   ProjectsRoute: ProjectsRoute,

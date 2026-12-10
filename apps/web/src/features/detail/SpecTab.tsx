@@ -105,7 +105,7 @@ export function SpecTab({ spec, proofs, onSave }: SpecTabProps) {
     <div className={styles.spec}>
       <div className={styles.bar}>
         <p className={styles.quiet}>
-          {spec.frozenAt === null ? "not frozen" : `frozen ${dateTime(spec.frozenAt)}`}
+          {spec.frozenAt === null ? "Not frozen" : `Frozen ${dateTime(spec.frozenAt)}`}
         </p>
         {onSave === undefined ? null : (
           <TextButton
@@ -170,7 +170,11 @@ export function SpecTab({ spec, proofs, onSave }: SpecTabProps) {
         />
       )}
       {spec.markdown === null ? (
-        <p className={styles.quiet}>This task has no spec yet.</p>
+        <p className={styles.quiet}>
+          {onSave === undefined
+            ? "This task has no spec."
+            : "This task has no spec yet. Choose Write spec to write one."}
+        </p>
       ) : (
         <Markdown source={spec.markdown} />
       )}

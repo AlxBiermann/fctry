@@ -57,6 +57,11 @@ textarea {
   color: inherit;
 }
 
+::placeholder {
+  color: var(--text-quiet);
+  opacity: 1;
+}
+
 a {
   color: inherit;
   text-decoration-thickness: 1px;

@@ -3,9 +3,24 @@
   max-width: 100%;
 }
 
+/* Label and value read in one glance: tables stop at a reading width. */
+.measure {
+  max-width: 52rem;
+}
+
 .notMeasured {
-  display: inline-block;
-  min-width: 3ch;
-  min-height: 1em;
-  vertical-align: middle;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+@media (max-width: 899.98px) {
+  /* The page actions hold only the period select; it takes the whole row. */
+  *:has(> .selector) {
+    flex: 1 1 100%;
+  }
+
+  .selector {
+    width: 100%;
+  }
 }

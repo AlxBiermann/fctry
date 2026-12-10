@@ -61,14 +61,7 @@
 }
 
 .summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--target);
-  font-size: var(--fs-card);
-  font-weight: 700;
-  text-decoration: underline 2px;
-  text-underline-offset: 0.25em;
-  cursor: pointer;
+  justify-self: start;
   list-style: none;
 }
 
@@ -90,6 +83,7 @@
 
 .shot {
   display: block;
+  border: 1px solid var(--line);
   background: var(--surface-2);
 }
 
@@ -101,7 +95,8 @@
 .video {
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: var(--machine-bg);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
 }
 
 .caption {

@@ -138,7 +138,7 @@ export function FindingsCard(props: CardViewProps) {
               return (
                 <span
                   key={severity}
-                  className={count === 0 ? styles.faint : undefined}
+                  className={count === 0 ? styles.zero : undefined}
                   data-zero={count === 0 ? "" : undefined}
                 >
                   {count} {severity}
@@ -184,8 +184,8 @@ export function PrCard(props: CardViewProps) {
 }
 
 /**
- * Inboxes (`ticket`): for a review task the pull request (number, title, author); then the ticket
- * source and the start of its body.
+ * Inboxes (`ticket`): for a review task the pull request (number, its title unless the card
+ * title already holds it, author); then the ticket source and the start of its body.
  */
 export function TicketCard(props: CardViewProps) {
   const { card } = props;
@@ -197,8 +197,8 @@ export function TicketCard(props: CardViewProps) {
           <Line>
             <a className="mono" href={pr.url} target="_blank" rel="noreferrer">
               #{pr.number}
-            </a>{" "}
-            {pr.title}
+            </a>
+            {card.title.includes(pr.title) ? null : ` ${pr.title}`}
           </Line>
           <Line quiet>by {pr.author}</Line>
         </>
@@ -257,7 +257,7 @@ export function SpecCard(props: CardViewProps) {
   );
 }
 
-/** Maintain inbox (`bump`): package, versions, semver, CI, `Start` and plugin actions. */
+/** Maintain inbox (`bump`): package and versions unless the title names both, semver, CI, `Start` and plugin actions. */
 export function BumpCard(props: CardViewProps) {
   const { card, onAction } = props;
   const update = card.update;
@@ -266,12 +266,17 @@ export function BumpCard(props: CardViewProps) {
     <CardFrame {...props}>
       {update === null ? null : (
         <>
-          <Line>
-            <span className="mono">{update.package}</span>
-          </Line>
-          <Line>
-            {update.from} to {update.to}
-          </Line>
+          {/* The title of a bump usually names both; then the two lines would only repeat it. */}
+          {card.title.includes(update.package) && card.title.includes(update.to) ? null : (
+            <>
+              <Line>
+                <span className="mono">{update.package}</span>
+              </Line>
+              <Line>
+                {update.from} to {update.to}
+              </Line>
+            </>
+          )}
           <Line quiet>{update.semver}</Line>
         </>
       )}

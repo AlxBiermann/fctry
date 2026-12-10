@@ -8,7 +8,15 @@ function inputFacts(task: TaskDetail): KvItem[] {
   if (review.success) {
     const pr = review.data.pr;
     return [
-      { key: "PR", value: <a href={pr.url}>#{pr.number}</a>, machine: true },
+      {
+        key: "PR",
+        value: (
+          <a href={pr.url} target="_blank" rel="noreferrer">
+            #{pr.number}
+          </a>
+        ),
+        machine: true,
+      },
       { key: "title", value: pr.title },
       { key: "author", value: pr.author },
       { key: "head", value: pr.headRef, machine: true },
@@ -23,7 +31,15 @@ function inputFacts(task: TaskDetail): KvItem[] {
       { key: "update", value: `${update.from} to ${update.to}` },
       { key: "semver", value: update.semver },
       { key: "ecosystem", value: update.ecosystem },
-      { key: "PR", value: <a href={pr.url}>#{pr.number}</a>, machine: true },
+      {
+        key: "PR",
+        value: (
+          <a href={pr.url} target="_blank" rel="noreferrer">
+            #{pr.number}
+          </a>
+        ),
+        machine: true,
+      },
       { key: "head", value: pr.headRef, machine: true },
     ];
   }
@@ -42,7 +58,11 @@ export function TicketTab({ task }: { task: TaskDetail }) {
         <>
           <p className={styles.source}>
             <span className="mono">{ticket.source}</span>
-            {ticket.url === undefined ? null : <a href={ticket.url}>Open the ticket</a>}
+            {ticket.url === undefined ? null : (
+              <a href={ticket.url} target="_blank" rel="noreferrer">
+                Open the ticket
+              </a>
+            )}
           </p>
           <h2 className={styles.title}>{ticket.title}</h2>
           {ticket.body.trim() === "" ? (

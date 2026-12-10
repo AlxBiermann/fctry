@@ -1,6 +1,6 @@
 import type { Proof, ProofList } from "@fctry/core";
 import { useState } from "react";
-import { Lamp, MachinePanel } from "../../components/index.ts";
+import { Lamp, MachinePanel, cx, textButtonClassName } from "../../components/index.ts";
 import { baseName } from "./format.ts";
 import { criterionStatuses, type CriterionStatus } from "./proofs.ts";
 import styles from "./ProofsTab.module.css";
@@ -45,7 +45,7 @@ function TranscriptPanel({
         );
       }}
     >
-      <summary className={styles.summary}>Transcript</summary>
+      <summary className={cx(textButtonClassName, styles.summary)}>Transcript</summary>
       {transcript.state === "done" ? (
         <MachinePanel caption={baseName(path)} pre>
           {transcript.text}
@@ -110,7 +110,8 @@ function VisualProofs({
           <li key={proof.id}>
             <figure className={styles.figure}>
               {proof.kind === "video" ? (
-                <video controls preload="metadata" src={url} className={styles.video}>
+                // The fragment makes the browser load and show the first frame behind the controls.
+                <video controls preload="metadata" src={`${url}#t=0.1`} className={styles.video}>
                   <a href={url}>Download the video</a>
                 </video>
               ) : (
@@ -153,7 +154,11 @@ export function ProofsTab({ taskId, proofs, files }: ProofsTabProps) {
               <span className={styles.kind}>{status.criterion.kind}</span>
             </p>
             {status.proofs.length === 0 ? (
-              <p className={styles.quiet}>No proof yet.</p>
+              <p className={styles.quiet}>
+                {status.criterion.kind === "command"
+                  ? "No proof yet. The gate runs this command when the task moves to Validating."
+                  : `No proof yet. Attach a ${status.criterion.kind} with "fctry proof attach"; the gate checks for it when the task moves to Validating.`}
+              </p>
             ) : (
               <>
                 {status.stale ? <p className={styles.quiet}>{STALE_PROOF}</p> : null}

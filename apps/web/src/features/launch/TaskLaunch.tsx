@@ -1,6 +1,7 @@
 import type { Card, Launcher, StageDriver, TaskDetail } from "@fctry/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, type ReactNode } from "react";
+import { TextButton } from "../../components/index.ts";
 import { useAction } from "../../lib/action.ts";
 import type { KeyPrefix } from "../../lib/events.ts";
 import { renderLauncherPrompt } from "../../lib/prompt.ts";
@@ -33,6 +34,19 @@ export function useResolveCopy(taskId: string, task?: TaskDetail): ResolveCopy {
     },
     [client, task, taskId],
   );
+}
+
+/**
+ * What a board card in a stage with `driver` offers for its agent: `focus` when its agent is live
+ * in herdr, `launch` when no agent is attached to an open task (none yet, its session ended, or
+ * the task is paused), and nothing while an agent works outside herdr or when the card is stale
+ * (its footer offers `Continue task`).
+ */
+export function cardAgentAction(card: Card, driver: StageDriver | null): "launch" | "focus" | null {
+  if (driver !== "agent" || (card.status !== "active" && card.status !== "paused")) return null;
+  if (card.agent?.herdrName != null) return "focus";
+  if (card.stale) return null;
+  return card.agentAttached ? null : "launch";
 }
 
 interface TaskLaunchProps {
@@ -122,21 +136,31 @@ export function useLaunchControls(): LaunchControls {
   }
 
   function card(entry: Card, driver: StageDriver | null): ReactNode {
-    const launchable =
-      driver === "agent" && (entry.status === "active" || entry.status === "paused");
+    const offer = cardAgentAction(entry, driver);
+    const focus = offer === "focus" && config?.herdr.enabled === true;
     // The bump template shows its plugin actions itself.
     const actionList = entry.card === "bump" ? [] : entry.actions;
-    if (!launchable && actionList.length === 0) return null;
+    if (offer !== "launch" && !focus && actionList.length === 0) return null;
     return (
       <>
-        {launchable
+        {offer === "launch"
           ? launchControl(
               entry.id,
               entry.projectId,
-              entry.agent?.herdrName != null,
+              false,
               preferredLauncher({ started: entry.startedAt !== null, reviewer: false }),
             )
           : null}
+        {focus ? (
+          <TextButton
+            disabled={disabled}
+            onClick={() => {
+              herdrAction.run(() => viaHerdr(() => rpc("herdr.focus", { id: entry.id })));
+            }}
+          >
+            Focus in herdr
+          </TextButton>
+        ) : null}
         <PluginActionButtons
           taskId={entry.id}
           actions={actionList}

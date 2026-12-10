@@ -14,22 +14,44 @@ export const statsFixture: Stats = {
     { date: "2026-12-09", count: 2 },
   ],
   leadTime: [
-    { process: "core/build", n: 9, p50Hours: 5.4, p90Hours: 31 },
+    { process: "core/build", processTitle: "Build", n: 9, p50Hours: 5.4, p90Hours: 31 },
     { process: "core/maintain", n: 4, p50Hours: null, p90Hours: null },
-    { process: "core/refine", n: 6, p50Hours: 0.6, p90Hours: 52 },
+    { process: "core/refine", processTitle: "Refine", n: 6, p50Hours: 0.6, p90Hours: 52 },
   ],
   stageTime: [
-    { process: "core/build", stage: "building", stageTitle: "Building", n: 14, medianHours: 2.2 },
     {
       process: "core/build",
+      processTitle: "Build",
+      stage: "building",
+      stageTitle: "Building",
+      n: 14,
+      medianHours: 2.2,
+    },
+    {
+      process: "core/build",
+      processTitle: "Build",
       stage: "validating",
       stageTitle: "Validating",
       n: 17,
       medianHours: 0.15,
     },
-    { process: "core/build", stage: "reviewing", stageTitle: "Reviewing", n: 11, medianHours: 0.7 },
-    { process: "core/build", stage: "pr", stageTitle: "PR", n: 9, medianHours: 18 },
-    { process: "core/refine", stage: "grilling", n: 3, medianHours: null },
+    {
+      process: "core/build",
+      processTitle: "Build",
+      stage: "reviewing",
+      stageTitle: "Reviewing",
+      n: 11,
+      medianHours: 0.7,
+    },
+    {
+      process: "core/build",
+      processTitle: "Build",
+      stage: "pr",
+      stageTitle: "PR",
+      n: 9,
+      medianHours: 18,
+    },
+    { process: "core/refine", processTitle: "Refine", stage: "grilling", n: 3, medianHours: null },
   ],
   firstPassReviewRate: 0.56,
   meanFixRounds: 0.8,
@@ -68,8 +90,3 @@ export const emptyStatsFixture: Stats = {
   medianPausedHours: null,
   proofCoverage: null,
 };
-
-export const statsProjectsFixture = [
-  { id: "aletha", name: "aletha" },
-  { id: "fctry", name: "fctry" },
-] as const;

@@ -103,6 +103,43 @@ export async function diffFiles(
   return { mergeBase: base, files: [...files, ...untracked] };
 }
 
+/**
+ * The unified diff of one path against the merge base; null when the path is not changed. Two git
+ * calls for a tracked file and none over the other files, so a page that reads many files one by
+ * one stays cheap. `:(literal)` keeps a `*` in the path from matching other files.
+ */
+async function fileDiff(worktree: string, baseRef: string, path: string): Promise<string | null> {
+  const spec = `:(literal)${path}`;
+  const base = await mergeBase(worktree, baseRef);
+  const tracked = await gitOk(worktree, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-renames",
+    base,
+    "--",
+    spec,
+  ]);
+  if (tracked !== "") return tracked;
+  // Only a path git itself lists as untracked is read from disk.
+  const untracked = splitZ(
+    await gitOk(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", spec]),
+  );
+  if (!untracked.includes(path)) return null;
+  const result = await git(worktree, [
+    "diff",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-index",
+    "--",
+    "/dev/null",
+    path,
+  ]);
+  // `--no-index` exits 1 when the files differ, which an untracked file always does.
+  if (result.code > 1) throw new FctryError("conflict", result.stderr.trim());
+  return result.stdout;
+}
+
 export const diffHandlers: [string, Handler][] = [
   handle("diff.files", async ({ id }, { engine }) => {
     const { task, project } = load(engine, id);
@@ -129,19 +166,8 @@ export const diffHandlers: [string, Handler][] = [
     const { task, project } = load(engine, id);
     const worktree = worktreeOf(task);
     if (worktree === null) throw new FctryError("not_found", "This task has no worktree yet.");
-    const { mergeBase: base, files } = await diffFiles(worktree, task, project);
-    const entry = files.find((file) => file.path === path);
-    if (entry === undefined) {
-      throw new FctryError("not_found", `${path} is not changed in ${task.id}`);
-    }
-    const args =
-      entry.status === "?"
-        ? ["diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", path]
-        : ["diff", "--no-color", "--no-ext-diff", "--no-renames", base, "--", path];
-    const result = await git(worktree, args);
-    // `--no-index` exits 1 when the files differ, which an untracked file always does.
-    if (result.code > 1) throw new FctryError("conflict", result.stderr.trim());
-    const diff = result.stdout;
+    const diff = await fileDiff(worktree, baseRefOf(task, project), path);
+    if (diff === null) throw new FctryError("not_found", `${path} is not changed in ${task.id}`);
     const lines = diff === "" ? 0 : diff.split("\n").length - (diff.endsWith("\n") ? 1 : 0);
     return { path, diff, lines };
   }),

@@ -2,7 +2,7 @@ import { correctionReportSchema, correctionSchema, errorRecordSchema } from "@fc
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { correctionReportFixture, errorsFixture, unclassifiedFixture } from "./fixtures.ts";
-import { ImprovePage, orderClasses } from "./ImprovePage.tsx";
+import { ImprovePage, orderClasses, sourceTask } from "./ImprovePage.tsx";
 
 afterEach(cleanup);
 
@@ -21,6 +21,27 @@ describe("ImprovePage", () => {
     ]);
   });
 
+  it("links the task a correction source names when its area is known", () => {
+    expect(sourceTask("task:R-5/review:1/R1-F1")).toEqual({
+      taskId: "R-5",
+      href: "/review/R-5",
+      rest: "/review:1/R1-F1",
+    });
+    expect(sourceTask("task:F-2")?.href).toBe("/refine/F-2");
+    expect(sourceTask("task:DEP-3/human")).toBeNull();
+    expect(sourceTask("reviewer said so")).toBeNull();
+    render(
+      <ImprovePage
+        report={{ due: [], classes: [] }}
+        unclassified={unclassifiedFixture.slice(0, 1)}
+        errors={[]}
+        onClassify={() => undefined}
+        onResolveError={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "B-14" }).getAttribute("href")).toBe("/build/B-14");
+  });
+
   it("classifies with the typed class, dismisses with dismissed, and refuses a bad class", async () => {
     const onClassify = vi.fn(() => Promise.resolve());
     render(
@@ -32,7 +53,14 @@ describe("ImprovePage", () => {
         onResolveError={() => undefined}
       />,
     );
-    const input = screen.getByLabelText("Class for task:B-14/review:2/R2-F1");
+    const input = screen.getByRole("combobox", {
+      name: "Class The retry loop swallows the last timeout error instead of reporting it.",
+    });
+    expect(input.getAttribute("list")).not.toBeNull();
+    const suggestions = document.getElementById(input.getAttribute("list") ?? "");
+    expect(
+      [...(suggestions?.querySelectorAll("option") ?? [])].map((option) => option.value),
+    ).toEqual(["missing-test", "unchecked-input", "stale-docs"]);
     fireEvent.change(input, { target: { value: "Missing Test" } });
     fireEvent.click(screen.getByRole("button", { name: "Classify" }));
     expect(screen.getByRole("alert").textContent).toBe(

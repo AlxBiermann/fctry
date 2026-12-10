@@ -14,6 +14,7 @@ import { usePlugins } from "../features/plugin-ui/index.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { tabRenderersFor } from "../lib/renderers.ts";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
+import { pageTitle, useDocumentTitle } from "../lib/title.ts";
 
 interface DetailSearch {
   tab?: string;
@@ -25,12 +26,23 @@ export const Route = createFileRoute("/$area/$taskId")({
   },
   validateSearch: (search: Record<string, unknown>): DetailSearch =>
     typeof search.tab === "string" ? { tab: search.tab } : {},
+  // The task title arrives with `task.get` and is set by the component; the id stands in until then.
+  head: ({ params }) => ({
+    meta: [
+      {
+        title: pageTitle(
+          areaSchema.safeParse(params.area).success ? params.taskId : "Page not found",
+        ),
+      },
+    ],
+  }),
   component: DetailRoute,
 });
 
 function DetailRoute() {
   const { area, taskId } = Route.useParams();
   const task = useQuery(rpcQuery("task.get", { id: taskId }));
+  useDocumentTitle(task.data === undefined ? undefined : `${task.data.id} ${task.data.title}`);
   const action = useAction([
     ["task.get", { id: taskId }],
     ["spec.get", { id: taskId }],
@@ -76,7 +88,6 @@ function Detail({ task, area, action }: DetailProps) {
   const tab = requested !== undefined && tabs.includes(requested) ? requested : tabs[0];
   const agent = useLaunch();
   const controls = useLaunchControls();
-  const [filePath, setFilePath] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
 
   const byId = { id };
@@ -94,14 +105,6 @@ function Detail({ task, area, action }: DetailProps) {
   const gateInput: CommandInput<"gate.get"> = runId === null ? byId : { id, run: runId };
   const gate = useQuery({ ...rpcQuery("gate.get", gateInput), enabled: tab === "gates" });
   const diffFiles = useQuery({ ...rpcQuery("diff.files", byId), enabled: tab === "changes" });
-  const selectedPath =
-    diffFiles.data?.files.find((file) => file.path === filePath)?.path ??
-    diffFiles.data?.files.find((file) => !file.binary)?.path ??
-    null;
-  const diffFile = useQuery({
-    ...rpcQuery("diff.file", { id, path: selectedPath ?? "-" }),
-    enabled: tab === "changes" && selectedPath !== null,
-  });
 
   const data: DetailTabData = {
     ...(spec.data === undefined ? {} : { spec: spec.data }),
@@ -110,7 +113,6 @@ function Detail({ task, area, action }: DetailProps) {
     ...(review.data === undefined ? {} : { review: review.data }),
     ...(gate.data === undefined ? {} : { gate: gate.data }),
     ...(diffFiles.data === undefined ? {} : { diffFiles: diffFiles.data }),
-    ...(diffFile.data === undefined ? {} : { diffFile: diffFile.data }),
   };
 
   const onBack = useCallback(() => {
@@ -181,7 +183,6 @@ function Detail({ task, area, action }: DetailProps) {
             }),
           );
         }}
-        onSelectFile={setFilePath}
         onSelectRun={setRunId}
         onSelectFindings={(findings) => {
           action.run(() => rpc("review.select", { id, findings }));

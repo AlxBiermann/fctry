@@ -1,5 +1,6 @@
 import {
   correctionClassSchema,
+  type Area,
   type Correction,
   type CorrectionClassSummary,
   type CorrectionReport,
@@ -15,6 +16,7 @@ import {
   plainLink,
   type RenderLink,
 } from "../settings/AdminLayout.tsx";
+import { taskHref as taskPageHref } from "../cards/link.tsx";
 import { formatMoment } from "../stats/format.ts";
 import styles from "./ImprovePage.module.css";
 
@@ -39,6 +41,31 @@ export interface ImprovePageProps {
   renderLink?: RenderLink;
 }
 
+/** The area of a task of a built-in process, by id prefix; improve tasks (`I`) live under Maintain. */
+const PREFIX_AREAS: Readonly<Record<string, Area>> = {
+  B: "build",
+  R: "review",
+  F: "refine",
+  M: "maintain",
+  I: "maintain",
+};
+
+/** A source that names a task: `task:B-14/review:2/R2-F1`. */
+const TASK_SOURCE = /^task:(([A-Z]{1,3})-[1-9]\d*)(?=\/|$)/;
+
+/**
+ * The task a correction source names and the page of that task, or null when the source names no
+ * task or the task's area cannot be known from its id (a plugin process prefix).
+ */
+export function sourceTask(source: string): { taskId: string; href: string; rest: string } | null {
+  const match = TASK_SOURCE.exec(source);
+  if (match === null) return null;
+  const [whole, taskId = "", prefix = ""] = match;
+  const area = PREFIX_AREAS[prefix];
+  if (area === undefined) return null;
+  return { taskId, href: taskPageHref(area, taskId), rest: source.slice(whole.length) };
+}
+
 /** Classes without an enforcer first, most frequent first. */
 export function orderClasses(classes: readonly CorrectionClassSummary[]): CorrectionClassSummary[] {
   return classes
@@ -51,7 +78,7 @@ export function orderClasses(classes: readonly CorrectionClassSummary[]): Correc
     );
 }
 
-/** Improve: correction classes and their enforcers, unclassified corrections, open errors. */
+/** The Corrections page: correction classes and their enforcers, unclassified corrections, open errors. */
 export function ImprovePage({
   report,
   unclassified,
@@ -63,12 +90,13 @@ export function ImprovePage({
 }: ImprovePageProps) {
   const classes = orderClasses(report.classes);
   const suggestionsId = useId();
+  const classHeadId = useId();
   const due = report.due.length;
   const open = errors.filter((error) => error.resolvedAt === null).length;
 
   return (
     <AdminPage
-      title="Improve"
+      title="Corrections"
       summary={`${String(due)} ${due === 1 ? "class needs" : "classes need"} an enforcer. ${String(unclassified.length)} unclassified ${unclassified.length === 1 ? "correction" : "corrections"}. ${String(open)} open ${open === 1 ? "error" : "errors"}.`}
     >
       <AdminSection
@@ -120,16 +148,24 @@ export function ImprovePage({
                 <option key={summary.class} value={summary.class} />
               ))}
             </datalist>
-            <ul role="list" className={styles.list}>
-              {unclassified.map((correction) => (
-                <UnclassifiedRow
-                  key={correction.id}
-                  correction={correction}
-                  suggestionsId={suggestionsId}
-                  onClassify={onClassify}
-                />
-              ))}
-            </ul>
+            <div className={styles.corrections}>
+              <div className={styles.head}>
+                <span>Correction</span>
+                <span id={classHeadId}>Class</span>
+              </div>
+              <ul role="list" className={styles.correctionList}>
+                {unclassified.map((correction) => (
+                  <UnclassifiedRow
+                    key={correction.id}
+                    correction={correction}
+                    classHeadId={classHeadId}
+                    suggestionsId={suggestionsId}
+                    onClassify={onClassify}
+                    renderLink={renderLink}
+                  />
+                ))}
+              </ul>
+            </div>
           </>
         )}
       </AdminSection>
@@ -159,20 +195,38 @@ export function classProblem(value: string): string | null {
   return null;
 }
 
+/** A correction's source in mono, its task id linked to the task's page when that page is known. */
+function Source({ source, renderLink }: { source: string; renderLink: RenderLink }) {
+  const task = sourceTask(source);
+  if (task === null) return <span className="mono">{source}</span>;
+  return (
+    <span className="mono">
+      task:{renderLink(task.href, task.taskId)}
+      {task.rest}
+    </span>
+  );
+}
+
 function UnclassifiedRow({
   correction,
+  classHeadId,
   suggestionsId,
   onClassify,
+  renderLink,
 }: {
   correction: Correction;
+  /** The visible `Class` column heading; on narrow screens the row shows its own. */
+  classHeadId: string;
   suggestionsId: string;
   onClassify: ImprovePageProps["onClassify"];
+  renderLink: RenderLink;
 }) {
   const [value, setValue] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const inputId = useId();
-  const problemId = `${inputId}-problem`;
+  const rowId = useId();
+  const noteId = `${rowId}-note`;
+  const problemId = `${rowId}-problem`;
 
   async function save(cls: string) {
     setBusy(true);
@@ -198,22 +252,26 @@ function UnclassifiedRow({
   }
 
   return (
-    <li className={styles.row}>
-      <p className={styles.source}>
-        <span className="mono">{correction.source}</span>
-        <span className="t-meta">{formatMoment(correction.date)}</span>
-      </p>
-      <p className="t-card">{correction.note}</p>
+    <li className={styles.correction}>
+      <div className={styles.text}>
+        <p className={styles.source}>
+          <Source source={correction.source} renderLink={renderLink} />
+          <span className="t-meta">{formatMoment(correction.date)}</span>
+        </p>
+        <p id={noteId} className="t-card">
+          {correction.note}
+        </p>
+      </div>
       <form className={styles.classify} onSubmit={submit} noValidate>
-        <label htmlFor={inputId} className="visually-hidden">
-          Class for {correction.source}
-        </label>
+        <span className={styles.rowLabel} aria-hidden="true">
+          Class
+        </span>
         <Input
-          id={inputId}
           machine
           className={styles.classInput}
           list={suggestionsId}
-          placeholder="class, e.g. missing-test"
+          placeholder="missing-test"
+          aria-labelledby={`${classHeadId} ${noteId}`}
           autoComplete="off"
           spellCheck={false}
           value={value}
@@ -234,12 +292,12 @@ function UnclassifiedRow({
         >
           Dismiss
         </TextButton>
+        {problem === null ? null : (
+          <div id={problemId} className={styles.problem}>
+            <ActionError message={problem} />
+          </div>
+        )}
       </form>
-      {problem === null ? null : (
-        <p id={problemId} className={styles.problem} role="alert">
-          {problem}
-        </p>
-      )}
     </li>
   );
 }

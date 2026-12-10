@@ -1,7 +1,12 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { TextButton } from "../../components/index.ts";
-import { DETAIL_FIXTURES, FIXTURE_NOW, fixtureTranscript } from "../../features/detail/fixtures.ts";
+import {
+  DETAIL_FIXTURES,
+  FIXTURE_NOW,
+  fixtureDiff,
+  fixtureTranscript,
+} from "../../features/detail/fixtures.ts";
 import { DAEMON_FILES, TaskDetail, type FileAccess } from "../../features/detail/index.ts";
 
 interface DetailSearch {
@@ -25,11 +30,8 @@ const SCREENSHOT = `data:image/svg+xml,${encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#f3f3f3"/><rect x="80" y="80" width="1120" height="96" fill="#ffffff"/><rect x="80" y="80" width="8" height="96" fill="#ff5a3c"/><text x="120" y="138" font-family="Helvetica, Arial" font-size="32" fill="#000">The request failed. Request id 4be1c09a</text><rect x="80" y="232" width="520" height="24" fill="#e3e3e3"/><rect x="80" y="280" width="760" height="24" fill="#e3e3e3"/><rect x="80" y="328" width="640" height="24" fill="#e3e3e3"/></svg>`,
 )}`;
 
-const DEV_FILES: FileAccess = {
-  artifactUrl: (taskId, path) =>
-    path.endsWith(".png") ? SCREENSHOT : DAEMON_FILES.artifactUrl(taskId, path),
-  loadTranscript: (_taskId, path) => Promise.resolve(fixtureTranscript(path)),
-};
+/** How long a fixture diff takes, so the Changes tab shows its loading state as the daemon does. */
+const DIFF_DELAY_MS = 120;
 
 function DevDetail() {
   const search = Route.useSearch();
@@ -37,6 +39,21 @@ function DevDetail() {
   const [last, setLast] = useState("No action yet.");
   const fixture =
     DETAIL_FIXTURES.find((entry) => entry.id === search.fixture) ?? DETAIL_FIXTURES[0];
+  const diffFiles = fixture?.data.diffFiles;
+  const files = useMemo<FileAccess>(
+    () => ({
+      artifactUrl: (taskId, path) =>
+        path.endsWith(".png") ? SCREENSHOT : DAEMON_FILES.artifactUrl(taskId, path),
+      loadTranscript: (_taskId, path) => Promise.resolve(fixtureTranscript(path)),
+      loadDiff: async (_taskId, path) => {
+        const entry = diffFiles?.files.find((file) => file.path === path);
+        if (entry === undefined) throw new Error(`${path} is not changed in this fixture.`);
+        await new Promise((resolve) => setTimeout(resolve, DIFF_DELAY_MS));
+        return fixtureDiff(entry);
+      },
+    }),
+    [diffFiles],
+  );
   if (fixture === undefined) return null;
 
   return (
@@ -80,9 +97,6 @@ function DevDetail() {
             `Saved a spec of ${String(markdown.length)} characters${reason === null ? "" : ` because ${reason}`}.`,
           );
         }}
-        onSelectFile={(path) => {
-          setLast(`Selected ${path}; fixtures carry the diff of one file only.`);
-        }}
         onSelectRun={(run) => {
           setLast(`Selected gate run ${run}.`);
         }}
@@ -92,7 +106,7 @@ function DevDetail() {
           );
         }}
         now={FIXTURE_NOW}
-        files={DEV_FILES}
+        files={files}
       />
     </div>
   );

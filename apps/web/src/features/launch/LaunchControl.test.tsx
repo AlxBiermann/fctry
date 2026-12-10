@@ -1,11 +1,12 @@
 import { DEFAULT_LAUNCHERS, type Launcher, type TaskDetail } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CARD_FIXTURES, makeCard } from "../cards/fixtures.ts";
 import { DETAIL_FIXTURES } from "../detail/fixtures.ts";
 import type { LoadedPlugin } from "../plugin-ui/index.ts";
 import { LaunchControl } from "./LaunchControl.tsx";
 import { launchersFor } from "./launchers.ts";
-import { copyTarget } from "./TaskLaunch.tsx";
+import { cardAgentAction, copyTarget } from "./TaskLaunch.tsx";
 
 const fixture = DETAIL_FIXTURES.find((entry) => entry.task.worktree_path !== null);
 if (fixture === undefined) throw new Error("no detail fixture with a worktree");
@@ -80,6 +81,61 @@ describe("LaunchControl", () => {
   it("with herdr and no agent there offers no focus", () => {
     control(true, false);
     expect(screen.queryByText("Focus in herdr")).toBeNull();
+  });
+
+  it("closes the menu on Escape with focus back on the button, and on scroll", () => {
+    control(true);
+    const toggle = screen.getByRole("button", { name: "Launch agent" });
+    fireEvent.click(toggle);
+    const menu = screen.getByRole("list", { name: `Launchers for ${task.id}` });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(within(menu).getByRole("button", { name: "Start" }), { key: "Escape" });
+    expect(screen.queryByRole("list", { name: `Launchers for ${task.id}` })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    fireEvent.scroll(document.body);
+    expect(screen.queryByRole("list", { name: `Launchers for ${task.id}` })).toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("cardAgentAction", () => {
+  const working = {
+    id: "B-1",
+    title: "t",
+    process: "core/build",
+    stage: "building",
+    card: "working",
+  };
+  const claude = {
+    label: "claude",
+    harness: "claude-code",
+    state: "working",
+    herdrName: null,
+  } as const;
+
+  it("offers a launch only to an open task without an attached agent in an agent stage", () => {
+    expect(cardAgentAction(makeCard(working), "agent")).toBe("launch");
+    expect(cardAgentAction(makeCard(working), "human")).toBeNull();
+    expect(cardAgentAction(makeCard({ ...working, status: "done" }), "agent")).toBeNull();
+    expect(
+      cardAgentAction(makeCard({ ...working, agent: claude, agentAttached: true }), "agent"),
+    ).toBeNull();
+    // The agent named on the card has ended its session: the task needs a new one.
+    expect(cardAgentAction(makeCard({ ...working, agent: claude }), "agent")).toBe("launch");
+    expect(
+      cardAgentAction(
+        makeCard({ ...working, status: "paused", agent: claude, paused: null }),
+        "agent",
+      ),
+    ).toBe("launch");
+  });
+
+  it("offers focus for an agent live in herdr and leaves a stale card to its Continue task", () => {
+    expect(cardAgentAction(CARD_FIXTURES.blocked, "agent")).toBe("focus");
+    expect(cardAgentAction(CARD_FIXTURES.stale, "agent")).toBeNull();
+    expect(cardAgentAction({ ...CARD_FIXTURES.stale, agent: claude }, "agent")).toBeNull();
   });
 });
 

@@ -249,7 +249,7 @@ function Primitives() {
           <LampBoard variant="strip" checks={RED_CHECKS} green={false} />
           <LampBoard variant="strip" checks={GREEN_CHECKS} green />
         </Row>
-        <MachinePanel caption="gate run 7" badge="RED" tone="hold">
+        <MachinePanel caption="gate run 7" badge="failed" tone="hold">
           <LampBoard checks={RED_CHECKS} green={false} />
         </MachinePanel>
       </Section>
@@ -540,7 +540,7 @@ function Primitives() {
             display: "flex",
             transform: "translateZ(0)",
             overflow: "hidden",
-            maxWidth: "15rem",
+            maxWidth: "13rem",
           }}
         >
           <Sidebar

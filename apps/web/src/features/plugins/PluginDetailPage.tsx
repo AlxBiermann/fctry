@@ -201,13 +201,7 @@ export function PluginDetailPage({
       ) : (
         <>
           <AdminSection title="Processes">
-            <Table
-              caption="Processes the plugin adds"
-              rows={plugin.processes}
-              rowKey={(row) => row}
-              empty="Adds no process."
-              columns={[{ key: "ref", header: "Process", machine: true, cell: (row) => row }]}
-            />
+            <MachineList items={plugin.processes} empty="Adds no process." />
           </AdminSection>
 
           <AdminSection title="Patches" note="Changes to processes of other plugins.">
@@ -234,19 +228,9 @@ export function PluginDetailPage({
           </AdminSection>
 
           <AdminSection title="Skills">
-            <Table
-              caption="Skills"
-              rows={plugin.skills}
-              rowKey={(row) => row}
+            <MachineList
+              items={plugin.skills.map((skill) => `skill://${plugin.id}/${skill}/SKILL.md`)}
               empty="Ships no skill."
-              columns={[
-                {
-                  key: "skill",
-                  header: "Skill",
-                  machine: true,
-                  cell: (row) => `skill://${plugin.id}/${row}/SKILL.md`,
-                },
-              ]}
             />
           </AdminSection>
 
@@ -358,16 +342,34 @@ export function PluginDetailPage({
         />
       </AdminSection>
 
-      <AdminSection title="Other files">
-        <Table
-          caption="Other files with sizes and sha256"
-          rows={otherFiles}
-          rowKey={(row) => row.path}
-          empty="No other file."
-          columns={fileColumns}
-        />
-      </AdminSection>
+      {otherFiles.length === 0 ? null : (
+        <details>
+          <summary className={styles.summary}>
+            {otherFiles.length} {otherFiles.length === 1 ? "other file" : "other files"}
+          </summary>
+          <Table
+            caption="Other files with sizes and sha256"
+            rows={otherFiles}
+            rowKey={(row) => row.path}
+            columns={fileColumns}
+          />
+        </details>
+      )}
     </AdminPage>
+  );
+}
+
+/** One short machine value per line, without table rules. */
+function MachineList({ items, empty }: { items: readonly string[]; empty: string }) {
+  if (items.length === 0) return <p className={styles.empty}>{empty}</p>;
+  return (
+    <ul role="list" className={styles.machineList}>
+      {items.map((item) => (
+        <li key={item} className="mono">
+          {item}
+        </li>
+      ))}
+    </ul>
   );
 }
 

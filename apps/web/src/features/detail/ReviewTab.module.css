@@ -29,6 +29,10 @@
   font-weight: 700;
 }
 
+.verdict {
+  font-size: var(--fs-card);
+}
+
 .meta {
   color: var(--text-quiet);
   font-size: var(--fs-meta);

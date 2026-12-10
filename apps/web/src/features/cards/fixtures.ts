@@ -28,6 +28,7 @@ export function makeCard(input: CardInput): Card {
     maxFixRounds: 2,
     agent: null,
     stale: false,
+    agentAttached: false,
     paused: null,
     needsHumanReason: null,
     ticket: null,
@@ -77,6 +78,7 @@ export const CARD_FIXTURES = {
     stage: "building",
     card: "working",
     agent: CLAUDE,
+    agentAttached: true,
     diff: { added: 120, removed: 14, files: 6 },
     fixRound: 1,
   }),
@@ -104,6 +106,7 @@ export const CARD_FIXTURES = {
     stage: "building",
     card: "working",
     agent: { ...CLAUDE, state: "blocked", herdrName: "fctry-b19-w" },
+    agentAttached: true,
     enteredStageAt: ago(12),
   }),
   stale: makeCard({
@@ -257,6 +260,7 @@ export const CARD_FIXTURES = {
     stage: "grilling",
     card: "grill",
     agent: CLAUDE,
+    agentAttached: true,
     decisions: { decisions: 7, terms: 2, adrs: 1 },
   }),
   spec: makeCard({

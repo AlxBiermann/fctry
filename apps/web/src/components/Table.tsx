@@ -30,7 +30,7 @@ export function Table<Row>({ columns, rows, rowKey, caption, empty }: TableProps
     return <p className={styles.empty}>{empty}</p>;
   }
   return (
-    <div className={styles.scroll}>
+    <div className={styles.scroll} role="region" aria-label={caption} tabIndex={0}>
       <table className={styles.table}>
         <caption className="visually-hidden">{caption}</caption>
         <thead>

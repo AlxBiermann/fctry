@@ -29,3 +29,37 @@
 .hash {
   overflow-wrap: anywhere;
 }
+
+.machineList {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.machineList > li {
+  overflow-wrap: anywhere;
+}
+
+[open] > .summary {
+  margin-bottom: 1rem;
+}
+
+.summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  font-size: var(--fs-object);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.empty {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}

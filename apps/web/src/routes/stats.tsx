@@ -13,25 +13,21 @@ export const Route = createFileRoute("/stats")({
     const days = STATS_PERIODS.find((period) => period === Number(search.days));
     return days === undefined ? {} : { days };
   },
+  head: () => ({ meta: [{ title: "Stats – fctry" }] }),
   component: StatsRoute,
 });
 
 function StatsRoute() {
   const navigate = useNavigate();
   const { project, days = 30 } = Route.useSearch();
-  const projects = useQuery(rpcQuery("project.list", {}));
   const stats = useQuery(
-    rpcQuery("stats.get", project === undefined ? { days } : { project, days }),
+    rpcQuery("stats.get", { ...(project === undefined ? {} : { project }), days }),
   );
   return (
     <Loaded query={stats}>
       {(data) => (
         <StatsPage
           stats={data}
-          projects={projects.data ?? []}
-          onProjectChange={(next) => {
-            void navigate({ to: ".", search: (prev) => ({ ...prev, project: next ?? undefined }) });
-          }}
           onPeriodChange={(next) => {
             void navigate({ to: ".", search: (prev) => ({ ...prev, days: next }) });
           }}

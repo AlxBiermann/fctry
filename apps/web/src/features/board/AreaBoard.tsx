@@ -23,7 +23,7 @@ export interface AreaBoardProps {
   actions?: ReactNode;
   /** A card's text button or a `Continue task` was pressed. */
   onAction?: OnCardAction;
-  /** Another process of the area was chosen in the segmented control. */
+  /** Another process of the area was chosen in the process switch. */
   onProcessChange?: (ref: string) => void;
   /** Card renderers by `card` id; defaults to the built-in templates plus registered plugin cards. */
   renderers?: Readonly<Record<string, CardRenderer>>;

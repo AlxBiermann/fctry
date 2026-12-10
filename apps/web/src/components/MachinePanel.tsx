@@ -26,9 +26,13 @@ export function MachinePanel({ caption, badge, tone, pre = false, children }: Ma
         )}
       </figcaption>
       {pre ? (
-        <pre className={styles.body}>{children}</pre>
+        <pre className={styles.body} role="region" aria-label={caption} tabIndex={0}>
+          {children}
+        </pre>
       ) : (
-        <div className={styles.body}>{children}</div>
+        <div className={styles.body} role="region" aria-label={caption} tabIndex={0}>
+          {children}
+        </div>
       )}
     </figure>
   );
