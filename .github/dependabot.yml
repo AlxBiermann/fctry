@@ -1,0 +1,27 @@
+# Weekly dependency updates. Minor and patch updates of an ecosystem arrive together in one pull
+# request; every major update gets its own.
+version: 2
+updates:
+  # The pnpm workspace: the lockfile and the package.json of every workspace package.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+
+  # The actions used by the workflows in .github/workflows/.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build

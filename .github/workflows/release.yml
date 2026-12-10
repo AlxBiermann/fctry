@@ -1,0 +1,62 @@
+# Releases fctry with release-please. Every push to main opens or updates the release pull request,
+# which bumps the version and extends CHANGELOG.md from the conventional commits since the last
+# release. Merging that pull request tags the merge commit v<version>, creates the GitHub release
+# and publishes the npm package @alxbiermann/fctry with npm trusted publishing (no token).
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  # One run at a time; a newer push waits instead of cancelling a release or a publish in flight.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the release branch, create the tag and the GitHub release
+      pull-requests: write # open and update the release pull request
+      issues: write # create and set the autorelease labels of the release pull request
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the release commit
+      id-token: write # npm trusted publishing exchanges the run's OIDC token for a publish token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.sha }}
+          persist-credentials: false
+      # Installs the pnpm version named in packageManager of the root package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # The latest Node 24: node:sqlite needs 24.15 or newer, and Node 24.15 and newer ship npm
+      # 11.12 or newer, above the 11.5.1 that trusted publishing needs.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm package
+      - run: npm publish
+        working-directory: dist/fctry

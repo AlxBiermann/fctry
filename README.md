@@ -8,9 +8,13 @@ guards pass: a green gate, proven criteria, an approving review.
 fctry has no model and no agent of its own. Agents reach it from the harness you already use, and
 everything stays on your machine: the daemon listens on 127.0.0.1 only.
 
+<!-- x-release-please-start-version -->
+
 > **Status: pre-release.** Version 0.1.3 is on npm as
 > [`@alxbiermann/fctry`](https://www.npmjs.com/package/@alxbiermann/fctry), see
 > [Quick start](#quick-start).
+
+<!-- x-release-please-end -->
 
 Documentation: <https://alxbiermann.github.io/fctry/>
 
@@ -193,6 +197,33 @@ pnpm lint           # eslint
 pnpm format:check   # prettier
 pnpm package        # the npm package in dist/fctry
 ```
+
+## Releasing
+
+[release-please](https://github.com/googleapis/release-please) makes the releases
+(`.github/workflows/release.yml`). Every push to `main` opens or updates a release pull request
+named `release: <version>` once there are `feat` or `fix` commits since the last release. It
+sets the new version in every package and plugin manifest, in this README and on the website, and
+adds those commits to `CHANGELOG.md`. Below 1.0.0, `feat` and `fix` raise the patch number and a
+breaking change raises the minor number.
+
+To release, merge the release pull request. The workflow then tags the merge commit
+`v<version>`, creates the GitHub release, runs typecheck, lint and tests on that commit, builds
+the package and publishes it to npm with trusted publishing; no npm token is stored anywhere.
+
+A version in the README or on the website that names the fctry release sits between
+release-please marker comments; release-please changes the version there and nowhere else.
+
+One-time setup:
+
+1. On GitHub, under Settings → Actions → General → Workflow permissions, turn on "Allow GitHub
+   Actions to create and approve pull requests".
+2. On npmjs.com, under the settings of `@alxbiermann/fctry` → Trusted publishing, add a GitHub
+   Actions publisher: user `AlxBiermann`, repository `fctry`, workflow `release.yml`, no
+   environment, with `npm publish` allowed. The first publish has to follow within two days, so
+   add it shortly before merging the first release pull request.
+3. After that first publish, under Settings → Publishing access, choose "Require two-factor
+   authentication and disallow tokens".
 
 ## License
 
