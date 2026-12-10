@@ -17,7 +17,6 @@ import {
   errorMessage,
   type CopyText,
 } from "./AdminLayout.tsx";
-import { NotificationsSection } from "../notify/index.ts";
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
@@ -123,8 +122,6 @@ export function SettingsPage({
       </AdminSection>
 
       <LaunchersEditor launchers={config.launchers} onSave={onLaunchersChange} />
-
-      <NotificationsSection />
 
       <AdminSection
         title="Skills"

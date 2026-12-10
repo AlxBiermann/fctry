@@ -253,6 +253,48 @@ export const DELIVERY_WORDS = /** @type {const} */ ({
 });
 
 /**
+ * Why nothing delivers on `platform`: the tools looked for and where.
+ * @param {string} platform
+ */
+export function missingDelivery(platform) {
+  switch (platform) {
+    case "darwin":
+      return "No delivery tool was found: on macOS fctry looks for terminal-notifier, then osascript, on the daemon's PATH and in /opt/homebrew/bin, /usr/local/bin and /usr/bin.";
+    case "linux":
+      return "No delivery tool was found: on Linux fctry looks for notify-send on the daemon's PATH. Install libnotify (the package libnotify-bin or libnotify).";
+    default:
+      return `No delivery tool is available: desktop notifications work on macOS (terminal-notifier or osascript) and on Linux (notify-send), not on ${platform}.`;
+  }
+}
+
+/** Where to allow a delivery's notifications, and what a click on one does. */
+const DELIVERY_NOTES = /** @type {const} */ ({
+  "terminal-notifier": {
+    allow: "terminal-notifier in System Settings, Notifications",
+    click: "A click on a notification opens its task.",
+  },
+  osascript: {
+    allow: "Script Editor in System Settings, Notifications",
+    click: "A click does not open the task; install terminal-notifier for that.",
+  },
+  "notify-send": {
+    allow: "fctry in your desktop's notification settings",
+    click: "",
+  },
+});
+
+/**
+ * The sentence after a test notification: the tool, its exit status, what a click does, and
+ * where to allow it.
+ * @param {DeliveryKind} kind
+ * @param {number} exitCode
+ */
+export function testMessage(kind, exitCode) {
+  const { allow, click } = DELIVERY_NOTES[kind];
+  return `Sent through ${kind} (exit status ${String(exitCode)}). ${click === "" ? "" : `${click} `}If nothing showed, allow notifications for ${allow}.`;
+}
+
+/**
  * Runs the tool with a timeout; resolves with exit status 0, rejects with the status or signal
  * and what the tool wrote to stderr.
  * @param {Delivery} delivery

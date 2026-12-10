@@ -14,8 +14,10 @@ import {
   clockText,
   createWatcher,
   findDelivery,
+  missingDelivery,
   quietHours,
   runDelivery,
+  testMessage,
 } from "./notifier.mjs";
 
 const TEST_TITLE = "fctry test notification";
@@ -103,11 +105,7 @@ export default async function register(fctry) {
         clickOpensTask: delivery?.kind === "terminal-notifier",
         summary:
           delivery === null
-            ? process.platform === "darwin"
-              ? "No delivery available: neither terminal-notifier nor osascript was found."
-              : process.platform === "linux"
-                ? "No delivery available: notify-send was not found. Install libnotify (the package libnotify-bin or libnotify)."
-                : `No delivery available: desktop notifications work on macOS and Linux, not on ${process.platform}.`
+            ? missingDelivery(process.platform)
             : `Delivered by ${DELIVERY_WORDS[delivery.kind]}.`,
         sources: Object.keys(SOURCE_SETTINGS).filter((source) => sources.has(source)),
         quietHours:
@@ -124,16 +122,13 @@ export default async function register(fctry) {
   fctry.commands.register({
     name: "notify.test",
     description:
-      "Send a test notification now, regardless of sources and quiet hours, and say which tool delivered it.",
+      "Send a test notification now, regardless of sources and quiet hours, and say which tool delivered it (the button on the plugin's page and in Settings, Notifications).",
     input: z.strictObject({}),
     human: true,
     handler: async () => {
       const delivery = deliveryHere();
       if (delivery === null) {
-        throw fctry.error(
-          "conflict",
-          `No delivery tool was found on this machine (${process.platform}). See notify.status.`,
-        );
+        throw fctry.error("conflict", missingDelivery(process.platform));
       }
       const { exitCode } = await runDelivery(delivery, {
         title: TEST_TITLE,
@@ -141,7 +136,12 @@ export default async function register(fctry) {
         url: `${fctry.url}/`,
         group: "fctry-test",
       });
-      return { delivery: delivery.kind, command: delivery.command, exitCode };
+      return {
+        delivery: delivery.kind,
+        command: delivery.command,
+        exitCode,
+        message: testMessage(delivery.kind, exitCode),
+      };
     },
   });
 }

@@ -2,6 +2,7 @@ import { settingsViewSchema, type Launcher, type SettingsView } from "@fctry/cor
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { noHerdrSettingsFixture, settingsFixture } from "./fixtures.ts";
+import { SettingsNav } from "./SettingsNav.tsx";
 import {
   HERDR_APP_MISSING,
   HERDR_MISSING,
@@ -11,6 +12,19 @@ import {
 } from "./SettingsPage.tsx";
 
 afterEach(cleanup);
+
+describe("SettingsNav", () => {
+  it("links General, Agents and Notifications with the chosen project and marks the current one", () => {
+    render(<SettingsNav current="notifications" project="aletha" />);
+    const links = screen.getAllByRole("link");
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["General", "/settings?project=aletha"],
+      ["Agents", "/settings/agents?project=aletha"],
+      ["Notifications", "/settings/notifications?project=aletha"],
+    ]);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, null, "page"]);
+  });
+});
 
 function withLaunchers(settings: SettingsView, launchers: Launcher[]): SettingsView {
   return { ...settings, config: { ...settings.config, launchers } };
@@ -86,6 +100,12 @@ describe("SettingsPage", () => {
     expect(toggle.disabled).toBe(true);
     const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");
     expect(hint?.textContent).toBe(HERDR_APP_MISSING);
+  });
+
+  it("leaves notifications to their own page", () => {
+    renderSettings();
+    expect(screen.queryByRole("heading", { name: "Notifications" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Notify me when a task needs you" })).toBeNull();
   });
 
   it("shows the MCP snippet for the configured port", () => {

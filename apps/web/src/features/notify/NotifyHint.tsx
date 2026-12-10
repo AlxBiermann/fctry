@@ -1,7 +1,7 @@
 import { TextButton } from "../../components/index.ts";
 import { AppLink } from "../cards/index.ts";
 import { dismissNotifyHint, useNotifyHintDismissed, usePermission } from "./browser.ts";
-import { NOTIFICATIONS_ANCHOR } from "./NotificationsSection.tsx";
+import { NOTIFICATIONS_HREF } from "./NotificationsPage.tsx";
 import styles from "./notify.module.css";
 
 export interface NotifyHintProps {
@@ -11,7 +11,7 @@ export interface NotifyHintProps {
 
 /**
  * One quiet line under the `Needs you` header while the browser was never asked for permission:
- * a link to the `Notifications` section of Settings. `Dismiss` hides it for good in this browser.
+ * a link to the `Notifications` page of Settings. `Dismiss` hides it for good in this browser.
  */
 export function NotifyHint({ count }: NotifyHintProps) {
   const permission = usePermission();
@@ -19,9 +19,7 @@ export function NotifyHint({ count }: NotifyHintProps) {
   if (count === 0 || permission !== "default" || dismissed) return null;
   return (
     <p className={styles.hint}>
-      <AppLink href={`/settings#${NOTIFICATIONS_ANCHOR}`}>
-        Get notified when a task needs you
-      </AppLink>
+      <AppLink href={NOTIFICATIONS_HREF}>Get notified when a task needs you</AppLink>
       <TextButton aria-label="Dismiss the notification hint" onClick={dismissNotifyHint}>
         Dismiss
       </TextButton>

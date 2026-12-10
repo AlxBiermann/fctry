@@ -174,7 +174,7 @@ on Linux. Its settings choose what notifies and set quiet hours.
 fctry plugin approve notify   # or Approve and enable on the Plugins page
 ```
 
-Then send a test notification from the Notifications page and allow notifications when macOS asks.
+Then send a test notification from Settings, Notifications and allow notifications when macOS asks.
 See [Desktop notifications](https://alxbiermann.github.io/fctry/notify.html).
 
 ## Sessions

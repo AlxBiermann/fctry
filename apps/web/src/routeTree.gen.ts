@@ -29,6 +29,7 @@ import { Route as PluginsIndexRouteImport } from './routes/plugins.index'
 import { Route as PluginsIdRouteImport } from './routes/plugins.$id'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
 import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
@@ -135,6 +136,11 @@ const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
   path: '/settings/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/settings/notifications',
+  path: '/settings/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiArtifactsSplatRoute = ApiArtifactsSplatRouteImport.update({
   id: '/api/artifacts/$',
   path: '/api/artifacts/$',
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/plugins/': typeof PluginsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/plugins': typeof PluginsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   '/dev/primitives': typeof DevPrimitivesRoute
   '/plugins/$id': typeof PluginsIdRoute
   '/settings/agents': typeof SettingsAgentsRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
   '/plugins/': typeof PluginsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
@@ -264,6 +273,7 @@ export interface FileRouteTypes {
     | '/dev/primitives'
     | '/plugins/$id'
     | '/settings/agents'
+    | '/settings/notifications'
     | '/plugins/'
     | '/settings/'
     | '/api/artifacts/$'
@@ -291,6 +301,7 @@ export interface FileRouteTypes {
     | '/dev/primitives'
     | '/plugins/$id'
     | '/settings/agents'
+    | '/settings/notifications'
     | '/plugins'
     | '/settings'
     | '/api/artifacts/$'
@@ -318,6 +329,7 @@ export interface FileRouteTypes {
     | '/dev/primitives'
     | '/plugins/$id'
     | '/settings/agents'
+    | '/settings/notifications'
     | '/plugins/'
     | '/settings/'
     | '/api/artifacts/$'
@@ -346,6 +358,7 @@ export interface RootRouteChildren {
   DevPrimitivesRoute: typeof DevPrimitivesRoute
   PluginsIdRoute: typeof PluginsIdRoute
   SettingsAgentsRoute: typeof SettingsAgentsRoute
+  SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   PluginsIndexRoute: typeof PluginsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   ApiArtifactsSplatRoute: typeof ApiArtifactsSplatRoute
@@ -497,6 +510,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsAgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/settings/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/artifacts/$': {
       id: '/api/artifacts/$'
       path: '/api/artifacts/$'
@@ -554,6 +574,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevPrimitivesRoute: DevPrimitivesRoute,
   PluginsIdRoute: PluginsIdRoute,
   SettingsAgentsRoute: SettingsAgentsRoute,
+  SettingsNotificationsRoute: SettingsNotificationsRoute,
   PluginsIndexRoute: PluginsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
   ApiArtifactsSplatRoute: ApiArtifactsSplatRoute,

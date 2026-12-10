@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FctryError } from "@fctry/core";
-import type { ErrorRecord, PluginSummary, PluginValidation } from "@fctry/core";
+import type { ErrorRecord, PluginDetail, PluginSummary, PluginValidation } from "@fctry/core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { improveModule } from "../improve/index.ts";
 import { tasksModule } from "../tasks/index.ts";
@@ -54,6 +54,7 @@ interface Notifier {
     executable?: (file: string) => boolean;
   }): { kind: Kind; command: string } | null;
   deliveryArgs(kind: Kind, notice: Notice): string[];
+  missingDelivery(platform: string): string;
   createWatcher(options: {
     readRows: () => Promise<readonly Row[]>;
     deliver: (notice: Notice) => Promise<boolean>;
@@ -296,6 +297,18 @@ describe("delivery", () => {
     ).toBeNull();
   });
 
+  it("says which tools it looked for when none delivers", () => {
+    expect(n.missingDelivery("darwin")).toBe(
+      "No delivery tool was found: on macOS fctry looks for terminal-notifier, then osascript, on the daemon's PATH and in /opt/homebrew/bin, /usr/local/bin and /usr/bin.",
+    );
+    expect(n.missingDelivery("linux")).toBe(
+      "No delivery tool was found: on Linux fctry looks for notify-send on the daemon's PATH. Install libnotify (the package libnotify-bin or libnotify).",
+    );
+    expect(n.missingDelivery("win32")).toBe(
+      "No delivery tool is available: desktop notifications work on macOS (terminal-notifier or osascript) and on Linux (notify-send), not on win32.",
+    );
+  });
+
   it("passes every value as its own argument and escapes AppleScript text", () => {
     expect(n.escapeAppleScript('say "hi" \\ there\nnext\r\tend')).toBe(
       'say \\"hi\\" \\\\ there\\nnext\\r\\tend',
@@ -426,7 +439,29 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
       const refused = await f.call("notify.test", {}, "agent").catch((error: unknown) => error);
       expect(refused).toBeInstanceOf(FctryError);
       expect((refused as FctryError).code).toBe("forbidden_actor");
-      expect(await f.call("notify.test", {}, "ui")).toMatchObject({ delivery: kind, exitCode: 0 });
+      expect(await f.call("notify.test", {}, "ui")).toMatchObject({
+        delivery: kind,
+        exitCode: 0,
+        message:
+          kind === "terminal-notifier"
+            ? "Sent through terminal-notifier (exit status 0). A click on a notification opens its task. If nothing showed, allow notifications for terminal-notifier in System Settings, Notifications."
+            : "Sent through notify-send (exit status 0). If nothing showed, allow notifications for fctry in your desktop's notification settings.",
+      });
+      // The plugin page and Settings, Notifications offer the same command as a button while the
+      // plugin is loaded; the plugin adds no page of its own.
+      const detail = await f.call<PluginDetail>("plugin.get", { id: "notify" });
+      expect(detail.buttons).toEqual([
+        {
+          command: "notify.test",
+          title: "Send test notification",
+          help: "Sends one now, whatever the sources and quiet hours say.",
+          available: true,
+          reason: null,
+        },
+      ]);
+      expect(detail.manifest).not.toHaveProperty("ui");
+      expect(detail.manifest).not.toHaveProperty("views");
+      expect(detail.files.map((file) => file.path)).not.toContain("ui.mjs");
       expect(callsMade()).toHaveLength(2);
       expect(await f.call<ErrorRecord[]>("error.list", {})).toEqual([]);
     }, 10_000);

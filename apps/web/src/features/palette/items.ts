@@ -43,6 +43,7 @@ export function pagesOf(pluginViews: readonly PalettePage[]): PalettePage[] {
     ...pluginViews,
     { href: "/settings", title: "Settings" },
     { href: "/settings/agents", title: "Agents" },
+    { href: "/settings/notifications", title: "Notifications" },
   ];
 }
 

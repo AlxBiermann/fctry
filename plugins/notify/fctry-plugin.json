@@ -5,7 +5,6 @@
   "version": "0.1.4",
   "description": "The daemon tells you on the desktop when a task newly needs you, also when no fctry tab is open: terminal-notifier or osascript on macOS, notify-send on Linux",
   "server": "server.mjs",
-  "ui": "ui.mjs",
   "settings": [
     {
       "key": "needsHuman",
@@ -49,11 +48,11 @@
       "default": ""
     }
   ],
-  "views": [
+  "buttons": [
     {
-      "id": "status",
-      "title": "Notifications",
-      "element": "fctry-notify-status"
+      "command": "notify.test",
+      "title": "Send test notification",
+      "help": "Sends one now, whatever the sources and quiet hours say."
     }
   ]
 }

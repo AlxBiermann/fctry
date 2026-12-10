@@ -37,6 +37,7 @@ describe("palette items", () => {
       "Knowledge",
       "Settings",
       "Agents",
+      "Notifications",
       "D-3",
       "B-12",
       "F-2",
@@ -49,6 +50,9 @@ describe("palette items", () => {
       "/refine/F-2",
       "/build/B-1",
     ]);
+    expect(ITEMS.find((item) => item.label === "Notifications")?.href).toBe(
+      "/settings/notifications",
+    );
     expect(tasks.map((item) => item.meta)).toEqual([
       "fctry, needs you",
       "fctry, cancelled",
