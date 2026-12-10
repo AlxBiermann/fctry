@@ -6,7 +6,10 @@ import { down, ensureDaemon, findDaemon, notRunningMessage, openBrowser, up } fr
 import { addRegistryCommands, outputMode, outputOption } from "./generate.ts";
 import { CliError, EXIT, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
+import { SETUP_HARNESSES } from "./harnesses.ts";
+import type { SetupHarness } from "./harnesses.ts";
 import { VERSION } from "./paths.ts";
+import { setup } from "./setup.ts";
 import { daemonPort, installSkills, mcpConfigText } from "./skills.ts";
 
 function parsePort(value: string): number {
@@ -104,6 +107,28 @@ export function createProgram(io: Io): Command {
     .action(async (options: { harness: InstallHarness }) => {
       writeLine(io.stdout, await installSkills(options.harness, io.env));
     });
+
+  program
+    .command("setup")
+    .description("Set fctry up for your agent harnesses: skills, MCP server and daemon")
+    .addOption(
+      new Option("--harness <id...>", "harnesses to set up (default: the ones found)").choices(
+        SETUP_HARNESSES,
+      ),
+    )
+    .option("--no-register", "write the skills, but leave the MCP server to you")
+    .option("--no-start", "do not start the daemon")
+    .option("-y, --yes", "take the defaults and the flags without asking")
+    .action(
+      async (options: {
+        harness?: SetupHarness[];
+        register: boolean;
+        start: boolean;
+        yes?: boolean;
+      }) => {
+        await setup(io, options);
+      },
+    );
 
   program
     .command("doctor")

@@ -62,8 +62,9 @@ Requirements: Node 24.15 or newer, git.
 
 ```sh
 npm install -g @alxbiermann/fctry
-fctry up                 # prints http://127.0.0.1:4780 and opens the web UI
+fctry setup              # skills and MCP server for your agent harnesses, then the daemon
 fctry project add /path/to/your/repository
+fctry open               # the web UI at http://127.0.0.1:4780
 ```
 
 The package installs the `fctry` command: CLI, daemon, web UI and MCP server in one, without
@@ -81,19 +82,20 @@ its spec to the merge.
 
 ## Connect an agent
 
-Claude Code: write the fctry plugin, then load or install it with the commands the installer
-prints. The entry skills then run as `/fctry:start <task id>`, `/fctry:pause` and
-`/fctry:continue`.
+`fctry setup` finds the harnesses you have (Claude Code, Codex, Cursor, Gemini CLI, OpenCode,
+omp), asks which to set up, writes the entry skills, adds the fctry MCP server and starts the
+daemon. Claude Code gets the fctry plugin, which brings the skills and the MCP server; the others
+read the skills from `~/.agents/skills` and get the MCP server through their own `mcp add` command
+or config file. In a script, `fctry setup --yes --harness codex` takes the defaults without
+asking. The entry skills run as `/fctry:start <task id>`, `/fctry:pause` and `/fctry:continue` in
+Claude Code.
+
+By hand, per harness:
 
 ```sh
-fctry skills install --harness claude
-```
-
-Other agents: write the entry skills to `~/.agents/skills/fctry-<name>/` and add the MCP server.
-
-```sh
-fctry skills install --harness agents
-fctry mcp config
+fctry skills install --harness claude   # the Claude Code plugin; prints how to load it
+fctry skills install --harness agents   # the skills in ~/.agents/skills/fctry-<name>/
+fctry mcp config                        # the MCP config for any other MCP client
 ```
 
 `fctry mcp config` prints both MCP configs. Over HTTP, with the daemon running:

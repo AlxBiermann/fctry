@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer as createNetServer } from "node:net";
@@ -418,20 +418,26 @@ describe("daemon lifecycle", () => {
   });
 });
 
+/** A core plugin with the six entry skills; returns its directory. */
+async function writeCorePlugin(): Promise<string> {
+  const dir = join(home, "..", "core-plugin");
+  for (const name of ENTRY_SKILLS) {
+    await mkdir(join(dir, "skills", name), { recursive: true });
+    await writeFile(
+      join(dir, "skills", name, "SKILL.md"),
+      `---\nname: ${name}\ndescription: The ${name} entry point\n---\n\n# ${name}\n\nCall task_${name}.\n`,
+    );
+  }
+  await mkdir(join(dir, "skills/start/references"), { recursive: true });
+  await writeFile(join(dir, "skills/start/references/notes.md"), "notes\n");
+  return dir;
+}
+
 describe("skills install", () => {
   let corePlugin: string;
 
   beforeEach(async () => {
-    corePlugin = join(home, "..", "core-plugin");
-    for (const name of ENTRY_SKILLS) {
-      await mkdir(join(corePlugin, "skills", name), { recursive: true });
-      await writeFile(
-        join(corePlugin, "skills", name, "SKILL.md"),
-        `---\nname: ${name}\ndescription: The ${name} entry point\n---\n\n# ${name}\n\nCall task_${name}.\n`,
-      );
-    }
-    await mkdir(join(corePlugin, "skills/start/references"), { recursive: true });
-    await writeFile(join(corePlugin, "skills/start/references/notes.md"), "notes\n");
+    corePlugin = await writeCorePlugin();
   });
 
   async function tree(dir: string): Promise<string[]> {
@@ -501,5 +507,92 @@ describe("skills install", () => {
   it("exits 2 for an unknown harness", async () => {
     const result = await run(["skills", "install", "--harness", "vim"]);
     expect(result.code).toBe(2);
+  });
+});
+
+describe("setup", () => {
+  let corePlugin: string;
+  let bin: string;
+  let log: string;
+
+  beforeEach(async () => {
+    corePlugin = await writeCorePlugin();
+    bin = join(home, "..", "bin");
+    log = join(home, "..", "calls.log");
+    await mkdir(bin, { recursive: true });
+  });
+
+  /** A harness command on the test PATH that records its arguments and exits with `code`. */
+  async function fakeCommand(name: string, code = 0): Promise<void> {
+    const file = join(bin, name);
+    await writeFile(file, `#!/bin/sh\necho "${name} $*" >> '${log}'\nexit ${String(code)}\n`);
+    await chmod(file, 0o755);
+  }
+
+  const setup = (args: string[]) =>
+    run(["setup", ...args], {
+      env: { FCTRY_CORE_PLUGIN: corePlugin, PATH: `${bin}:/usr/bin:/bin` },
+    });
+
+  const calls = async () => (await readFile(log, "utf8")).trim().split("\n");
+
+  it("asks for --yes when it cannot ask in a terminal", async () => {
+    const result = await setup(["--harness", "codex"]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("pass --yes");
+  });
+
+  it("installs the Claude Code plugin and adds the MCP server through each harness's way", async () => {
+    await fakeCommand("claude");
+    await fakeCommand("codex");
+    await mkdir(join(userHome, ".cursor"), { recursive: true });
+    await writeFile(
+      join(userHome, ".cursor/mcp.json"),
+      JSON.stringify({ mcpServers: { other: { command: "other" } }, theme: "dark" }),
+    );
+    const result = await setup(["--yes", "--harness", "claude", "codex", "cursor", "omp"]);
+    expect(result.code).toBe(0);
+    const root = join(home, "harness/claude");
+    expect(await calls()).toEqual([
+      `claude plugin marketplace add ${root}`,
+      "claude plugin install fctry@fctry",
+      `codex mcp add fctry --url ${url}/mcp`,
+    ]);
+    expect(JSON.parse(await readFile(join(userHome, ".cursor/mcp.json"), "utf8"))).toEqual({
+      mcpServers: { other: { command: "other" }, fctry: { url: `${url}/mcp` } },
+      theme: "dark",
+    });
+    expect(JSON.parse(await readFile(join(userHome, ".omp/agent/mcp.json"), "utf8"))).toEqual({
+      mcpServers: { fctry: { type: "http", url: `${url}/mcp` } },
+    });
+    expect(await readFile(join(userHome, ".agents/skills/fctry-start/SKILL.md"), "utf8")).toContain(
+      "name: fctry-start\n",
+    );
+    expect(result.stdout).toContain(`✔ The daemon runs at ${url}\n`);
+  });
+
+  it("takes the harnesses it finds and leaves the MCP server to the user with --no-register", async () => {
+    await mkdir(join(userHome, ".codex"), { recursive: true });
+    await fakeCommand("opencode");
+    const result = await setup(["--yes", "--no-register"]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("for Codex, OpenCode\n");
+    expect(result.stdout).toContain(`- Codex: run codex mcp add fctry --url ${url}/mcp\n`);
+    expect(result.stdout).toContain(`- OpenCode: run opencode mcp add fctry --url ${url}/mcp\n`);
+    expect(result.stdout).not.toContain("Claude Code");
+  });
+
+  it("exits 1 when a step fails, after doing the others", async () => {
+    await fakeCommand("codex", 1);
+    await mkdir(join(userHome, ".cursor"), { recursive: true });
+    await writeFile(join(userHome, ".cursor/mcp.json"), "{ // not JSON\n");
+    const result = await setup(["--yes", "--harness", "codex", "cursor", "gemini", "omp"]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("✖ `codex mcp add fctry --url");
+    expect(result.stdout).toContain("✖ ~/.cursor/mcp.json was left alone");
+    expect(result.stdout).toContain("✖ gemini is not on PATH.");
+    expect(result.stdout).toContain("✔ omp: added the MCP server to ~/.omp/agent/mcp.json\n");
+    expect(await readFile(join(userHome, ".cursor/mcp.json"), "utf8")).toBe("{ // not JSON\n");
+    expect(result.stderr).toContain("fctry setup finished with problems.");
   });
 });

@@ -152,8 +152,27 @@
         <section class="dsec" id="agent" aria-labelledby="agent-title">
           <h2 id="agent-title">Connect your agent</h2>
           <p>
-            Install the entry skills into your harness. For Claude Code, this writes a plugin that
-            you load into Claude Code:
+            <code>fctry setup</code> connects your agents in one go. In a terminal it asks which
+            harnesses to set up, with the ones it finds already picked, and whether to add the MCP
+            server now. With <code>--yes</code> it takes those defaults:
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry setup --yes --harness claude codex
+<span class="out">✔ Claude Code: wrote the fctry plugin to ~/.fctry/harness/claude/fctry</span>
+<span class="out">✔ Wrote the entry skills to ~/.agents/skills for Codex</span>
+<span class="out">✔ Claude Code: installed the fctry plugin with skills and MCP server</span>
+<span class="out">✔ Codex: added the MCP server http://127.0.0.1:4780/mcp</span>
+<span class="out">✔ The daemon runs at http://127.0.0.1:4780</span>
+<span class="out"></span>
+<span class="out">Next steps:</span>
+<span class="out">  Add a repository:  fctry project add &lt;path&gt;</span>
+<span class="out">  Open the board:    fctry open</span>
+<span class="out">  In Claude Code:    /fctry:start &lt;task id&gt;</span>
+<span class="out">  In other agents:   use the fctry-start skill with a task id</span></code></pre>
+          <p>
+            To do it by hand, install the entry skills per harness. For Claude Code, this writes a
+            plugin that you load into Claude Code:
           </p>
           <pre
             class="term-block"

@@ -186,6 +186,12 @@
               </thead>
               <tbody>
                 <tr>
+                  <td><code>fctry setup</code></td>
+                  <td data-label="What it does">
+                    Set fctry up for your agent harnesses: skills, MCP server and daemon
+                  </td>
+                </tr>
+                <tr>
                   <td><code>fctry mcp</code></td>
                   <td data-label="What it does">Serve the fctry MCP server over stdio</td>
                 </tr>
@@ -203,8 +209,26 @@
             </table>
           </div>
           <p>
-            The harness is <code>claude</code> or <code>agents</code>.
-            <a href="mcp.html#connect">Connect</a> shows both MCP snippets,
+            <code>fctry setup</code> knows Claude Code, Codex, Cursor, Gemini CLI, OpenCode and omp,
+            and preselects the ones whose command is on <code>PATH</code> or whose directory is in
+            your home. Claude Code gets the fctry plugin, installed with
+            <code>claude plugin install</code>. The others read the entry skills from
+            <code>~/.agents/skills</code> and get the HTTP MCP server: Codex, Gemini CLI and
+            OpenCode through their own <code>mcp add</code> command, Cursor in
+            <code>~/.cursor/mcp.json</code>, omp in <code>~/.omp/agent/mcp.json</code>. Other keys
+            in those files stay as they are. Other agents get the skills and the MCP config to add
+            by hand.
+          </p>
+          <p>
+            In a terminal it asks which harnesses to set up, whether to add the MCP server now, and
+            whether to start the daemon. Without a terminal it needs <code>--yes</code>, which takes
+            the harnesses it finds, or those of <code>--harness &lt;id...&gt;</code>.
+            <code>--no-register</code> leaves the MCP server to you and prints what to run,
+            <code>--no-start</code> leaves the daemon stopped. It exits 1 when a step failed.
+          </p>
+          <p>
+            <code>skills install</code> takes the harness <code>claude</code> or
+            <code>agents</code>. <a href="mcp.html#connect">Connect</a> shows both MCP snippets,
             <a href="mcp.html#claude">Claude Code</a> and
             <a href="mcp.html#agents">Other agents</a> show what <code>skills install</code> writes.
           </p>
