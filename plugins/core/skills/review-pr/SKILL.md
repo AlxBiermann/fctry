@@ -11,11 +11,10 @@ Change nothing in the pull request: no commits, no pushes, no comments, no appro
 
 ## 1. Check out the head
 
-The worktree `brief.task.worktree.path` is detached at the default branch. In it:
+The worktree `brief.task.worktree.path` is detached at the default branch. fctry already recorded the pull request's head as its branch and the pull request's base as its base (`brief.task.worktree.branch`, `brief.task.worktree.baseRef`), so the Changes tab and the change key compare against the right base; never change them (`task_update` refuses a base ref from an agent). In it:
 
 1. `git fetch origin pull/<number>/head <baseRef>` (or `gh pr checkout <number> --detach` with the GitHub CLI).
 2. `git checkout --detach FETCH_HEAD` when you fetched by hand; confirm `git rev-parse HEAD` is the pull request's head commit.
-3. Call `task_update` with `id` and `worktree: {branch: <headRef>, baseRef: "origin/<baseRef>"}`, so the Changes tab and the change key compare against the right base.
 
 ## 2. Review
 

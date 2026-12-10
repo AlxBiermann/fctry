@@ -915,6 +915,147 @@ describe("task.reopen", () => {
   });
 });
 
+describe("task.update", () => {
+  function updates(id: string) {
+    return f.engine.store.events
+      .listByTask(id)
+      .filter((event) => event.type === "task.updated")
+      .map((event) => [event.actor, event.data]);
+  }
+
+  const BASE_IS_HUMANS =
+    "fctry measures a task's change against the default branch (a pull request's base for a review); only a human sets another base ref, with fctry task update.";
+
+  it("records the worktree fctry creates and refuses an agent that moves it", async () => {
+    const id = await buildTask();
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    const worktree = brief.task.worktree?.path ?? "";
+    const branch = brief.task.worktree?.branch ?? "";
+    expect(updates(id)).toEqual([
+      [
+        "agent",
+        {
+          fields: ["worktree.path", "worktree.branch", "worktree.baseRef"],
+          worktree: [
+            { field: "path", from: null, to: worktree },
+            { field: "branch", from: null, to: branch },
+            { field: "baseRef", from: null, to: "main" },
+          ],
+          via: "created",
+        },
+      ],
+    ]);
+    const recorded = `${id} has its worktree recorded; only a human changes its path, branch or base ref, with fctry task update.`;
+    for (const change of [{ path: f.root }, { branch: "other" }]) {
+      await rejects(
+        f.call("task.update", { id, worktree: change }, "agent"),
+        "forbidden_actor",
+        recorded,
+      );
+    }
+    // The audit's bypass: an empty diff against HEAD would skip every check limited by files.
+    await rejects(
+      f.call("task.update", { id, worktree: { baseRef: "HEAD" } }, "agent"),
+      "forbidden_actor",
+      BASE_IS_HUMANS,
+    );
+    expect(task(id)).toMatchObject({ worktree_path: worktree, branch, base_ref: "main" });
+    // Repeating the recorded values changes nothing and is no move.
+    await f.call("task.update", { id, worktree: { branch } }, "agent");
+    expect(updates(id)).toHaveLength(1);
+
+    await f.call("task.update", { id, worktree: { baseRef: "origin/main" } }, "cli");
+    expect(updates(id).at(-1)).toEqual([
+      "cli",
+      {
+        fields: ["worktree.baseRef"],
+        worktree: [{ field: "baseRef", from: "main", to: "origin/main" }],
+        via: "update",
+      },
+    ]);
+    expect(task(id).base_ref).toBe("origin/main");
+  });
+
+  it("lets an agent register the worktree it made itself while none is recorded", async () => {
+    const project = await addProject();
+    f.engine.store.projects.update(project.id, {
+      settings: { ...project.settings, worktrees: false },
+    });
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "Own worktree",
+      spec: SPEC,
+    });
+    await f.call("task.start", { id }, "agent");
+    expect(task(id).worktree_path).toBeNull();
+    await rejects(
+      f.call(
+        "task.update",
+        { id, worktree: { path: join(f.root, "own"), branch: "own", baseRef: "HEAD" } },
+        "agent",
+      ),
+      "forbidden_actor",
+      BASE_IS_HUMANS,
+    );
+    expect(task(id).worktree_path).toBeNull();
+    const own = { path: join(f.root, "own"), branch: "own" };
+    await f.call("task.update", { id, worktree: own }, "agent");
+    // fctry records the base itself: the default branch, as the fixture has no origin.
+    expect(updates(id)).toEqual([
+      [
+        "agent",
+        {
+          fields: ["worktree.path", "worktree.branch", "worktree.baseRef"],
+          worktree: [
+            { field: "path", from: null, to: own.path },
+            { field: "branch", from: null, to: "own" },
+            { field: "baseRef", from: null, to: "main" },
+          ],
+          via: "update",
+        },
+      ],
+    ]);
+    await f.call("task.update", { id, worktree: { baseRef: "release" } }, "ui");
+    expect(task(id).base_ref).toBe("release");
+  });
+
+  it("records a change of title and priority", async () => {
+    const id = await buildTask();
+    await f.call("task.update", { id, title: "Retry twice", priority: 1 }, "agent");
+    expect(updates(id)).toEqual([
+      ["agent", { fields: ["title", "priority"], worktree: [], via: "update" }],
+    ]);
+    await f.call("task.update", { id, title: "Retry twice" }, "agent");
+    expect(updates(id)).toHaveLength(1);
+  });
+
+  it("records the head and base of a pull request review's worktree itself", async () => {
+    await addProject();
+    const pr = {
+      number: 7,
+      url: "https://x/7",
+      title: "Add cache",
+      author: "ann",
+      headRef: "feature/cache",
+      baseRef: "main",
+    };
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "review",
+      title: "Review #7",
+      input: { pr },
+    });
+    await f.call("task.start", { id }, "agent");
+    // The fixture repository has no origin, so the base is the local branch.
+    expect(task(id)).toMatchObject({ branch: "feature/cache", base_ref: "main" });
+    await rejects(
+      f.call("task.update", { id, worktree: { baseRef: "HEAD" } }, "agent"),
+      "forbidden_actor",
+    );
+  });
+});
+
 describe("expensive answers", () => {
   it("lists summaries without spec and ticket body, the newest ones with a limit", async () => {
     await addProject();

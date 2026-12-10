@@ -11,6 +11,7 @@ import {
 } from "@fctry/core";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { settleGate } from "../../flow.ts";
 import * as git from "../../git.ts";
 import type { Engine, EngineModule } from "../../types.ts";
 import { loadGateConfig } from "./config.ts";
@@ -152,20 +153,35 @@ export const gateModule: EngineModule = {
     allRuntimes.clear();
   },
 
-  onEvent(event, engine) {
+  async onEvent(event, engine) {
     if (event.taskId === null) return;
     const task = engine.store.tasks.get(event.taskId);
     if (task === null) return;
-    // Entering a system stage starts a run; so does a task becoming active again in one
-    // (continued after a pause, resolved by a human), since its earlier run may have finished
-    // while nothing could move it.
-    const enters =
-      event.type === "task.stage_changed"
-        ? isSystemStage(engine, task, event.data.to)
-        : (event.type === "task.continued" || event.type === "task.resolved") &&
-          task.status === "active" &&
-          isSystemStage(engine, task);
-    // Not awaited: the run outlives the event dispatch and reports through its own events.
-    if (enters) runtimeOf(engine).startDetached(task);
+    if (event.type === "task.stage_changed") {
+      // Not awaited: the run outlives the event dispatch and reports through its own events.
+      if (isSystemStage(engine, task, event.data.to)) runtimeOf(engine).startDetached(task);
+      return;
+    }
+    const resumes =
+      event.type === "task.continued" ||
+      event.type === "task.reopened" ||
+      event.type === "task.resolved";
+    if (!resumes || task.status !== "active" || !isSystemStage(engine, task)) return;
+    const runtime = runtimeOf(engine);
+    if (runtime.running(task.id) !== undefined) return;
+    // A task becoming active again in a system stage (continued after a pause, reopened) whose
+    // latest run finished on its current change gets that run applied now: it finished while
+    // nothing could move the task. Otherwise, and after a human's resolve, the gate runs again.
+    const latest = engine.store.gateRuns.latest(task.id);
+    if (
+      event.type !== "task.resolved" &&
+      latest?.green != null &&
+      latest.changeKey !== null &&
+      latest.changeKey === (await currentChangeKey(engine, task))
+    ) {
+      await settleGate(engine, task.id, latest.id);
+      return;
+    }
+    runtime.startDetached(task);
   },
 };

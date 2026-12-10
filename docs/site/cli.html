@@ -573,7 +573,9 @@ Dry run: nothing was written or run.</span></code></pre>
                 <tr>
                   <td><code>fctry task update &lt;id&gt;</code></td>
                   <td data-label="What it does">
-                    Change a task's title, priority, ticket, input or worktree fields.
+                    Change a task's title, priority, ticket, input or worktree fields, each change
+                    recorded in its activity. An agent records a worktree only while the task has
+                    none; changing a recorded one is a human's.
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>

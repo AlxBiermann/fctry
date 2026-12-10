@@ -1,9 +1,11 @@
 import {
   stageOf,
   type EventCheck,
+  type EventDataMap,
   type FactoryEvent,
   type Handover,
   type TaskDetail,
+  type WorktreeChange,
 } from "@fctry/core";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { cx, TextButton, textButtonClassName } from "../../components/index.ts";
@@ -45,6 +47,51 @@ function Code({ children }: { children: ReactNode }) {
   return <span className="mono">{children}</span>;
 }
 
+const WORKTREE_WORDS: Readonly<Record<WorktreeChange["field"], string>> = {
+  path: "worktree path",
+  branch: "branch",
+  baseRef: "base ref",
+};
+
+/** `task.updated`: the worktree fctry created, or the fields an update changed. */
+function updatedSentence(data: EventDataMap["task.updated"]): ReactNode {
+  const value = (field: WorktreeChange["field"]) =>
+    data.worktree.find((change) => change.field === field)?.to ?? null;
+  if (data.via === "created") {
+    const branch = value("branch");
+    const base = value("baseRef");
+    return (
+      <>
+        Worktree created at <Code>{value("path") ?? ""}</Code>
+        {branch === null ? null : (
+          <>
+            {" "}
+            for <Code>{branch}</Code>
+          </>
+        )}
+        {base === null ? null : (
+          <>
+            , measured against <Code>{base}</Code>
+          </>
+        )}
+        .
+      </>
+    );
+  }
+  const others = data.fields.filter((field) => !field.startsWith("worktree."));
+  return (
+    <>
+      {others.length === 0 ? null : `Changed the ${others.join(", ")}. `}
+      {data.worktree.map((change) => (
+        <span key={change.field}>
+          Changed the {WORKTREE_WORDS[change.field]} from <Code>{change.from ?? "none"}</Code> to{" "}
+          <Code>{change.to ?? "none"}</Code>.{" "}
+        </span>
+      ))}
+    </>
+  );
+}
+
 /** One event of a task as a sentence. */
 export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode {
   const stage = (id: string) => stageOf(task.process, id)?.title ?? id;
@@ -81,6 +128,8 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
       return `Reopened in ${stage(event.data.stage)}.`;
     case "task.note":
       return event.data.text;
+    case "task.updated":
+      return updatedSentence(event.data);
     case "spec.updated":
       return event.data.valid ? "Updated the spec." : "Updated the spec; it is not valid yet.";
     case "spec.frozen":

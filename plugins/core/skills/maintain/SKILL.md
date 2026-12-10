@@ -9,11 +9,10 @@ You hold the brief of a maintain task in `working`. `brief.task.input` holds the
 
 ## 1. Check out the head
 
-The worktree `brief.task.worktree.path` is detached at the default branch. In it:
+The worktree `brief.task.worktree.path` is detached at the default branch. fctry already recorded the pull request's head as its branch and the default branch as its base (`brief.task.worktree.branch`, `brief.task.worktree.baseRef`); never change them (`task_update` refuses a base ref from an agent). In it:
 
 1. `git fetch origin <headRef>` and `git checkout --detach FETCH_HEAD`.
-2. Call `task_update` with `id` and `worktree: {branch: <headRef>, baseRef: "origin/<defaultBranch>"}` (`defaultBranch` is `brief.task.project.defaultBranch`).
-3. Install dependencies the way the project does (for example `pnpm install --frozen-lockfile`).
+2. Install dependencies the way the project does (for example `pnpm install --frozen-lockfile`).
 
 ## 2. Run the gate
 

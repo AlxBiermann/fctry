@@ -1,4 +1,4 @@
-import { FctryError, INPUT_SCHEMAS, TASK_EVENTS_PAGE, zodIssueLines } from "@fctry/core";
+import { FctryError, INPUT_SCHEMAS, TASK_EVENTS_PAGE, isHuman, zodIssueLines } from "@fctry/core";
 import type {
   Actor,
   FactoryEvent,
@@ -15,8 +15,10 @@ import {
   getProject,
   insertTask,
   load,
+  registeredBaseRef,
   reopenTask,
   resolveTask,
+  updateFields,
 } from "../../flow.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
 import { handle } from "./handle.ts";
@@ -158,8 +160,20 @@ export const taskHandlers: [string, Handler][] = [
     load(engine, id);
     return { events: await waitForEvents(engine, id, sinceEvent, timeoutMs) };
   }),
-  handle("task.update", (input, { engine }) =>
-    engine.store.transaction(() => {
+  handle("task.update", async (input, { engine, actor }) => {
+    const human = isHuman(actor);
+    const before = load(engine, input.id);
+    // The base is what the gate measures against: no agent chooses it.
+    if (!human && input.worktree?.baseRef !== undefined) {
+      throw new FctryError(
+        "forbidden_actor",
+        "fctry measures a task's change against the default branch (a pull request's base for a review); only a human sets another base ref, with fctry task update.",
+      );
+    }
+    // A worktree an agent registers itself gets the base fctry chooses, as one fctry creates.
+    const registers = !human && input.worktree?.path !== undefined;
+    const base = registers ? await registeredBaseRef(before.task, before.project) : undefined;
+    return engine.store.transaction(() => {
       const { task } = load(engine, input.id);
       checkInput(task.process_id, input.input, "input");
       const patch: TaskPatch = {};
@@ -170,9 +184,21 @@ export const taskHandlers: [string, Handler][] = [
       if (input.worktree?.path !== undefined) patch.worktree_path = input.worktree.path;
       if (input.worktree?.branch !== undefined) patch.branch = input.worktree.branch;
       if (input.worktree?.baseRef !== undefined) patch.base_ref = input.worktree.baseRef;
-      return Object.keys(patch).length === 0 ? task : engine.store.tasks.update(task.id, patch);
-    }),
-  ),
+      // An agent registers the worktree it made itself once, while none is recorded; changing a
+      // recorded one is a human's step.
+      const movesWorktree =
+        (patch.worktree_path !== undefined && patch.worktree_path !== task.worktree_path) ||
+        (patch.branch !== undefined && patch.branch !== task.branch);
+      if (movesWorktree && task.worktree_path !== null && !human) {
+        throw new FctryError(
+          "forbidden_actor",
+          `${task.id} has its worktree recorded; only a human changes its path, branch or base ref, with fctry task update.`,
+        );
+      }
+      if (base !== undefined && task.worktree_path === null) patch.base_ref = base;
+      return updateFields(engine, task, patch, "update", actor);
+    });
+  }),
   handle("task.note", ({ id, text }, { engine, actor }) => {
     const { task } = load(engine, id);
     return engine.emit({

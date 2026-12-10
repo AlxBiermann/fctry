@@ -239,7 +239,8 @@ export const taskCommands = commandGroup(
   }),
   defineCommand({
     name: "task.update",
-    description: "Change a task's title, priority, ticket, input or worktree fields.",
+    description:
+      "Change a task's title, priority, ticket, input or worktree fields; every change is written as a task.updated event. An agent registers a worktree it made itself (path, branch) only while the task has none, and fctry records its base ref; changing a recorded worktree or the base ref is a human's.",
     input: z.strictObject({
       id: taskId,
       title: nonBlankSchema.optional().describe("The new title, one line."),
@@ -252,10 +253,17 @@ export const taskCommands = commandGroup(
         .strictObject({
           path: z.string().optional().describe("The worktree's absolute path."),
           branch: z.string().optional().describe("The branch checked out in the worktree."),
-          baseRef: z.string().optional().describe("The ref the change is measured against."),
+          baseRef: z
+            .string()
+            .optional()
+            .describe(
+              "The ref the change is measured against; humans only. For an agent's worktree fctry records the default branch (a pull request's base for a review).",
+            ),
         })
         .optional()
-        .describe("Worktree fields to record on the task."),
+        .describe(
+          "The worktree to record: an agent only while the task has none (a project without fctry worktrees).",
+        ),
     }),
     output: taskSchema,
     mcp: true,

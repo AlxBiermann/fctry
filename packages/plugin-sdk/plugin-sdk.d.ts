@@ -43,6 +43,7 @@ declare module "@fctry/plugin-sdk" {
     | "task.cancelled"
     | "task.reopened"
     | "task.note"
+    | "task.updated"
     | "spec.updated"
     | "spec.frozen"
     | "spec.criteria_changed"

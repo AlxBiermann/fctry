@@ -532,7 +532,7 @@ returns `[{ id, existed }]` in input order. Each task:
 - One invalid task refuses the whole call with `invalid_input` and paths like
   `tasks.2.ticket.title: ...`.
 - `task.create` is the same for one task (`{ project, ...task }` → `{ id, existed }`).
-- `task.update { id, title?, priority?, ticket?, input?, worktree? }` changes fields (no event).
+- `task.update { id, title?, priority?, ticket?, input?, worktree? }` changes fields and writes a `task.updated` event. A plugin may set `worktree.path` and `worktree.branch` only while the task has none recorded, and fctry then records the base ref itself (the default branch, a pull request's base for a review); `worktree.baseRef` and any change of a recorded worktree are a human's.
 - `task.note { id, text }` adds a line to the task's activity (event `task.note`).
 - `task.cancel { id, note? }` cancels it. `pr.set { id, number, url, state, ci?, ... }` reports
   its pull request.
@@ -563,42 +563,43 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 
 `FactoryEvent` is `{ id, ts, projectId, taskId, type, actor, data }`.
 
-| Type                    | `data`                                                                    |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `project.added`         | `name`, `repoPath`                                                        |
-| `project.removed`       | `name`                                                                    |
-| `task.created`          | `kind`, `process`, `stage`, `title`, `parentTaskId`                       |
-| `task.started`          | `sessionId`, `role`                                                       |
-| `task.stage_changed`    | `from`, `to`, `forced`                                                    |
-| `task.status_changed`   | `from`, `to` (`active`, `paused`, `needs_human`, `done`, `cancelled`)     |
-| `task.paused`           | `handoverId`, `summary`                                                   |
-| `task.continued`        | `sessionId`, `handoverId`                                                 |
-| `task.needs_human`      | `reason`                                                                  |
-| `task.resolved`         | `action`, `note`                                                          |
-| `task.cancelled`        | `note`                                                                    |
-| `task.reopened`         | `stage`                                                                   |
-| `task.note`             | `text`                                                                    |
-| `spec.updated`          | `valid`                                                                   |
-| `spec.frozen`           | `hash`                                                                    |
-| `spec.criteria_changed` | `reason`, `hash`                                                          |
-| `decision.added`        | `decisionId`, `kind`                                                      |
-| `decision.asked`        | `decisionId`, `question`                                                  |
-| `decision.answered`     | `decisionId`                                                              |
-| `gate.started`          | `runId`, `trigger`, `checks`                                              |
-| `gate.check_finished`   | `runId`, `check` (`id`, `status`, `lines`, `fix`, `reason`, `durationMs`) |
-| `gate.finished`         | `runId`, `green`, `failed`                                                |
-| `proof.recorded`        | `proofId`, `criterionId`, `kind`, `passed`                                |
-| `review.submitted`      | `reviewId`, `round`, `verdict`, `sessionId`                               |
-| `finding.resolved`      | `findingId`, `resolution`                                                 |
-| `feedback.added`        | `feedbackIds`                                                             |
-| `pr.updated`            | `number`, `state`, `ci`, `comments`                                       |
-| `session.started`       | `sessionId`, `role`, `agentLabel`                                         |
-| `session.ended`         | `sessionId`, `reason`                                                     |
-| `agent.state_changed`   | `name`, `from`, `to`                                                      |
-| `plugin.loaded`         | `pluginId`, `version`                                                     |
-| `plugin.error`          | `pluginId`, `message`                                                     |
-| `correction.added`      | `correctionId`, `class`, `source`                                         |
-| `error.reported`        | `errorId`, `source`, `message`                                            |
+| Type                    | `data`                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------ |
+| `project.added`         | `name`, `repoPath`                                                             |
+| `project.removed`       | `name`                                                                         |
+| `task.created`          | `kind`, `process`, `stage`, `title`, `parentTaskId`                            |
+| `task.started`          | `sessionId`, `role`                                                            |
+| `task.stage_changed`    | `from`, `to`, `forced`                                                         |
+| `task.status_changed`   | `from`, `to` (`active`, `paused`, `needs_human`, `done`, `cancelled`)          |
+| `task.paused`           | `handoverId`, `summary`                                                        |
+| `task.continued`        | `sessionId`, `handoverId`                                                      |
+| `task.needs_human`      | `reason`                                                                       |
+| `task.resolved`         | `action`, `note`                                                               |
+| `task.cancelled`        | `note`                                                                         |
+| `task.reopened`         | `stage`                                                                        |
+| `task.note`             | `text`                                                                         |
+| `task.updated`          | `fields`, `worktree` (`field`, `from`, `to` per changed worktree field), `via` |
+| `spec.updated`          | `valid`                                                                        |
+| `spec.frozen`           | `hash`                                                                         |
+| `spec.criteria_changed` | `reason`, `hash`                                                               |
+| `decision.added`        | `decisionId`, `kind`                                                           |
+| `decision.asked`        | `decisionId`, `question`                                                       |
+| `decision.answered`     | `decisionId`                                                                   |
+| `gate.started`          | `runId`, `trigger`, `checks`                                                   |
+| `gate.check_finished`   | `runId`, `check` (`id`, `status`, `lines`, `fix`, `reason`, `durationMs`)      |
+| `gate.finished`         | `runId`, `green`, `failed`                                                     |
+| `proof.recorded`        | `proofId`, `criterionId`, `kind`, `passed`                                     |
+| `review.submitted`      | `reviewId`, `round`, `verdict`, `sessionId`                                    |
+| `finding.resolved`      | `findingId`, `resolution`                                                      |
+| `feedback.added`        | `feedbackIds`                                                                  |
+| `pr.updated`            | `number`, `state`, `ci`, `comments`                                            |
+| `session.started`       | `sessionId`, `role`, `agentLabel`                                              |
+| `session.ended`         | `sessionId`, `reason`                                                          |
+| `agent.state_changed`   | `name`, `from`, `to`                                                           |
+| `plugin.loaded`         | `pluginId`, `version`                                                          |
+| `plugin.error`          | `pluginId`, `message`                                                          |
+| `correction.added`      | `correctionId`, `class`, `source`                                              |
+| `error.reported`        | `errorId`, `source`, `message`                                                 |
 
 ## 10. UI: `ui.mjs`
 

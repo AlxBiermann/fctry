@@ -138,9 +138,20 @@ describe("herdr.launch", () => {
     const after = f.engine.store.tasks.get(task.id);
     expect(after?.worktree_path).toBe(worktree);
     expect(after?.branch).toBe("fctry/b-1-demo");
-    const notes = f.engine.store.events.list({ taskId: task.id, types: ["task.note"] });
-    expect(notes.map((event) => event.data)).toEqual([
-      { text: `Worktree created at ${worktree} on fctry/b-1-demo.` },
+    const updates = f.engine.store.events.list({ taskId: task.id, types: ["task.updated"] });
+    expect(updates.map((event) => [event.actor, event.data])).toEqual([
+      [
+        "system",
+        {
+          fields: ["worktree.path", "worktree.branch", "worktree.baseRef"],
+          worktree: [
+            { field: "path", from: null, to: worktree },
+            { field: "branch", from: null, to: "fctry/b-1-demo" },
+            { field: "baseRef", from: null, to: "main" },
+          ],
+          via: "created",
+        },
+      ],
     ]);
     expect(after?.agent).toMatchObject({
       harness: "claude",

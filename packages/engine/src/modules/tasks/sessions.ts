@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { FctryError, isHuman, stageOf } from "@fctry/core";
 import type { AgentRef, Actor, Brief, Handover, SessionRole, Task } from "@fctry/core";
@@ -6,6 +6,7 @@ import {
   STATUS_LABELS,
   commitTransition,
   endSessions,
+  ensureWorktree,
   load,
   needsHumanMessage,
   planAdvance,
@@ -13,43 +14,10 @@ import {
   updateTask,
 } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
-import { currentBranch, gitOk, head, isDirty } from "../../git.ts";
+import { currentBranch, head, isDirty } from "../../git.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
-import { createWorktree } from "../../worktree.ts";
 import { buildBrief } from "./brief.ts";
 import { handle } from "./handle.ts";
-
-/**
- * Creates the worktree a process wants when the task has none, and adds a recorded worktree
- * again when it is gone from disk (a reopened task): on its kept branch, else at its base ref.
- */
-async function ensureWorktree(engine: Engine, loaded: Loaded): Promise<Loaded> {
-  const { task, project, process } = loaded;
-  if (process.worktree === "none" || !project.settings.worktrees) return loaded;
-  if (task.worktree_path !== null) {
-    if (existsSync(task.worktree_path)) return loaded;
-    await gitOk(project.repoPath, ["worktree", "prune"]);
-    const where =
-      task.branch === null
-        ? ["--detach", task.worktree_path, task.base_ref ?? project.defaultBranch]
-        : [task.worktree_path, task.branch];
-    await gitOk(project.repoPath, ["worktree", "add", ...where]);
-    return loaded;
-  }
-  const created = await createWorktree({
-    repoPath: project.repoPath,
-    defaultBranch: project.defaultBranch,
-    taskId: task.id,
-    title: task.title,
-    mode: process.worktree,
-  });
-  const after = engine.store.tasks.update(task.id, {
-    worktree_path: created.path,
-    branch: created.branch,
-    base_ref: created.baseRef,
-  });
-  return { ...loaded, task: after };
-}
 
 /**
  * Opens a session of `role`, ending any open one of the same role (`replaced`); records the agent
@@ -124,11 +92,11 @@ export const sessionHandlers: [string, Handler][] = [
       stage?.driver === "human" && loaded.process.stages[0]?.id === loaded.task.stage;
     if (leavesFirst) {
       const planned = await planAdvance(engine, loaded, undefined, actor);
-      loaded = await ensureWorktree(engine, planned.loaded);
+      loaded = await ensureWorktree(engine, planned.loaded, actor);
       const moved = commitTransition(engine, loaded, planned.transition, actor);
       loaded = { ...loaded, task: moved };
     } else {
-      loaded = await ensureWorktree(engine, loaded);
+      loaded = await ensureWorktree(engine, loaded, actor);
     }
     const role = roleFor(loaded, input.role);
     const opened = engine.store.transaction(() => {

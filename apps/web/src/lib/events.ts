@@ -30,6 +30,7 @@ const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "task.created": ["project.list", "task.list"],
   "task.cancelled": ["project.list", "stats.get", "task.list"],
   "task.reopened": ["project.list", "stats.get", "task.list"],
+  "task.updated": ["task.list", "diff.files", "diff.file"],
   "spec.updated": ["spec.get", "proof.list"],
   "spec.frozen": ["spec.get", "proof.list"],
   "spec.criteria_changed": ["spec.get", "proof.list"],

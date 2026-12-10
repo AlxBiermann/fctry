@@ -7,9 +7,9 @@ import {
   stageOf,
 } from "@fctry/core";
 import type { Config, Launcher, Project, Task, TaskAgent } from "@fctry/core";
+import { ensureWorktree } from "../../flow.ts";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
-import { createWorktree } from "../../worktree.ts";
 import { hostOf } from "../plugins/index.ts";
 import { clientFor } from "./client.ts";
 import type { HerdrClient, LiveAgent } from "./client.ts";
@@ -59,40 +59,6 @@ export function renderPrompt(template: string, task: Task, project: Project): st
       );
     }
     return value;
-  });
-}
-
-/** Creates the worktree a process wants when the task has none, as `task.start` does. */
-async function ensureWorktree(engine: Engine, task: Task, project: Project): Promise<Task> {
-  const process = engine.processes.effective(project.id, task.process_id);
-  if (process.worktree === "none" || !project.settings.worktrees || task.worktree_path !== null) {
-    return task;
-  }
-  const created = await createWorktree({
-    repoPath: project.repoPath,
-    defaultBranch: project.defaultBranch,
-    taskId: task.id,
-    title: task.title,
-    mode: process.worktree,
-  });
-  const text =
-    created.branch === null
-      ? `Worktree created at ${created.path}, detached at ${created.baseRef}.`
-      : `Worktree created at ${created.path} on ${created.branch}.`;
-  return engine.store.transaction(() => {
-    const after = engine.store.tasks.update(task.id, {
-      worktree_path: created.path,
-      branch: created.branch,
-      base_ref: created.baseRef,
-    });
-    engine.emit({
-      projectId: task.project_id,
-      taskId: task.id,
-      type: "task.note",
-      actor: "system",
-      data: { text },
-    });
-    return after;
   });
 }
 
@@ -170,7 +136,9 @@ export async function launch(
   const client = clientFor(config);
   const live = await client.agent(name);
   if (live === null && opts.onlyIfLive === true) return null;
-  if (live === null) task = await ensureWorktree(engine, task, project);
+  if (live === null) {
+    task = (await ensureWorktree(engine, { task, project, process }, "system")).task;
+  }
   const prompt = renderPrompt(launcher.prompt, task, project);
 
   let agent: LiveAgent;

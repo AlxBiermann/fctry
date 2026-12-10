@@ -30,6 +30,7 @@ export const EVENT_TYPES = [
   "task.cancelled",
   "task.reopened",
   "task.note",
+  "task.updated",
   "spec.updated",
   "spec.frozen",
   "spec.criteria_changed",
@@ -65,6 +66,16 @@ export interface EventCheck {
   durationMs: number | null;
 }
 
+/** A worktree field `task.updated` changed, with its value before and after. */
+export interface WorktreeChange {
+  field: "path" | "branch" | "baseRef";
+  from: string | null;
+  to: string | null;
+}
+
+/** How a `task.updated` came about: `task.update`, or the worktree fctry created for the task. */
+export type TaskUpdateVia = "update" | "created";
+
 /** The `data` of each event type. */
 export interface EventDataMap {
   "project.added": { name: string; repoPath: string };
@@ -88,6 +99,12 @@ export interface EventDataMap {
   /** A cancelled task is active again in `stage`, the first stage of its process. */
   "task.reopened": { stage: string };
   "task.note": { text: string };
+  /**
+   * `task.update` changed these fields (`title`, `priority`, `ticket`, `input`, `worktree.path`,
+   * `worktree.branch`, `worktree.baseRef`), or fctry recorded the worktree it created; `worktree`
+   * holds the old and new value of each changed worktree field.
+   */
+  "task.updated": { fields: string[]; worktree: WorktreeChange[]; via: TaskUpdateVia };
   "spec.updated": { valid: boolean };
   "spec.frozen": { hash: string };
   "spec.criteria_changed": { reason: string; hash: string };

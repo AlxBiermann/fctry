@@ -1058,11 +1058,13 @@ async function seedTasks() {
     });
   }
 
-  /** Starts the reviewer, which checks the pull request head out in the detached worktree. */
+  /**
+   * Starts the reviewer, which checks the pull request head out in the detached worktree; fctry
+   * recorded the head as its branch and the base as its base ref.
+   */
   async function startReview(id, headRef) {
     const brief = await call("task.start", { id, agent: REVIEWER });
     git(brief.task.worktree.path, "checkout", "-q", "--detach", headRef);
-    await call("task.update", { id, worktree: { branch: headRef, baseRef: "main" } });
     return brief;
   }
 
@@ -1155,7 +1157,6 @@ async function seedTasks() {
     const brief = await call("task.start", { id, agent: WORKER });
     const worktree = brief.task.worktree.path;
     git(worktree, "checkout", "-q", "--detach", headRef);
-    await call("task.update", { id, worktree: { branch: headRef, baseRef: "main" } });
     return worktree;
   }
 

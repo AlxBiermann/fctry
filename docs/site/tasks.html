@@ -213,9 +213,22 @@
           </div>
           <p>
             The task id in the branch name is lower case: <code>B-1</code> titled
-            <code>Greet the reader</code> works on <code>fctry/b-1-greet-the-reader</code>. A
+            <code>Greet the reader</code> works on <code>fctry/b-1-greet-the-reader</code>. A Review
+            or Maintain task records the pull request's head as its branch and the pull request's
+            base as its base ref, so the gate and the Changes tab measure against the right base. A
             project whose setting <code>worktrees</code> is off gets no worktrees. When a task is
             done or cancelled, its worktree is removed if it is clean. The branch stays.
+          </p>
+          <p>
+            The worktree a task records (path, branch, base ref) is what the gate judges, so it is
+            guarded. fctry records the worktree it creates, and the task's activity says so. An
+            agent records one itself with <code>task_update</code> (path and branch) only while the
+            task has none, for example in a project with worktrees off; fctry then records the base
+            ref itself: the default branch, <code>origin/&lt;branch&gt;</code> when that exists, or
+            a pull request's base for a review. No agent sets a base ref. After that, only a human
+            changes the path, branch or base ref, with
+            <code>fctry task update &lt;id&gt; --worktree '{…}'</code>. Every change
+            <code>task update</code> makes shows in the activity with the old and new value.
           </p>
         </section>
 
@@ -429,8 +442,9 @@
 <span class="out">next       Fix the failed gate checks greeting, proofs, then advance to validating.</span></code></pre>
           <p>
             This brief also carries a note a human left with <code>task resolve</code> as
-            <code>feedback</code>, and the red gate the agent must fix first. A task in a
-            <code>system</code> stage starts its gate again when it continues.
+            <code>feedback</code>, and the red gate the agent must fix first. A task paused while
+            its gate ran stays where it is. When it continues in a <code>system</code> stage, a gate
+            that finished on the unchanged worktree is applied then; otherwise the gate runs again.
           </p>
           <p>
             <code>task continue</code> also works on an active task whose agent disappeared. There
@@ -572,6 +586,16 @@
             first stage of its process, with its red and fix rounds counted from zero; the next
             start adds its worktree again on the same branch. Only humans reopen. A board lists the
             cancelled tasks of its process under <code>Cancelled (n)</code> below its columns.
+          </p>
+          <p>
+            A cancel, pause or hand-off to a human that lands while a move's guards are being
+            checked wins: the move is refused with, for example,
+            <code
+              >conflict: Task F-1 was cancelled while its move from spec to approved was
+              checked.</code
+            >
+            and the task stays where it was. A move fctry makes on its own, after a gate or a
+            review, is dropped the same way.
           </p>
           <p>
             On the task page, Cancel task is offered for every task that is not done or cancelled,

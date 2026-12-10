@@ -8,10 +8,12 @@ import {
   formatTaskId,
   forwardTransition,
   freezeHash,
+  maintainInputSchema,
   nextAfterGate,
   nextAfterReview,
   parseSpec,
   reportHash,
+  reviewInputSchema,
   stageOf,
   transitionsFrom,
 } from "@fctry/core";
@@ -26,12 +28,166 @@ import type {
   Task,
   TaskInput,
   TaskStatus,
+  TaskUpdateVia,
   Ticket,
   Transition,
+  WorktreeChange,
 } from "@fctry/core";
-import { changeKey } from "./git.ts";
+import { changeKey, git, gitOk } from "./git.ts";
 import type { Engine, TaskPatch } from "./types.ts";
-import { removeWorktree } from "./worktree.ts";
+import { createWorktree, removeWorktree } from "./worktree.ts";
+
+/** The `task.updated` name of each task column `task.update` may change. */
+const UPDATED_FIELDS = {
+  title: "title",
+  priority: "priority",
+  ticket: "ticket",
+  input: "input",
+  worktree_path: "worktree.path",
+  branch: "worktree.branch",
+  base_ref: "worktree.baseRef",
+} as const;
+type UpdatableColumn = keyof typeof UPDATED_FIELDS;
+
+/** The worktree columns and their `WorktreeChange` field. */
+const WORKTREE_COLUMNS = { worktree_path: "path", branch: "branch", base_ref: "baseRef" } as const;
+
+/**
+ * Writes the columns of `patch` that differ from `task` and the `task.updated` event naming them,
+ * with the old and new value of each changed worktree field; returns the task unchanged when
+ * nothing differs. Inside a transaction.
+ */
+export function updateFields(
+  engine: Engine,
+  task: Task,
+  patch: Pick<TaskPatch, UpdatableColumn>,
+  via: TaskUpdateVia,
+  actor: Actor,
+): Task {
+  const changed = (Object.keys(UPDATED_FIELDS) as UpdatableColumn[]).filter(
+    (column) =>
+      patch[column] !== undefined && JSON.stringify(patch[column]) !== JSON.stringify(task[column]),
+  );
+  if (changed.length === 0) return task;
+  const worktree: WorktreeChange[] = [];
+  for (const [column, field] of Object.entries(WORKTREE_COLUMNS) as [
+    keyof typeof WORKTREE_COLUMNS,
+    WorktreeChange["field"],
+  ][]) {
+    if (changed.includes(column)) {
+      worktree.push({ field, from: task[column], to: patch[column] ?? null });
+    }
+  }
+  const after = engine.store.tasks.update(
+    task.id,
+    Object.fromEntries(changed.map((column) => [column, patch[column]])),
+  );
+  engine.emit({
+    projectId: task.project_id,
+    taskId: task.id,
+    type: "task.updated",
+    actor,
+    data: { fields: changed.map((column) => UPDATED_FIELDS[column]), worktree, via },
+  });
+  return after;
+}
+
+/** `origin/<ref>` when the repository has that remote-tracking ref, else `ref`. */
+async function trackingRef(repoPath: string, ref: string): Promise<string> {
+  const remote = `origin/${ref}`;
+  const found = await git(repoPath, ["rev-parse", "--verify", "--quiet", `${remote}^{commit}`]);
+  return found.code === 0 ? remote : ref;
+}
+
+/**
+ * The branch and base a pull request task's worktree records: the pull request's head, and its
+ * base (a maintain task's dependency update targets the default branch). Null for other tasks.
+ * fctry sets them, so no agent has to, and none can point the gate at another base.
+ */
+async function pullRequestRefs(
+  task: Task,
+  project: Project,
+): Promise<{ branch: string; baseRef: string } | null> {
+  const review = reviewInputSchema.safeParse(task.input);
+  if (review.success) {
+    const { headRef, baseRef } = review.data.pr;
+    return { branch: headRef, baseRef: await trackingRef(project.repoPath, baseRef) };
+  }
+  const maintain = maintainInputSchema.safeParse(task.input);
+  if (maintain.success) {
+    return {
+      branch: maintain.data.pr.headRef,
+      baseRef: await trackingRef(project.repoPath, project.defaultBranch),
+    };
+  }
+  return null;
+}
+
+/**
+ * The base ref fctry records for a worktree an agent registers itself: a pull request task's
+ * base, else the project's default branch (`origin/<branch>` when that exists). No agent chooses
+ * the base the gate measures against.
+ */
+export async function registeredBaseRef(task: Task, project: Project): Promise<string> {
+  return (
+    (await pullRequestRefs(task, project))?.baseRef ??
+    (await trackingRef(project.repoPath, project.defaultBranch))
+  );
+}
+
+/**
+ * Creates the worktree a process wants when the task has none, and adds a recorded worktree again
+ * when it is gone from disk (a reopened task): on its kept branch, else detached at its base ref.
+ * A new worktree is recorded with `task.updated` (`via: "created"`), so the activity shows where
+ * it came from. `task.start` and the herdr launch both go through here.
+ */
+export async function ensureWorktree(
+  engine: Engine,
+  loaded: Loaded,
+  actor: Actor,
+): Promise<Loaded> {
+  const { task, project, process } = loaded;
+  if (process.worktree === "none" || !project.settings.worktrees) return loaded;
+  if (task.worktree_path !== null) {
+    if (existsSync(task.worktree_path)) return loaded;
+    await gitOk(project.repoPath, ["worktree", "prune"]);
+    const where =
+      process.worktree === "detached" || task.branch === null
+        ? ["--detach", task.worktree_path, task.base_ref ?? project.defaultBranch]
+        : [task.worktree_path, task.branch];
+    await gitOk(project.repoPath, ["worktree", "add", ...where]);
+    engine.emit({
+      projectId: task.project_id,
+      taskId: task.id,
+      type: "task.note",
+      actor,
+      data: { text: `The worktree ${task.worktree_path} was added again.` },
+    });
+    return loaded;
+  }
+  const created = await createWorktree({
+    repoPath: project.repoPath,
+    defaultBranch: project.defaultBranch,
+    taskId: task.id,
+    title: task.title,
+    mode: process.worktree,
+  });
+  const refs = process.worktree === "detached" ? await pullRequestRefs(task, project) : null;
+  const after = engine.store.transaction(() =>
+    updateFields(
+      engine,
+      load(engine, task.id).task,
+      {
+        worktree_path: created.path,
+        branch: refs?.branch ?? created.branch,
+        base_ref: refs?.baseRef ?? created.baseRef,
+      },
+      "created",
+      actor,
+    ),
+  );
+  return { ...loaded, task: after };
+}
 
 /** A task with its project and its effective process. */
 export interface Loaded {
@@ -322,10 +478,31 @@ export interface CommitOptions {
   patch?: TaskPatch;
 }
 
+/** What happened to a task whose status changed while a move was checked. */
+const STATUS_CHANGES: Readonly<Record<TaskStatus, string>> = {
+  active: "was made active again",
+  paused: "was paused",
+  needs_human: "was handed to a human",
+  done: "was finished",
+  cancelled: "was cancelled",
+};
+
+/**
+ * `commitTransition`'s refusal when the task's stage or status changed while the move was
+ * checked. Automatic moves (`tryTransition`, `afterGate`) take it as "nothing to do".
+ */
+export class MovedMeanwhile extends FctryError {
+  constructor(message: string) {
+    super("conflict", message);
+  }
+}
+
 /**
  * Moves a task along `transition` inside a transaction: the stage, the event, a terminal stage's
- * status `done` and `finished_at`, and the build task a refine approval creates. Refuses when the
- * task moved since it was loaded. Returns the task after the move.
+ * status `done` and `finished_at`, and the build task a refine approval creates. Refuses with
+ * `MovedMeanwhile` when the task's stage or status is no longer the one it was loaded with: a
+ * cancel, pause or escalation that landed while the guards ran wins. Returns the task after the
+ * move.
  */
 export function commitTransition(
   engine: Engine,
@@ -337,10 +514,13 @@ export function commitTransition(
   return engine.store.transaction(() => {
     const current = engine.store.tasks.get(loaded.task.id);
     if (current === null) throw new FctryError("not_found", `Task ${loaded.task.id} not found`);
+    const move = `its move from ${transition.from} to ${transition.to} was checked`;
     if (current.stage !== transition.from) {
-      throw new FctryError(
-        "conflict",
-        `Task ${current.id} moved to ${current.stage} while ${transition.from} to ${transition.to} was checked`,
+      throw new MovedMeanwhile(`Task ${current.id} moved to ${current.stage} while ${move}.`);
+    }
+    if (current.status !== loaded.task.status) {
+      throw new MovedMeanwhile(
+        `Task ${current.id} ${STATUS_CHANGES[current.status]} while ${move}.`,
       );
     }
     const target = stageOf(loaded.process, transition.to);
@@ -416,7 +596,10 @@ async function afterMove(engine: Engine, after: Task, actor: Actor): Promise<voi
   if (after.status === "done") await releaseWorktree(engine, after, actor);
 }
 
-/** Takes `transition` when its guards pass; returns the task after the move or null. */
+/**
+ * Takes `transition` when its guards pass; returns the task after the move, or null when a guard
+ * fails or the task changed while they ran (`MovedMeanwhile`).
+ */
 export async function tryTransition(
   engine: Engine,
   loaded: Loaded,
@@ -427,7 +610,13 @@ export async function tryTransition(
   const current = freezeFor(engine, loaded, transition, actor);
   const result = await evaluate(engine, current, transition, actor);
   if (!result.ok) return null;
-  const after = commitTransition(engine, current, transition, actor, opts);
+  let after: Task;
+  try {
+    after = commitTransition(engine, current, transition, actor, opts);
+  } catch (error) {
+    if (error instanceof MovedMeanwhile) return null;
+    throw error;
+  }
   await afterMove(engine, after, actor);
   return after;
 }
@@ -644,6 +833,11 @@ export async function resolveTask(
     );
   }
   return engine.store.transaction(() => {
+    // A cancel that landed meanwhile wins over the retry.
+    const current = load(engine, id).task;
+    if (current.status !== "needs_human") {
+      throw new FctryError("conflict", "Task does not need a human.");
+    }
     resolvedEvent();
     if (note !== null) {
       engine.store.feedback.insert({
@@ -654,18 +848,18 @@ export async function resolveTask(
         line: null,
       });
     }
-    if (target.id !== task.stage) {
+    if (target.id !== current.stage) {
       engine.emit({
         projectId: task.project_id,
         taskId: task.id,
         type: "task.stage_changed",
         actor,
-        data: { from: task.stage, to: target.id, forced: false },
+        data: { from: current.stage, to: target.id, forced: false },
       });
     }
     return updateTask(
       engine,
-      task,
+      current,
       {
         status: "active",
         stage: target.id,
@@ -716,7 +910,13 @@ export async function afterReview(
   }
   const decision = nextAfterReview(changesRequestedCount(engine, task.id), process.limits);
   if (decision.action === "escalate") {
-    engine.store.transaction(() => escalate(engine, task, decision.reason, actor));
+    engine.store.transaction(() => {
+      // A pause or cancel that landed meanwhile wins over the escalation.
+      const current = load(engine, id).task;
+      if (current.status === "active" && current.stage === task.stage) {
+        escalate(engine, current, decision.reason, actor);
+      }
+    });
     return;
   }
   await tryTransition(engine, loaded, back, actor, { patch: { fix_rounds: decision.fixRounds } });
@@ -773,17 +973,27 @@ export async function afterGate(
   event: FactoryEvent<"gate.finished">,
 ): Promise<void> {
   if (event.taskId === null) return;
-  const task = engine.store.tasks.get(event.taskId);
+  await settleGate(engine, event.taskId, event.data.runId);
+}
+
+/**
+ * Applies the finished gate run `runId` to an active task in a `system` stage, when it is still
+ * the task's latest run (see `afterGate`). A task paused, cancelled or escalated meanwhile, before
+ * or while the guards run, is left as it is and the run stays unapplied: continuing the task in
+ * its system stage settles the run again when it judged the current change.
+ */
+export async function settleGate(engine: Engine, taskId: string, runId: string): Promise<void> {
+  const task = engine.store.tasks.get(taskId);
   if (task?.status !== "active") return;
   const latest = engine.store.gateRuns.latest(task.id);
-  if (latest?.id !== event.data.runId) return;
+  if (latest?.id !== runId || latest.green === null) return;
   const loaded = load(engine, task.id);
   const { process } = loaded;
   if (stageOf(process, task.stage)?.driver !== "system") return;
   const forward = forwardTransition(process, task.stage);
   const back = backTransition(process, task.stage);
   const failedGuards: { id: string; reason: string }[] = [];
-  if (event.data.green && forward !== null) {
+  if (latest.green && forward !== null) {
     const ctx = await guardContext(engine, loaded, forward, "system");
     for (const id of forward.guards) {
       const result = await engine.guards.evaluate([id], ctx);
@@ -791,26 +1001,40 @@ export async function afterGate(
     }
   }
   const decision = nextAfterGate({
-    green: event.data.green,
+    green: latest.green,
     failedGuards,
-    failedIds: event.data.failed,
+    failedIds: latest.checks.filter((check) => check.status === "fail").map((check) => check.id),
     redRounds: task.red_rounds,
     limits: process.limits,
     reportHash: reportHash(latest.report ?? ""),
     lastRedHash: task.last_red_hash,
   });
-  if (decision.action === "advance") {
-    if (forward === null) return;
-    const after = commitTransition(engine, loaded, forward, "system");
-    await afterMove(engine, after, "system");
-    return;
+  const patch: TaskPatch = {};
+  if (decision.action === "back") {
+    patch.red_rounds = decision.redRounds;
+    patch.last_red_hash = decision.lastRedHash;
   }
-  const patch: TaskPatch = { red_rounds: decision.redRounds, last_red_hash: decision.lastRedHash };
-  engine.store.transaction(() => {
-    const moved =
-      back === null
-        ? updateTask(engine, task, patch, "system")
-        : commitTransition(engine, loaded, back, "system", { patch });
-    if (decision.escalate !== null) escalate(engine, moved, decision.escalate, "system");
-  });
+  let after: Task | null;
+  try {
+    after = engine.store.transaction(() => {
+      if (decision.action === "advance") {
+        return forward === null ? null : commitTransition(engine, loaded, forward, "system");
+      }
+      let moved: Task;
+      if (back === null) {
+        const current = load(engine, task.id).task;
+        if (current.status !== "active" || current.stage !== task.stage) return null;
+        moved = updateTask(engine, current, patch, "system");
+      } else {
+        moved = commitTransition(engine, loaded, back, "system", { patch });
+      }
+      return decision.escalate === null
+        ? moved
+        : escalate(engine, moved, decision.escalate, "system");
+    });
+  } catch (error) {
+    if (error instanceof MovedMeanwhile) return;
+    throw error;
+  }
+  if (after !== null) await afterMove(engine, after, "system");
 }
