@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "core",
   "name": "fctry core",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "The built-in processes (build, refine, review, maintain, improve) and the skills agents follow in them",
   "processes": [
     "processes/build.json",
@@ -15,16 +15,36 @@
     {
       "id": "approve-merge",
       "title": "Approve and merge",
-      "appliesTo": { "process": "core/maintain", "stages": ["inbox", "ready"] },
+      "appliesTo": {
+        "process": "core/maintain",
+        "stages": [
+          "inbox",
+          "ready"
+        ]
+      },
       "run": "gh pr review {pr.number} --approve && gh pr merge {pr.number} --squash --delete-branch",
       "via": "herdr",
       "confirm": true,
-      "onSuccess": { "prState": "merged" }
+      "onSuccess": {
+        "prState": "merged"
+      }
     }
   ],
   "launchers": [
-    { "id": "start", "title": "Start", "prompt": "/fctry:start {task.id}" },
-    { "id": "continue", "title": "Continue", "prompt": "/fctry:continue {task.id}" },
-    { "id": "review", "title": "Review", "prompt": "/fctry:start {task.id} reviewer" }
+    {
+      "id": "start",
+      "title": "Start",
+      "prompt": "/fctry:start {task.id}"
+    },
+    {
+      "id": "continue",
+      "title": "Continue",
+      "prompt": "/fctry:continue {task.id}"
+    },
+    {
+      "id": "review",
+      "title": "Review",
+      "prompt": "/fctry:start {task.id} reviewer"
+    }
   ]
 }
