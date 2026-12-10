@@ -28,6 +28,7 @@ import type {
   EventType,
   FactoryEvent,
   PluginHook,
+  PluginButtonState,
   PluginJob,
   PluginJobFn,
   PluginManifest,
@@ -591,6 +592,18 @@ export class PluginHost {
       return this.fail(id, error);
     }
     this.loaded.set(id, loaded);
+    // Like an action with `via: "command"`, a button whose command is missing is only unusable;
+    // unlike the action it is named as a plugin error, since a person sees it on the page.
+    for (const button of manifest.buttons ?? []) {
+      const problem = this.buttonProblem(button.command);
+      if (problem !== null) {
+        recordError(
+          this.engine,
+          pluginActor(id),
+          new Error(`Button "${button.title}" cannot run: ${problem}`),
+        );
+      }
+    }
     for (const job of loaded.jobs.values()) this.armJob(loaded, job);
     return this.engine.store.transaction(() => {
       const updated = this.engine.store.plugins.update(id, {
@@ -929,6 +942,38 @@ export class PluginHost {
       throw new FctryError("conflict", `Plugin ${pluginId} is not loaded. Enable it first.`);
     }
     return this.runJobNow(loaded, jobId, "manual");
+  }
+
+  /** Why a loaded plugin's button cannot run `command`; null when it can. */
+  private buttonProblem(command: string): string | null {
+    const registered = this.engine.commands.get(command);
+    if (registered === null) return `server.mjs does not register ${command}.`;
+    if (registered.definition.human !== true) {
+      return `${command} is registered without human: true.`;
+    }
+    return null;
+  }
+
+  /** The manifest's buttons with whether a person can use them now, and why not. */
+  buttons(record: PluginRecord, manifest: PluginManifest | null): PluginButtonState[] {
+    const loaded = this.loaded.has(record.id);
+    const awaitsApproval = manifest !== null && needsApproval(manifest) && !record.approved;
+    const notLoaded =
+      record.state === "error"
+        ? "The plugin did not load. Fix it, then reload."
+        : awaitsApproval
+          ? "Approve the plugin to use this."
+          : "Enable the plugin to use this.";
+    return (manifest?.buttons ?? []).map((button) => {
+      const reason = loaded ? this.buttonProblem(button.command) : notLoaded;
+      return {
+        command: button.command,
+        title: button.title,
+        help: button.help ?? null,
+        available: reason === null,
+        reason,
+      };
+    });
   }
 
   /** The jobs of a loaded plugin, by id. */

@@ -231,6 +231,18 @@ declare module "@fctry/plugin-sdk" {
     onSuccess?: { prState?: PrState | undefined } | undefined;
   }
 
+  /**
+   * A button on the plugin's page: a human clicks it and runs `command`, a command of this
+   * plugin registered with `human: true`, with the input `{}`. A returned object's string
+   * `message` is shown under the button, otherwise `Done.`.
+   */
+  export interface PluginButton {
+    /** `<pluginId>.<verb>`. */
+    command: string;
+    title: string;
+    help?: string | undefined;
+  }
+
   /** `fctry-plugin.json`. */
   export interface PluginManifest {
     schema: 1;
@@ -252,6 +264,7 @@ declare module "@fctry/plugin-sdk" {
     server?: "server.mjs" | undefined;
     ui?: "ui.mjs" | undefined;
     settings?: PluginSetting[] | undefined;
+    buttons?: PluginButton[] | undefined;
     cards?: Record<string, string> | undefined;
     views?: { id: string; title: string; element: string }[] | undefined;
     tabs?:

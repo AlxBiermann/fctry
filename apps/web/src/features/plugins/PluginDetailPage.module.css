@@ -161,3 +161,48 @@
   margin-top: 0.5rem;
   overflow-y: auto;
 }
+
+/* Declared buttons: text buttons with their help beside them and the outcome under them. */
+.buttons {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  max-width: 44rem;
+}
+
+.settingsForm + .buttons,
+.projectSettings + .buttons {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.buttonList {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+}
+
+.button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+}
+
+.buttonRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+.quietLine {
+  margin: 0;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.buttonResult {
+  margin: 0;
+  font-size: var(--fs-card);
+}

@@ -103,6 +103,7 @@
             <li>add buttons to task cards, and ways to start an agent on a task</li>
             <li>add a card, a tab on the task page or a page in the sidebar</li>
             <li>declare settings, which the Plugins page shows as a form</li>
+            <li>add buttons to its page in the Plugins list, such as Send test or Sync now</li>
           </ul>
           <p>The parts and their limits are on <a href="plugins.html">Plugins</a>.</p>
         </section>
@@ -132,8 +133,8 @@
             <li>
               Open the plugin's page, <code>/plugins/&lt;id&gt;</code> in the web UI. It says why
               the plugin waits, lists what it declares (server code, interface code, hooks, process
-              changes, gate checks, actions, launchers, settings, scheduled jobs) and every file
-              with Show file.
+              changes, gate checks, actions, launchers, settings, buttons, scheduled jobs) and every
+              file with Show file.
             </li>
             <li>
               Read what it runs. Server code runs inside the daemon with your rights; its shell
@@ -143,8 +144,8 @@
               Approve and enable, or in the terminal <code>fctry plugin approve &lt;id&gt;</code>.
             </li>
             <li>
-              Fill in its settings on the same page, such as a token or an interval, and run a
-              scheduled job once with Run now or
+              Fill in its settings on the same page, such as a token or an interval, try them with
+              the plugin's buttons under the settings, and run a scheduled job once with Run now or
               <code>fctry plugin run &lt;id&gt; &lt;job&gt;</code>.
             </li>
           </ol>

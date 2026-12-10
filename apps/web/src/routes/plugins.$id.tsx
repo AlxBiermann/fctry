@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AppLink } from "../features/cards/index.ts";
+import { pluginRpc } from "../features/plugin-ui/index.ts";
 import { PluginDetailPage, type PluginAction } from "../features/plugins/PluginDetailPage.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
@@ -65,6 +66,14 @@ function PluginRoute() {
             )
           }
           onRunJob={(job) => action.runAsync(() => rpc("plugin.run", { id, job }))}
+          onRunButton={async (command) => {
+            // A button runs the plugin's own command as the human at this page.
+            let result: unknown = null;
+            await action.runAsync(async () => {
+              result = await pluginRpc(command, {});
+            });
+            return result;
+          }}
           renderLink={(href, children) => <AppLink href={href}>{children}</AppLink>}
         />
       )}

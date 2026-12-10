@@ -17,6 +17,7 @@ import {
   type RenderLink,
 } from "../settings/AdminLayout.tsx";
 import { formatMoment } from "../stats/format.ts";
+import { PluginButtons, type RunButton } from "./PluginButtons.tsx";
 import { PluginFiles, type ReadPluginFile } from "./PluginFiles.tsx";
 import { PluginJobs, type RunJob } from "./PluginJobs.tsx";
 import { PluginSettingsForm, type SaveSettings } from "./PluginSettingsForm.tsx";
@@ -64,6 +65,8 @@ export interface PluginDetailPageProps {
   ) => void | Promise<void>;
   /** Runs `plugin.run` for one scheduled job. */
   onRunJob: RunJob;
+  /** Runs a declared button's command with `{}`; resolves with the command's result. */
+  onRunButton: RunButton;
   /** The Plugins list, `/plugins` by default. */
   listHref?: string;
   renderLink?: RenderLink;
@@ -115,6 +118,12 @@ export function declarations(manifest: PluginManifest, skills: number): string[]
   if (processes > 0) lines.push(`Adds ${plural(processes, "process", "processes")}.`);
   const settings = count(manifest.settings);
   if (settings > 0) lines.push(`Declares ${plural(settings, "setting", "settings")}.`);
+  const buttons = count(manifest.buttons);
+  if (buttons > 0) {
+    lines.push(
+      `${plural(buttons, "button runs", "buttons run")} a command of the plugin when you click it on this page.`,
+    );
+  }
   if (skills > 0) lines.push(`Ships ${plural(skills, "skill", "skills")}.`);
   return lines;
 }
@@ -163,6 +172,7 @@ export function PluginDetailPage({
   readFile,
   onConfigure,
   onRunJob,
+  onRunButton,
   listHref = "/plugins",
   renderLink = plainLink,
 }: PluginDetailPageProps) {
@@ -296,6 +306,18 @@ export function PluginDetailPage({
               onSave={(values, project) => onConfigure(values, project)}
             />
           )}
+          {plugin.buttons.length === 0 ? null : (
+            <PluginButtons buttons={plugin.buttons} onRun={onRunButton} />
+          )}
+        </AdminSection>
+      )}
+
+      {settings.length > 0 || plugin.buttons.length === 0 ? null : (
+        <AdminSection
+          title="Commands"
+          note="Declared by the plugin; each runs one of its commands."
+        >
+          <PluginButtons buttons={plugin.buttons} onRun={onRunButton} />
         </AdminSection>
       )}
 

@@ -7,6 +7,7 @@ import {
   corePluginFixture,
   dependabotPluginFixture,
   docsPluginFixture,
+  notifyPluginFixture,
   pluginDetailFixtures,
   pluginListFixture,
 } from "./fixtures.ts";
@@ -32,6 +33,7 @@ function renderDetail(plugin: PluginDetail, props: Partial<PluginDetailPageProps
       readFile={(path) => Promise.resolve({ path, text: "", truncated: false, binary: false })}
       onConfigure={() => undefined}
       onRunJob={() => undefined}
+      onRunButton={() => Promise.resolve(null)}
       {...props}
     />,
   );
@@ -60,6 +62,7 @@ describe("plugin pages", () => {
       "needs approval",
       "disabled",
       "error: fctry-plugin.json: views.0.element: must start with fctry-release-notes-",
+      "enabled",
     ]);
     renderList();
     expect(screen.getByRole("link", { name: "Dependabot maintenance" }).getAttribute("href")).toBe(
@@ -198,6 +201,81 @@ describe("plugin pages", () => {
     expect(jobs.getByText("GitHub answered 401: Bad credentials")).toBeTruthy();
     fireEvent.click(jobs.getByRole("button", { name: "Run sync now" }));
     expect(onRunJob).toHaveBeenCalledWith("sync");
+  });
+
+  it("runs a button's command as a human and shows its message, Done. or the error", async () => {
+    const onRunButton = vi
+      .fn<PluginDetailPageProps["onRunButton"]>()
+      .mockResolvedValueOnce({ delivery: "osascript", message: "Sent through osascript." })
+      .mockResolvedValueOnce({ delivery: "osascript" })
+      .mockRejectedValueOnce(new Error("No delivery tool was found on this machine (linux)."));
+    renderDetail(notifyPluginFixture, { onRunButton });
+    const settings = within(screen.getByRole("region", { name: "Settings" }));
+    expect(settings.getByText("Ignores the sources and quiet hours.")).toBeTruthy();
+    const button = settings.getByRole("button", { name: "Send test notification" });
+    expect(button.getAttribute("aria-describedby")).not.toBeNull();
+    const item = button.closest("li");
+    if (item === null) throw new Error("the button is not in a list item");
+    const row = within(item);
+
+    fireEvent.click(button);
+    expect(onRunButton).toHaveBeenCalledWith("notify.test");
+    await waitFor(() => {
+      expect(row.getByRole("status").textContent).toBe("Sent through osascript.");
+    });
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(row.getByRole("status").textContent).toBe("Done.");
+    });
+    fireEvent.click(button);
+    await waitFor(() => {
+      expect(row.getByRole("alert").textContent).toBe(
+        "No delivery tool was found on this machine (linux).",
+      );
+    });
+    expect(row.getByRole("status").textContent).toBe("");
+
+    // A button whose command the server did not register stays off and says why.
+    expect(settings.getByRole("button", { name: "Ping" }).hasAttribute("disabled")).toBe(true);
+    expect(settings.getByText("server.mjs does not register notify.ping.")).toBeTruthy();
+    const declared = within(screen.getByRole("region", { name: "What it declares" }));
+    expect(
+      declared.getByText("2 buttons run a command of the plugin when you click it on this page."),
+    ).toBeTruthy();
+  });
+
+  it("shows buttons disabled with one reason while the plugin is not loaded", () => {
+    const onRunButton = vi.fn<PluginDetailPageProps["onRunButton"]>();
+    renderDetail(dependabotPluginFixture, { onRunButton });
+    const settings = within(screen.getByRole("region", { name: "Settings" }));
+    const button = settings.getByRole("button", { name: "Sync now" });
+    expect(button.hasAttribute("disabled")).toBe(true);
+    expect(settings.getAllByText("Approve the plugin to use this.")).toHaveLength(1);
+    fireEvent.click(button);
+    expect(onRunButton).not.toHaveBeenCalled();
+
+    cleanup();
+    // Without settings the buttons have a section of their own.
+    const manifest = notifyPluginFixture.manifest;
+    if (manifest === null) throw new Error("fixture has a manifest");
+    renderDetail({
+      ...notifyPluginFixture,
+      enabled: false,
+      state: "disabled",
+      loadedAt: null,
+      manifest: { ...manifest, settings: [] },
+      buttons: notifyPluginFixture.buttons.map((one) => ({
+        ...one,
+        available: false,
+        reason: "Enable the plugin to use this.",
+      })),
+    });
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    const own = within(screen.getByRole("region", { name: "Commands" }));
+    expect(own.getAllByText("Enable the plugin to use this.")).toHaveLength(1);
+    expect(
+      own.getByRole("button", { name: "Send test notification" }).hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it("removes a plugin after a confirmation that keeps its directory, never the built-in one", () => {

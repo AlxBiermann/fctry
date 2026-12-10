@@ -56,6 +56,18 @@ export const pluginActionSchema = z.strictObject({
 });
 export type PluginAction = z.infer<typeof pluginActionSchema>;
 
+/**
+ * A button on the plugin's page: a human clicks it and runs the plugin's own command `command`
+ * (`<pluginId>.<verb>`, registered with `human: true`) with the input `{}`.
+ */
+export const pluginButtonSchema = z.strictObject({
+  command: nonBlankSchema,
+  title: nonBlankSchema,
+  /** One sentence beside the button. */
+  help: z.string().optional(),
+});
+export type PluginButton = z.infer<typeof pluginButtonSchema>;
+
 /** A way to start an agent on a task; the harness defaults to the project's. */
 export const launcherSchema = z.strictObject({
   id: slugSchema,
@@ -220,6 +232,7 @@ export const pluginManifestSchema = z
     /** Always `ui.mjs` at the plugin root. */
     ui: z.literal("ui.mjs").optional(),
     settings: z.array(pluginSettingSchema).optional(),
+    buttons: z.array(pluginButtonSchema).optional(),
     cards: z.record(slugSchema, elementSchema).optional(),
     views: z.array(pluginViewSchema).optional(),
     tabs: z.array(pluginTabSchema).optional(),
@@ -250,6 +263,23 @@ export const pluginManifestSchema = z
           message: `must name a command of this plugin, ${manifest.id}.<verb>`,
         });
       }
+    });
+    const commands = new Set<string>();
+    manifest.buttons?.forEach((button, index) => {
+      if (PLUGIN_COMMAND_PATTERN.exec(button.command)?.[1] !== manifest.id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["buttons", index, "command"],
+          message: `must name a command of this plugin, ${manifest.id}.<verb>`,
+        });
+      } else if (commands.has(button.command)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["buttons", index, "command"],
+          message: `${button.command} has a button already`,
+        });
+      }
+      commands.add(button.command);
     });
     const keys = new Set<string>();
     manifest.settings?.forEach((setting, index) => {
@@ -368,6 +398,18 @@ export const pluginJobSchema = z.strictObject({
 });
 export type PluginJob = z.infer<typeof pluginJobSchema>;
 
+/** A declared button as `plugin.get` shows it. */
+export const pluginButtonStateSchema = z.strictObject({
+  command: z.string(),
+  title: z.string(),
+  help: z.string().nullable(),
+  /** The plugin is loaded and its server registered `command` with `human: true`. */
+  available: z.boolean(),
+  /** Why it cannot be used now (`Enable the plugin to use this.`); null when available. */
+  reason: z.string().nullable(),
+});
+export type PluginButtonState = z.infer<typeof pluginButtonStateSchema>;
+
 /** `plugin.get`: the summary, its manifest (null when it does not parse) and its files. */
 export const pluginDetailSchema = pluginSummarySchema.extend({
   manifest: pluginManifestSchema.nullable(),
@@ -376,6 +418,8 @@ export const pluginDetailSchema = pluginSummarySchema.extend({
   settings: pluginSettingsViewSchema,
   /** The scheduled jobs while the plugin is loaded; empty otherwise. */
   jobs: z.array(pluginJobSchema),
+  /** The manifest's buttons, in order. */
+  buttons: z.array(pluginButtonStateSchema),
   /** Process refs the plugin adds. */
   processes: z.array(z.string()),
   /** Skill names under `skills/`. */

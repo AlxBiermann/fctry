@@ -37,6 +37,8 @@ export type Checks = [
   Assignable<Sdk.GuardResult, Core.GuardResult>,
   Assignable<Sdk.GateCheckOutcome, Core.GateCheckOutcome>,
   Assignable<Sdk.PluginSetting, Core.PluginSetting>,
+  Assignable<Sdk.PluginButton, Core.PluginButton>,
+  Assignable<Core.PluginButton, Sdk.PluginButton>,
   Assignable<Sdk.PluginSettingValue, Core.PluginSettingValue>,
   Assignable<Sdk.GuardFn, Core.GuardFn>,
   Assignable<Sdk.PluginJobContext["trigger"], Core.PluginJobContext["trigger"]>,

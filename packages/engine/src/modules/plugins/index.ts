@@ -122,6 +122,7 @@ const handlers = [
         files: (await snapshotPlugin(record.path)).files,
         settings: await host.settingsView(record),
         jobs: host.jobs(id),
+        buttons: host.buttons(record, manifest),
         processes: manifest === null ? [] : await host.processRefs(record, manifest),
         skills: await dirNames(join(record.path, "skills")),
       };

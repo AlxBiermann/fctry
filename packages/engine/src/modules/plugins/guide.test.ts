@@ -133,6 +133,9 @@ describe("the guide's examples", () => {
       const { port } = server.address() as AddressInfo;
       const detail = await install("tracker");
       expect(detail.jobs).toMatchObject([{ id: "sync", everyMinutes: 15, lastRunAt: null }]);
+      expect(detail.buttons).toMatchObject([
+        { command: "tracker.sync-now", title: "Sync now", available: true },
+      ]);
 
       await f.call("plugin.configure", {
         id: "tracker",
@@ -162,6 +165,7 @@ describe("the guide's examples", () => {
         body: "",
       });
       expect(await f.call("tracker.status", {}, "agent")).toMatchObject({ created: 2 });
+      expect(await f.call("tracker.sync-now", {}, "ui")).toEqual({ message: "Synced." });
 
       items = [{ ...items[0], title: "Login fails on Safari 18" }, items[1]] as typeof items;
       await run();

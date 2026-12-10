@@ -25,6 +25,7 @@ import {
   corePluginFixture,
   dependabotPluginFixture,
   docsPluginFixture,
+  notifyPluginFixture,
   pluginListFixture,
 } from "../../features/plugins/fixtures.ts";
 import { ProjectsPage } from "../../features/projects/ProjectsPage.tsx";
@@ -52,6 +53,7 @@ const PAGES = [
   { id: "plugin-core", title: "Built-in plugin" },
   { id: "plugin-disabled", title: "Plugin disabled" },
   { id: "plugin-error", title: "Plugin in error" },
+  { id: "plugin-buttons", title: "Plugin with buttons" },
   { id: "projects", title: "Projects" },
   { id: "projects-empty", title: "Projects, empty" },
   { id: "settings", title: "Settings" },
@@ -155,6 +157,8 @@ function AdminView({ page, stress }: { page: PageId; stress: Stress | undefined 
       return <PluginDemo plugin={stressed(corePluginFixture, stress)} onAction={pause} />;
     case "plugin-disabled":
       return <PluginDemo plugin={stressed(docsPluginFixture, stress)} onAction={pause} />;
+    case "plugin-buttons":
+      return <PluginDemo plugin={stressed(notifyPluginFixture, stress)} onAction={pause} />;
     case "plugin-error":
       return (
         <PluginDemo
@@ -342,6 +346,10 @@ function PluginDemo({ plugin, onAction }: { plugin: PluginDetail; onAction: () =
         );
       }}
       onRunJob={pause}
+      onRunButton={async (command) => {
+        await pause();
+        return { message: `Ran ${command}.` };
+      }}
     />
   );
 }

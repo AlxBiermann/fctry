@@ -114,6 +114,7 @@
             <li>gate checks, which run after the checks of the project</li>
             <li>actions, launchers and hooks</li>
             <li>settings, which the plugin's page shows as a form</li>
+            <li>buttons on the plugin's page, each running one of its commands</li>
             <li>
               code in the daemon, in <code>server.mjs</code>: guards, gate checks, commands, event
               listeners and scheduled jobs
@@ -234,6 +235,15 @@
                     label and an optional default. The plugin's page renders a form from them;
                     <code>fctry plugin configure</code> sets them in the terminal. A secret is kept
                     in a file only you can read and is never shown again.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>buttons</code></td>
+                  <td data-label="Value">list, optional</td>
+                  <td data-label="What it does">
+                    Buttons on the plugin's page, each with a title, an optional help line and a
+                    command of the plugin that only a person may run. A click runs it and shows its
+                    answer under the button.
                   </td>
                 </tr>
                 <tr>
@@ -376,10 +386,11 @@
           </p>
           <p>
             A plugin's page lists what its manifest declares (server code, interface code, hooks,
-            patches, gate checks, actions, launchers), its declared settings as a form, its
-            scheduled jobs with their last run, last error and next run and Run now, and every file
-            with Show file to read it before you approve. Its server code runs inside the daemon
-            with the daemon's rights, and its commands run as shell commands on your machine.
+            patches, gate checks, actions, launchers, buttons), its declared settings as a form with
+            the plugin's buttons under it, such as Send test notification, its scheduled jobs with
+            their last run, last error and next run and Run now, and every file with Show file to
+            read it before you approve. Its server code runs inside the daemon with the daemon's
+            rights, and its commands run as shell commands on your machine.
           </p>
         </section>
 

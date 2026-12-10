@@ -99,6 +99,7 @@ export const corePluginFixture: PluginDetail = {
   ],
   settings: { values: {}, projects: {} },
   jobs: [],
+  buttons: [],
   skills: CORE_SKILLS,
 };
 
@@ -203,6 +204,13 @@ export const dependabotPluginFixture: PluginDetail = {
       { key: "token", label: "GitHub token", type: "secret" },
       { key: "label", label: "Label", type: "string", scope: "project" },
     ],
+    buttons: [
+      {
+        command: "dependabot.sync",
+        title: "Sync now",
+        help: "Reads the open pull requests at once.",
+      },
+    ],
   },
   files: [
     {
@@ -269,6 +277,15 @@ export const dependabotPluginFixture: PluginDetail = {
       nextRunAt: "2026-12-09T08:00:00.000Z",
     },
   ],
+  buttons: [
+    {
+      command: "dependabot.sync",
+      title: "Sync now",
+      help: "Reads the open pull requests at once.",
+      available: false,
+      reason: "Approve the plugin to use this.",
+    },
+  ],
   skills: ["build"],
 };
 
@@ -306,6 +323,7 @@ export const brokenPluginFixture: PluginDetail = {
   processes: [],
   settings: { values: {}, projects: {} },
   jobs: [],
+  buttons: [],
   skills: [],
 };
 
@@ -349,7 +367,70 @@ export const docsPluginFixture: PluginDetail = {
   processes: [],
   settings: { values: {}, projects: {} },
   jobs: [],
+  buttons: [],
   skills: ["docs"],
+};
+
+/** A loaded plugin with a setting and two buttons, one of whose commands is not registered. */
+export const notifyPluginFixture: PluginDetail = {
+  id: "notify",
+  scope: "global",
+  projectId: null,
+  path: "/Users/you/.fctry/plugins/notify",
+  version: "0.1.4",
+  enabled: true,
+  approved: true,
+  state: "enabled",
+  error: null,
+  loadedAt: "2026-12-09T08:00:00.000Z",
+  name: "Desktop notifications",
+  description: "The daemon tells you on the desktop when a task newly needs you",
+  needsApproval: true,
+  approvalReason: null,
+  manifest: {
+    schema: 1,
+    id: "notify",
+    name: "Desktop notifications",
+    version: "0.1.4",
+    server: "server.mjs",
+    settings: [{ key: "paused", type: "boolean", label: "Paused tasks", default: false }],
+    buttons: [
+      {
+        command: "notify.test",
+        title: "Send test notification",
+        help: "Ignores the sources and quiet hours.",
+      },
+      { command: "notify.ping", title: "Ping" },
+    ],
+  },
+  files: [
+    {
+      path: "fctry-plugin.json",
+      size: 412,
+      sha256: "05b3abf2579a5eb66403cd78be557fd860633a1fe2103c7642030defe32c657f",
+      covered: true,
+    },
+  ],
+  processes: [],
+  settings: { values: { paused: { value: false, set: false } }, projects: {} },
+  jobs: [],
+  buttons: [
+    {
+      command: "notify.test",
+      title: "Send test notification",
+      help: "Ignores the sources and quiet hours.",
+      available: true,
+      reason: null,
+    },
+    {
+      command: "notify.ping",
+      title: "Ping",
+      help: null,
+      available: false,
+      reason: "server.mjs does not register notify.ping.",
+    },
+  ],
+  skills: [],
 };
 
 export const pluginDetailFixtures: readonly PluginDetail[] = [
@@ -357,6 +438,7 @@ export const pluginDetailFixtures: readonly PluginDetail[] = [
   dependabotPluginFixture,
   docsPluginFixture,
   brokenPluginFixture,
+  notifyPluginFixture,
 ];
 
 /** `plugin.list` for the same plugins: each detail cut down to the summary keys. */

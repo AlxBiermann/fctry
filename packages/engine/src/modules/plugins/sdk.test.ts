@@ -528,6 +528,116 @@ export default function (fctry) {
   });
 });
 
+describe("buttons", () => {
+  const SERVER = `export default function (fctry) {
+  fctry.commands.register({
+    name: "knobs.test",
+    description: "Test.",
+    input: fctry.z.strictObject({}),
+    human: true,
+    handler: () => ({ message: "Tested." }),
+  });
+  fctry.commands.register({
+    name: "knobs.open",
+    description: "Open to anyone.",
+    input: fctry.z.strictObject({}),
+    handler: () => ({}),
+  });
+}
+`;
+  const buttons = [
+    { command: "knobs.test", title: "Test it", help: "Tries it out." },
+    { command: "knobs.open", title: "Open" },
+    { command: "knobs.missing", title: "Missing" },
+  ];
+
+  it("refuses a button of another plugin, a second button for one command and a blank title", async () => {
+    const dir = writePlugin("knobs-bad", {
+      "fctry-plugin.json": manifest("knobs-bad", {
+        server: "server.mjs",
+        buttons: [
+          { command: "github.sync", title: "Sync" },
+          { command: "knobs-bad.test", title: "Test" },
+          { command: "knobs-bad.test", title: "Again" },
+          { command: "knobs-bad.other", title: " " },
+        ],
+      }),
+      "server.mjs": "export default function () {}\n",
+    });
+    expect((await f.call<PluginValidation>("plugin.validate", { path: dir })).problems).toEqual([
+      { path: "fctry-plugin.json", message: "buttons.3.title: must not be blank" },
+      {
+        path: "fctry-plugin.json",
+        message: "buttons.0.command: must name a command of this plugin, knobs-bad.<verb>",
+      },
+      {
+        path: "fctry-plugin.json",
+        message: "buttons.2.command: knobs-bad.test has a button already",
+      },
+    ]);
+  });
+
+  it("are usable while loaded and their command is human-only; the rest are named at load", async () => {
+    const dir = writePlugin("knobs", {
+      "fctry-plugin.json": manifest("knobs", { server: "server.mjs", buttons }),
+      "server.mjs": SERVER,
+    });
+    await f.call("plugin.add", { path: dir });
+    const before = await f.call<PluginDetail>("plugin.get", { id: "knobs" });
+    expect(before.buttons.map(({ available, reason }) => ({ available, reason }))).toEqual([
+      { available: false, reason: "Approve the plugin to use this." },
+      { available: false, reason: "Approve the plugin to use this." },
+      { available: false, reason: "Approve the plugin to use this." },
+    ]);
+
+    expect(await f.call<PluginSummary>("plugin.approve", { id: "knobs" })).toMatchObject({
+      state: "enabled",
+    });
+    const loaded = await f.call<PluginDetail>("plugin.get", { id: "knobs" });
+    expect(loaded.buttons).toEqual([
+      {
+        command: "knobs.test",
+        title: "Test it",
+        help: "Tries it out.",
+        available: true,
+        reason: null,
+      },
+      {
+        command: "knobs.open",
+        title: "Open",
+        help: null,
+        available: false,
+        reason: "knobs.open is registered without human: true.",
+      },
+      {
+        command: "knobs.missing",
+        title: "Missing",
+        help: null,
+        available: false,
+        reason: "server.mjs does not register knobs.missing.",
+      },
+    ]);
+    expect(
+      pluginErrors("knobs")
+        .map((row) => row.message)
+        .sort(),
+    ).toEqual([
+      'Button "Missing" cannot run: server.mjs does not register knobs.missing.',
+      'Button "Open" cannot run: knobs.open is registered without human: true.',
+    ]);
+    expect(await f.call("knobs.test", {}, "ui")).toEqual({ message: "Tested." });
+
+    await f.call("plugin.disable", { id: "knobs" });
+    expect(
+      (await f.call<PluginDetail>("plugin.get", { id: "knobs" })).buttons.map((one) => one.reason),
+    ).toEqual([
+      "Enable the plugin to use this.",
+      "Enable the plugin to use this.",
+      "Enable the plugin to use this.",
+    ]);
+  });
+});
+
 describe("plugin.file", () => {
   it("shows a file as text, cut at 256 KiB, and refuses paths outside the plugin", async () => {
     const dir = writePlugin("files", {

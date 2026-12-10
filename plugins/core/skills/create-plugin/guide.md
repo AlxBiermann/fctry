@@ -46,6 +46,7 @@ Where this file is:
 | A token or password the human enters                                       | setting of `type: "secret"`                            | no             | 5.2     |
 | A token the plugin obtains itself                                          | `fctry.secrets`                                        | yes (server)   | 8.8     |
 | A button a human clicks on a task                                          | action (`actions`)                                     | yes            | 5.4     |
+| A button on the plugin's page (send a test, sync now)                      | button (`buttons`) and a `human: true` command         | yes (server)   | 5.7     |
 | A way to start an agent on a task with a prompt                            | launcher (`launchers`)                                 | yes            | 5.5     |
 | A board card, a tab on the task page, a page in the sidebar                | card / tab / view (`cards`, `tabs`, `views`, `ui.mjs`) | yes (ui)       | 10      |
 | Instructions an agent follows in a stage, or on request                    | skill (`skills/<name>/SKILL.md`)                       | no             | 7       |
@@ -139,12 +140,14 @@ Strict JSON; an unknown key is an error. Paths are relative and stay inside the 
 | `server`          | `"server.mjs"`                       | no       | Exactly this value; the file must exist.                                                                                                       | yes      |
 | `ui`              | `"ui.mjs"`                           | no       | Exactly this value; the file must exist.                                                                                                       | yes      |
 | `settings`        | object[]                             | no       | Declared settings (5.2).                                                                                                                       | no       |
+| `buttons`         | `{command, title, help?}[]`          | no       | Buttons on the plugin's page, each running one of its commands (5.7).                                                                          | no²      |
 | `cards`           | `{<card name>: <tag>}`               | no       | Card name (kebab-case) to custom element tag; a stage with `card: <card name>` shows it (10.1).                                                | no¹      |
 | `views`           | `{id, title, element}[]`             | no       | Pages at `/views/<pluginId>/<viewId>`, linked in the sidebar.                                                                                  | no¹      |
 | `tabs`            | `{id, title, element, processes?}[]` | no       | Tabs of the task page; `processes` (`<pluginId>/<id>` refs) limits them, all processes without it. A tab with a built-in tab's id is ignored.  | no¹      |
 | `entrySkill`      | `true`                               | no       | `skills/<id>/SKILL.md` becomes `/fctry:<id>` and an MCP prompt. Not for the ids `start`, `pause`, `continue`, `plugins`, `projects`, `intake`. | no       |
 
 ¹ `cards`, `views` and `tabs` render only from `ui.mjs`, which needs approval.
+² A button runs a command of `server.mjs`, which needs approval.
 
 Ids (`id` of checks, actions, launchers, views, tabs, jobs, guards; stage ids; skill names) are
 kebab-case `^[a-z0-9]+(-[a-z0-9]+)*$`. Element tags match `^[a-z][a-z0-9]*(-[a-z0-9]+)+$` and
@@ -225,6 +228,27 @@ A hook acts as an agent. It runs without a terminal, so a `fctry` command in `ru
 daemon as `agent`, and so does a request to `FCTRY_URL` without the `x-fctry-actor` header. Neither
 can run a human-only command or pass an `actor.human` guard; those stay a person's step in the web
 UI or in their own terminal.
+
+### 5.7 Buttons
+
+`{ command, title, help? }`. Each button shows on the plugin's page in the web UI, under the
+settings form (in a section of its own without settings). A person clicks it, and the daemon runs
+`command` with the input `{}` as that person; it works only while the plugin is loaded.
+
+- `command` is a command of this plugin, `<pluginId>.<verb>`, registered in `server.mjs` with
+  `human: true`; each command has at most one button. `title`: not blank, the button's text.
+  `help`: one sentence beside it.
+- The command's result decides what the page shows under the button: an object with a string
+  `message` shows that sentence; anything else shows `Done.`. A thrown error shows as the page's
+  error line, so throw `fctry.error("conflict", "...")` with a sentence the person can act on.
+- While the plugin is not loaded the buttons show disabled with `Approve the plugin to use this.`
+  or `Enable the plugin to use this.`. A button whose command `server.mjs` did not register, or
+  registered without `human: true`, stays disabled and is recorded as a plugin error when the
+  plugin loads (`Button "<title>" cannot run: ...`); the plugin itself loads. Like an action with
+  `via: "command"`, a button may name a command the plugin registers and unregisters at run time.
+- `plugin.get` lists them as `buttons: [{ command, title, help, available, reason }]`.
+
+Example 16.1 has one (`Sync now`).
 
 ## 6. Processes and patches
 
@@ -720,15 +744,15 @@ again.`
 
 ## 12. Commands about plugins
 
-| Command (MCP tool)                                                                                                                                         | Who                                      | Does                                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plugin.scaffold {id, scope?, project?, with?}` (`plugin_scaffold`)                                                                                        | anyone                                   | Writes and registers a skeleton (3).                                                                                                        |
-| `plugin.validate {path}` (`plugin_validate`)                                                                                                               | anyone                                   | `{ ok, problems: [{ path, message }] }`.                                                                                                    |
-| `plugin.add {path, scope?, project?}` (`plugin_add`)                                                                                                       | anyone                                   | Registers a directory; it starts disabled.                                                                                                  |
-| `plugin.list`, `plugin.get {id}` (`plugin_list`, `plugin_get`)                                                                                             | anyone                                   | Summary with `state`, `error`, `needsApproval`, `approvalReason`; detail with manifest, `files`, `settings`, `jobs`, `processes`, `skills`. |
-| `plugin.enable`, `plugin.disable`, `plugin.reload {id?}`, `plugin.remove`                                                                                  | anyone (enable refuses without approval) | `reload` without `id` rescans every location.                                                                                               |
-| `plugin.settings {id}`                                                                                                                                     | anyone                                   | The settings view (8.7).                                                                                                                    |
-| `plugin.approve {id}`, `plugin.configure {id, project?, values}`, `plugin.run {id, job}`, `plugin.file {id, path}`, `plugin.action {plugin, action, task}` | human                                    | CLI `fctry plugin <verb>` or the web UI.                                                                                                    |
+| Command (MCP tool)                                                                                                                                         | Who                                      | Does                                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin.scaffold {id, scope?, project?, with?}` (`plugin_scaffold`)                                                                                        | anyone                                   | Writes and registers a skeleton (3).                                                                                                                   |
+| `plugin.validate {path}` (`plugin_validate`)                                                                                                               | anyone                                   | `{ ok, problems: [{ path, message }] }`.                                                                                                               |
+| `plugin.add {path, scope?, project?}` (`plugin_add`)                                                                                                       | anyone                                   | Registers a directory; it starts disabled.                                                                                                             |
+| `plugin.list`, `plugin.get {id}` (`plugin_list`, `plugin_get`)                                                                                             | anyone                                   | Summary with `state`, `error`, `needsApproval`, `approvalReason`; detail with manifest, `files`, `settings`, `jobs`, `buttons`, `processes`, `skills`. |
+| `plugin.enable`, `plugin.disable`, `plugin.reload {id?}`, `plugin.remove`                                                                                  | anyone (enable refuses without approval) | `reload` without `id` rescans every location.                                                                                                          |
+| `plugin.settings {id}`                                                                                                                                     | anyone                                   | The settings view (8.7).                                                                                                                               |
+| `plugin.approve {id}`, `plugin.configure {id, project?, values}`, `plugin.run {id, job}`, `plugin.file {id, path}`, `plugin.action {plugin, action, task}` | human                                    | CLI `fctry plugin <verb>` or the web UI.                                                                                                               |
 
 ## 13. Testing a plugin
 
@@ -784,6 +808,8 @@ Outside the repository:
 | `entrySkill: <id> is an entry skill of fctry itself`                                                                                                                    | The id is `start`, `pause`, `continue`, `plugins`, `projects` or `intake`.                                                                 | Pick another id.                                                                          |
 | `cards.x: must start with fctry-<id>-` / `expected a custom element tag like fctry-<plugin>-card`                                                                       | Tag prefix or form.                                                                                                                        | Tags are `fctry-<id>-<name>`.                                                             |
 | `actions.0.run: must name a command of this plugin, <id>.<verb>`                                                                                                        | `via: "command"` names another plugin's command or a shell line.                                                                           | Use your own `<id>.<verb>`.                                                               |
+| `buttons.0.command: must name a command of this plugin, <id>.<verb>` / `x has a button already` / `buttons.0.title: must not be blank`                                  | Button declaration.                                                                                                                        | Section 5.7.                                                                              |
+| Plugin error `Button "x" cannot run: server.mjs does not register <cmd>.` / `<cmd> is registered without human: true.`                                                  | The button's command is missing at load, or open to agents.                                                                                | Register it in `server.mjs` with `human: true`.                                           |
 | `settings.0.key: expected a camelCase key like intervalMinutes` / `x is declared twice` / `settings.0.default: x: must be at most n` / `needs at least one option`      | Setting declaration.                                                                                                                       | Section 5.2.                                                                              |
 | `processes/x.json#stages.1: card: unknown card c` / `skill: unknown skill s`                                                                                            | A card neither built in nor in `cards`; a skill ref that does not exist.                                                                   | Use a built-in card or declare it; create the skill or fix `<pluginId>/<name>`.           |
 | `processes/x.json#transitions.0: guards: unknown guard g`                                                                                                               | Typo, or another plugin's guard that is not loaded.                                                                                        | Built-in guards or `<pluginId>:<id>`.                                                     |
@@ -827,7 +853,6 @@ They lie in `plugins/` of the installed package (beside `plugins/core`) and of t
 | Plugin      | Files                                                           | Demonstrates                                                                                                                                                                                                                                                                |
 | ----------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `core`      | `processes/*.json`, `skills/*`, manifest `actions`, `launchers` | Processes, stage skills, entry skills, an `herdr` action, launchers. No code.                                                                                                                                                                                               |
-| `notify`    | `server.mjs`, `notifier.mjs`, `ui.mjs`                          | A small plugin: `on("*")`, declared boolean and string settings with `onChange`, `onUnload`, logic in a testable module, a status view.                                                                                                                                     |
 | `github`    | `server.mjs`, `ui.mjs`                                          | A connector: a token kept with `secrets` through a `human: true` command, a scheduled `sync` job following a setting, `task.import` with `kv` bookkeeping, `pr.set`, a `via: "command"` action switched with `commands.register`/`unregister`, a settings view with a form. |
 | `knowledge` | `server.mjs`, `ui.mjs`, `skills/*`                              | Storage below `fctry.home`, MCP tools (`mcp: true`), an entry skill with sub-commands, `brief.register`, a view with search and Markdown.                                                                                                                                   |
 | `sessions`  | `server.mjs`, `readers.mjs`, `store.mjs`, `ui.mjs`              | Jobs reading local files, storage, settings per source, an overview view.                                                                                                                                                                                                   |
@@ -876,6 +901,13 @@ changed at the source updates the task. Needs approval (server).
       "min": 0,
       "max": 1440,
       "integer": true
+    }
+  ],
+  "buttons": [
+    {
+      "command": "tracker.sync-now",
+      "title": "Sync now",
+      "help": "Reads every project's feed at once, whatever the interval."
     }
   ]
 }
@@ -975,13 +1007,27 @@ export default function register(fctry) {
     mcp: true,
     handler: () => fctry.kv.get("lastSync") ?? null,
   });
+
+  // The button `Sync now` on the plugin's page: its `message` shows under the button.
+  fctry.commands.register({
+    name: "tracker.sync-now",
+    description: "Sync every project's feed now.",
+    input: z.strictObject({}),
+    human: true,
+    handler: async () => {
+      const job = await fctry.jobs.run("sync");
+      return {
+        message: job.lastError === null ? "Synced." : `The sync failed: ${job.lastError}`,
+      };
+    },
+  });
 }
 ```
 
 The human then sets `feedUrl` per project and `token` on the Plugins page (or
 `fctry plugin configure tracker --project <id> --values '{"feedUrl": "https://..."}'` and
-`fctry plugin configure tracker --values '{"token": "..."}'`) and runs it once with
-`fctry plugin run tracker sync`. Agents read the outcome with the MCP tool `tracker_status`.
+`fctry plugin configure tracker --values '{"token": "..."}'`) and runs it once with Sync now on
+the plugin's page or `fctry plugin run tracker sync`. Agents read the outcome with the MCP tool `tracker_status`.
 
 ### 16.2 Gate checks: a shell check and a JavaScript check
 
