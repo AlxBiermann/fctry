@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/AlxBiermann/fctry/compare/v0.2.1...v0.2.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **plugins:** shipped plugins keep their approval through fctry updates ([1e18e5e](https://github.com/AlxBiermann/fctry/commit/1e18e5e9f3246ca37d475f4c1db993eb23496714))
+
 ## [0.2.1](https://github.com/AlxBiermann/fctry/compare/v0.2.0...v0.2.1) (2026-12-11)
 
 
