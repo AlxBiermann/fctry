@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/AlxBiermann/fctry/compare/v0.2.2...v0.2.3) (2026-12-11)
+
+
+### Features
+
+* gate entry skill that sets up a project's .fctry/gate.json ([31c08fe](https://github.com/AlxBiermann/fctry/commit/31c08fe72eee98257ab73de8c9abc04887412e59))
+
 ## [0.2.2](https://github.com/AlxBiermann/fctry/compare/v0.2.1...v0.2.2) (2026-12-11)
 
 

@@ -10,7 +10,7 @@ everything stays on your machine: the daemon listens on 127.0.0.1 only.
 
 <!-- x-release-please-start-version -->
 
-> **Status: pre-release.** Version 0.2.2 is on npm as
+> **Status: pre-release.** Version 0.2.3 is on npm as
 > [`@alxbiermann/fctry`](https://www.npmjs.com/package/@alxbiermann/fctry), see
 > [Quick start](#quick-start).
 
