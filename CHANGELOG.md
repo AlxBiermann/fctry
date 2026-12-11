@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.5](https://github.com/AlxBiermann/fctry/compare/v0.2.4...v0.2.5) (2026-12-11)
+
+
+### Features
+
+* plugin events, signals and board actions; GitHub sync on open and from the board ([2ece1b5](https://github.com/AlxBiermann/fctry/commit/2ece1b5a65aec3f17f3920b2eb6786cb856c06de))
+
+
+### Bug Fixes
+
+* **web:** cap columns that long text squeezed ([dbc61ac](https://github.com/AlxBiermann/fctry/commit/dbc61ac8524126da3d53f9f2ecbba12d815d211c))
+
 ## [0.2.4](https://github.com/AlxBiermann/fctry/compare/v0.2.3...v0.2.4) (2026-12-11)
 
 
