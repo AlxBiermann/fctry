@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "knowledge",
   "name": "Knowledge base",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "A searchable knowledge base of Markdown files, with one space per project and shared spaces about you, your organisation and other topics, filled by agents and by you",
   "entrySkill": true,
   "server": "server.mjs",
