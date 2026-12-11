@@ -1,11 +1,11 @@
 ---
 name: ship
-description: Push an approved fctry build task, open its pull request, and report CI, review comments and the merge back to fctry. Use for a fctry build task in its PR stage.
+description: Push an approved fctry build or fix task, open its pull request, and report CI, review comments and the merge back to fctry. Use for a fctry build or fix task in its PR stage.
 ---
 
 # Ship
 
-You hold the brief of a build task in `pr`: the gate is green and the review approved. fctry never talks to the code host; you do, with your own `git` and `gh` (or the host's equivalent), and report what you see.
+You hold the brief of a build or fix task in `pr`: the gate is green and the review approved. fctry never talks to the code host; you do, with your own `git` and `gh` (or the host's equivalent), and report what you see.
 
 ## 1. Open the pull request
 
@@ -24,7 +24,7 @@ When `brief.task.pr` is null:
 Check the pull request when you are asked to, or poll it at a calm pace (every few minutes), and report every change:
 
 - CI: `pr_set` with `id`, `number`, `url`, `state: "open"` and `ci`: `passing`, `failing`, `pending` or `unknown`. Add `comments` with the number of unanswered review comments.
-- Review comments and failing CI that need a code change: call `feedback_add` with `id` and `items`, one per comment: `{source, body, file, line}`, with `source` naming where it came from (for example `github:review-comment/123456` or `ci:test`). The task goes back to `building` with its rounds reset; your stage is finished, and the build skill takes the feedback from there.
+- Review comments and failing CI that need a code change: call `feedback_add` with `id` and `items`, one per comment: `{source, body, file, line}`, with `source` naming where it came from (for example `github:review-comment/123456` or `ci:test`). The task goes back to `building` (`fixing` for a fix task) with its rounds reset; your stage is finished, and the build or fix skill takes the feedback from there.
 - Merged: `pr_set` with `state: "merged"`. The task moves to `merged` and its worktree is removed when clean.
 - Closed without merge: `pr_set` with `state: "closed"`, then tell the user; a human decides whether to cancel the task.
 

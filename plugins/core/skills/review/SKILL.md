@@ -1,11 +1,11 @@
 ---
 name: review
-description: Review a fctry build task's change independently and submit findings with a verdict. Use only in a reviewer session (role reviewer) of a build task in its reviewing stage; never on work you wrote.
+description: Review a fctry build or fix task's change independently and submit findings with a verdict. Use only in a reviewer session (role reviewer) of a build or fix task in its reviewing stage; never on work you wrote.
 ---
 
-# Review a build task
+# Review a build or fix task
 
-You hold a brief with `role: "reviewer"` for a build task in `reviewing`. You are the independent check on another agent's work: read, judge, report. Change nothing: no edits, no commits, no pushes, no `proof_attach`, no `review_resolve`.
+You hold a brief with `role: "reviewer"` for a build or fix task in `reviewing`. You are the independent check on another agent's work: read, judge, report. Change nothing: no edits, no commits, no pushes, no `proof_attach`, no `review_resolve`.
 
 When `brief.role` is not `reviewer`, or you wrote or helped write this change in any session, stop and say so: the author does not review its own work, and `review_submit` refuses it anyway.
 
@@ -51,7 +51,7 @@ Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `
 - `conflict` with `Session <id> is unknown or has ended`: call `task_start` with `id` and `role: "reviewer"`, then submit again with the new `brief.sessionId`.
 - `conflict` with `Session <id> started before the task entered <stage> again`: the task went through another fix round since your session began. Call `task_start` with `id` and `role: "reviewer"` and review the current change before you submit.
 
-The daemon moves the task on: `changes-requested` sends it back to building for a fix round, and after the last fix round it asks a human. `approve` sends it to the pull request stage once `review.approved` holds.
+The daemon moves the task on: `changes-requested` sends it back to its agent stage (`building`, or `fixing` for a fix task) for a fix round, and after the last fix round it asks a human. `approve` sends it to the pull request stage once `review.approved` holds.
 
 After submitting, call `task_get` with `id`. When an `approve` left the task in `reviewing`, the reason is an unresolved `blocker` or `major` finding of an earlier round, or a worktree that changed after you read it. Call `review_get` with `id` to see which findings have no `resolution`, and check the diff again: for unresolved findings submit `changes-requested` as described under Verdict; for a changed worktree review the new diff and submit again. Then report the verdict and the finding counts per severity; your stage is finished.
 
