@@ -314,6 +314,7 @@ describe("the guide's coverage of the SDK", () => {
     "PluginJob",
     "BriefNoteContext",
     "FactoryEvent",
+    "PluginSignal",
   ])("names every member of %s", (name) => {
     const declaration = declarations.get(name);
     if (declaration === undefined) throw new Error(`plugin-sdk.d.ts has no ${name}`);

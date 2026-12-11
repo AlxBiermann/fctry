@@ -1,7 +1,14 @@
 import { z } from "zod";
-import { pluginAddScopeSchema, scaffoldPartSchema } from "../enums.ts";
-import { pluginIdSchema, projectIdSchema, slugSchema, taskIdSchema } from "../ids.ts";
-import { nonBlankSchema } from "../schemas/common.ts";
+import { areaSchema, pluginAddScopeSchema, scaffoldPartSchema } from "../enums.ts";
+import { signalNameSchema } from "../events.ts";
+import {
+  pluginIdSchema,
+  pluginRefSchema,
+  projectIdSchema,
+  slugSchema,
+  taskIdSchema,
+} from "../ids.ts";
+import { nonBlankSchema, nonNegativeIntSchema } from "../schemas/common.ts";
 import {
   pluginActionResultSchema,
   pluginDetailSchema,
@@ -131,20 +138,50 @@ export const pluginCommands = commandGroup(
   }),
   defineCommand({
     name: "plugin.action",
-    description: "Run a plugin action on a task. Actions run only for a human caller.",
+    description:
+      "Run a plugin action on a task, or a board action without one. Actions run only for a human caller.",
     input: z.strictObject({
       plugin: pluginId,
       action: slugSchema.describe(
-        "The action id from the plugin's manifest, like approve-merge, as the task card offers it",
+        "The action id from the plugin's manifest, like approve-merge, as the task card or the board offers it",
       ),
       task: taskIdSchema
         .optional()
-        .describe("The task id, like M-3, as task_list or the board shows it"),
+        .describe(
+          "The task id, like M-3, as task_list or the board shows it; needed for every action but a board action",
+        ),
+      project: projectIdSchema
+        .optional()
+        .describe(
+          "The project id, like aletha, of the board a board action runs on; without it every project",
+        ),
     }),
     output: pluginActionResultSchema,
     mcp: false,
     human: true,
     positional: ["plugin", "action", "task"],
+  }),
+  defineCommand({
+    name: "signal.send",
+    description:
+      "Tell the plugins that a person opened a task's page (task.opened) or a board (board.opened). Nothing is stored; each plugin hears the same task or board at most once a minute.",
+    input: z.strictObject({
+      name: signalNameSchema.describe("The signal: task.opened or board.opened"),
+      task: taskIdSchema.optional().describe("The opened task, like B-14; needed for task.opened"),
+      area: areaSchema
+        .optional()
+        .describe("The area of the opened board, like maintain; needed for board.opened"),
+      project: projectIdSchema
+        .optional()
+        .describe("The project the opened board shows; without it the board shows every project"),
+      process: pluginRefSchema
+        .optional()
+        .describe("The process the opened board shows, like core/maintain"),
+    }),
+    output: z.strictObject({ delivered: nonNegativeIntSchema }),
+    mcp: false,
+    human: true,
+    positional: ["name"],
   }),
   defineCommand({
     name: "plugin.approve",

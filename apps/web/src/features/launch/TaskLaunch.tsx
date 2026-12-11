@@ -89,6 +89,8 @@ export interface LaunchControls {
   detail: (task: TaskDetail, agent?: boolean) => ReactNode;
   /** Runs a plugin action (confirming first when it asks); for templates with their own buttons. */
   requestAction: PluginActions["request"];
+  /** Runs a board action of the board's project (null: every project), confirming when it asks. */
+  requestBoardAction: PluginActions["requestBoard"];
   pending: boolean;
   /** Why the last launch, focus or plugin action failed; null otherwise. */
   error: string | null;
@@ -141,8 +143,8 @@ export function useLaunchControls(): LaunchControls {
   function card(entry: Card, driver: StageDriver | null): ReactNode {
     const offer = cardAgentAction(entry, driver);
     const focus = offer === "focus" && config?.herdr.enabled === true;
-    // The bump template shows its plugin actions itself.
-    const actionList = entry.card === "bump" ? [] : entry.actions;
+    // The bump and pr templates show their plugin actions themselves.
+    const actionList = entry.card === "bump" || entry.card === "pr" ? [] : entry.actions;
     if (offer !== "launch" && !focus && actionList.length === 0) return null;
     return (
       <>
@@ -206,6 +208,7 @@ export function useLaunchControls(): LaunchControls {
     card,
     detail,
     requestAction: actions.request,
+    requestBoardAction: actions.requestBoard,
     pending: disabled,
     error: herdrAction.error ?? actions.error,
     status: actions.status,

@@ -1,8 +1,8 @@
 import { pluginRefSchema, type Area } from "@fctry/core";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button } from "../components/index.ts";
+import { useEffect, useState } from "react";
+import { Button, TextButton } from "../components/index.ts";
 import { AreaBoard } from "../features/board/index.ts";
 import { taskHref, type CardAction } from "../features/cards/index.ts";
 import { LaunchError, useLaunch, useLaunchControls } from "../features/launch/index.ts";
@@ -10,7 +10,7 @@ import { usePlugins } from "../features/plugin-ui/index.ts";
 import { Loaded } from "./Loaded.tsx";
 import { NewTaskDialog } from "./NewTask.tsx";
 import { cardRenderersWith } from "./renderers.ts";
-import { rpcQuery } from "./rpc.ts";
+import { rpc, rpcQuery } from "./rpc.ts";
 
 /** At most this many cancelled tasks are listed under a board, the most recent ones. */
 const CANCELLED_LIMIT = 50;
@@ -77,6 +77,18 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
   const controls = useLaunchControls();
   const { plugins } = usePlugins();
   const [creating, setCreating] = useState(false);
+
+  // Plugins hear that the board was opened (the GitHub connector syncs when it has not lately).
+  // A signal is best effort: the board works the same when it does not arrive.
+  useEffect(() => {
+    if (shownProcess === undefined) return;
+    rpc("signal.send", {
+      name: "board.opened",
+      area,
+      process: shownProcess,
+      ...(project === undefined ? {} : { project }),
+    }).catch(() => undefined);
+  }, [area, project, shownProcess]);
 
   function onAction(taskId: string, card: CardAction) {
     switch (card.type) {
@@ -147,6 +159,17 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
                     {agent.status ?? controls.status}
                   </span>
                 )}
+                {data.actions.map((action) => (
+                  <TextButton
+                    key={`${action.plugin}/${action.id}`}
+                    disabled={controls.pending}
+                    onClick={() => {
+                      controls.requestBoardAction(data.projectId, action);
+                    }}
+                  >
+                    {action.title}
+                  </TextButton>
+                ))}
                 <Button
                   onClick={() => {
                     setCreating(true);

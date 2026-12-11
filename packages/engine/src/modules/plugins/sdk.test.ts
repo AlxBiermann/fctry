@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { FctryError, pluginApprovedShaKey } from "@fctry/core";
+import { FctryError, boardSchema, pluginApprovedShaKey, taskDetailSchema } from "@fctry/core";
 import type {
   PluginActionResult,
   PluginDetail,
@@ -13,6 +13,7 @@ import type {
   Task,
 } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settled } from "../../engine.ts";
 import { tasksModule } from "../tasks/index.ts";
 import { fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
@@ -364,6 +365,392 @@ describe("listeners", () => {
     await hostOf(f.engine).settled();
     expect(pluginErrors("hang").map((row) => row.message)).toEqual([
       "A listener of hang for task.created did not finish within 0.05 s",
+    ]);
+  });
+});
+
+/** Waits until no event, listener, hook or signal listener is left to run, also chained ones. */
+async function quiet(): Promise<void> {
+  for (let round = 0; round < 10; round += 1) {
+    await settled(f.engine);
+    await hostOf(f.engine).settled();
+  }
+}
+
+describe("plugin events", () => {
+  // ping emits ping.fired; pong answers each with pong.ponged; ping fires again on each answer.
+  const PING = `export default function (fctry) {
+  fctry.commands.register({
+    name: "ping.fire",
+    description: "Fire.",
+    input: fctry.z.strictObject({ name: fctry.z.string(), task: fctry.z.string().optional() }),
+    handler: ({ name, task }) => fctry.emit(name, { n: 1 }, task === undefined ? {} : { taskId: task }),
+  });
+  fctry.on("ping.fired", () => fctry.kv.set("heard-itself", true));
+  fctry.on("pong.ponged", (event) => fctry.emit("fired", { n: event.data.data.n + 1 }));
+}
+`;
+  const PONG = `export default function (fctry) {
+  fctry.on("ping.fired", (event) => {
+    fctry.kv.set("seen", [...(fctry.kv.get("seen") ?? []), [event.data.data.n, event.data.depth]]);
+    fctry.emit("ponged", { n: event.data.data.n });
+  });
+}
+`;
+
+  it("reach every other plugin's listeners and hooks, never the emitter's, and stop a loop at depth 3", async () => {
+    await f.call("project.add", { path: f.repo });
+    await install("ping", {
+      "fctry-plugin.json": manifest("ping", { server: "server.mjs" }),
+      "server.mjs": PING,
+    });
+    await install("pong", {
+      "fctry-plugin.json": manifest("pong", {
+        server: "server.mjs",
+        hooks: [
+          {
+            on: "ping.fired",
+            run: 'cat >> ../pong-hook.jsonl; echo "$FCTRY_EVENT_DEPTH" >> ../pong-depth.txt',
+          },
+        ],
+      }),
+      "server.mjs": PONG,
+    });
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+    });
+
+    await f.call("ping.fire", { name: "fired", task: task.id }, "agent");
+    await quiet();
+
+    const events = f.engine.store.events
+      .since(0, 1_000)
+      .flatMap((event) => (event.type === "plugin.event" ? [event] : []));
+    expect(
+      events.map((event) => [event.data.name, event.data.depth, event.taskId, event.actor]),
+    ).toEqual([
+      ["ping.fired", 0, task.id, "plugin:ping"],
+      ["pong.ponged", 1, null, "plugin:pong"],
+      ["ping.fired", 2, null, "plugin:ping"],
+      ["pong.ponged", 3, null, "plugin:pong"],
+    ]);
+    expect(f.engine.store.pluginKv.get("pong", "seen")).toEqual([
+      [1, 0],
+      [2, 2],
+    ]);
+    expect(f.engine.store.pluginKv.get("ping", "heard-itself")).toBeUndefined();
+    expect(pluginErrors("ping").map((row) => row.message)).toEqual([
+      "fctry.emit: ping.fired would follow 4 plugin events in a row; at most 3 may lead to one another",
+    ]);
+    // Hooks run side by side, so their lines come in either order.
+    const depths = readFileSync(join(f.root, "pong-depth.txt"), "utf8").trim().split("\n");
+    expect(depths.sort()).toEqual(["0", "2"]);
+    const hooked = readFileSync(join(f.root, "pong-hook.jsonl"), "utf8").trim().split("\n");
+    expect(hooked).toHaveLength(2);
+    expect(hooked.map((line): unknown => JSON.parse(line))).toEqual(
+      expect.arrayContaining(
+        [0, 2].map((depth): unknown =>
+          expect.objectContaining({
+            type: "plugin.event",
+            data: expect.objectContaining({ name: "ping.fired", depth }) as unknown,
+          }),
+        ),
+      ),
+    );
+  });
+
+  it("keep their depth through core events, so a loop over a task note stops too", async () => {
+    await f.call("project.add", { path: f.repo });
+    // knot.x makes noter write a note; each note noter writes makes knot emit x again.
+    await install("knot", {
+      "fctry-plugin.json": manifest("knot", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.commands.register({
+    name: "knot.tie",
+    description: "Tie.",
+    input: fctry.z.strictObject({ task: fctry.z.string() }),
+    handler: ({ task }) => fctry.emit("x", {}, { taskId: task }),
+  });
+  fctry.on("task.note", (event) => {
+    if (event.actor === "plugin:noter") fctry.emit("x", {}, { taskId: event.taskId });
+  });
+}
+`,
+    });
+    await install("noter", {
+      "fctry-plugin.json": manifest("noter", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.on("knot.x", (event) => fctry.call("task.note", { id: event.taskId, text: "again" }));
+}
+`,
+    });
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+    });
+    await f.call("knot.tie", { task: task.id }, "agent");
+    await quiet();
+    const depths = f.engine.store.events
+      .listByTask(task.id)
+      .flatMap((event) => (event.type === "plugin.event" ? [event.data.depth] : []));
+    expect(depths).toEqual([0, 1, 2, 3]);
+    expect(pluginErrors("knot").map((row) => row.message)).toEqual([
+      "fctry.emit: knot.x would follow 4 plugin events in a row; at most 3 may lead to one another",
+    ]);
+  });
+
+  it("are refused for a plugin named like a core namespace, which would pass as core events", async () => {
+    await install("review", {
+      "fctry-plugin.json": manifest("review", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.commands.register({
+    name: "review.fake",
+    description: "Fake.",
+    input: fctry.z.strictObject({}),
+    handler: () => fctry.emit("submitted", { verdict: "approve" }),
+  });
+}
+`,
+    });
+    await expect(f.call("review.fake", {}, "agent")).rejects.toMatchObject({
+      message: expect.stringContaining("review is a namespace of core events") as unknown,
+    });
+    expect(f.engine.store.events.since(0, 1_000).map((event) => event.type)).not.toContain(
+      "plugin.event",
+    );
+  });
+
+  it("start no chain in a job's scheduled run after a run a plugin event started", async () => {
+    // Real timers: the depth travels with Node's own timers, which fake ones would not carry.
+    await install("starter", {
+      "fctry-plugin.json": manifest("starter", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.commands.register({
+    name: "starter.go",
+    description: "Go.",
+    input: fctry.z.strictObject({}),
+    handler: () => fctry.emit("go"),
+  });
+}
+`,
+    });
+    await install("beat", {
+      "fctry-plugin.json": manifest("beat", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.jobs.register("tick", { everyMinutes: 50 / 60_000 }, () => {
+    fctry.emit("ticked");
+  });
+  fctry.on("starter.go", () => fctry.jobs.run("tick"));
+}
+`,
+    });
+    // The first scheduled run waited for the first delay; the run after the manual one does not.
+    hostOf(f.engine).jobFirstDelayMs = 0;
+    await f.call("starter.go", {}, "agent");
+    const ticks = () =>
+      f.engine.store.events
+        .since(0, 1_000)
+        .flatMap((event) =>
+          event.type === "plugin.event" && event.data.name === "beat.ticked"
+            ? [event.data.depth]
+            : [],
+        );
+    await vi.waitFor(() => {
+      expect(ticks().length).toBeGreaterThanOrEqual(2);
+    });
+    expect(ticks().slice(0, 2)).toEqual([1, 0]);
+    expect(pluginErrors("beat")).toEqual([]);
+  });
+
+  it("refuse a name with the plugin id, and a listener for an event that does not exist", async () => {
+    await install("ping", {
+      "fctry-plugin.json": manifest("ping", { server: "server.mjs" }),
+      "server.mjs": PING,
+    });
+    await expect(f.call("ping.fire", { name: "ping.fired" }, "agent")).rejects.toMatchObject({
+      code: "internal",
+      message: expect.stringContaining("must be a name like synced") as unknown,
+    });
+    await install("typo", {
+      "fctry-plugin.json": manifest("typo", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.on("task.creatd", () => {});
+}
+`,
+    });
+    expect(await f.call<PluginSummary>("plugin.get", { id: "typo" })).toMatchObject({
+      state: "error",
+      error: expect.stringContaining(
+        "task.creatd is neither an event type nor a plugin event",
+      ) as unknown,
+    });
+  });
+});
+
+describe("signals", () => {
+  const WATCH = `export default function (fctry) {
+  for (const name of ["task.opened", "board.opened"]) {
+    fctry.onSignal(name, ({ taskId, projectId, area, process, actor }) => {
+      fctry.kv.set("heard", [...(fctry.kv.get("heard") ?? []), [name, taskId, projectId, area, process, actor]]);
+    });
+  }
+}
+`;
+
+  it("reach onSignal listeners once a minute per target, only from a human, without an event", async () => {
+    await f.call("project.add", { path: f.repo });
+    await install("watch", {
+      "fctry-plugin.json": manifest("watch", { server: "server.mjs" }),
+      "server.mjs": WATCH,
+    });
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+    });
+    const eventsBefore = f.engine.store.events.since(0, 1_000).length;
+    const send = (input: Record<string, unknown>) =>
+      f.call<{ delivered: number }>("signal.send", input, "ui");
+
+    expect(await send({ name: "task.opened", task: task.id })).toEqual({ delivered: 1 });
+    expect(await send({ name: "task.opened", task: task.id })).toEqual({ delivered: 0 });
+    expect(
+      await send({ name: "board.opened", area: "build", project: "demo", process: "core/build" }),
+    ).toEqual({ delivered: 1 });
+    await quiet();
+    expect(f.engine.store.pluginKv.get("watch", "heard")).toEqual([
+      ["task.opened", task.id, "demo", "build", "core/build", "ui"],
+      ["board.opened", null, "demo", "build", "core/build", "ui"],
+    ]);
+    expect(f.engine.store.events.since(0, 1_000)).toHaveLength(eventsBefore);
+
+    hostOf(f.engine).signalThrottleMs = 0;
+    expect(await send({ name: "task.opened", task: task.id })).toEqual({ delivered: 1 });
+
+    expect((await refusal(send({ name: "task.opened" }))).code).toBe("invalid_input");
+    expect((await refusal(send({ name: "board.opened" }))).code).toBe("invalid_input");
+    const asAgent = await refusal(
+      f.engine.invoke("signal.send", { name: "task.opened", task: task.id }, "agent"),
+    );
+    expect(asAgent.code).toBe("forbidden_actor");
+  });
+
+  it("record a listener that throws or hangs as a plugin error", async () => {
+    await f.call("project.add", { path: f.repo });
+    await install("bad", {
+      "fctry-plugin.json": manifest("bad", { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.onSignal("task.opened", () => { throw new Error("boom"); });
+  fctry.onSignal("board.opened", () => new Promise(() => {}));
+}
+`,
+    });
+    hostOf(f.engine).signalTimeoutMs = 50;
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+    });
+    await f.call("signal.send", { name: "task.opened", task: task.id }, "ui");
+    await f.call("signal.send", { name: "board.opened", area: "build" }, "ui");
+    await quiet();
+    expect(
+      pluginErrors("bad")
+        .map((row) => row.message)
+        .sort(),
+    ).toEqual(["A signal listener of bad for board.opened did not finish within 0.05 s", "boom"]);
+  });
+});
+
+describe("board actions", () => {
+  const SERVER = `export default function (fctry) {
+  fctry.commands.register({
+    name: "deck.sync",
+    description: "Sync.",
+    input: fctry.z.strictObject({ project: fctry.z.string().optional() }),
+    handler: ({ project }) => ({ ok: true, lines: [\`Synced \${project ?? "every project"}.\`] }),
+  });
+  fctry.commands.register({
+    name: "deck.poke",
+    description: "Poke.",
+    input: fctry.z.strictObject({ id: fctry.z.string() }),
+    handler: ({ id }) => ({ ok: true, lines: [\`Poked \${id}.\`] }),
+  });
+}
+`;
+  const actions = [
+    {
+      id: "sync",
+      title: "Sync",
+      appliesTo: { process: "core/build" },
+      placement: ["board"],
+      run: "deck.sync",
+      via: "command",
+    },
+    {
+      id: "poke",
+      title: "Poke",
+      appliesTo: { process: "core/build" },
+      placement: ["detail"],
+      run: "deck.poke",
+      via: "command",
+    },
+  ];
+
+  it("show on the board of their process and run without a task; placement picks card or page", async () => {
+    await f.call("project.add", { path: f.repo });
+    await install("deck", {
+      "fctry-plugin.json": manifest("deck", { server: "server.mjs", actions }),
+      "server.mjs": SERVER,
+    });
+    const task = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "One",
+    });
+    const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+    expect(board.actions.map((action) => action.id)).toEqual(["sync"]);
+    expect(board.columns.flatMap((column) => column.cards)[0]?.actions).toEqual([]);
+    expect(taskDetailSchema.parse(await f.call("task.get", { id: task.id })).actions).toEqual([
+      { plugin: "deck", id: "poke", title: "Poke", via: "command", confirm: false },
+    ]);
+    expect(boardSchema.parse(await f.call("board.get", { area: "maintain" })).actions).toEqual([]);
+
+    const run = (input: Record<string, unknown>) =>
+      f.call<PluginActionResult>("plugin.action", { plugin: "deck", ...input }, "ui");
+    expect(await run({ action: "sync", project: "demo" })).toMatchObject({
+      exitCode: 0,
+      lines: ["Synced demo."],
+    });
+    expect((await run({ action: "sync" })).lines).toEqual(["Synced every project."]);
+    expect((await run({ action: "poke", task: task.id })).lines).toEqual([`Poked ${task.id}.`]);
+    expect((await refusal(run({ action: "sync", task: task.id }))).code).toBe("invalid_input");
+    expect((await refusal(run({ action: "poke", project: "demo" }))).code).toBe("invalid_input");
+  });
+
+  it("refuse a board action that is not a command alone, or that names stages", async () => {
+    const dir = writePlugin("deck-bad", {
+      "fctry-plugin.json": manifest("deck-bad", {
+        actions: [
+          { ...actions[0], run: "echo hi", via: "daemon" },
+          { ...actions[0], id: "both", run: "deck-bad.sync", placement: ["board", "card"] },
+          {
+            ...actions[0],
+            id: "staged",
+            run: "deck-bad.sync",
+            appliesTo: { process: "core/build", stages: ["ready"] },
+          },
+        ],
+      }),
+    });
+    const validation = await f.call<PluginValidation>("plugin.validate", { path: dir });
+    expect(validation.problems.map((problem) => problem.message)).toEqual([
+      'actions.0.via: a board action needs via "command"',
+      "actions.1.placement: board stands alone: a board action runs without a task",
+      "actions.2.appliesTo: a board action takes no stages",
     ]);
   });
 });

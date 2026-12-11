@@ -8,14 +8,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Script, constants as vmConstants } from "node:vm";
 import {
   CORE_PLUGIN_ID,
+  EVENT_DEPTH_ENV,
   FctryError,
+  EVENT_TYPES,
+  PLUGIN_EVENT_DATA_CAP_BYTES,
+  PLUGIN_EVENT_LOCAL_PATTERN,
+  PLUGIN_EVENT_MAX_DEPTH,
   PLUGIN_HOOK_TIMEOUT_MS,
   PLUGIN_JOB_FIRST_DELAY_MS,
   PLUGIN_JOB_TIMEOUT_MS,
   PLUGIN_LISTENER_TIMEOUT_MS,
   PLUGIN_MANIFEST_FILE,
+  PLUGIN_SIGNAL_THROTTLE_MS,
+  PLUGIN_SIGNAL_TIMEOUT_MS,
   SLUG_PATTERN,
+  SIGNAL_NAMES,
   compareVersions,
+  eventMatches,
+  isPluginEventName,
+  signalNameSchema,
   formatRef,
   needsApproval,
   pluginActor,
@@ -27,7 +38,7 @@ import {
   zodIssueLines,
 } from "@fctry/core";
 import type {
-  EventType,
+  EventSubscription,
   FactoryEvent,
   PluginHook,
   PluginButtonState,
@@ -39,12 +50,15 @@ import type {
   PluginServerApi,
   PluginServerModule,
   PluginSettingsView,
+  PluginSignal,
   PluginState,
   PluginSummary,
+  SignalName,
 } from "@fctry/core";
 import { z } from "zod";
 import * as zodV4 from "zod/v4";
 import { recordError } from "../../engine.ts";
+import { handlingDepth } from "../../event-depth.ts";
 import { readManifest, readPluginProcesses } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
 import {
@@ -66,9 +80,16 @@ function errorMessage(error: unknown): string {
 }
 
 interface Listener {
-  type: EventType | "*";
+  type: EventSubscription;
   fn: (event: FactoryEvent) => void | Promise<void>;
 }
+
+interface SignalListener {
+  name: SignalName;
+  fn: (signal: PluginSignal) => void | Promise<void>;
+}
+
+const CORE_EVENT_TYPES: ReadonlySet<string> = new Set(EVENT_TYPES);
 
 /** A job a plugin registered with `jobs.register`. */
 interface Job {
@@ -95,6 +116,7 @@ interface Loaded {
   loadedAt: number;
   hooks: PluginHook[];
   listeners: Listener[];
+  signalListeners: SignalListener[];
   /** The plugin's listeners run one event after the other on this chain. */
   events: Promise<void>;
   jobs: Map<string, Job>;
@@ -220,6 +242,14 @@ export class PluginHost {
   listenerTimeoutMs = PLUGIN_LISTENER_TIMEOUT_MS;
   /** `PLUGIN_JOB_TIMEOUT_MS`; tests shorten it. */
   jobTimeoutMs = PLUGIN_JOB_TIMEOUT_MS;
+  /** `PLUGIN_JOB_FIRST_DELAY_MS`; tests shorten it. */
+  jobFirstDelayMs = PLUGIN_JOB_FIRST_DELAY_MS;
+  /** `PLUGIN_SIGNAL_TIMEOUT_MS`; tests shorten it. */
+  signalTimeoutMs = PLUGIN_SIGNAL_TIMEOUT_MS;
+  /** `PLUGIN_SIGNAL_THROTTLE_MS`; tests shorten it. */
+  signalThrottleMs = PLUGIN_SIGNAL_THROTTLE_MS;
+  /** When a signal last reached a plugin, by plugin, signal and target. */
+  private readonly signalsSent = new Map<string, number>();
 
   readonly engine: Engine;
 
@@ -559,9 +589,14 @@ export class PluginHost {
   /**
    * Drops a plugin's registrations and, when it is enabled (and approved where it must be),
    * registers its processes, gate checks, server module, patches and hooks again. A failure puts
-   * it in state `error` and leaves nothing of it registered.
+   * it in state `error` and leaves nothing of it registered. Loading belongs to no chain of
+   * plugin events, also when one led to it: timers the module starts would keep its depth.
    */
-  async load(id: string): Promise<PluginRecord> {
+  load(id: string): Promise<PluginRecord> {
+    return handlingDepth.exit(() => this.loadNow(id));
+  }
+
+  private async loadNow(id: string): Promise<PluginRecord> {
     if (id === CORE_PLUGIN_ID) return this.record(id);
     this.unload(id);
     let record = this.record(id);
@@ -613,6 +648,7 @@ export class PluginHost {
       loadedAt: Date.now(),
       hooks: manifest.hooks ?? [],
       listeners: [],
+      signalListeners: [],
       events: Promise.resolve(),
       jobs: new Map(),
       settingsListeners: [],
@@ -806,7 +842,23 @@ export class PluginHost {
       },
       on(type, fn) {
         live();
+        if (type !== "*" && !CORE_EVENT_TYPES.has(type) && !isPluginEventName(type)) {
+          throw new Error(
+            `fctry.on: ${String(type)} is neither an event type nor a plugin event like github.synced`,
+          );
+        }
         loaded.listeners.push({ type, fn });
+      },
+      emit: (name, data = {}, where = {}) => {
+        live();
+        return this.emitPluginEvent(record, name, data, where);
+      },
+      onSignal(name, fn) {
+        live();
+        if (!signalNameSchema.safeParse(name).success) {
+          throw new Error(`fctry.onSignal: ${name} is not a signal (${SIGNAL_NAMES.join(", ")})`);
+        }
+        loaded.signalListeners.push({ name, fn });
       },
       onUnload(fn) {
         live();
@@ -911,11 +963,14 @@ export class PluginHost {
         ? Number.NaN
         : Date.parse(history.lastRunAt) + (history.lastDurationMs ?? 0);
     const due = Number.isNaN(finished) ? 0 : finished + job.everyMinutes * 60_000;
-    const at = Math.max(due, loaded.loadedAt + PLUGIN_JOB_FIRST_DELAY_MS, Date.now());
+    const at = Math.max(due, loaded.loadedAt + this.jobFirstDelayMs, Date.now());
     job.nextRunAt = at;
-    job.timer = setTimeout(() => {
-      void this.runJob(loaded, job, "schedule");
-    }, at - Date.now());
+    // A scheduled run starts no chain of plugin events, also when the run before was part of one.
+    job.timer = handlingDepth.exit(() =>
+      setTimeout(() => {
+        void this.runJob(loaded, job, "schedule");
+      }, at - Date.now()),
+    );
     job.timer.unref();
   }
 
@@ -1091,23 +1146,27 @@ export class PluginHost {
    * past `listenerTimeoutMs` is recorded as an error, and the next event goes on without it.
    */
   deliver(event: FactoryEvent): void {
+    // A core event written while a plugin event was handled continues that chain.
+    const depth = event.type === "plugin.event" ? event.data.depth : handlingDepth.getStore();
     for (const loaded of [...this.loaded.values()]) {
       if (loaded.projectId !== null && event.projectId !== null) {
         if (loaded.projectId !== event.projectId) continue;
       }
       // No plugin hears about errors plugins caused, so failing handlers cannot trigger each other.
       if (event.type === "error.reported" && event.data.source.startsWith("plugin:")) continue;
-      const listeners = loaded.listeners.filter(
-        (listener) => listener.type === "*" || listener.type === event.type,
-      );
+      // A plugin event goes to every plugin but the one that emitted it.
+      if (event.type === "plugin.event" && event.data.pluginId === loaded.pluginId) continue;
+      const listeners = loaded.listeners.filter((listener) => eventMatches(listener.type, event));
       if (listeners.length > 0) {
-        loaded.events = loaded.events.then(() => this.runListeners(loaded, listeners, event));
+        loaded.events = loaded.events.then(() =>
+          this.runListeners(loaded, listeners, event, depth),
+        );
         this.track(loaded.events);
       }
-      const hooks = loaded.hooks.filter((hook) => hook.on === "*" || hook.on === event.type);
+      const hooks = loaded.hooks.filter((hook) => eventMatches(hook.on, event));
       if (hooks.length > 0) {
         this.track(
-          this.runHooks(loaded, hooks, event).catch((error: unknown) => {
+          this.runHooks(loaded, hooks, event, depth).catch((error: unknown) => {
             recordError(this.engine, pluginActor(loaded.pluginId), error, event);
           }),
         );
@@ -1124,13 +1183,19 @@ export class PluginHost {
     loaded: Loaded,
     listeners: readonly Listener[],
     event: FactoryEvent,
+    depth: number | undefined,
   ): Promise<void> {
     for (const listener of listeners) {
       if (!loaded.active.value) return;
       const timeoutMs = this.listenerTimeoutMs;
       const outcome = await within(
         Promise.resolve()
-          .then(() => listener.fn(event))
+          // An emit inside the listener is one level deeper than `depth`; without one it starts at 0.
+          .then(() =>
+            depth === undefined
+              ? handlingDepth.exit(() => listener.fn(event))
+              : handlingDepth.run(depth, () => listener.fn(event)),
+          )
           .then(
             () => null,
             (error: unknown) => error,
@@ -1152,7 +1217,12 @@ export class PluginHost {
    * plugin changed by an update of fctry loads again and its new hooks get the event; any other
    * changed plugin loses its approval instead (`plugin.get` names the changed files).
    */
-  private async runHooks(loaded: Loaded, hooks: readonly PluginHook[], event: FactoryEvent) {
+  private async runHooks(
+    loaded: Loaded,
+    hooks: readonly PluginHook[],
+    event: FactoryEvent,
+    depth: number | undefined,
+  ) {
     if ((await snapshotPlugin(loaded.dir)).approval !== loaded.approval) {
       await this.exclusive(async () => {
         if (this.engine.store.plugins.get(loaded.pluginId) === null) return; // removed meanwhile
@@ -1161,17 +1231,158 @@ export class PluginHost {
       // Also when another call reloaded the plugin meanwhile: the event reaches its new hooks.
       const fresh = this.loaded.get(loaded.pluginId);
       if (fresh === undefined || fresh === loaded) return;
-      const freshHooks = fresh.hooks.filter((hook) => hook.on === "*" || hook.on === event.type);
-      if (freshHooks.length > 0) await this.runHooks(fresh, freshHooks, event);
+      const freshHooks = fresh.hooks.filter((hook) => eventMatches(hook.on, event));
+      if (freshHooks.length > 0) await this.runHooks(fresh, freshHooks, event, depth);
       return;
     }
     await Promise.all(
       hooks.map((hook) =>
-        this.runHook(loaded, hook, event).catch((error: unknown) => {
+        this.runHook(loaded, hook, event, depth).catch((error: unknown) => {
           recordError(this.engine, pluginActor(loaded.pluginId), error, event);
         }),
       ),
     );
+  }
+
+  /**
+   * `fctry.emit`: writes the `plugin.event` `<pluginId>.<name>` of a task or project the plugin
+   * serves. Refused for a bad name, data that is not a JSON object or is too large, a task or
+   * project that does not exist, and a chain of plugin events deeper than
+   * `PLUGIN_EVENT_MAX_DEPTH`.
+   */
+  private emitPluginEvent(
+    record: PluginRecord,
+    name: string,
+    data: Record<string, unknown>,
+    where: { taskId?: string; projectId?: string },
+  ): FactoryEvent<"plugin.event"> {
+    const { id } = record;
+    if (!PLUGIN_EVENT_LOCAL_PATTERN.test(name)) {
+      throw new Error(
+        `fctry.emit: ${name} must be a name like synced (a-z, 0-9, _), without the plugin id`,
+      );
+    }
+    if (!isPluginEventName(`${id}.${name}`)) {
+      throw new Error(
+        `fctry.emit: ${id} is a namespace of core events (like ${id}.created); a plugin with this id cannot emit events`,
+      );
+    }
+    // Plugins are plain JavaScript: the type does not hold them to an object.
+    const given: unknown = data;
+    if (typeof given !== "object" || given === null || Array.isArray(given)) {
+      throw new Error(`fctry.emit: the data of ${id}.${name} must be a JSON object`);
+    }
+    const json = JSON.stringify(data);
+    if (Buffer.byteLength(json, "utf8") > PLUGIN_EVENT_DATA_CAP_BYTES) {
+      throw new Error(
+        `fctry.emit: the data of ${id}.${name} is larger than ${String(PLUGIN_EVENT_DATA_CAP_BYTES)} bytes as JSON`,
+      );
+    }
+    const parent = handlingDepth.getStore();
+    const depth = parent === undefined ? 0 : parent + 1;
+    if (depth > PLUGIN_EVENT_MAX_DEPTH) {
+      throw new Error(
+        `fctry.emit: ${id}.${name} would follow ${String(depth)} plugin events in a row; at most ${String(PLUGIN_EVENT_MAX_DEPTH)} may lead to one another`,
+      );
+    }
+    let taskId: string | null = null;
+    let projectId = where.projectId ?? null;
+    if (where.taskId !== undefined) {
+      const task = this.engine.store.tasks.get(where.taskId);
+      if (task === null) throw new Error(`fctry.emit: task ${where.taskId} not found`);
+      if (projectId !== null && projectId !== task.project_id) {
+        throw new Error(`fctry.emit: task ${task.id} is not part of project ${projectId}`);
+      }
+      taskId = task.id;
+      projectId = task.project_id;
+    } else if (projectId !== null && this.engine.store.projects.get(projectId) === null) {
+      throw new Error(`fctry.emit: project ${projectId} not found`);
+    }
+    if (record.projectId !== null) {
+      projectId ??= record.projectId;
+      if (projectId !== record.projectId) {
+        throw new Error(`fctry.emit: ${id} serves the project ${record.projectId} only`);
+      }
+    }
+    const payload = JSON.parse(json) as Record<string, unknown>;
+    return this.engine.store.transaction(() =>
+      this.engine.emit({
+        projectId,
+        taskId,
+        type: "plugin.event",
+        actor: pluginActor(id),
+        data: { pluginId: id, name: `${id}.${name}`, data: payload, depth },
+      }),
+    ) as FactoryEvent<"plugin.event">;
+  }
+
+  /**
+   * `signal.send`: hands a signal to the `onSignal` listeners of every loaded plugin that serves
+   * its project, without waiting for them, at most once per `signalThrottleMs` for the same
+   * plugin, signal and target. Returns how many plugins got it.
+   */
+  signal(signal: PluginSignal): number {
+    const now = Date.now();
+    if (this.signalsSent.size > 1_000) {
+      for (const [key, at] of this.signalsSent) {
+        if (now - at >= this.signalThrottleMs) this.signalsSent.delete(key);
+      }
+    }
+    let delivered = 0;
+    for (const loaded of this.loaded.values()) {
+      if (
+        loaded.projectId !== null &&
+        signal.projectId !== null &&
+        loaded.projectId !== signal.projectId
+      ) {
+        continue;
+      }
+      const listeners = loaded.signalListeners.filter((listener) => listener.name === signal.name);
+      if (listeners.length === 0) continue;
+      const key = JSON.stringify([
+        loaded.pluginId,
+        signal.name,
+        signal.taskId,
+        signal.projectId,
+        signal.process,
+      ]);
+      const last = this.signalsSent.get(key);
+      if (last !== undefined && now - last < this.signalThrottleMs) continue;
+      this.signalsSent.set(key, now);
+      delivered += 1;
+      this.track(this.runSignal(loaded, listeners, signal));
+    }
+    return delivered;
+  }
+
+  private async runSignal(
+    loaded: Loaded,
+    listeners: readonly SignalListener[],
+    signal: PluginSignal,
+  ): Promise<void> {
+    for (const listener of listeners) {
+      if (!loaded.active.value) return;
+      const timeoutMs = this.signalTimeoutMs;
+      const outcome = await within(
+        Promise.resolve()
+          .then(() => handlingDepth.exit(() => listener.fn(signal)))
+          .then(
+            () => null,
+            (error: unknown) => error,
+          ),
+        timeoutMs,
+        () =>
+          new Error(
+            `A signal listener of ${loaded.pluginId} for ${signal.name} did not finish within ${String(timeoutMs / 1000)} s`,
+          ),
+      );
+      if (outcome !== null) {
+        recordError(this.engine, pluginActor(loaded.pluginId), outcome, {
+          projectId: signal.projectId,
+          taskId: signal.taskId,
+        });
+      }
+    }
   }
 
   /** Resolves once every listener and hook started so far has finished. */
@@ -1180,16 +1391,27 @@ export class PluginHost {
   }
 
   /**
-   * Runs a hook in the plugin directory with the event JSON on stdin and `FCTRY_URL` set;
-   * rejects on a non-zero exit, a spawn error or the 30 s timeout.
+   * Runs a hook in the plugin directory with the event JSON on stdin, `FCTRY_URL` set, and for
+   * an event in a chain of plugin events `FCTRY_EVENT_DEPTH`, which the `fctry` CLI sends back
+   * so a hook's own calls continue the chain; rejects on a non-zero exit, a spawn error or the
+   * 30 s timeout.
    */
-  private async runHook(loaded: Loaded, hook: PluginHook, event: FactoryEvent): Promise<void> {
+  private async runHook(
+    loaded: Loaded,
+    hook: PluginHook,
+    event: FactoryEvent,
+    depth: number | undefined,
+  ): Promise<void> {
     const config = await readHomeConfig(this.engine.home);
     const { promise, resolve, reject } = Promise.withResolvers<undefined>();
     const child = spawn(hook.run, {
       shell: true,
       cwd: loaded.dir,
-      env: { ...process.env, FCTRY_URL: `http://127.0.0.1:${String(config.port)}` },
+      env: {
+        ...process.env,
+        FCTRY_URL: `http://127.0.0.1:${String(config.port)}`,
+        ...(depth === undefined ? {} : { [EVENT_DEPTH_ENV]: String(depth) }),
+      },
       stdio: ["pipe", "pipe", "pipe"],
       detached: true,
     });

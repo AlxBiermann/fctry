@@ -1,7 +1,7 @@
 import { areaSchema, type CommandInput, type TaskDetail as TaskDetailData } from "@fctry/core";
 import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   callsOf,
   selectedTab,
@@ -50,6 +50,11 @@ function DetailRoute() {
   const { area, taskId } = Route.useParams();
   const task = useQuery(rpcQuery("task.get", { id: taskId }));
   useDocumentTitle(task.data === undefined ? undefined : `${task.data.id} ${task.data.title}`);
+  // Plugins hear that the task was opened (the GitHub connector reads its pull request at once).
+  // A signal is best effort: the page works the same when it does not arrive.
+  useEffect(() => {
+    rpc("signal.send", { name: "task.opened", task: taskId }).catch(() => undefined);
+  }, [taskId]);
   const action = useAction([
     ["task.get", { id: taskId }],
     ["spec.get", { id: taskId }],

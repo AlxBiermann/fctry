@@ -1,5 +1,12 @@
-import { ERROR_HTTP_STATUS, FctryError, isFctryError } from "@fctry/core";
+import {
+  ERROR_HTTP_STATUS,
+  EVENT_DEPTH_HEADER,
+  FctryError,
+  PLUGIN_EVENT_MAX_DEPTH,
+  isFctryError,
+} from "@fctry/core";
 import type { Actor, ErrorBody, RpcResponse } from "@fctry/core";
+import { withEventDepth } from "@fctry/engine";
 import type { Engine } from "@fctry/engine";
 
 export const ACTOR_HEADER = "x-fctry-actor";
@@ -18,6 +25,23 @@ export function actorFrom(request: Request): Actor {
   const value = header.trim();
   if (value === "ui" || value === "cli" || value === "agent") return value;
   throw new FctryError("invalid_input", `${ACTOR_HEADER}: must be ui, cli or agent`);
+}
+
+/**
+ * The depth of the chain of plugin events a hook's request belongs to (`x-fctry-event-depth`,
+ * which the `fctry` CLI sends from the hook's `FCTRY_EVENT_DEPTH`); null without the header.
+ */
+export function eventDepthFrom(request: Request): number | null {
+  const header = request.headers.get(EVENT_DEPTH_HEADER);
+  if (header === null) return null;
+  const depth = /^\d+$/.test(header.trim()) ? Number(header.trim()) : Number.NaN;
+  if (!(depth <= PLUGIN_EVENT_MAX_DEPTH)) {
+    throw new FctryError(
+      "invalid_input",
+      `${EVENT_DEPTH_HEADER}: must be a whole number from 0 to ${String(PLUGIN_EVENT_MAX_DEPTH)}`,
+    );
+  }
+  return depth;
 }
 
 function json(body: RpcResponse, status: number): Response {
@@ -57,8 +81,12 @@ export async function handleRpc(engine: Engine, request: Request): Promise<Respo
     }
     if (name === "") throw new FctryError("not_found", "Name a command: POST /api/rpc/<name>.");
     const actor = actorFrom(request);
+    const depth = eventDepthFrom(request);
     const input = await readInput(request);
-    const result = await engine.invoke(name, input, actor);
+    const result =
+      depth === null
+        ? await engine.invoke(name, input, actor)
+        : await withEventDepth(depth, () => engine.invoke(name, input, actor));
     return json({ ok: true, result: result ?? null }, 200);
   } catch (error) {
     return errorResponse(error);

@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { CORE_PLUGIN_ID, PLUGIN_MANIFEST_FILE } from "@fctry/core";
-import type { AvailableAction, PluginManifest, Task } from "@fctry/core";
+import { CORE_PLUGIN_ID, PLUGIN_MANIFEST_FILE, placementOf } from "@fctry/core";
+import type { AvailableAction, PluginAction, PluginManifest, Task } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
 import type { CommandRegistry, Engine } from "../../types.ts";
 import { hostOf } from "../plugins/index.ts";
@@ -48,13 +48,25 @@ export async function enabledManifests(engine: Engine): Promise<LoadedManifest[]
   return loaded;
 }
 
+function offered(pluginId: string, action: PluginAction): AvailableAction {
+  return {
+    plugin: pluginId,
+    id: action.id,
+    title: action.title,
+    via: action.via,
+    confirm: action.confirm ?? false,
+  };
+}
+
 /**
- * The plugin actions offered on a task in its current stage; `via: "herdr"` actions only while
- * herdr is enabled, `via: "command"` actions only while their command is registered.
+ * The plugin actions offered on a task in its current stage, on its `card` or on its `detail`
+ * page; `via: "herdr"` actions only while herdr is enabled, `via: "command"` actions only while
+ * their command is registered.
  */
 export function availableActions(
   manifests: readonly LoadedManifest[],
   task: Task,
+  place: "card" | "detail",
   herdrEnabled: boolean,
   commands: Pick<CommandRegistry, "get">,
 ): AvailableAction[] {
@@ -64,17 +76,36 @@ export function availableActions(
       (entry.manifest.actions ?? [])
         .filter(
           (action) =>
+            placementOf(action).includes(place) &&
             action.appliesTo.process === task.process_id &&
             (action.appliesTo.stages?.includes(task.stage) ?? true) &&
             (action.via !== "herdr" || herdrEnabled) &&
             (action.via !== "command" || commands.get(action.run) !== null),
         )
-        .map((action) => ({
-          plugin: entry.pluginId,
-          id: action.id,
-          title: action.title,
-          via: action.via,
-          confirm: action.confirm ?? false,
-        })),
+        .map((action) => offered(entry.pluginId, action)),
+    );
+}
+
+/**
+ * The board actions of the board of `process` for `projectId` (null: every project), while their
+ * command is registered. A project plugin offers its board actions on its project's board only.
+ */
+export function boardActions(
+  manifests: readonly LoadedManifest[],
+  process: string,
+  projectId: string | null,
+  commands: Pick<CommandRegistry, "get">,
+): AvailableAction[] {
+  return manifests
+    .filter((entry) => entry.projectId === null || entry.projectId === projectId)
+    .flatMap((entry) =>
+      (entry.manifest.actions ?? [])
+        .filter(
+          (action) =>
+            placementOf(action).includes("board") &&
+            action.appliesTo.process === process &&
+            commands.get(action.run) !== null,
+        )
+        .map((action) => offered(entry.pluginId, action)),
     );
 }

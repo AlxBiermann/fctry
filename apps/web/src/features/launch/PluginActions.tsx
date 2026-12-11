@@ -12,7 +12,8 @@ export type ActionRef = Pick<AvailableAction, "plugin" | "id" | "title" | "confi
 
 /**
  * The outcome of a finished action as one sentence: the daemon's message (`The command failed.
- * Its terminal is still open in herdr.`) or the exit code. `failed` marks it as an error.
+ * Its terminal is still open in herdr.`), the lines a plugin command answered, or the exit code.
+ * `failed` marks it as an error.
  */
 export function actionOutcome(
   title: string,
@@ -22,15 +23,23 @@ export function actionOutcome(
   if (result.exitCode !== null && result.exitCode !== 0) {
     return { text: `${title} failed with exit code ${String(result.exitCode)}.`, failed: true };
   }
+  if (result.via === "command" && result.lines.length > 0) {
+    return { text: result.lines.join(" "), failed: false };
+  }
   return {
     text: `${title} finished with exit code ${String(result.exitCode ?? 0)}.`,
     failed: false,
   };
 }
 
+/** What an action runs on: a task, or the board of a project (null: every project). */
+type ActionTarget = { task: string } | { project: string | null };
+
 export interface PluginActions {
   /** Runs an action on a task, after the confirmation dialog when the action asks for one. */
   request: (taskId: string, action: ActionRef) => void;
+  /** Runs a board action for `project` (null: every project), confirming first when it asks. */
+  requestBoard: (project: string | null, action: ActionRef) => void;
   pending: boolean;
   /** Why the last action failed, as sentences; null otherwise. */
   error: string | null;
@@ -43,14 +52,20 @@ export interface PluginActions {
 /** Plugin actions run by the human at the UI through `plugin.action`. */
 export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
   const action = useAction(refresh);
-  const [asking, setAsking] = useState<{ taskId: string; action: ActionRef } | null>(null);
+  const [asking, setAsking] = useState<{ target: ActionTarget; action: ActionRef } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  function run(taskId: string, ref: ActionRef) {
+  function run(target: ActionTarget, ref: ActionRef) {
     setStatus(null);
+    const where =
+      "task" in target
+        ? { task: target.task }
+        : target.project === null
+          ? {}
+          : { project: target.project };
     action.run(async () => {
       const result = await viaHerdr(() =>
-        rpc("plugin.action", { plugin: ref.plugin, action: ref.id, task: taskId }),
+        rpc("plugin.action", { plugin: ref.plugin, action: ref.id, ...where }),
       );
       const outcome = actionOutcome(ref.title, result);
       if (outcome.failed) throw new Error(outcome.text);
@@ -58,19 +73,31 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
     });
   }
 
-  function request(taskId: string, ref: ActionRef) {
-    if (ref.confirm) setAsking({ taskId, action: ref });
-    else run(taskId, ref);
+  function ask(target: ActionTarget, ref: ActionRef) {
+    if (ref.confirm) setAsking({ target, action: ref });
+    else run(target, ref);
   }
 
+  const on =
+    asking === null
+      ? ""
+      : "task" in asking.target
+        ? ` on ${asking.target.task}`
+        : asking.target.project === null
+          ? " for every project"
+          : ` for ${asking.target.project}`;
   const dialog =
     asking === null ? null : (
       <Modal
-        title={`${asking.action.title} for ${asking.taskId}`}
-        sentence={`This runs the ${asking.action.title} command of the ${asking.action.plugin} plugin on ${asking.taskId}.`}
+        title={
+          "task" in asking.target
+            ? `${asking.action.title} for ${asking.target.task}`
+            : asking.action.title
+        }
+        sentence={`This runs the ${asking.action.title} command of the ${asking.action.plugin} plugin${on}.`}
         onSubmit={() => {
           setAsking(null);
-          run(asking.taskId, asking.action);
+          run(asking.target, asking.action);
         }}
         onClose={() => {
           setAsking(null);
@@ -86,7 +113,12 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
     );
 
   return {
-    request,
+    request: (taskId, ref) => {
+      ask({ task: taskId }, ref);
+    },
+    requestBoard: (project, ref) => {
+      ask({ project }, ref);
+    },
     pending: action.pending,
     error: action.error,
     status: action.error === null ? status : null,

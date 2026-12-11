@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { formatErrorBody, invalidInput } from "@fctry/core";
+import { EVENT_DEPTH_ENV, formatErrorBody, invalidInput } from "@fctry/core";
 import type { AnyCommandDefinition, CommandName } from "@fctry/core";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
@@ -43,6 +43,7 @@ const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
   pr: "Report a task's pull request",
   diff: "Show what a task changed against its merge base",
   plugin: "Add, approve, enable and remove plugins, and run their actions",
+  signal: "Tell the plugins that a task or a board was opened",
   skill: "List and read the skills of the enabled plugins",
   correction: "Record corrected mistakes and the rules that now prevent them",
   error: "Report, list and resolve errors that stopped work",
@@ -328,7 +329,15 @@ function addCommandFor(
         throw usageError(formatErrorBody(invalidInput(parsed.error).toBody()));
       }
       const url = await ensureDaemon(io.env);
-      const result = await callRpc(url, definition.name, input, cliActor(io));
+      // Only a depth a hook was given goes along; anything else in the variable is not one.
+      const depth = io.env[EVENT_DEPTH_ENV]?.trim();
+      const result = await callRpc(
+        url,
+        definition.name,
+        input,
+        cliActor(io),
+        depth !== undefined && /^\d+$/.test(depth) ? depth : undefined,
+      );
       const text = renderResult(definition, result, outputMode(options, io));
       if (text !== "") writeLine(io.stdout, text);
     });

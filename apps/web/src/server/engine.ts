@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EVENT_DEPTH_ENV } from "@fctry/core";
 import { createEngine, modules } from "@fctry/engine";
 import type { Engine } from "@fctry/engine";
 import webPackage from "../../package.json" with { type: "json" };
@@ -50,6 +51,9 @@ function envPath(name: string): string | null {
 }
 
 async function openEngine(): Promise<Engine> {
+  // A hook's `fctry` call may start the daemon with the hook's FCTRY_EVENT_DEPTH; every process
+  // the daemon spawns (hooks, gate checks, actions) would join that hook's chain for good.
+  Reflect.deleteProperty(process.env, EVENT_DEPTH_ENV);
   const root = fctryRoot();
   const corePluginDir =
     envPath("FCTRY_CORE_PLUGIN") ?? (root === null ? null : join(root, "plugins", "core"));

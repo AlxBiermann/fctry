@@ -202,10 +202,19 @@ plugin applies to, inside the gate budget (600 s unless the project's `gate.json
 
 ### 5.4 Actions
 
-`{ id, title, appliesTo: { process, stages? }, run, via, confirm?, onSuccess?: { prState? } }`.
-A human runs an action from a task card or with `fctry plugin action <plugin> <action> <task>`;
-there is no tool for agents. It is offered on tasks of `appliesTo.process` (`<pluginId>/<id>`) in
-`appliesTo.stages` (all stages without it). `confirm: true` asks first.
+`{ id, title, appliesTo: { process, stages? }, run, via, confirm?, onSuccess?: { prState? }, placement? }`.
+A human runs an action from a task card, the task's page or a board, or with
+`fctry plugin action <plugin> <action> <task>`; there is no tool for agents. It is offered on
+tasks of `appliesTo.process` (`<pluginId>/<id>`) in `appliesTo.stages` (all stages without it).
+`confirm: true` asks first.
+
+`placement` lists where: `card` (the task's board card), `detail` (the header of the task's
+page) or `board`; `["card", "detail"]` without it. A board action, `placement: ["board"]`, is a
+text button at the top of the board of `appliesTo.process` and runs without a task: `board`
+stands alone, `via` must be `command`, `stages` and `onSuccess` are refused, and the command gets
+`{ project }` (the project the board shows) or `{}` (every project) instead of `{ id }`. Its
+result is not stored as a note; `fctry plugin action <plugin> <action> --project <id>` runs it
+from a terminal. A project plugin's board action shows on its project's board only.
 
 | `via`     | `run` is                                      | Runs                                                                                                                                                                            |
 | --------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -214,7 +223,8 @@ there is no tool for agents. It is offered on tasks of `appliesTo.process` (`<pl
 | `command` | a command of this plugin, `<pluginId>.<verb>` | The daemon calls it with `{ id: <task id> }` as the human; it returns `{ ok: true, lines? }` or `{ ok: false, message, lines? }`. Offered only while the command is registered. |
 
 The exit code and the last 40 output lines are stored as a `task.note`. On success,
-`onSuccess.prState` (`open`, `merged`, `closed`) is reported for the task's pull request.
+`onSuccess.prState` (`open`, `merged`, `closed`) is reported for the task's pull request. After a
+`via: "command"` action the page shows the `lines` the command answered, else the exit code.
 Actions are taken from the manifest the plugin was approved and loaded with, never from a file
 changed since.
 
@@ -226,7 +236,9 @@ is the agent's command line (`codex --model o3`); the project's harness without 
 
 ### 5.6 Hooks
 
-`{ on, run }`. `on` is an event type (9.4) or `*`. `run` runs through the shell in the plugin
+`{ on, run }`. `on` is an event type (9.4), a plugin event of another plugin (`github.synced`,
+8.5) or `*`. For an event in a chain of plugin events the hook also gets `FCTRY_EVENT_DEPTH`
+(8.5). `run` runs through the shell in the plugin
 directory, with the event JSON on stdin and `FCTRY_URL` (`http://127.0.0.1:<port>`) set, for at
 most 30 s. A non-zero exit, a start failure or a timeout is recorded as a plugin error. Hooks of
 a plugin whose files changed since approval do not run.
@@ -450,6 +462,8 @@ export default function register(fctry) {
 | `commands.register`   | `({ name, description, input, mcp?, human?, handler }) => void`           | 8.4.                                                                                                                                                                                                                                             |
 | `commands.unregister` | `(name) => void`                                                          | Drops a command of this plugin; an action with `via: "command"` naming it is no longer offered.                                                                                                                                                  |
 | `on`                  | `(type \| "*", fn) => void`                                               | 8.5.                                                                                                                                                                                                                                             |
+| `emit`                | `(name, data?, where?) => FactoryEvent`                                   | 8.5: a plugin event for other plugins.                                                                                                                                                                                                           |
+| `onSignal`            | `(name, fn) => void`                                                      | 8.11.                                                                                                                                                                                                                                            |
 | `onUnload`            | `(fn) => void`                                                            | Runs on disable, reload, remove, lost approval and daemon stop. Jobs stop by themselves; every other timer, watcher or connection the module opens must end here.                                                                                |
 | `kv`                  | `kv.get(key)`, `kv.set(key, value)`, `kv.delete(key)`, `kv.list(prefix?)` | JSON values in the daemon's database, per plugin, synchronous, deleted with the plugin. `list` returns keys. Not for secrets.                                                                                                                    |
 | `call`                | `(command, input) => Promise<unknown>`                                    | Runs any command as actor `plugin:<id>` (9.2). Rejects with the command's error (`error.code`, `error.message`).                                                                                                                                 |
@@ -507,7 +521,37 @@ One plugin's listeners get events one after the other, in order. A listener runn
 10 s is recorded as a plugin error (`A listener of <id> for <type> did not finish within 10 s`)
 and the next event goes on without waiting. A throw is recorded as a plugin error. A plugin
 never hears `error.reported` events that plugins caused. A project plugin hears its project's
-events and events without a project. Event types and their `data`: 9.4.
+events and events without a project. Event types and their `data`: 9.4. A `type` that is neither
+an event type, `*` nor a plugin event name throws.
+
+Plugin events let plugins trigger each other. `fctry.emit(name, data?, where?)` writes the event
+`plugin.event` with `data.name` `<pluginId>.<name>`:
+
+- `name`: `^[a-z][a-z0-9_]*$`, without the plugin id (`synced` becomes `github.synced`).
+- `data`: a JSON object of at most 16 KiB; it arrives as `event.data.data`.
+- `where`: `{ taskId }` (the event lands in that task's activity) or `{ projectId }`; neither
+  for a factory-wide event. A project plugin's events belong to its project.
+- Every other plugin hears it with `fctry.on("<pluginId>.<name>", fn)` or a hook with that `on`
+  (also `*`); the emitting plugin does not. A plugin event name never starts with a core
+  namespace (`task`, `gate`, `plugin`, ...), so `fctry.on("task.creatd")` throws instead of
+  waiting forever.
+- `event.data.depth` counts the plugin events that led to it: an emit inside a listener of a
+  plugin event (and anything that listener awaits, commands of other plugins and jobs it runs
+  included) is one deeper. The chain also runs through core events: a listener of `task.note`
+  hears a note a plugin-event listener wrote at that listener's depth. A hook of an event in a
+  chain gets the depth in `FCTRY_EVENT_DEPTH`; the `fctry` CLI sends it back
+  (`x-fctry-event-depth`), so a hook's commands stay in the chain; a hook that calls `FCTRY_URL`
+  itself sends that header (only a whole number from 0 to 3). Above 3 `emit` throws, so plugins
+  cannot trigger each other forever. A job's scheduled runs and loading a plugin start no chain.
+- It returns the written event; it throws (a plugin error when uncaught) for a bad name, data that
+  is not a JSON object or too large, a task or project that does not exist, a project outside a
+  project plugin's own, and a plugin whose id is a core namespace (`review`, `task`, ...), whose
+  events would look like core ones.
+
+```js
+fctry.emit("synced", { created: 2 }, { projectId: "aletha" }); // in plugin github
+fctry.on("github.synced", (event) => fctry.log(`GitHub: ${event.data.data.created} new`)); // in another
+```
 
 ### 8.6 Errors a plugin records
 
@@ -562,6 +606,28 @@ instead (5.2): `settings.get()` returns it, `secrets.get()` does not.
 plugin applies to; a non-blank string becomes an entry of the brief's `notes`
 (`{ plugin, text }`), null or `""` adds none. 2 s; a throw or timeout is recorded and the note
 left out.
+
+### 8.11 Signals: `fctry.onSignal(name, fn)`
+
+Signals say what a person does in the web app without writing an event: `task.opened` when they
+open a task's page, `board.opened` when they open a board (also after switching its process or
+project). `fn(signal: PluginSignal)` gets `{ name, ts, taskId, projectId, area, process, actor }`:
+the task, its project, area and process for `task.opened`; `taskId: null` and the board's
+project (null for every project), area and process for `board.opened`.
+
+- A signal is not stored and is not an event: `fctry.on` never sees it, and hooks cannot wait
+  for it. The web app sends it with `signal.send`; nothing else does.
+- One plugin gets the same signal for the same task (or board) at most once a minute; a reload of
+  the page within the minute reaches nobody.
+- A listener has 60 s; a throw or timeout is recorded as a plugin error. Work that takes longer
+  (a sync of every project) belongs in a job: `fctry.jobs.run(id)` without awaiting it.
+- A name other than `task.opened` or `board.opened` throws.
+
+```js
+fctry.onSignal("task.opened", async ({ taskId }) => {
+  if (taskId !== null) await refreshFromTracker(taskId); // read the outside state now
+});
+```
 
 ## 9. Tasks from a plugin
 
@@ -654,6 +720,7 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 | `agent.state_changed`   | `name`, `from`, `to`                                                           |
 | `plugin.loaded`         | `pluginId`, `version`                                                          |
 | `plugin.error`          | `pluginId`, `message`                                                          |
+| `plugin.event`          | `pluginId`, `name` (`<pluginId>.<name>`), `data`, `depth` (8.5)                |
 | `correction.added`      | `correctionId`, `class`, `source`                                              |
 | `error.reported`        | `errorId`, `source`, `message`                                                 |
 
@@ -689,7 +756,7 @@ imports it only for an enabled, approved plugin that declares `ui`.
 | `styles`    | `CSSStyleSheet`                         | The shared classes (10.3), for `shadowRoot.adoptedStyleSheets`.                                                                                                                                                                                                                                  |
 | `el`        | `(tag, props?, ...children) => element` | A key that is a property of the element is set as property (`className`, `textContent`, `value`, `checked`, `disabled`, `onclick`), any other as attribute (`for`, `data-*`, `aria-*`, `role`). Null/undefined values, and null, undefined and false children, are skipped; strings become text. |
 | `markdown`  | `(text) => Promise<HTMLDivElement>`     | A `div.md` from the app's renderer (CommonMark and GFM tables, task lists, strikethrough). Raw HTML is dropped; only `http`, `https`, `mailto` links stay links (new tab, `rel="noreferrer noopener"`); images become their alt text.                                                            |
-| `on`        | `(type \| "*", fn) => () => void`       | `fn(event)` for each event of the page's event stream; returns the function that stops it. Stop it in `disconnectedCallback`.                                                                                                                                                                    |
+| `on`        | `(type \| "*", fn) => () => void`       | `fn(event)` for each event of the page's event stream (`type` may also be a plugin event like `github.synced`); returns the function that stops it. Stop it in `disconnectedCallback`.                                                                                                           |
 | `errorText` | `(error) => string`                     | The sentence the app shows for a failed call: the message, then each reason on its own line.                                                                                                                                                                                                     |
 
 ### 10.3 Shared classes (`fctry.styles`)
@@ -776,15 +843,16 @@ again.`
 
 ## 12. Commands about plugins
 
-| Command (MCP tool)                                                                                                                                         | Who                                      | Does                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `plugin.scaffold {id, scope?, project?, with?}` (`plugin_scaffold`)                                                                                        | anyone                                   | Writes and registers a skeleton (3).                                                                                                                   |
-| `plugin.validate {path}` (`plugin_validate`)                                                                                                               | anyone                                   | `{ ok, problems: [{ path, message }] }`.                                                                                                               |
-| `plugin.add {path, scope?, project?}` (`plugin_add`)                                                                                                       | anyone                                   | Registers a directory; it starts disabled.                                                                                                             |
-| `plugin.list`, `plugin.get {id}` (`plugin_list`, `plugin_get`)                                                                                             | anyone                                   | Summary with `state`, `error`, `needsApproval`, `approvalReason`; detail with manifest, `files`, `settings`, `jobs`, `buttons`, `processes`, `skills`. |
-| `plugin.enable`, `plugin.disable`, `plugin.reload {id?}`, `plugin.remove`                                                                                  | anyone (enable refuses without approval) | `reload` without `id` rescans every location.                                                                                                          |
-| `plugin.settings {id}`                                                                                                                                     | anyone                                   | The settings view (8.7).                                                                                                                               |
-| `plugin.approve {id}`, `plugin.configure {id, project?, values}`, `plugin.run {id, job}`, `plugin.file {id, path}`, `plugin.action {plugin, action, task}` | human                                    | CLI `fctry plugin <verb>` or the web UI.                                                                                                               |
+| Command (MCP tool)                                                                                                                                                    | Who                                      | Does                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `plugin.scaffold {id, scope?, project?, with?}` (`plugin_scaffold`)                                                                                                   | anyone                                   | Writes and registers a skeleton (3).                                                                                                                   |
+| `plugin.validate {path}` (`plugin_validate`)                                                                                                                          | anyone                                   | `{ ok, problems: [{ path, message }] }`.                                                                                                               |
+| `plugin.add {path, scope?, project?}` (`plugin_add`)                                                                                                                  | anyone                                   | Registers a directory; it starts disabled.                                                                                                             |
+| `plugin.list`, `plugin.get {id}` (`plugin_list`, `plugin_get`)                                                                                                        | anyone                                   | Summary with `state`, `error`, `needsApproval`, `approvalReason`; detail with manifest, `files`, `settings`, `jobs`, `buttons`, `processes`, `skills`. |
+| `plugin.enable`, `plugin.disable`, `plugin.reload {id?}`, `plugin.remove`                                                                                             | anyone (enable refuses without approval) | `reload` without `id` rescans every location.                                                                                                          |
+| `plugin.settings {id}`                                                                                                                                                | anyone                                   | The settings view (8.7).                                                                                                                               |
+| `plugin.approve {id}`, `plugin.configure {id, project?, values}`, `plugin.run {id, job}`, `plugin.file {id, path}`, `plugin.action {plugin, action, task?, project?}` | human                                    | CLI `fctry plugin <verb>` or the web UI.                                                                                                               |
+| `signal.send {name, task?, area?, project?, process?}`                                                                                                                | human                                    | What the web app sends when a page opens (8.11).                                                                                                       |
 
 ## 13. Testing a plugin
 
@@ -882,13 +950,13 @@ Outside the repository:
 
 They lie in `plugins/` of the installed package (beside `plugins/core`) and of the repository.
 
-| Plugin      | Files                                                           | Demonstrates                                                                                                                                                                                                                                                                                                        |
-| ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`      | `processes/*.json`, `skills/*`, manifest `actions`, `launchers` | Processes, stage skills, entry skills, an `herdr` action, launchers. No code.                                                                                                                                                                                                                                       |
-| `notify`    | `server.mjs`, `notifier.mjs`                                    | Events (`on("*")`), declared boolean and string settings with `onChange`, `onUnload`, logic in a testable module, and a declared button for its `human: true` test command. No UI code: its settings page is generated.                                                                                             |
-| `github`    | `server.mjs`, `ui.mjs`                                          | A connector: a token kept with `secrets` through a `human: true` command, a scheduled `sync` job following a setting, `task.import` with `kv` bookkeeping, `pr.set`, a `via: "command"` action switched with `commands.register`/`unregister`, a settings page element for the connection beside declared settings. |
-| `knowledge` | `server.mjs`, `ui.mjs`, `skills/*`                              | Storage below `fctry.home`, MCP tools (`mcp: true`), an entry skill with sub-commands, `brief.register`, a view with search and Markdown.                                                                                                                                                                           |
-| `sessions`  | `server.mjs`, `readers.mjs`, `store.mjs`, `ui.mjs`              | Jobs reading local files, storage, settings per source on its generated settings page, an overview view.                                                                                                                                                                                                            |
+| Plugin      | Files                                                           | Demonstrates                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`      | `processes/*.json`, `skills/*`, manifest `actions`, `launchers` | Processes, stage skills, entry skills, an `herdr` action, launchers. No code.                                                                                                                                                                                                                                                                                                                         |
+| `notify`    | `server.mjs`, `notifier.mjs`                                    | Events (`on("*")`), declared boolean and string settings with `onChange`, `onUnload`, logic in a testable module, and a declared button for its `human: true` test command. No UI code: its settings page is generated.                                                                                                                                                                               |
+| `github`    | `server.mjs`, `ui.mjs`                                          | A connector: a token kept with `secrets` through a `human: true` command, a scheduled `sync` job following a setting, `task.import` with `kv` bookkeeping, `pr.set`, a `via: "command"` action switched with `commands.register`/`unregister`, board actions, `onSignal` for opened tasks and boards, `emit` of `github.synced`, a settings page element for the connection beside declared settings. |
+| `knowledge` | `server.mjs`, `ui.mjs`, `skills/*`                              | Storage below `fctry.home`, MCP tools (`mcp: true`), an entry skill with sub-commands, `brief.register`, a view with search and Markdown.                                                                                                                                                                                                                                                             |
+| `sessions`  | `server.mjs`, `readers.mjs`, `store.mjs`, `ui.mjs`              | Jobs reading local files, storage, settings per source on its generated settings page, an overview view.                                                                                                                                                                                                                                                                                              |
 
 ## 16. Complete examples
 

@@ -7,6 +7,7 @@ export {
   settled,
   skillsRoot,
 } from "./engine.ts";
+export { withEventDepth } from "./event-depth.ts";
 export { openStore } from "./store/index.ts";
 export { changeKey, changedFiles, git, head, mergeBase } from "./git.ts";
 export { diffBlob } from "./modules/tasks/diff.ts";

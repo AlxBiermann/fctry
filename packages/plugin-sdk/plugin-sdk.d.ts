@@ -63,8 +63,36 @@ declare module "@fctry/plugin-sdk" {
     | "agent.state_changed"
     | "plugin.loaded"
     | "plugin.error"
+    | "plugin.event"
     | "correction.added"
     | "error.reported";
+
+  /**
+   * A plugin event, `<pluginId>.<name>` like `github.synced`: the `name` of a `plugin.event` a
+   * plugin wrote with `fctry.emit`.
+   */
+  export type PluginEventName = `${string}.${string}`;
+  /** What `on` and a hook wait for: an event type, a plugin event of another plugin, or `*`. */
+  export type EventSubscription = EventType | PluginEventName | "*";
+
+  /** What the web app signals without writing an event. */
+  export type SignalName = "task.opened" | "board.opened";
+
+  /** A signal as an `onSignal` listener gets it. */
+  export interface PluginSignal {
+    name: SignalName;
+    /** ISO 8601 UTC. */
+    ts: string;
+    /** The opened task (`task.opened`); null for a board. */
+    taskId: string | null;
+    /** The task's project, or the board's; null for a board of every project. */
+    projectId: string | null;
+    /** The area of the task or the board. */
+    area: string | null;
+    /** The task's process, or the process the board shows. */
+    process: string | null;
+    actor: Actor;
+  }
 
   /** One event of the factory's event log. */
   export interface FactoryEvent {
@@ -229,6 +257,11 @@ declare module "@fctry/plugin-sdk" {
     via: "daemon" | "herdr" | "command";
     confirm?: boolean | undefined;
     onSuccess?: { prState?: PrState | undefined } | undefined;
+    /**
+     * Where it is offered; `["card", "detail"]` without it. `["board"]` puts it at the top of
+     * the board of `appliesTo.process`, run without a task (`via: "command"` only).
+     */
+    placement?: ("card" | "detail" | "board")[] | undefined;
   }
 
   /**
@@ -260,7 +293,7 @@ declare module "@fctry/plugin-sdk" {
     actions?: PluginAction[] | undefined;
     launchers?:
       { id: string; title: string; harness?: string | undefined; prompt: string }[] | undefined;
-    hooks?: { on: EventType | "*"; run: string }[] | undefined;
+    hooks?: { on: EventSubscription; run: string }[] | undefined;
     server?: "server.mjs" | undefined;
     ui?: "ui.mjs" | undefined;
     settings?: PluginSetting[] | undefined;
@@ -367,7 +400,15 @@ declare module "@fctry/plugin-sdk" {
       register<S extends ZodType>(def: PluginCommand<S>): void;
       unregister(name: string): void;
     };
-    on(type: EventType | "*", fn: (event: FactoryEvent) => void | Promise<void>): void;
+    on(type: EventSubscription, fn: (event: FactoryEvent) => void | Promise<void>): void;
+    /** Writes the plugin event `<pluginId>.<name>` for every other plugin's listeners and hooks. */
+    emit(
+      name: string,
+      data?: Record<string, unknown>,
+      where?: { taskId?: string; projectId?: string },
+    ): FactoryEvent;
+    /** `fn` runs when the web app signals `name`; at most once a minute per task or board. */
+    onSignal(name: SignalName, fn: (signal: PluginSignal) => void | Promise<void>): void;
     onUnload(fn: () => void): void;
     kv: {
       get(key: string): unknown;
@@ -430,7 +471,7 @@ declare module "@fctry/plugin-sdk" {
       ...children: PluginElChild[]
     ): HTMLElementTagNameMap[K];
     markdown(text: string): Promise<HTMLDivElement>;
-    on(type: EventType | "*", fn: (event: FactoryEvent) => void): () => void;
+    on(type: EventSubscription, fn: (event: FactoryEvent) => void): () => void;
     errorText(error: unknown): string;
   }
 

@@ -1,6 +1,13 @@
 import { z } from "zod";
-import { actionViaSchema, pluginScopeSchema, pluginStateSchema, prStateSchema } from "../enums.ts";
-import { EVENT_TYPES } from "../events.ts";
+import {
+  type ActionPlacement,
+  actionPlacementSchema,
+  actionViaSchema,
+  pluginScopeSchema,
+  pluginStateSchema,
+  prStateSchema,
+} from "../enums.ts";
+import { eventSubscriptionSchema } from "../events.ts";
 import { PLUGIN_COMMAND_PATTERN, pluginIdSchema, pluginRefSchema, slugSchema } from "../ids.ts";
 import {
   commandTextSchema,
@@ -47,14 +54,28 @@ export const pluginActionSchema = z.strictObject({
   /**
    * A shell command with `{task.id}`-style placeholders, shell-quoted when inserted. With
    * `via: "command"` the name of a command of this plugin (`<pluginId>.<verb>`), called with
-   * `{ id: <task id> }`; the action is offered only while that command is registered.
+   * `{ id: <task id> }` (a board action with `{ project? }`); the action is offered only while
+   * that command is registered.
    */
   run: commandTextSchema,
   via: actionViaSchema,
   confirm: z.boolean().optional(),
   onSuccess: z.strictObject({ prState: prStateSchema.optional() }).optional(),
+  /**
+   * Where the action is offered; `["card", "detail"]` without it. `board` puts it at the top of
+   * the board of `appliesTo.process`, run without a task: it stands alone, needs
+   * `via: "command"` and takes neither `stages` nor `onSuccess`.
+   */
+  placement: z.array(actionPlacementSchema).min(1, "must name at least one place").optional(),
 });
 export type PluginAction = z.infer<typeof pluginActionSchema>;
+
+const DEFAULT_PLACEMENT: readonly ActionPlacement[] = ["card", "detail"];
+
+/** Where an action is offered: its `placement`, else on the card and the detail page. */
+export function placementOf(action: PluginAction): readonly ActionPlacement[] {
+  return action.placement ?? DEFAULT_PLACEMENT;
+}
 
 /**
  * A button on the plugin's settings page: a human clicks it and runs the plugin's own command `command`
@@ -78,7 +99,8 @@ export const launcherSchema = z.strictObject({
 export type Launcher = z.infer<typeof launcherSchema>;
 
 export const pluginHookSchema = z.strictObject({
-  on: z.enum([...EVENT_TYPES, "*"], { error: "must be an event type or *" }),
+  /** An event type, a plugin event of another plugin (`github.synced`) or `*`. */
+  on: eventSubscriptionSchema,
   run: commandTextSchema,
 });
 export type PluginHook = z.infer<typeof pluginHookSchema>;
@@ -263,6 +285,22 @@ export const pluginManifestSchema = z
     if (manifest.settingsPage !== undefined)
       check(manifest.settingsPage.element, ["settingsPage", "element"]);
     manifest.actions?.forEach((action, index) => {
+      const issue = (field: string, message: string) => {
+        ctx.addIssue({ code: "custom", path: ["actions", index, field], message });
+      };
+      if (action.placement?.includes("board") === true) {
+        if (action.placement.length > 1) {
+          issue("placement", "board stands alone: a board action runs without a task");
+        }
+        if (action.via !== "command") issue("via", 'a board action needs via "command"');
+        if (action.appliesTo.stages !== undefined) {
+          issue("appliesTo", "a board action takes no stages");
+        }
+        if (action.onSuccess !== undefined) issue("onSuccess", "a board action has no task");
+      }
+      if (new Set(action.placement).size !== (action.placement?.length ?? 0)) {
+        issue("placement", "names a place twice");
+      }
       if (action.via !== "command") return;
       if (PLUGIN_COMMAND_PATTERN.exec(action.run)?.[1] !== manifest.id) {
         ctx.addIssue({

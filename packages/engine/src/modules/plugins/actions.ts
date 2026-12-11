@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { CORE_PLUGIN_ID, FctryError, PLUGIN_ACTION_TIMEOUT_MS, isHuman } from "@fctry/core";
+import {
+  CORE_PLUGIN_ID,
+  FctryError,
+  PLUGIN_ACTION_TIMEOUT_MS,
+  isHuman,
+  placementOf,
+} from "@fctry/core";
 import type { Actor, PluginAction, PluginActionResult, Project, Task } from "@fctry/core";
 import { z } from "zod";
 import { readManifest } from "../../process-loader.ts";
@@ -88,12 +94,15 @@ const commandOutcomeSchema = z.object({
   lines: z.array(z.string()).optional(),
 });
 
-/** Calls the plugin command a `via: "command"` action names with the task id, as `actor`. */
+/**
+ * Calls the plugin command a `via: "command"` action names, as `actor`, with `{ id }` of the task
+ * or, for a board action, `{ project? }`.
+ */
 async function runCommand(
   engine: Engine,
   actor: Actor,
   action: PluginAction,
-  taskId: string,
+  input: { id: string } | { project?: string },
 ): Promise<Outcome> {
   if (engine.commands.get(action.run) === null) {
     throw new FctryError(
@@ -101,9 +110,7 @@ async function runCommand(
       `${action.title} is not available: the command ${action.run} is not registered.`,
     );
   }
-  const parsed = commandOutcomeSchema.safeParse(
-    await engine.invoke(action.run, { id: taskId }, actor),
-  );
+  const parsed = commandOutcomeSchema.safeParse(await engine.invoke(action.run, input, actor));
   if (!parsed.success) {
     throw new FctryError("plugin_error", `${action.run} did not return { ok, message?, lines? }`);
   }
@@ -162,6 +169,8 @@ export interface ActionInput {
   plugin: string;
   action: string;
   task?: string | undefined;
+  /** The board's project, for a board action. */
+  project?: string | undefined;
 }
 
 /**
@@ -195,6 +204,40 @@ export async function runAction(
   if (action === undefined) {
     throw new FctryError("not_found", `Plugin ${record.id} has no action ${input.action}`);
   }
+  if (placementOf(action).includes("board")) {
+    if (input.task !== undefined) {
+      throw new FctryError(
+        "invalid_input",
+        `task: ${action.title} is a board action and runs without a task.`,
+      );
+    }
+    if (input.project !== undefined && engine.store.projects.get(input.project) === null) {
+      throw new FctryError("not_found", `Project ${input.project} not found`);
+    }
+    if (record.projectId !== null && input.project !== record.projectId) {
+      throw new FctryError(
+        "conflict",
+        `${action.title} applies to the board of project ${record.projectId} only.`,
+      );
+    }
+    const outcome = await runCommand(
+      engine,
+      actor,
+      action,
+      input.project === undefined ? {} : { project: input.project },
+    );
+    return {
+      plugin: record.id,
+      action: action.id,
+      via: action.via,
+      exitCode: outcome.exitCode,
+      lines: outcome.lines,
+      message: outcome.message,
+    };
+  }
+  if (input.project !== undefined) {
+    throw new FctryError("invalid_input", "project: only a board action takes a project.");
+  }
   if (input.task === undefined) {
     throw new FctryError(
       "invalid_input",
@@ -217,7 +260,7 @@ export async function runAction(
   }
   let outcome: Outcome;
   if (action.via === "command") {
-    outcome = await runCommand(engine, actor, action, task.id);
+    outcome = await runCommand(engine, actor, action, { id: task.id });
   } else {
     const command = renderTemplate(action.run, templateValues(task, project), "run", shellQuote);
     if (action.via === "daemon") {

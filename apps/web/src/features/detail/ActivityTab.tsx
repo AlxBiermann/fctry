@@ -209,6 +209,12 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
       return `Plugin ${event.data.pluginId} loaded.`;
     case "plugin.error":
       return `Plugin ${event.data.pluginId} failed: ${event.data.message}`;
+    case "plugin.event":
+      return (
+        <>
+          Plugin {event.data.pluginId} reported <Code>{event.data.name}</Code>.
+        </>
+      );
     case "correction.added":
       return `Recorded a correction of class ${event.data.class}.`;
     case "error.reported":

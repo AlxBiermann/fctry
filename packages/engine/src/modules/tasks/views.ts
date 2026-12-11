@@ -31,7 +31,7 @@ import type {
 import { baseRefOf, load, parsedSpec } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
 import type { Engine } from "../../types.ts";
-import { availableActions, enabledManifests } from "./actions.ts";
+import { availableActions, boardActions, enabledManifests } from "./actions.ts";
 import type { LoadedManifest } from "./actions.ts";
 import { nextFor } from "./brief.ts";
 import { readConfig } from "./config.ts";
@@ -586,7 +586,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             author: reviewInput.data.pr.author,
           }
         : null,
-    actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
+    actions: availableActions(view.manifests, task, "card", view.herdrEnabled, engine.commands),
     attention: attention === null ? null : { source: attention.source, reason: attention.reason },
   };
 }
@@ -676,6 +676,7 @@ export async function boardOf(
     },
     needsYou,
     columns,
+    actions: boardActions(view.manifests, chosen.ref, input.project ?? null, engine.commands),
   };
 }
 
@@ -815,7 +816,7 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     stale: view.stale(task),
     next: nextFor(engine, loaded, role, false),
     humanNext: humanNext(engine, loaded, gate, view.stale(task), attention),
-    actions: availableActions(view.manifests, task, view.herdrEnabled, engine.commands),
+    actions: availableActions(view.manifests, task, "detail", view.herdrEnabled, engine.commands),
     parent:
       parent === null ? null : { id: parent.id, title: parent.title, area: areaOf(parent.kind) },
     children: engine.store.tasks

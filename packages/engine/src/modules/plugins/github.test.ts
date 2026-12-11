@@ -12,11 +12,12 @@ import type {
   TaskSummary,
 } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { settled } from "../../engine.ts";
 import { improveModule } from "../improve/index.ts";
 import { tasksModule } from "../tasks/index.ts";
 import { CORE_PLUGIN_DIR, fixture, gitIn } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
-import { pluginsModule } from "./index.ts";
+import { hostOf, pluginsModule } from "./index.ts";
 
 const GITHUB_DIR = join(dirname(CORE_PLUGIN_DIR), "github");
 const TOKEN = "ghp_good";
@@ -75,6 +76,14 @@ class FakeGitHub {
   behind = new Map<string, number>();
   /** False while the token cannot read the repository. */
   readable = true;
+  /** True while the list of open pull requests answers with a body that is not JSON. */
+  broken = false;
+  /** Pull requests whose own page answers 502 for now. */
+  failing = new Set<number>();
+  /** While set, the list of open pull requests answers only once it resolves. */
+  hold: Promise<void> | null = null;
+  /** How many times the list of open pull requests was asked for. */
+  listed = 0;
   /** Every request that was not a GET: method, path and JSON body. */
   writes: [string, string, unknown][] = [];
 
@@ -85,6 +94,12 @@ class FakeGitHub {
     if (method !== "GET" && headers.get("authorization") === `Bearer ${TOKEN}`) {
       this.writes.push([method, url.pathname, JSON.parse(init?.body as string) as unknown]);
       return Promise.resolve(this.write(method, url.pathname));
+    }
+    if (url.pathname === `${REPO}/pulls`) {
+      this.listed += 1;
+      if (this.hold !== null) {
+        return this.hold.then(() => this.answer(url, headers.get("authorization")));
+      }
     }
     return Promise.resolve(this.answer(url, headers.get("authorization")));
   };
@@ -111,6 +126,7 @@ class FakeGitHub {
     if (url.pathname === "/user") return Response.json({ login: "me" });
     if (!this.readable) return Response.json({ message: "Not Found" }, { status: 404 });
     if (url.pathname === `${REPO}/pulls`) {
+      if (this.broken) return new Response("<html>busy</html>", { status: 200 });
       const page = Number(url.searchParams.get("page") ?? "1");
       const next = new URL(url);
       next.searchParams.set("page", String(page + 1));
@@ -121,6 +137,9 @@ class FakeGitHub {
     const single = /^\/repos\/acme\/demo\/pulls\/(\d+)$/.exec(url.pathname);
     if (single !== null) {
       const number = Number(single[1]);
+      if (this.failing.has(number)) {
+        return Response.json({ message: "Bad Gateway" }, { status: 502 });
+      }
       const open = this.open.find((candidate) => candidate.number === number);
       return Response.json(
         open === undefined
@@ -157,6 +176,13 @@ let f: Fixture;
 let github: FakeGitHub;
 
 const tasks = () => f.call<TaskSummary[]>("task.list", { project: "demo" });
+/** The `github.synced` events so far, oldest first. */
+const syncedEvents = () =>
+  f.engine.store.events
+    .since(0, 1_000)
+    .flatMap((event) =>
+      event.type === "plugin.event" && event.data.name === "github.synced" ? [event] : [],
+    );
 const sync = () => f.call<Synced>("github.sync", {}, "agent");
 /** The full task (with the ticket body) of a pull request; `task.list` has summaries only. */
 async function taskOf(number: number): Promise<Task> {
@@ -368,7 +394,7 @@ describe("the github plugin", () => {
         behind: 3,
       },
       // Writing is off until a human switches it on.
-      actions: [],
+      actions: [{ plugin: "github", id: "refresh" }],
     });
     await expect(merge()).rejects.toMatchObject({ code: "conflict" });
     await expect(
@@ -381,6 +407,13 @@ describe("the github plugin", () => {
       "ui",
     );
     expect((await card()).actions).toEqual([
+      {
+        plugin: "github",
+        id: "refresh",
+        title: "Sync with GitHub",
+        via: "command",
+        confirm: false,
+      },
       {
         plugin: "github",
         id: "approve-merge",
@@ -422,6 +455,326 @@ describe("the github plugin", () => {
     await expect(f.engine.invoke("github.merge", { id }, "ui")).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+
+  it("reads a task's pull request on request and when its page opens, and syncs from the board", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod")];
+    github.checks.set("sha4", [{ name: "test", status: "in_progress", conclusion: null }]);
+    await sync();
+    const { id } = await taskOf(4);
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "pending" });
+
+    // The card's button reads it at once.
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "failure" }]);
+    github.behind.set("sha4", 2);
+    expect(
+      await f.call<PluginActionResult>(
+        "plugin.action",
+        { plugin: "github", action: "refresh", task: id },
+        "ui",
+      ),
+    ).toMatchObject({ exitCode: 0, lines: ["#4 is open: checks failing, 2 commits behind main."] });
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "failing", behind: 2 });
+
+    // Opening its page does too, once a minute.
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "success" }]);
+    const opened = async () => {
+      const answer = await f.call<{ delivered: number }>(
+        "signal.send",
+        { name: "task.opened", task: id },
+        "ui",
+      );
+      await settled(f.engine);
+      await hostOf(f.engine).settled();
+      return answer.delivered;
+    };
+    expect(await opened()).toBe(1);
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "passing" });
+    expect(await opened()).toBe(0);
+
+    // A Build task whose agent reported its pull request is followed by the sync until merged.
+    const build = await f.call<Task>("task.create", { project: "demo", kind: "build", title: "B" });
+    f.moveTo(build.id, "pr");
+    await f.call(
+      "pr.set",
+      { id: build.id, number: 9, url: "https://github.com/acme/demo/pull/9", state: "open" },
+      "agent",
+    );
+    github.open.push(pull(9, {}));
+    github.checks.set("sha9", [{ name: "test", status: "completed", conclusion: "success" }]);
+
+    // The board offers the sync; it syncs the board's project.
+    const board = await f.call<Board>("board.get", { area: "build", project: "demo" });
+    expect(board.actions).toEqual([
+      {
+        plugin: "github",
+        id: "sync-build",
+        title: "Sync with GitHub",
+        via: "command",
+        confirm: false,
+      },
+    ]);
+    expect(
+      await f.call<PluginActionResult>(
+        "plugin.action",
+        { plugin: "github", action: "sync-build", project: "demo" },
+        "ui",
+      ),
+    ).toMatchObject({ exitCode: 0, message: null, lines: ["acme/demo: 0 new tasks."] });
+    expect(f.engine.store.tasks.get(build.id)?.pr).toMatchObject({ state: "open", ci: "passing" });
+
+    github.open = github.open.filter((open) => open.number !== 9);
+    github.gone.set(9, true);
+    await sync();
+    expect(f.engine.store.tasks.get(build.id)).toMatchObject({
+      stage: "merged",
+      pr: { state: "merged" },
+    });
+
+    // A sync that created, changed or failed something tells the other plugins; one that did
+    // nothing stays quiet.
+    const synced = () =>
+      f.engine.store.events
+        .since(0, 1_000)
+        .flatMap((event) =>
+          event.type === "plugin.event" && event.data.name === "github.synced" ? [event] : [],
+        );
+    expect(synced().at(-2)).toMatchObject({
+      projectId: "demo",
+      data: {
+        data: {
+          projects: [{ project: "demo", repo: "acme/demo", created: 0, updated: 1, error: null }],
+        },
+      },
+    });
+    expect(synced().at(-1)).toMatchObject({ projectId: null, actor: "plugin:github" });
+    const count = synced().length;
+    await sync();
+    expect(synced()).toHaveLength(count);
+  });
+
+  it("reads a fork's pull request in its upstream, and one failing pull request spares the others", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod")];
+    await sync();
+    // The fork acme/demo has a merged #9 of its own; the task's #9 is in upstream/demo.
+    github.gone.set(9, true);
+    const build = await f.call<Task>("task.create", { project: "demo", kind: "build", title: "B" });
+    f.moveTo(build.id, "pr");
+    await f.call(
+      "pr.set",
+      { id: build.id, number: 9, url: "https://github.com/upstream/demo/pull/9", state: "open" },
+      "agent",
+    );
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "failure" }]);
+
+    const outcome = await sync();
+    expect(outcome.projects).toMatchObject([
+      {
+        project: "demo",
+        error: `${build.id}: GitHub answered 404 for /repos/upstream/demo/pulls/9: Not Found`,
+      },
+    ]);
+    expect(f.engine.store.tasks.get(build.id)).toMatchObject({
+      stage: "pr",
+      pr: { state: "open" },
+    });
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "failing" });
+    expect(await f.call("github.refresh", { id: build.id }, "agent")).toEqual({
+      ok: false,
+      message: "GitHub answered 404 for /repos/upstream/demo/pulls/9: Not Found",
+    });
+
+    // The same failure again is not told to the other plugins again.
+    const told = syncedEvents().length;
+    await sync();
+    expect(syncedEvents()).toHaveLength(told);
+
+    // A link fctry cannot read names no repository: the origin's #9 is not taken for it.
+    await f.call(
+      "pr.set",
+      { id: build.id, number: 9, url: "http://github.com/upstream/demo/pull/9", state: "open" },
+      "agent",
+    );
+    expect(await f.call("github.refresh", { id: build.id }, "agent")).toEqual({
+      ok: false,
+      message: `${build.id} has no pull request in a github.com repository.`,
+    });
+    expect(f.engine.store.tasks.get(build.id)).toMatchObject({
+      stage: "pr",
+      pr: { state: "open", url: "http://github.com/upstream/demo/pull/9" },
+    });
+  });
+
+  it("keeps following a closed pull request until GitHub answers for it", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [
+      pull(1, { requested_reviewers: [{ login: "me" }] }),
+      dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod"),
+    ];
+    await sync();
+    const review = await taskOf(1);
+    const maintain = await taskOf(4);
+    // Both are merged, but GitHub fails to answer for them; an open Build pull request still is.
+    const build = await f.call<Task>("task.create", { project: "demo", kind: "build", title: "B" });
+    f.moveTo(build.id, "pr");
+    await f.call(
+      "pr.set",
+      { id: build.id, number: 9, url: "https://github.com/acme/demo/pull/9", state: "open" },
+      "agent",
+    );
+    github.open = [pull(9, {})];
+    github.checks.set("sha9", [{ name: "test", status: "completed", conclusion: "success" }]);
+    github.gone.set(1, true);
+    github.gone.set(4, true);
+    github.failing = new Set([1, 4]);
+
+    const failed = await sync();
+    expect(failed.projects[0]?.error).toBe(
+      `${review.id}: GitHub answered 502 for /repos/acme/demo/pulls/1: Bad Gateway; ${maintain.id}: GitHub answered 502 for /repos/acme/demo/pulls/4: Bad Gateway`,
+    );
+    expect(f.engine.store.tasks.get(build.id)?.pr).toMatchObject({ ci: "passing" });
+    const merged = (id: string) =>
+      f.engine.store.events
+        .listByTask(id)
+        .filter(
+          (event) =>
+            event.type === "task.note" &&
+            event.data.text === "The pull request was merged on GitHub.",
+        );
+    expect(merged(review.id)).toHaveLength(0);
+    expect((await taskOf(4)).pr).toMatchObject({ state: "open" });
+
+    github.failing.clear();
+    expect((await sync()).projects[0]?.error).toBeNull();
+    expect(merged(review.id)).toHaveLength(1);
+    expect(await taskOf(4)).toMatchObject({ stage: "merged", pr: { state: "merged" } });
+    await sync();
+    expect(merged(review.id)).toHaveLength(1);
+  });
+
+  it("runs the sync of one project only after the job, so both never race on a pull request", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [pull(1, { requested_reviewers: [{ login: "me" }] })];
+    await sync();
+    const { id } = await taskOf(1);
+    github.open = [];
+    github.gone.set(1, true);
+
+    // The job's request for the open pull requests waits; the project's sync must not ask yet.
+    const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+    github.hold = held;
+    github.listed = 0;
+    const all = sync();
+    await vi.waitFor(() => {
+      expect(github.listed).toBe(1);
+    });
+    const one = f.call<Synced>("github.sync", { project: "demo" }, "agent");
+    // Nothing tells when the project's sync reached its wait: it would reach GitHub within a
+    // few milliseconds (a git call first), so 300 ms without a second request show it waits.
+    await expect(
+      vi.waitFor(
+        () => {
+          expect(github.listed).toBe(2);
+        },
+        { timeout: 300 },
+      ),
+    ).rejects.toThrow();
+    github.hold = null;
+    release(undefined);
+
+    expect((await all).error).toBeNull();
+    expect(await one).toMatchObject({ ok: true, error: null, projects: [{ error: null }] });
+    expect(github.listed).toBe(2);
+    const notes = f.engine.store.events
+      .listByTask(id)
+      .filter(
+        (event) =>
+          event.type === "task.note" &&
+          event.data.text === "The pull request was merged on GitHub.",
+      );
+    expect(notes).toHaveLength(1);
+  });
+
+  it("answers the board action with this sync's failure, not the last good sync", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    const run = () =>
+      f.call<PluginActionResult>(
+        "plugin.action",
+        { plugin: "github", action: "sync-review" },
+        "ui",
+      );
+    expect(await run()).toMatchObject({ exitCode: 0, lines: ["acme/demo: 0 new tasks."] });
+    github.broken = true;
+    const told = syncedEvents().length;
+    const failed = await run();
+    expect(failed.exitCode).toBe(1);
+    expect(failed.message).toMatch(/JSON/);
+    // The other plugins hear of the failure once, not on every sync it lasts.
+    expect(syncedEvents()).toHaveLength(told + 1);
+    expect(syncedEvents().at(-1)?.data.data).toMatchObject({ error: failed.message });
+    await run();
+    expect(syncedEvents()).toHaveLength(told + 1);
+  });
+
+  it("leaves the boards alone while the automatic sync is off", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    await f.call("plugin.configure", { id: "github", values: { intervalMinutes: 0 } }, "ui");
+    github.open = [pull(1, { requested_reviewers: [{ login: "me" }] })];
+    expect(
+      (
+        await f.call<{ delivered: number }>(
+          "signal.send",
+          { name: "board.opened", area: "review", process: "core/review" },
+          "ui",
+        )
+      ).delivered,
+    ).toBe(1);
+    await settled(f.engine);
+    await hostOf(f.engine).settled();
+    const job = (await f.call<PluginDetail>("plugin.get", { id: "github" })).jobs.find(
+      (one) => one.id === "sync",
+    );
+    expect(job).toMatchObject({ running: false, lastRunAt: null });
+    expect(await tasks()).toEqual([]);
+  });
+
+  it("syncs when a board opens after a while without a sync", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [pull(1, { requested_reviewers: [{ login: "me" }] })];
+    const open = async () => {
+      await f.call(
+        "signal.send",
+        { name: "board.opened", area: "review", process: "core/review" },
+        "ui",
+      );
+      await settled(f.engine);
+      await hostOf(f.engine).settled();
+    };
+    await open();
+    await vi.waitFor(async () => {
+      expect(await tasks()).toHaveLength(1);
+    });
+    // A sync just ran: opening the board again within 5 minutes does not start the job.
+    const job = async () =>
+      (await f.call<PluginDetail>("plugin.get", { id: "github" })).jobs.find(
+        (one) => one.id === "sync",
+      );
+    await vi.waitFor(async () => {
+      expect((await job())?.running).toBe(false);
+    });
+    const before = await job();
+    hostOf(f.engine).signalThrottleMs = 0;
+    await open();
+    expect(await job()).toMatchObject({ running: false, lastRunAt: before?.lastRunAt });
   });
 
   it("reports a repository the token cannot read once, not on every sync", async () => {

@@ -13,7 +13,7 @@ import {
 import type { ErrorCode } from "@fctry/core";
 import { createEngine, modules, recordError } from "@fctry/engine";
 import type { Engine } from "@fctry/engine";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApi } from "./api.ts";
 import type { DaemonApi } from "./api.ts";
@@ -159,6 +159,96 @@ describe("/api/rpc", () => {
       const response = await api.rpc(rpc("probe.run", {}, { "x-fctry-actor": actor }));
       expect(response.status).toBe(400);
     }
+  });
+
+  it("runs a hook's call at the depth of its chain of plugin events", async () => {
+    const dir = join(root, "deep");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "fctry-plugin.json"),
+      JSON.stringify({
+        schema: 1,
+        id: "deep",
+        name: "deep",
+        version: "0.1.0",
+        server: "server.mjs",
+      }),
+    );
+    writeFileSync(
+      join(dir, "server.mjs"),
+      `export default function (fctry) {
+  fctry.commands.register({
+    name: "deep.fire",
+    description: "Fire.",
+    input: fctry.z.strictObject({}),
+    handler: () => ({ depth: fctry.emit("fired").data.depth }),
+  });
+}
+`,
+    );
+    await engine.invoke("plugin.add", { path: dir }, "cli");
+    await engine.invoke("plugin.approve", { id: "deep" }, "cli");
+    const fire = async (headers: Record<string, string>): Promise<unknown> =>
+      (await api.rpc(rpc("deep.fire", {}, headers))).json();
+    expect(await fire({})).toEqual({ ok: true, result: { depth: 0 } });
+    expect(await fire({ "x-fctry-event-depth": "1" })).toEqual({ ok: true, result: { depth: 2 } });
+    expect(await fire({ "x-fctry-event-depth": "3" })).toMatchObject({
+      ok: false,
+      error: {
+        code: "internal",
+        message: expect.stringContaining("would follow 4 plugin events") as unknown,
+      },
+    });
+    for (const depth of ["9", "", "1.5", "-1"]) {
+      expect(await fire({ "x-fctry-event-depth": depth })).toMatchObject({
+        ok: false,
+        error: { code: "invalid_input" },
+      });
+    }
+  });
+
+  it("loads a plugin outside the chain of the call that reloads it", async () => {
+    const dir = join(root, "boot");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "fctry-plugin.json"),
+      JSON.stringify({
+        schema: 1,
+        id: "boot",
+        name: "boot",
+        version: "0.1.0",
+        server: "server.mjs",
+      }),
+    );
+    // The module's own timer runs in the context the module was loaded in.
+    writeFileSync(
+      join(dir, "server.mjs"),
+      `export default function (fctry) {
+  const timer = setTimeout(() => fctry.emit("booted"), 0);
+  fctry.onUnload(() => clearTimeout(timer));
+}
+`,
+    );
+    await engine.invoke("plugin.add", { path: dir }, "cli");
+    await engine.invoke("plugin.approve", { id: "boot" }, "cli");
+    const booted = () =>
+      engine.store.events
+        .since(0, 10_000)
+        .flatMap((event) =>
+          event.type === "plugin.event" && event.data.name === "boot.booted"
+            ? [event.data.depth]
+            : [],
+        );
+    await vi.waitFor(() => {
+      expect(booted()).toEqual([0]);
+    });
+    const reload = await api.rpc(
+      rpc("plugin.reload", { id: "boot" }, { "x-fctry-actor": "cli", "x-fctry-event-depth": "2" }),
+    );
+    expect(reload.status).toBe(200);
+    await vi.waitFor(() => {
+      expect(booted()).toEqual([0, 0]);
+    });
   });
 
   it("refuses a human command from an agent or an unnamed caller and allows it for the CLI", async () => {

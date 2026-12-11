@@ -81,6 +81,7 @@ export const BUILD_BOARD_FIXTURE: Board = {
     CARD_FIXTURES.prPassing,
     ...MERGED,
   ]),
+  actions: [],
 };
 
 export const REFINE_BOARD_FIXTURE: Board = {
@@ -125,6 +126,7 @@ export const REFINE_BOARD_FIXTURE: Board = {
       }),
     ],
   ),
+  actions: [],
 };
 
 export const REVIEW_BOARD_FIXTURE: Board = {
@@ -184,6 +186,7 @@ export const REVIEW_BOARD_FIXTURE: Board = {
       }),
     ],
   ),
+  actions: [],
 };
 
 const MAINTAIN_PROCESSES = [
@@ -292,6 +295,7 @@ export const MAINTAIN_BOARD_FIXTURE: Board = {
       }),
     ],
   ),
+  actions: [],
 };
 
 /** The Improve process of the Maintain area, with one plugin card the UI does not know. */
@@ -335,6 +339,7 @@ export const IMPROVE_BOARD_FIXTURE: Board = {
       }),
     ],
   ),
+  actions: [],
 };
 
 /** A board with nothing on it: every column shows its empty sentence. */
@@ -346,4 +351,5 @@ export const EMPTY_BUILD_BOARD_FIXTURE: Board = {
   summary: { needsYou: 0, inFlight: 0, finishedLast7Days: 0 },
   needsYou: [],
   columns: columns(BUILD_STAGES, []),
+  actions: [],
 };

@@ -13,7 +13,7 @@ review.submit review.resolve review.get review.select*
 feedback.add feedback.resolve
 pr.set
 diff.files* diff.file*
-plugin.list plugin.get plugin.add plugin.scaffold plugin.validate plugin.enable plugin.disable plugin.reload plugin.remove plugin.action* plugin.approve* plugin.file* plugin.settings plugin.configure* plugin.run*
+plugin.list plugin.get plugin.add plugin.scaffold plugin.validate plugin.enable plugin.disable plugin.reload plugin.remove plugin.action* plugin.approve* plugin.file* plugin.settings plugin.configure* plugin.run* signal.send*
 skill.list skill.read
 correction.add correction.list correction.classify correction.report correction.rule error.report error.list* error.resolve*
 dashboard.get* board.get* stats.get

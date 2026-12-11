@@ -240,6 +240,8 @@ export const boardSchema = z.strictObject({
   }),
   needsYou: z.array(attentionRowSchema),
   columns: z.array(boardColumnSchema),
+  /** The plugin actions with `placement: ["board"]` for the shown process, run without a task. */
+  actions: z.array(availableActionSchema),
 });
 export type Board = z.infer<typeof boardSchema>;
 

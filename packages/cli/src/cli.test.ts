@@ -18,6 +18,8 @@ import { main } from "./program.ts";
 interface Call {
   name: string;
   actor: string | undefined;
+  /** `x-fctry-event-depth`, sent only from a plugin hook. */
+  depth?: string | undefined;
   body: unknown;
 }
 interface Reply {
@@ -66,9 +68,11 @@ beforeEach(async () => {
       }
       const name = path.replace("/api/rpc/", "");
       const header = request.headers["x-fctry-actor"];
+      const depth = request.headers["x-fctry-event-depth"];
       calls.push({
         name,
         actor: typeof header === "string" ? header : undefined,
+        ...(typeof depth === "string" ? { depth } : {}),
         body: JSON.parse(await readBody(request)) as unknown,
       });
       const reply = replies.get(name) ?? { status: 200, body: { ok: true, result: {} } };
@@ -184,6 +188,15 @@ describe("generated registry commands", () => {
         },
       },
     ]);
+  });
+
+  it("sends a plugin hook's event depth along, so its calls stay in the hook's chain", async () => {
+    await run(["task", "note", "B-2", "--text", "seen"], { env: { FCTRY_EVENT_DEPTH: "2" } });
+    await run(["task", "note", "B-2", "--text", "seen"]);
+    // Anything but a whole number is no depth, and is not sent.
+    await run(["task", "note", "B-2", "--text", "seen"], { env: { FCTRY_EVENT_DEPTH: "" } });
+    await run(["task", "note", "B-2", "--text", "seen"], { env: { FCTRY_EVENT_DEPTH: "abc" } });
+    expect(calls.map((call) => call.depth)).toEqual(["2", undefined, undefined, undefined]);
   });
 
   it("collects repeatable array options and converts numbers and boolean flags", async () => {

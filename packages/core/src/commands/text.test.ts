@@ -150,6 +150,7 @@ describe("CLI text formatters", () => {
           cards: [card("B-3", "Add retries\nwith a second line"), card("B-12", "Docs")],
         },
       ],
+      actions: [],
     });
     expect(out).toBe(
       [

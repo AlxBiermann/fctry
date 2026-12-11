@@ -160,7 +160,9 @@
             lists every CI step with its state and a link to its run, and shows the description of
             the pull request with its release notes and commits. When a Dependabot pull request is
             merged on GitHub, its task moves to Merged; a closed one is reported as closed. A Review
-            task whose pull request was merged or closed gets a note.
+            task whose pull request was merged or closed gets a note. The pull request an agent
+            reported for a Build or Fix task is followed the same way while it is open, so the task
+            moves to Merged when it is merged on GitHub.
           </p>
         </section>
 
@@ -213,6 +215,18 @@
             once. An agent syncs with the MCP tool <code>github_sync</code> and reads the state with
             <code>github_status</code>. A sync that fails, for example because the token expired or
             cannot read a repository, is recorded as an error once and shown on its settings page.
+          </p>
+          <p>
+            The Review, Build, Fix and Maintain boards have Sync with GitHub beside New task; it
+            syncs the project the board shows, or every project, after a sync still running. While
+            the automatic sync is on, opening one of these boards syncs by itself when the last sync
+            is more than 5 minutes old. Opening a Maintain task, or a Build or Fix task with a pull
+            request, reads that pull request at once, at most once a minute per task; its card and
+            page also have Sync with GitHub. A pull request of a fork is read in the repository its
+            link names. A pull request whose end GitHub could not report is asked about again on the
+            next sync. A sync that created tasks, changed a pull request or failed in a new way ends
+            with the plugin event <code>github.synced</code>, which other plugins can listen for; a
+            failure that lasts is told once.
           </p>
         </section>
 

@@ -1,7 +1,8 @@
+import { eventMatches } from "@fctry/core";
 import type {
   CommandInput,
   CommandName,
-  EventType,
+  EventSubscription,
   FactoryEvent,
   PluginElChild,
   PluginElProps,
@@ -91,12 +92,12 @@ export async function markdown(text: string): Promise<HTMLDivElement> {
 
 /** `fn` for each event of `type` the page's event stream brings; returns the function that stops it. */
 export function onFactoryEvent(
-  type: EventType | "*",
+  type: EventSubscription,
   fn: (event: FactoryEvent) => void,
 ): () => void {
   const listener = (message: Event) => {
     const event = (message as CustomEvent<FactoryEvent>).detail;
-    if (type === "*" || event.type === type) fn(event);
+    if (eventMatches(type, event)) fn(event);
   };
   window.addEventListener(FACTORY_EVENT, listener);
   return () => {

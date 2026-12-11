@@ -4,10 +4,13 @@
  * open pull requests of every project whose `origin` is a github.com repository and creates
  *   - a Review task for each pull request that waits for the token owner's review,
  *   - a Maintain task for each Dependabot pull request, and keeps its CI steps, merge conflicts,
- *     staleness and merge state current.
+ *     staleness and merge state current, as it does for the pull request of a Build or Fix task.
  * It only reads from GitHub, unless the setting `merge` is on: then a human can approve and
  * merge the pull request of a Maintain task. The token is a plugin secret; what comes in, how
- * often and how to merge are declared settings; the sync is the scheduled job `sync`.
+ * often and how to merge are declared settings; the sync is the scheduled job `sync`, also run
+ * by the board button `Sync with GitHub` and when a board is opened after a while without one.
+ * Opening a task's page, or its button `Sync with GitHub`, reads its pull request at once. Each
+ * sync ends with the plugin event `github.synced`.
  */
 /** @import { PluginServerApi, Task, TaskDetail, Project } from "@fctry/plugin-sdk" */
 import { execFile } from "node:child_process";
@@ -20,6 +23,11 @@ const DEPENDABOT = "dependabot[bot]";
 const REQUEST_TIMEOUT_MS = 20_000;
 const NOT_CONNECTED =
   "No token is saved. Add a personal access token in Settings, Plugins, GitHub connector.";
+/** Opening one of these boards syncs when the last sync is older than `BOARD_SYNC_AFTER_MS`. */
+const SYNCED_BOARDS = new Set(["core/review", "core/maintain", "core/build", "core/fix"]);
+const BOARD_SYNC_AFTER_MS = 5 * 60_000;
+/** Processes whose tasks' own pull requests (`pr.set` by their agent) the sync follows. */
+const FOLLOWED = new Set(["core/build", "core/fix"]);
 
 /** Dependabot's branch segment for an ecosystem, where fctry names it differently. */
 const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" });
@@ -46,6 +54,7 @@ const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" 
  * @property {string} project
  * @property {string | null} repo
  * @property {{ id: string, kind: string, number: number, title: string }[]} created
+ * @property {number} updated how many tasks' pull request state changed
  * @property {string | null} error
  */
 
@@ -157,6 +166,30 @@ async function getAll(token, path) {
     next = link?.startsWith(`${API}/`) === true ? link.slice(API.length) : null;
   }
   return items;
+}
+
+/**
+ * `{owner, name}` of a github.com pull request page (`https://github.com/<owner>/<name>/pull/<n>`);
+ * null for any other URL.
+ * @param {string} url
+ * @returns {Repo | null}
+ */
+function repoOfPullUrl(url) {
+  const match = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+\/?$/.exec(url.trim());
+  return match?.[1] === undefined || match[2] === undefined
+    ? null
+    : { owner: match[1], name: match[2] };
+}
+
+/**
+ * A pull request as `GET /pulls/<number>` answers it, with `mergeable` and `merged`.
+ * @param {string} token
+ * @param {string} base
+ * @param {number} number
+ * @returns {Promise<any>}
+ */
+async function getPull(token, base, number) {
+  return (await request(token, `${base}/pulls/${String(number)}`)).json();
 }
 
 /**
@@ -311,6 +344,24 @@ function failuresOf(sync) {
     .join("\n");
 }
 
+/**
+ * What `github.sync` answers: the sync, plus `ok`, `message` and `lines` for the board action
+ * that runs it.
+ * @param {Sync} sync
+ */
+function syncAnswer(sync) {
+  const failures = failuresOf(sync);
+  const lines = sync.projects
+    .filter((entry) => entry.repo !== null && entry.error === null)
+    .map(
+      (entry) =>
+        `${entry.repo ?? entry.project}: ${String(entry.created.length)} new task${entry.created.length === 1 ? "" : "s"}.`,
+    );
+  return failures === ""
+    ? { ...sync, ok: true, lines }
+    : { ...sync, ok: false, message: failures.split("\n")[0] ?? failures, lines };
+}
+
 /** @param {PluginServerApi} fctry */
 export default function register(fctry) {
   const { z } = fctry;
@@ -371,60 +422,180 @@ export default function register(fctry) {
   }
 
   /**
-   * Brings the tasks of a project's tracked pull requests up to date. A tracked pull request has
-   * a `pr:<project>:<number>` entry, kept while it is open so a cancelled task is not created
-   * again. Maintain tasks get the CI steps, merge conflicts and staleness; a pull request that
-   * left the open list is reported as merged or closed, and its entry ends.
+   * Reports what GitHub says of a task's pull request (`pull` as `getPull` answers it): merged
+   * or closed, else open with its CI steps, merge conflicts and staleness. Calls `pr.set` only
+   * when that differs from `known`, the last report. Answers one sentence for a person and
+   * whether it reported a change.
+   * @param {string} token
+   * @param {string} base
+   * @param {string} taskId
+   * @param {Task["pr"]} known
+   * @param {any} pull
+   * @returns {Promise<{ line: string, changed: boolean }>}
+   */
+  async function report(token, base, taskId, known, pull) {
+    const name = `#${String(pull.number)}`;
+    if (pull.state !== "open") {
+      const state = pull.merged === true ? "merged" : "closed";
+      const changed = known?.state !== state;
+      if (changed) {
+        await fctry.call("pr.set", { id: taskId, number: pull.number, url: pull.html_url, state });
+      }
+      return { line: `${name} was ${state} on GitHub.`, changed };
+    }
+    const health = await healthOf(token, base, pull);
+    const { ci, checks, conflicts, behind } = known ?? {};
+    const reported = JSON.stringify({ ci, checks, conflicts, behind });
+    const changed = known?.state !== "open" || reported !== JSON.stringify(health);
+    if (changed) {
+      await fctry.call("pr.set", {
+        id: taskId,
+        number: pull.number,
+        url: pull.html_url,
+        state: "open",
+        ...health,
+      });
+    }
+    const facts = [
+      `checks ${health.ci}`,
+      ...(health.conflicts ? ["merge conflicts"] : []),
+      ...(health.behind > 0 ? [`${String(health.behind)} commits behind ${pull.base.ref}`] : []),
+    ];
+    return { line: `${name} is open: ${facts.join(", ")}.`, changed };
+  }
+
+  /**
+   * Brings the tasks of a project's pull requests up to date. A tracked pull request has a
+   * `pr:<project>:<number>` entry, kept while it is open so a cancelled task is not created
+   * again. Maintain tasks get the CI steps, merge conflicts and staleness, and so do Build and
+   * Fix tasks whose agent reported an open pull request (read in the repository its URL names);
+   * a pull request that left the open list is reported as merged or closed, and its entry ends.
+   * A GitHub failure for one pull request is kept as an error line and the others go on.
    * @param {string} token
    * @param {string} base
    * @param {Project} project
    * @param {Map<number, any>} open
+   * @returns {Promise<{ updated: number, errors: string[] }>}
    */
   async function refresh(token, base, project, open) {
+    let updated = 0;
+    /** @type {string[]} */
+    const errors = [];
+    /**
+     * Runs `work` for one task's pull request; a GitHub failure other than a rejected token is
+     * kept as an error line, so the other pull requests go on. Answers whether it went through.
+     * @param {string} taskId
+     * @param {() => Promise<void>} work
+     */
+    const guarded = async (taskId, work) => {
+      try {
+        await work();
+        return true;
+      } catch (error) {
+        if (!(error instanceof GitHubError) || error.status === 401) throw error;
+        errors.push(`${taskId}: ${error.message}`);
+        return false;
+      }
+    };
+    /**
+     * @param {string} taskId
+     * @param {Task["pr"]} known
+     * @param {string} repoBase
+     * @param {number} number
+     */
+    const follow = (taskId, known, repoBase, number) =>
+      guarded(taskId, async () => {
+        const pull = await getPull(token, repoBase, number);
+        if ((await report(token, repoBase, taskId, known, pull)).changed) updated += 1;
+      });
     const prefix = prKey(project.id, "");
-    const keys = fctry.kv.list(prefix);
-    if (keys.length === 0) return;
-    /** @type {Map<string, Pick<Task, "id" | "status" | "pr">>} */
+    /** @type {Map<string, Task>} */
     const tasks = new Map();
     const listed = /** @type {Task[]} */ (await fctry.call("task.list", { project: project.id }));
     for (const task of listed) tasks.set(task.id, task);
-    for (const key of keys) {
-      const { task: taskId, kind } = /** @type {{ task: string, kind: string }} */ (
-        fctry.kv.get(key)
-      );
+    /** @param {Task | undefined} task */
+    const isLive = (task) =>
+      task !== undefined && task.status !== "done" && task.status !== "cancelled";
+    for (const key of fctry.kv.list(prefix)) {
+      const entry = /** @type {{ task: string, kind: string } | undefined} */ (fctry.kv.get(key));
+      if (entry === undefined) continue;
+      const { task: taskId, kind } = entry;
       const number = Number(key.slice(prefix.length));
       const task = tasks.get(taskId);
-      const live = task !== undefined && task.status !== "done" && task.status !== "cancelled";
-      const pull = open.get(number);
-      if (pull !== undefined) {
+      if (open.has(number)) {
         if (task === undefined) fctry.kv.delete(key);
-        if (task === undefined || !live || kind !== "maintain") continue;
-        const single = await (await request(token, `${base}/pulls/${String(number)}`)).json();
-        const health = await healthOf(token, base, single);
-        const { ci, checks, conflicts, behind } = task.pr ?? {};
-        const reported = JSON.stringify({ ci, checks, conflicts, behind });
-        if (task.pr?.state === "open" && reported === JSON.stringify(health)) continue;
-        await fctry.call("pr.set", {
-          id: taskId,
-          number,
-          url: pull.html_url,
-          state: "open",
-          ...health,
-        });
+        if (task === undefined || !isLive(task) || kind !== "maintain") continue;
+        await follow(taskId, task.pr, base, number);
         continue;
       }
-      fctry.kv.delete(key);
-      if (!live) continue;
-      const closed = await (await request(token, `${base}/pulls/${String(number)}`)).json();
-      const state = closed.merged === true ? "merged" : "closed";
-      if (kind === "maintain") {
-        await fctry.call("pr.set", { id: taskId, number, url: closed.html_url, state });
-      } else {
-        await fctry.call("task.note", {
-          id: taskId,
-          text: `The pull request was ${state} on GitHub.`,
-        });
+      // The entry ends once the task heard how it ended; a failure tries again next sync.
+      if (task === undefined || !isLive(task)) {
+        fctry.kv.delete(key);
+        continue;
       }
+      const reported =
+        kind === "maintain"
+          ? await follow(taskId, task.pr, base, number)
+          : await guarded(taskId, async () => {
+              const closed = await getPull(token, base, number);
+              const state = closed.merged === true ? "merged" : "closed";
+              await fctry.call("task.note", {
+                id: taskId,
+                text: `The pull request was ${state} on GitHub.`,
+              });
+            });
+      if (reported) fctry.kv.delete(key);
+    }
+    for (const task of listed) {
+      if (!FOLLOWED.has(task.process_id) || !isLive(task) || task.pr?.state !== "open") continue;
+      // A pull request of a fork goes to its upstream; the URL names the repository.
+      const repo = repoOfPullUrl(task.pr.url);
+      if (repo === null) continue;
+      await follow(task.id, task.pr, `/repos/${repo.owner}/${repo.name}`, task.pr.number);
+    }
+    return { updated, errors };
+  }
+
+  /**
+   * `github.refresh` and opening a task's page: reads the pull request of a Maintain, Build or
+   * Fix task from GitHub at once and reports it. Refused, with the reason, for a task without
+   * one in a github.com repository, a finished task and a Review task (the sync follows those).
+   * @param {string} taskId
+   */
+  async function refreshTask(taskId) {
+    /** @param {string} message */
+    const refused = (message) => ({ ok: false, message });
+    const saved = token();
+    if (saved === undefined) return refused(NOT_CONNECTED);
+    const task = /** @type {TaskDetail} */ (await fctry.call("task.get", { id: taskId }));
+    if (task.process_id !== "core/maintain" && !FOLLOWED.has(task.process_id)) {
+      return refused(`${taskId} is not a Maintain, Build or Fix task.`);
+    }
+    if (task.status === "done" || task.status === "cancelled") {
+      return refused(`${taskId} is ${task.status}.`);
+    }
+    const input = /** @type {{ pr?: { number?: number, url?: string } } | null} */ (task.input);
+    const number = task.pr?.number ?? input?.pr?.number;
+    const url = task.pr?.url ?? input?.pr?.url;
+    // The URL names the repository (a fork's pull request is in its upstream); only a task
+    // without one is looked up in the checkout's origin. A URL fctry cannot read names none.
+    const repo = url === undefined ? await repoOf(task.project.repoPath) : repoOfPullUrl(url);
+    if (repo === null || number === undefined) {
+      return refused(`${taskId} has no pull request in a github.com repository.`);
+    }
+    const base = `/repos/${repo.owner}/${repo.name}`;
+    try {
+      const { line } = await report(
+        saved,
+        base,
+        task.id,
+        task.pr,
+        await getPull(saved, base, number),
+      );
+      return { ok: true, lines: [line] };
+    } catch (error) {
+      if (!(error instanceof GitHubError)) throw error;
+      return refused(error.message);
     }
   }
 
@@ -526,6 +697,7 @@ export default function register(fctry) {
       project: project.id,
       repo: repo === null ? null : `${repo.owner}/${repo.name}`,
       created: [],
+      updated: 0,
       error: null,
     };
     if (repo === null) return outcome;
@@ -554,7 +726,14 @@ export default function register(fctry) {
           if (!existed) outcome.created.push({ id, kind, number: pull.number, title: pull.title });
         });
       }
-      await refresh(token, base, project, new Map(pulls.map((pull) => [pull.number, pull])));
+      const followed = await refresh(
+        token,
+        base,
+        project,
+        new Map(pulls.map((pull) => [pull.number, pull])),
+      );
+      outcome.updated = followed.updated;
+      if (followed.errors.length > 0) outcome.error = followed.errors.join("; ");
     } catch (error) {
       if (!(error instanceof GitHubError) || error.status === 401) throw error;
       outcome.error = error.message;
@@ -562,17 +741,35 @@ export default function register(fctry) {
     return outcome;
   }
 
+  /** The sync in flight or the last one: syncs run one after the other. */
+  let syncing = Promise.resolve();
+
   /**
-   * The job `sync`: reads every project and keeps the outcome as `lastSync`. A failure makes the
-   * job fail, so fctry shows it as the job's last error and reports each new one once.
+   * Syncs `projects` one after the other, after any sync still running (the job and the sync of
+   * one project would race on the `pr:` entries of a project).
+   * @param {string} saved
+   * @param {Project[]} projects
+   * @returns {Promise<Sync>}
    */
-  async function runSync() {
+  function syncProjects(saved, projects) {
+    const next = syncing.then(() => readProjects(saved, projects));
+    syncing = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  /**
+   * @param {string} saved
+   * @param {Project[]} projects
+   * @returns {Promise<Sync>}
+   */
+  async function readProjects(saved, projects) {
     /** @type {Sync} */
     const result = { at: new Date().toISOString(), projects: [], error: null };
-    const saved = token();
-    if (saved === undefined) return;
     try {
-      for (const project of /** @type {Project[]} */ (await fctry.call("project.list", {}))) {
+      for (const project of projects) {
         const login = /** @type {string | undefined} */ (fctry.kv.get("login"));
         result.projects.push(await syncProject(saved, login, project));
       }
@@ -580,7 +777,83 @@ export default function register(fctry) {
       if (!(error instanceof GitHubError)) throw error;
       result.error = error.message;
     }
+    return result;
+  }
+
+  /**
+   * Emits `github.synced` with each project where the sync created tasks, changed a pull
+   * request's state or failed differently from the last sync, for `projectId` when it covered
+   * that project alone; nothing when nothing of that happened. A failure that lasts is told
+   * once (`announced` keeps the last error per project, `*` for the whole sync). The sync is
+   * stored before; an emit that fails is only logged.
+   * @param {Sync} result
+   * @param {string} [projectId]
+   */
+  function announce(result, projectId) {
+    const told = /** @type {Record<string, string>} */ (fctry.kv.get("announced") ?? {});
+    const now = new Map(Object.entries(told));
+    /**
+     * Notes `error` as the last one of `key`; true when it is a new one.
+     * @param {string} key
+     * @param {string | null} error
+     */
+    const isNew = (key, error) => {
+      if (error === null) now.delete(key);
+      else now.set(key, error);
+      return error !== null && told[key] !== error;
+    };
+    // `isNew` comes first so every project's error is noted, also where nothing else is told.
+    const projects = result.projects.filter(
+      (entry) => isNew(entry.project, entry.error) || entry.created.length > 0 || entry.updated > 0,
+    );
+    const failed = isNew(projectId === undefined ? "*" : `*${projectId}`, result.error);
+    fctry.kv.set("announced", Object.fromEntries(now));
+    if (projects.length === 0 && !failed) return;
+    try {
+      fctry.emit(
+        "synced",
+        {
+          projects: projects.map((entry) => ({
+            project: entry.project,
+            repo: entry.repo,
+            created: entry.created.length,
+            updated: entry.updated,
+            error: entry.error,
+          })),
+          error: result.error,
+        },
+        projectId === undefined ? {} : { projectId },
+      );
+    } catch (error) {
+      fctry.log("github.synced was not emitted", error);
+    }
+  }
+
+  /**
+   * The job `sync`: reads every project and keeps the outcome as `lastSync`, a run that failed
+   * on the way too. A failure makes the job fail, so fctry shows it as the job's last error and
+   * reports each new one once.
+   */
+  async function runSync() {
+    const saved = token();
+    if (saved === undefined) return;
+    let result;
+    try {
+      const projects = /** @type {Project[]} */ (await fctry.call("project.list", {}));
+      result = await syncProjects(saved, projects);
+    } catch (error) {
+      /** @type {Sync} */
+      const failed = {
+        at: new Date().toISOString(),
+        projects: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+      fctry.kv.set("lastSync", failed);
+      announce(failed);
+      throw error;
+    }
     fctry.kv.set("lastSync", result);
+    announce(result);
     const failures = failuresOf(result);
     if (failures !== "") throw new Error(`GitHub sync failed: ${failures.split("\n")[0] ?? ""}`);
   }
@@ -591,13 +864,42 @@ export default function register(fctry) {
     fctry.jobs.register("sync", { everyMinutes: minutes }, runSync);
   }
 
-  /** Runs the sync now (or joins the one in flight) and answers its outcome. */
-  async function sync() {
-    if (token() === undefined) {
-      return { at: new Date().toISOString(), projects: [], error: NOT_CONNECTED };
+  /**
+   * Runs the sync of every project now (or joins the one in flight), or syncs one project, and
+   * answers its outcome.
+   * @param {string | undefined} projectId
+   */
+  async function sync(projectId) {
+    const saved = token();
+    if (saved === undefined) {
+      return syncAnswer({ at: new Date().toISOString(), projects: [], error: NOT_CONNECTED });
     }
-    await fctry.jobs.run("sync");
-    return lastSync();
+    if (projectId === undefined) {
+      await fctry.jobs.run("sync");
+      // The job keeps every run as lastSync, one that failed on the way too.
+      return syncAnswer(
+        lastSync() ?? {
+          at: new Date().toISOString(),
+          projects: [],
+          error: "The sync did not run.",
+        },
+      );
+    }
+    const project = /** @type {Project} */ (await fctry.call("project.get", { id: projectId }));
+    /** @type {Sync} */
+    let result;
+    try {
+      result = await syncProjects(saved, [project]);
+    } catch (error) {
+      // A failure that is not GitHub's answers like one: the board shows it, plugins hear it.
+      result = {
+        at: new Date().toISOString(),
+        projects: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    announce(result, projectId);
+    return syncAnswer(result);
   }
 
   fctry.settings.onChange(() => {
@@ -648,10 +950,38 @@ export default function register(fctry) {
   fctry.commands.register({
     name: "github.sync",
     description:
-      "Read GitHub now: create Review tasks for pull requests that wait for your review and Maintain tasks for Dependabot pull requests, and update the CI and merge state of the Maintain tasks. Returns the new tasks per project.",
-    input: z.strictObject({}),
+      "Read GitHub now: create Review tasks for pull requests that wait for your review and Maintain tasks for Dependabot pull requests, and update the CI and merge state of the Maintain, Build and Fix tasks. Returns the new tasks per project.",
+    input: z.strictObject({
+      project: z
+        .string()
+        .optional()
+        .describe("The project id, like aletha, to sync alone; without it every project"),
+    }),
     mcp: true,
-    handler: () => sync(),
+    handler: ({ project }) => sync(project),
+  });
+  fctry.commands.register({
+    name: "github.refresh",
+    description:
+      "Read the pull request of a Maintain, Build or Fix task from GitHub now and update its state, CI steps, merge conflicts and staleness.",
+    input: z.strictObject({ id: z.string().describe("The task id, like M-3") }),
+    mcp: true,
+    handler: ({ id }) => refreshTask(id),
+  });
+
+  // Opening a task's page reads its pull request at once; a refusal (no pull request) is quiet.
+  fctry.onSignal("task.opened", async ({ taskId }) => {
+    if (taskId !== null && token() !== undefined) await refreshTask(taskId);
+  });
+  // Opening a board syncs when the last sync is a while ago. The sync may take longer than a
+  // signal listener should; it runs as the job, whose failures are the job's last error.
+  fctry.onSignal("board.opened", ({ process }) => {
+    if (token() === undefined || settings().intervalMinutes === 0) return;
+    if (process === null || !SYNCED_BOARDS.has(process)) return;
+    const last = lastSync();
+    if (last !== undefined && Date.now() - Date.parse(last.at) < BOARD_SYNC_AFTER_MS) return;
+    // It rejects only when the plugin was unloaded meanwhile.
+    fctry.jobs.run("sync").catch(() => undefined);
   });
 
   offerMerge();

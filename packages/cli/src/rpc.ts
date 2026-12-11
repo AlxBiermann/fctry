@@ -1,4 +1,4 @@
-import { formatErrorBody, rpcResponseSchema } from "@fctry/core";
+import { EVENT_DEPTH_HEADER, formatErrorBody, rpcResponseSchema } from "@fctry/core";
 import { humanDecisionNote } from "./actor.ts";
 import type { CliActor } from "./actor.ts";
 import { CliError, EXIT } from "./io.ts";
@@ -7,19 +7,25 @@ import { CliError, EXIT } from "./io.ts";
  * `POST <url>/api/rpc/<name>` as `caller.actor` (`cli` only for a person, see `cliActor`). A
  * command error throws exit 1 (exit 2 for `invalid_input`) with `<code>: <message>` and its
  * reasons, and for an agent refused a human's decision, how a person takes it; an unreachable
- * daemon throws exit 3.
+ * daemon throws exit 3. `eventDepth`, a hook's `FCTRY_EVENT_DEPTH`, goes along as
+ * `x-fctry-event-depth`, so what the call causes stays in the hook's chain of plugin events.
  */
 export async function callRpc(
   url: string,
   name: string,
   input: unknown,
   caller: CliActor,
+  eventDepth?: string,
 ): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`${url}/api/rpc/${name}`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-fctry-actor": caller.actor },
+      headers: {
+        "content-type": "application/json",
+        "x-fctry-actor": caller.actor,
+        ...(eventDepth === undefined ? {} : { [EVENT_DEPTH_HEADER]: eventDepth }),
+      },
       body: JSON.stringify(input),
     });
   } catch {

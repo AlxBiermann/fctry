@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type {
   AgentState,
+  Area,
   GateTrigger,
   ProofKind,
   ResolveAction,
@@ -50,11 +51,81 @@ export const EVENT_TYPES = [
   "agent.state_changed",
   "plugin.loaded",
   "plugin.error",
+  "plugin.event",
   "correction.added",
   "error.reported",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 export const eventTypeSchema = z.enum(EVENT_TYPES, { error: "must be a known event type" });
+
+/** The first part of every core event type (`task`, `gate`, ...); no plugin event starts with one. */
+const CORE_EVENT_NAMESPACES: ReadonlySet<string> = new Set(
+  EVENT_TYPES.map((type) => type.split(".")[0] ?? type),
+);
+
+/** The name of a plugin event: `<pluginId>.<name>`, like `github.synced`. */
+export type PluginEventName = `${string}.${string}`;
+/** The part of a plugin event name after the plugin id, as `fctry.emit` takes it. */
+export const PLUGIN_EVENT_LOCAL_PATTERN = /^[a-z][a-z0-9_]*$/;
+/** A whole plugin event name; the plugin id part follows `PLUGIN_ID_PATTERN`. */
+export const PLUGIN_EVENT_NAME_PATTERN = /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.([a-z][a-z0-9_]*)$/;
+
+/** Whether `name` is a plugin event name, not a core event type or a namespace of one. */
+export function isPluginEventName(name: string): name is PluginEventName {
+  const match = PLUGIN_EVENT_NAME_PATTERN.exec(name);
+  return match !== null && !CORE_EVENT_NAMESPACES.has(match[1] ?? "");
+}
+
+export const pluginEventNameSchema = z
+  .string()
+  .refine(isPluginEventName, "expected a plugin event like github.synced");
+
+/**
+ * What a plugin listener or hook may wait for: an event type, a plugin event or every event.
+ * A plugin event goes to every plugin but the one that emitted it.
+ */
+export const eventSubscriptionSchema = z.union(
+  [z.enum([...EVENT_TYPES, "*"]), pluginEventNameSchema],
+  {
+    error: "must be an event type, a plugin event like github.synced, or *",
+  },
+);
+export type EventSubscription = EventType | PluginEventName | "*";
+
+/** Whether `event` is one a subscription to `on` receives. */
+export function eventMatches(on: string, event: FactoryEvent): boolean {
+  return (
+    on === "*" ||
+    on === event.type ||
+    (event.type === "plugin.event" && on === event.data.name && isPluginEventName(on))
+  );
+}
+
+/**
+ * What the web app tells plugins without writing an event: a person opened a task's page, or a
+ * board. Signals are not stored and reach only plugin `onSignal` listeners.
+ */
+export const SIGNAL_NAMES = ["task.opened", "board.opened"] as const;
+export type SignalName = (typeof SIGNAL_NAMES)[number];
+export const signalNameSchema = z.enum(SIGNAL_NAMES, {
+  error: `must be one of ${SIGNAL_NAMES.join(", ")}`,
+});
+
+/** A signal as an `onSignal` listener gets it. */
+export interface PluginSignal {
+  name: SignalName;
+  /** ISO 8601 UTC. */
+  ts: string;
+  /** The opened task (`task.opened`); null for a board. */
+  taskId: string | null;
+  /** The task's project, or the board's; null for a board of every project. */
+  projectId: string | null;
+  /** The area of the task or the board. */
+  area: Area | null;
+  /** The task's process, or the process the board shows. */
+  process: string | null;
+  actor: Actor;
+}
 
 /** A gate check as `gate.check_finished` carries it (the shape of `GateCheckState`). */
 export interface EventCheck {
@@ -130,6 +201,16 @@ export interface EventDataMap {
   "agent.state_changed": { name: string; from: AgentState | null; to: AgentState | null };
   "plugin.loaded": { pluginId: string; version: string };
   "plugin.error": { pluginId: string; message: string };
+  /**
+   * An event a plugin emitted with `fctry.emit`: `name` is `<pluginId>.<name>`, `data` the JSON
+   * object it passed, `depth` how many plugin events led to it (0 when none did).
+   */
+  "plugin.event": {
+    pluginId: string;
+    name: PluginEventName;
+    data: Record<string, unknown>;
+    depth: number;
+  };
   "correction.added": { correctionId: string; class: string; source: string };
   "error.reported": { errorId: string; source: string; message: string };
 }

@@ -4,6 +4,7 @@ import {
   CORE_PLUGIN_ID,
   FctryError,
   PLUGIN_FILE_TEXT_CAP_BYTES,
+  areaSchema,
   compareVersions,
   isEventType,
   isHuman,
@@ -18,6 +19,7 @@ import type {
   PluginDetail,
   PluginFileText,
   PluginManifest,
+  PluginSignal,
   PluginSummary,
 } from "@fctry/core";
 import { readManifest } from "../../process-loader.ts";
@@ -249,6 +251,9 @@ const handlers = [
     });
   }),
   handle("plugin.action", (input, { engine, actor }) => runAction(engine, actor, input)),
+  handle("signal.send", (input, { engine, actor }) =>
+    Promise.resolve({ delivered: hostOf(engine).signal(signalOf(engine, actor, input)) }),
+  ),
   handle("plugin.file", async ({ id, path }, { engine }) =>
     readPluginFile(hostOf(engine).record(id).path, path),
   ),
@@ -262,6 +267,43 @@ const handlers = [
   }),
   handle("plugin.run", async ({ id, job }, { engine }) => hostOf(engine).runNow(id, job)),
 ];
+
+/** The signal `signal.send` describes, with the opened task's project, area and process. */
+function signalOf(
+  engine: Engine,
+  actor: Actor,
+  input: CommandParsedInput<"signal.send">,
+): PluginSignal {
+  const base = { name: input.name, ts: new Date().toISOString(), actor };
+  if (input.name === "task.opened") {
+    if (input.task === undefined) {
+      throw new FctryError("invalid_input", "task: task.opened names the opened task");
+    }
+    const task = engine.store.tasks.get(input.task);
+    if (task === null) throw new FctryError("not_found", `Task ${input.task} not found`);
+    const area = areaSchema.safeParse(task.kind);
+    return {
+      ...base,
+      taskId: task.id,
+      projectId: task.project_id,
+      area: area.success ? area.data : null,
+      process: task.process_id,
+    };
+  }
+  if (input.area === undefined) {
+    throw new FctryError("invalid_input", "area: board.opened names the area of the board");
+  }
+  if (input.project !== undefined && engine.store.projects.get(input.project) === null) {
+    throw new FctryError("not_found", `Project ${input.project} not found`);
+  }
+  return {
+    ...base,
+    taskId: null,
+    projectId: input.project ?? null,
+    area: input.area,
+    process: input.process ?? null,
+  };
+}
 
 /** Refuses a plugin that needs a newer fctry than this one. */
 function requireVersion(engine: Engine, manifest: PluginManifest): void {

@@ -3,8 +3,95 @@
   "id": "github",
   "name": "GitHub connector",
   "version": "0.2.4",
-  "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests; on request it approves and merges them",
+  "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests, keeps the CI and merge state of pull requests current; on request it approves and merges them",
   "actions": [
+    {
+      "id": "refresh",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/maintain",
+        "stages": [
+          "inbox",
+          "working",
+          "validating",
+          "ready"
+        ]
+      },
+      "run": "github.refresh",
+      "via": "command"
+    },
+    {
+      "id": "refresh-build",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/build",
+        "stages": [
+          "pr"
+        ]
+      },
+      "run": "github.refresh",
+      "via": "command"
+    },
+    {
+      "id": "refresh-fix",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/fix",
+        "stages": [
+          "pr"
+        ]
+      },
+      "run": "github.refresh",
+      "via": "command"
+    },
+    {
+      "id": "sync-review",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/review"
+      },
+      "placement": [
+        "board"
+      ],
+      "run": "github.sync",
+      "via": "command"
+    },
+    {
+      "id": "sync-maintain",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/maintain"
+      },
+      "placement": [
+        "board"
+      ],
+      "run": "github.sync",
+      "via": "command"
+    },
+    {
+      "id": "sync-build",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/build"
+      },
+      "placement": [
+        "board"
+      ],
+      "run": "github.sync",
+      "via": "command"
+    },
+    {
+      "id": "sync-fix",
+      "title": "Sync with GitHub",
+      "appliesTo": {
+        "process": "core/fix"
+      },
+      "placement": [
+        "board"
+      ],
+      "run": "github.sync",
+      "via": "command"
+    },
     {
       "id": "approve-merge",
       "title": "Approve and merge via API",

@@ -1,7 +1,7 @@
 import type { ZodType, output } from "zod";
 import type * as zodV4 from "zod/v4";
 import type { CheckResult, SessionRole, Theme } from "./enums.ts";
-import type { EventType, FactoryEvent } from "./events.ts";
+import type { EventSubscription, FactoryEvent, PluginSignal, SignalName } from "./events.ts";
 import type { Actor } from "./ids.ts";
 import type { GateRun } from "./schemas/gate.ts";
 import type { PluginJob, PluginSettingValue } from "./schemas/plugin.ts";
@@ -168,9 +168,29 @@ export interface PluginServerApi {
   /**
    * `fn` runs after each event of `type` was committed, outside the engine's dispatch: events
    * reach one plugin in order, but a listener that takes longer than `PLUGIN_LISTENER_TIMEOUT_MS`
-   * is recorded as a plugin error and the next event goes on without it.
+   * is recorded as a plugin error and the next event goes on without it. `type` is an event type,
+   * a plugin event of another plugin (`github.synced`) or `*`; anything else throws.
    */
-  on(type: EventType | "*", fn: (event: FactoryEvent) => void | Promise<void>): void;
+  on(type: EventSubscription, fn: (event: FactoryEvent) => void | Promise<void>): void;
+  /**
+   * Writes the event `plugin.event` with the name `<pluginId>.<name>` (`name` like `synced`) and
+   * `data` (a JSON object of at most `PLUGIN_EVENT_DATA_CAP_BYTES`), for the task `where.taskId`
+   * or the project `where.projectId`. Every other plugin's listeners and hooks for that name get
+   * it; this plugin's do not. An emit from a listener of a plugin event is one level deeper; past
+   * `PLUGIN_EVENT_MAX_DEPTH` it throws, so plugins cannot trigger each other forever.
+   */
+  emit(
+    name: string,
+    data?: Record<string, unknown>,
+    where?: { taskId?: string; projectId?: string },
+  ): FactoryEvent<"plugin.event">;
+  /**
+   * `fn` runs when the web app signals `name`: `task.opened` when a person opens a task's page,
+   * `board.opened` when they open a board. A signal is not stored; it reaches one plugin at most
+   * once per `PLUGIN_SIGNAL_THROTTLE_MS` for the same task (or board), and a listener that takes
+   * longer than `PLUGIN_SIGNAL_TIMEOUT_MS` is recorded as a plugin error.
+   */
+  onSignal(name: SignalName, fn: (signal: PluginSignal) => void | Promise<void>): void;
   /**
    * Runs `fn` when the plugin is unloaded (disabled, reloaded, removed, or the daemon stops).
    * Stop timers and close connections here: nothing else ends them.
@@ -210,6 +230,21 @@ export const PLUGIN_ELEMENT_TIMEOUT_MS = 3_000;
 export const PLUGIN_BRIEF_NOTE_TIMEOUT_MS = 2_000;
 /** How long an `on` listener may take before it is recorded as an error and skipped. */
 export const PLUGIN_LISTENER_TIMEOUT_MS = 10_000;
+/** How long an `onSignal` listener may take before it is recorded as an error. */
+export const PLUGIN_SIGNAL_TIMEOUT_MS = 60_000;
+/** A signal reaches a plugin at most once in this window for the same task or board. */
+export const PLUGIN_SIGNAL_THROTTLE_MS = 60_000;
+/** How many plugin events may lead to one another (`plugin.event` `depth` 0 to this). */
+export const PLUGIN_EVENT_MAX_DEPTH = 3;
+/** The largest `data` of a plugin event, as JSON. */
+export const PLUGIN_EVENT_DATA_CAP_BYTES = 16_384;
+/**
+ * How a hook's call back to fctry continues the chain of plugin events its event belongs to:
+ * the hook gets the depth in this environment variable, the `fctry` CLI sends it back in the
+ * request header.
+ */
+export const EVENT_DEPTH_ENV = "FCTRY_EVENT_DEPTH";
+export const EVENT_DEPTH_HEADER = "x-fctry-event-depth";
 /** How long one run of a job may take before its signal aborts and the run counts as failed. */
 export const PLUGIN_JOB_TIMEOUT_MS = 600_000;
 /** The earliest a job runs by itself after its plugin loaded. */
@@ -255,8 +290,11 @@ export interface PluginUiHost {
    * a new tab, and images show their alt text.
    */
   markdown(text: string): Promise<HTMLDivElement>;
-  /** `fn` runs for each event of `type` the page receives; returns the function that stops it. */
-  on(type: EventType | "*", fn: (event: FactoryEvent) => void): () => void;
+  /**
+   * `fn` runs for each event of `type` (an event type, a plugin event like `github.synced`, or
+   * `*`) the page receives; returns the function that stops it.
+   */
+  on(type: EventSubscription, fn: (event: FactoryEvent) => void): () => void;
   /** The sentence the app shows for a failed call (`code: message` becomes the message). */
   errorText(error: unknown): string;
 }

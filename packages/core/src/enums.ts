@@ -189,6 +189,16 @@ export const actionViaSchema = z.enum(ACTION_VIAS, {
   error: `must be one of ${ACTION_VIAS.join(", ")}`,
 });
 
+/**
+ * Where an action is offered: on the task's board card, in the header of its detail page, or at
+ * the top of the board of its process (a board action runs without a task).
+ */
+export const ACTION_PLACEMENTS = ["card", "detail", "board"] as const;
+export type ActionPlacement = (typeof ACTION_PLACEMENTS)[number];
+export const actionPlacementSchema = z.enum(ACTION_PLACEMENTS, {
+  error: `must be one of ${ACTION_PLACEMENTS.join(", ")}`,
+});
+
 /** A finished gate check. */
 export const CHECK_RESULTS = ["pass", "fail", "skip"] as const;
 export type CheckResult = (typeof CHECK_RESULTS)[number];
