@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6](https://github.com/AlxBiermann/fctry/compare/v0.2.5...v0.2.6) (2026-12-11)
+
+
+### Features
+
+* add the retro entry skill (/fctry:retro) ([838200a](https://github.com/AlxBiermann/fctry/commit/838200a7e4b22a268ff22a8066b748ae364b2f6f))
+
 ## [0.2.5](https://github.com/AlxBiermann/fctry/compare/v0.2.4...v0.2.5) (2026-12-11)
 
 
