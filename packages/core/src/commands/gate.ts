@@ -46,14 +46,15 @@ export const gateCommands = commandGroup(
   }),
   defineCommand({
     name: "gate.config",
-    description: "Read a project's .fctry/gate.json from its main checkout.",
+    description:
+      "Read a project's .fctry/gate.json from its main checkout: whether it exists, its checks, and each problem that keeps it from parsing.",
     input: z.strictObject({
       project: projectIdSchema.describe(
         "The project id, a kebab-case slug as project list shows it",
       ),
     }),
     output: gateConfigViewSchema,
-    mcp: false,
+    mcp: true,
     positional: ["project"],
   }),
 );

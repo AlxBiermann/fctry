@@ -24,6 +24,7 @@ const SKILLS = [
   "continue",
   "plugins",
   "projects",
+  "gate",
   "intake",
   "refine",
   "build",
@@ -109,7 +110,7 @@ describe("core plugin", () => {
     });
   });
 
-  it("has exactly the seventeen skills, each with a matching name and a description", () => {
+  it("has exactly the eighteen skills, each with a matching name and a description", () => {
     const dirs = readdirSync(skillsDir).filter((entry) =>
       statSync(join(skillsDir, entry)).isDirectory(),
     );

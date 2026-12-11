@@ -7,7 +7,7 @@ const SPEC_TABLE = `
 project.list project.add project.get project.update* project.remove*
 task.create task.import task.list task.get task.events task.start task.advance task.pause task.continue task.wait task.update task.note task.resolve* task.cancel* task.reopen*
 spec.get spec.set spec.freeze decision.add decision.ask decision.answer* decision.list
-gate.run gate.get gate.config*
+gate.run gate.get gate.config
 proof.run proof.attach proof.list
 review.submit review.resolve review.get review.select*
 feedback.add feedback.resolve

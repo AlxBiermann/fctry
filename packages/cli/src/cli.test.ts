@@ -454,7 +454,7 @@ describe("daemon lifecycle", () => {
   });
 });
 
-/** A core plugin with the six entry skills; returns its directory. */
+/** A core plugin with the seven entry skills; returns its directory. */
 async function writeCorePlugin(): Promise<string> {
   const dir = join(home, "..", "core-plugin");
   for (const name of ENTRY_SKILLS) {

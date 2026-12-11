@@ -53,7 +53,7 @@ export const settingsViewSchema = z.strictObject({
   version: z.string(),
   /** `<home>/run/skills`: the materialised skills of every enabled plugin. */
   skillsRoot: z.string(),
-  /** The directory holding the six entry skills (`<skillsRoot>/core`). */
+  /** The directory holding the seven entry skills (`<skillsRoot>/core`). */
   entrySkillsDir: z.string(),
   herdr: z.strictObject({
     /** `herdr --version` succeeded. */

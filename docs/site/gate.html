@@ -162,6 +162,12 @@
             that does not parse turns the run into one failed check, <code>gate-config</code>, whose
             lines name each problem.
           </p>
+          <p>
+            Run <code>/fctry:gate &lt;project&gt;</code> in your agent to write the file. The
+            <code>gate</code> skill reads the CI workflows and the scripts of the repository, tries
+            each check on the default branch with the gate's environment, and writes only what
+            passes there.
+          </p>
         </section>
 
         <section class="dsec" id="example" aria-labelledby="example-title">
@@ -454,9 +460,10 @@ gate: GREEN</span></code></pre>
                 <tr>
                   <td><code>fctry gate config</code></td>
                   <td data-label="What it does">
-                    Read a project's .fctry/gate.json from its main checkout.
+                    Read a project's .fctry/gate.json from its main checkout: whether it exists, its
+                    checks, and each problem that keeps it from parsing.
                   </td>
-                  <td data-label="For agents">No</td>
+                  <td data-label="For agents">Yes</td>
                 </tr>
               </tbody>
             </table>

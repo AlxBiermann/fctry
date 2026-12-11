@@ -64,7 +64,7 @@ async function gateLines(url: string): Promise<Line[]> {
     if (!view.exists) {
       lines.push({
         state: "info",
-        text: `gate ${project.id}: No .fctry/gate.json in this repository. Write one with the project's checks; "fctry gate config ${project.id}" shows what fctry reads.`,
+        text: `gate ${project.id}: No .fctry/gate.json in this repository. Run /fctry:gate ${project.id} in your agent to write one from the project's checks; "fctry gate config ${project.id}" shows what fctry reads.`,
       });
     } else if (view.problems.length > 0 || view.config === null) {
       lines.push({
