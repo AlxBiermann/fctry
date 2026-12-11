@@ -46,7 +46,8 @@
 
 .finding {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* The answer column grows with a short state word but stops at 18rem: a long resolution wraps there. */
+  grid-template-columns: minmax(0, 1fr) fit-content(18rem);
   gap: 0.25rem 1.5rem;
   padding-block: 0.7rem;
   border-bottom: 1px solid var(--line);
@@ -88,6 +89,8 @@
 .status {
   color: var(--text-quiet);
   font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+  text-align: left;
 }
 
 /* `2 of 4 selected` and `Select all` above the findings of a review in triage. */

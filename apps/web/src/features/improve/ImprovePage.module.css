@@ -79,8 +79,10 @@
   max-width: 100%;
 }
 
+/* The error wraps under the controls: it must not widen the Class column and squeeze the correction. */
 .problem {
   flex-basis: 100%;
+  contain: inline-size;
 }
 
 @media (max-width: 899.98px) {
