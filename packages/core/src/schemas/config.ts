@@ -43,6 +43,8 @@ export const configSchema = z.strictObject({
   projectDefaults: projectDefaultsSchema.prefault({}),
   /** Agent values for all projects; a project's `settings.agents` wins over them. */
   agents: agentsSchema.default({}),
+  /** Whether the daemon asks the npm registry (at most once a day) for a newer fctry release. */
+  updateCheck: z.boolean().default(true),
 });
 export type Config = z.infer<typeof configSchema>;
 
@@ -89,6 +91,10 @@ export const settingsPatchSchema = z.strictObject({
   agents: agentsPatchSchema
     .optional()
     .describe("Agent values per process ref as a JSON object; null for a process removes them"),
+  updateCheck: z
+    .boolean()
+    .optional()
+    .describe("Whether the daemon asks the npm registry once a day for a newer fctry release"),
 });
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 

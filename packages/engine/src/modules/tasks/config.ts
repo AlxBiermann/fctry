@@ -57,6 +57,7 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
             },
           },
         }),
+    ...(patch.updateCheck === undefined ? {} : { updateCheck: patch.updateCheck }),
   });
   await writeFile(configPath(home), `${JSON.stringify(next, null, 2)}\n`);
   return next;

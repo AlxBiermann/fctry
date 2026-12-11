@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,8 @@ interface Layout {
   server: string;
   corePlugin: string;
   migrations: string;
+  /** The installed package's directory with symlinks resolved; null in a checkout. */
+  packaged: string | null;
 }
 
 /**
@@ -29,6 +31,7 @@ function findLayout(): Layout {
       server: packagedServer,
       corePlugin: join(packageRoot, "plugins", "core"),
       migrations: join(packageRoot, "migrations"),
+      packaged: realpathSync(packageRoot),
     };
   }
   const workspaceRoot = resolve(here, "../../..");
@@ -36,6 +39,7 @@ function findLayout(): Layout {
     server: join(workspaceRoot, "apps", "web", ".output", "server", "index.mjs"),
     corePlugin: join(workspaceRoot, "plugins", "core"),
     migrations: join(workspaceRoot, "packages", "engine", "migrations"),
+    packaged: null,
   };
 }
 
@@ -56,6 +60,11 @@ export function fctryHome(env: Env): string {
 /** The built daemon: `<root>/server/index.mjs` when packaged, else the Nitro output of `apps/web`. */
 export function serverEntry(): string {
   return layout.server;
+}
+
+/** The directory of the installed package (symlinks resolved), or null when run from a checkout. */
+export function packagedRoot(): string | null {
+  return layout.packaged;
 }
 
 /** The built-in `core` plugin: `FCTRY_CORE_PLUGIN`, else the package's or workspace's `plugins/core`. */

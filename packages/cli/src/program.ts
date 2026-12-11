@@ -20,6 +20,8 @@ import { SETUP_HARNESSES } from "./harnesses.ts";
 import type { SetupHarness } from "./harnesses.ts";
 import { VERSION } from "./paths.ts";
 import { setup } from "./setup.ts";
+import { update } from "./update.ts";
+import type { UpdateOptions } from "./update.ts";
 import { daemonPort, installSkills, mcpConfigText } from "./skills.ts";
 
 function parsePort(value: string): number {
@@ -146,6 +148,21 @@ export function createProgram(io: Io): Command {
         await setup(io, options);
       },
     );
+
+  program
+    .command("update")
+    .description(
+      "Install the newest fctry release, then bring the daemon and the entry skills to it",
+    )
+    .option("--check", "only say whether a newer release exists")
+    .option(
+      "--no-install",
+      "skip the install; only restart the daemon and rewrite the entry skills",
+    )
+    .option("--no-restart", "leave a running daemon on its old version")
+    .action(async (options: UpdateOptions) => {
+      await update(io, options);
+    });
 
   program
     .command("doctor")

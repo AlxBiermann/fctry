@@ -39,6 +39,7 @@ import {
   agentsFixture,
   agentsProjectFixture,
   noHerdrSettingsFixture,
+  releaseFixture,
   settingsFixture,
 } from "../../features/settings/fixtures.ts";
 import { StatsPage } from "../../features/stats/StatsPage.tsx";
@@ -446,6 +447,7 @@ function AgentsDemo({ initial }: { initial: AgentsView }) {
 
 function SettingsDemo({ initial }: { initial: SettingsView }) {
   const [settings, setSettings] = useState(initial);
+  const [release, setRelease] = useState(releaseFixture);
   return (
     <SettingsPage
       settings={settings}
@@ -466,6 +468,17 @@ function SettingsDemo({ initial }: { initial: SettingsView }) {
       onLaunchersChange={async (launchers: Launcher[]) => {
         await pause();
         setSettings((view) => ({ ...view, config: { ...view.config, launchers } }));
+      }}
+      release={release}
+      onCheckNow={async () => {
+        await pause();
+        const next = { ...release, checkedAt: new Date().toISOString() };
+        setRelease(next);
+        return next;
+      }}
+      onUpdateCheckChange={async (updateCheck) => {
+        await pause();
+        setSettings((view) => ({ ...view, config: { ...view.config, updateCheck } }));
       }}
     />
   );

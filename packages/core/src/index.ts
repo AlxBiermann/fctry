@@ -18,6 +18,7 @@ export * from "./schemas/plugin.ts";
 export * from "./schemas/config.ts";
 export * from "./schemas/brief.ts";
 export * from "./schemas/views.ts";
+export * from "./release.ts";
 export * from "./commands/index.ts";
 export * from "./plugin-api.ts";
 export * from "./spec.ts";

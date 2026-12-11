@@ -13,7 +13,8 @@ export type NavIconName =
   | "projects"
   | "settings"
   | "view"
-  | "rail";
+  | "rail"
+  | "update";
 
 const SOLID = { fill: "currentColor", stroke: "none" } as const;
 
@@ -55,6 +56,7 @@ const SHAPES: Readonly<Record<NavIconName, ReactNode>> = {
   ),
   view: <path d="M3 3.5h14v13H3zM3 7.5h14" />,
   rail: <path d="M2.5 3.5h15v13h-15zM7.5 3.5v13" />,
+  update: <path d="M10 14V3.5M5.5 8 10 3.5 14.5 8M3 17h14" />,
 };
 
 /** A navigation icon; decorative, the link's text names it. */

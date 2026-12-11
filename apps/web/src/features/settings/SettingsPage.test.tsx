@@ -1,7 +1,13 @@
-import { settingsViewSchema, type Launcher, type SettingsView } from "@fctry/core";
+import {
+  releaseStatusSchema,
+  settingsViewSchema,
+  type Launcher,
+  type ReleaseStatus,
+  type SettingsView,
+} from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { noHerdrSettingsFixture, settingsFixture } from "./fixtures.ts";
+import { noHerdrSettingsFixture, releaseFixture, settingsFixture } from "./fixtures.ts";
 import { SettingsNav } from "./SettingsNav.tsx";
 import {
   HERDR_APP_MISSING,
@@ -38,7 +44,13 @@ function withLaunchers(settings: SettingsView, launchers: Launcher[]): SettingsV
 
 function renderSettings(
   settings = settingsFixture,
-  overrides: { onHerdrChange?: () => void; onHerdrClientChange?: () => void } = {},
+  overrides: {
+    onHerdrChange?: () => void;
+    onHerdrClientChange?: () => void;
+    release?: ReleaseStatus | null;
+    onUpdateCheckChange?: (enabled: boolean) => void;
+    onCheckNow?: () => Promise<ReleaseStatus>;
+  } = {},
 ) {
   return render(
     <SettingsPage
@@ -46,6 +58,9 @@ function renderSettings(
       onHerdrChange={overrides.onHerdrChange ?? (() => undefined)}
       onHerdrClientChange={overrides.onHerdrClientChange ?? (() => undefined)}
       onLaunchersChange={() => undefined}
+      release={overrides.release ?? null}
+      onUpdateCheckChange={overrides.onUpdateCheckChange ?? (() => undefined)}
+      onCheckNow={overrides.onCheckNow ?? (() => Promise.resolve(releaseFixture))}
       copy={() => Promise.resolve()}
     />,
   );
@@ -55,6 +70,57 @@ describe("SettingsPage", () => {
   it("the fixtures parse with the core schema", () => {
     expect(() => settingsViewSchema.parse(settingsFixture)).not.toThrow();
     expect(() => settingsViewSchema.parse(noHerdrSettingsFixture)).not.toThrow();
+    expect(() => releaseStatusSchema.parse(releaseFixture)).not.toThrow();
+  });
+
+  it("offers the update command when a newer release exists", () => {
+    renderSettings(settingsFixture, { release: releaseFixture });
+    expect(screen.getByText("Update to 0.2.0")).toBeTruthy();
+    expect(screen.getByText("fctry update")).toBeTruthy();
+  });
+
+  it("says the newest release is not checked without an answer, and offers no command", () => {
+    renderSettings(settingsFixture, { release: null });
+    expect(screen.getByText("not checked")).toBeTruthy();
+    expect(screen.queryByText("fctry update")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+  });
+
+  it("checks now and says whether the registry answered", async () => {
+    const answered = { ...releaseFixture, checkedAt: "2026-12-11T10:00:00.000Z" };
+    const onCheckNow = vi.fn(() => Promise.resolve(answered));
+    renderSettings(settingsFixture, { release: releaseFixture, onCheckNow });
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    expect(onCheckNow).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.getByText("Checked just now.")).toBeTruthy();
+    });
+    cleanup();
+
+    // The registry stayed silent: the daemon kept its last answer and its time.
+    renderSettings(settingsFixture, {
+      release: releaseFixture,
+      onCheckNow: () => Promise.resolve(releaseFixture),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Check now" }));
+    await waitFor(() => {
+      expect(screen.getByText("The npm registry did not answer. Try again later.")).toBeTruthy();
+    });
+  });
+
+  it("offers no check while the release check is off", () => {
+    renderSettings(settingsFixture, {
+      release: { ...releaseFixture, latest: null, checkedAt: null, checking: false },
+    });
+    expect(screen.getByText("never")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+  });
+
+  it("turns the release check off through its switch", () => {
+    const onUpdateCheckChange = vi.fn();
+    renderSettings(settingsFixture, { onUpdateCheckChange });
+    fireEvent.click(screen.getByRole("switch", { name: "Check for new releases" }));
+    expect(onUpdateCheckChange).toHaveBeenCalledWith(false);
   });
 
   it("disables the herdr toggle with its sentence when herdr is not on PATH", () => {
@@ -128,6 +194,9 @@ describe("SettingsPage", () => {
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={() => undefined}
+        release={null}
+        onUpdateCheckChange={() => undefined}
+        onCheckNow={() => Promise.resolve(releaseFixture)}
         copy={copy}
       />,
     );
@@ -163,6 +232,9 @@ describe("SettingsPage", () => {
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={onLaunchersChange}
+        release={null}
+        onUpdateCheckChange={() => undefined}
+        onCheckNow={() => Promise.resolve(releaseFixture)}
       />
     );
     const { rerender } = render(page(noHerdrSettingsFixture));
@@ -195,6 +267,9 @@ describe("LaunchersEditor", () => {
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={() => undefined}
+        release={null}
+        onUpdateCheckChange={() => undefined}
+        onCheckNow={() => Promise.resolve(releaseFixture)}
       />
     );
     const start = (title: string) => ({ id: "start", title, prompt: "/fctry:start {task.id}" });

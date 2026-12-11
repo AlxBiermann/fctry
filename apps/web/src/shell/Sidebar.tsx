@@ -36,6 +36,8 @@ export interface SidebarProps {
   counts?: Partial<Record<Area, number>>;
   /** Views declared by enabled plugins, listed after the admin links and before `Settings`. */
   pluginViews?: readonly PluginViewLink[];
+  /** The newer fctry release to offer; null or missing shows nothing. */
+  update?: string | null;
 }
 
 /**
@@ -48,6 +50,7 @@ export function Sidebar({
   onProjectChange,
   counts = {},
   pluginViews = [],
+  update = null,
 }: SidebarProps) {
   const [open, setOpen] = useState(false);
   const rail = useRail();
@@ -199,6 +202,20 @@ export function Sidebar({
                 <span className={styles.label}>Settings</span>
               </NavLink>
             </li>
+            {update === null ? null : (
+              <li>
+                <NavLink
+                  href={to("/settings")}
+                  className={styles.link}
+                  title={tip(`Update to ${update}`)}
+                  onNavigate={close}
+                  markCurrent={false}
+                >
+                  <NavIcon name="update" />
+                  <span className={styles.label}>Update to {update}</span>
+                </NavLink>
+              </li>
+            )}
           </ul>
         </nav>
         <ThemeToggle />

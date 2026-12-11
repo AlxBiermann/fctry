@@ -47,7 +47,7 @@ interface Choices {
 type Step = (title: string, work: () => Promise<StepResult>) => Promise<StepResult>;
 
 /** A thrown error as a failed step instead of an aborted setup. */
-async function guarded(work: () => Promise<StepResult>): Promise<StepResult> {
+export async function guarded(work: () => Promise<StepResult>): Promise<StepResult> {
   try {
     return await work();
   } catch (error) {
@@ -225,7 +225,7 @@ async function wizard(io: Io, options: SetupOptions): Promise<StepResult[]> {
   return results;
 }
 
-const MARK = { done: "✔", failed: "✖", todo: "-", planned: "→" } as const;
+export const MARK = { done: "✔", failed: "✖", todo: "-", planned: "→" } as const;
 
 /** Without questions: the flags, else the harnesses found, and one line per step. */
 async function unattended(io: Io, options: SetupOptions): Promise<StepResult[]> {

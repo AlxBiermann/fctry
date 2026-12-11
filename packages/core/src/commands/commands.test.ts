@@ -19,6 +19,7 @@ correction.add correction.list correction.classify correction.report correction.
 dashboard.get* board.get* stats.get
 herdr.status* herdr.launch* herdr.focus*
 settings.get* settings.set* settings.agents*
+release.status*
 `;
 
 const entries = SPEC_TABLE.trim()

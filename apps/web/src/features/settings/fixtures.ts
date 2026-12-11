@@ -1,4 +1,9 @@
-import { DEFAULT_LAUNCHERS, type AgentsView, type SettingsView } from "@fctry/core";
+import {
+  DEFAULT_LAUNCHERS,
+  type AgentsView,
+  type ReleaseStatus,
+  type SettingsView,
+} from "@fctry/core";
 
 /** herdr installed and enabled, the default launchers plus one of the owner's. */
 export const settingsFixture: SettingsView = {
@@ -20,6 +25,7 @@ export const settingsFixture: SettingsView = {
       autoLaunch: { reviewer: true, worker: false },
     },
     agents: {},
+    updateCheck: true,
   },
   home: "/Users/you/.fctry",
   version: "0.1.0",
@@ -42,9 +48,19 @@ export const noHerdrSettingsFixture: SettingsView = {
       autoLaunch: { reviewer: true, worker: false },
     },
     agents: {},
+    updateCheck: true,
   },
   herdr: { available: false, version: null },
   herdrApp: { available: false, version: null },
+};
+
+/** The daemon runs 0.1.0 and npm has 0.2.0. */
+export const releaseFixture: ReleaseStatus = {
+  current: "0.1.0",
+  latest: "0.2.0",
+  updateAvailable: true,
+  checkedAt: "2026-12-09T08:00:00.000Z",
+  checking: true,
 };
 
 const PROCESSES: AgentsView["processes"] = [

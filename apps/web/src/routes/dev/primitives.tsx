@@ -552,6 +552,7 @@ function Primitives() {
             onProjectChange={setProject}
             counts={{ review: 1, refine: 1, build: 2 }}
             pluginViews={[{ href: "/views/dependabot/advisories", title: "Advisories" }]}
+            update="0.3.0"
           />
         </div>
       </Section>

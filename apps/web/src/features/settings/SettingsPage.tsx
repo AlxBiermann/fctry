@@ -4,6 +4,7 @@ import {
   launcherSchema,
   type HerdrClientId,
   type Launcher,
+  type ReleaseStatus,
   type SettingsView,
 } from "@fctry/core";
 import { useId, useState, type ReactNode } from "react";
@@ -17,6 +18,7 @@ import {
   errorMessage,
   type CopyText,
 } from "./AdminLayout.tsx";
+import { formatMoment } from "../stats/format.ts";
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
@@ -57,6 +59,12 @@ export interface SettingsPageProps {
   onHerdrClientChange: (client: HerdrClientId) => void | Promise<void>;
   /** Runs `settings.set` with `launchers`. A rejection shows its message. */
   onLaunchersChange: (launchers: Launcher[]) => void | Promise<void>;
+  /** `release.status`; null while it loads or when the daemon cannot answer. */
+  release: ReleaseStatus | null;
+  /** Runs `settings.set` with `updateCheck`. A rejection shows its message. */
+  onUpdateCheckChange: (enabled: boolean) => void | Promise<void>;
+  /** Runs `release.status` with `force`; resolves with the new status. A rejection shows its message. */
+  onCheckNow: () => Promise<ReleaseStatus>;
   copy?: CopyText;
   /** Links to the other pages of Settings. */
   nav?: ReactNode;
@@ -68,6 +76,9 @@ export function SettingsPage({
   onHerdrChange,
   onHerdrClientChange,
   onLaunchersChange,
+  release,
+  onUpdateCheckChange,
+  onCheckNow,
   copy,
   nav,
 }: SettingsPageProps) {
@@ -95,6 +106,37 @@ export function SettingsPage({
               { key: "version", value: settings.version, machine: true },
             ]}
           />
+        </div>
+      </AdminSection>
+
+      <AdminSection
+        title="Update"
+        note="fctry is updated from the command line: the package, the daemon and the entry skills of your harnesses in one step."
+      >
+        <div className={styles.herdr}>
+          <Kv
+            items={[
+              { key: "installed", value: settings.version, machine: true },
+              { key: "newest", value: release?.latest ?? "not checked", machine: true },
+              {
+                key: "checked",
+                value: release?.checkedAt ? formatMoment(release.checkedAt) : "never",
+              },
+            ]}
+          />
+          {release?.checking === true ? (
+            <CheckNow checkedAt={release.checkedAt} onCheck={onCheckNow} />
+          ) : null}
+          {release !== null && release.updateAvailable && release.latest !== null ? (
+            <CopyBlock
+              label={`Update to ${release.latest}`}
+              note="Installs the new release, restarts the daemon and rewrites the entry skills. Reload this page afterwards."
+              caption="shell"
+              text="fctry update"
+              {...copyProp}
+            />
+          ) : null}
+          <UpdateCheckToggle enabled={config.updateCheck} onChange={onUpdateCheckChange} />
         </div>
       </AdminSection>
 
@@ -276,6 +318,84 @@ export function HerdrToggle({ client, available, version, enabled, onChange }: H
         hint={status}
         checked={available && enabled}
         disabled={!available || busy}
+        onChange={(event) => {
+          save(onChange(event.currentTarget.checked));
+        }}
+      />
+      <ActionError message={failure} />
+    </>
+  );
+}
+
+/**
+ * `Check now`: asks the registry at once. The registry's silence is not an error of the daemon,
+ * so it shows as a status: the check answered when `checkedAt` moved.
+ */
+function CheckNow({
+  checkedAt,
+  onCheck,
+}: {
+  checkedAt: string | null;
+  onCheck: () => Promise<ReleaseStatus>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  return (
+    <>
+      <div className={styles.check}>
+        <TextButton
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setStatus("");
+            setFailure(null);
+            onCheck()
+              .then(
+                (next) => {
+                  setStatus(
+                    next.checkedAt !== null && next.checkedAt !== checkedAt
+                      ? "Checked just now."
+                      : "The npm registry did not answer. Try again later.",
+                  );
+                },
+                (reason: unknown) => {
+                  setFailure(errorMessage(reason));
+                },
+              )
+              .finally(() => {
+                setBusy(false);
+              });
+          }}
+        >
+          {busy ? "Checking…" : "Check now"}
+        </TextButton>
+        <span className="t-meta" role="status">
+          {status}
+        </span>
+      </div>
+      <ActionError message={failure} />
+    </>
+  );
+}
+
+/** The switch of `config.updateCheck`. */
+function UpdateCheckToggle({
+  enabled,
+  onChange,
+}: {
+  enabled: boolean;
+  onChange: (enabled: boolean) => void | Promise<void>;
+}) {
+  const { busy, failure, save } = useSaving();
+  return (
+    <>
+      <Checkbox
+        switchRole
+        label="Check for new releases"
+        hint="At most once a day the daemon asks registry.npmjs.org for the newest fctry version. Nothing about you or your work is sent."
+        checked={enabled}
+        disabled={busy}
         onChange={(event) => {
           save(onChange(event.currentTarget.checked));
         }}

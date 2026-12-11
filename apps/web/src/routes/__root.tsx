@@ -103,6 +103,7 @@ function App() {
   const { project } = Route.useSearch();
   const projects = useQuery(rpcQuery("project.list", {}));
   const dashboard = useQuery(rpcQuery("dashboard.get", project === undefined ? {} : { project }));
+  const release = useQuery({ ...rpcQuery("release.status", {}), refetchInterval: 60 * 60_000 });
   const plugins = useEnabledPlugins();
   usePluginUi(plugins.plugins);
   const known = useMemo(() => projects.data?.map((entry) => entry.id), [projects.data]);
@@ -140,6 +141,7 @@ function App() {
               }}
               {...(dashboard.data === undefined ? {} : { counts: dashboard.data.areaCounts })}
               pluginViews={views}
+              update={release.data?.updateAvailable === true ? release.data.latest : null}
             />
           }
         >

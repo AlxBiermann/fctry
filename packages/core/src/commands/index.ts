@@ -10,6 +10,7 @@ import { prCommands } from "./pr.ts";
 import { projectCommands } from "./project.ts";
 import { proofCommands } from "./proof.ts";
 import { reviewCommands } from "./review.ts";
+import { releaseCommands } from "./release.ts";
 import { settingsCommands } from "./settings.ts";
 import { skillCommands } from "./skill.ts";
 import { specCommands } from "./spec.ts";
@@ -40,6 +41,7 @@ export const definitions = {
   ...viewCommands,
   ...herdrCommands,
   ...settingsCommands,
+  ...releaseCommands,
 } satisfies Readonly<Record<string, AnyCommandDefinition>>;
 
 export type Definitions = typeof definitions;

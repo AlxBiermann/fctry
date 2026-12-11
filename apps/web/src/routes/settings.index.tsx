@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SettingsNav } from "../features/settings/SettingsNav.tsx";
 import { SettingsPage } from "../features/settings/SettingsPage.tsx";
 import { useAction } from "../lib/action.ts";
@@ -16,8 +16,10 @@ function SettingsRoute() {
   const { project } = Route.useSearch();
   // Another tab, the CLI or an agent may have changed the settings while this page was away.
   const settings = useQuery({ ...rpcQuery("settings.get", {}), refetchOnWindowFocus: "always" });
+  const release = useQuery(rpcQuery("release.status", {}));
+  const client = useQueryClient();
   // The herdr toggle and the launchers change the launch controls on every task.
-  const action = useAction([["settings.get"], ["board.get"], ["task.get"]]);
+  const action = useAction([["settings.get"], ["board.get"], ["task.get"], ["release.status"]]);
   return (
     <Loaded query={settings}>
       {(data) => (
@@ -33,6 +35,16 @@ function SettingsRoute() {
           onLaunchersChange={(launchers) =>
             action.runAsync(() => rpc("settings.set", { launchers }))
           }
+          release={release.data ?? null}
+          onUpdateCheckChange={(updateCheck) =>
+            action.runAsync(() => rpc("settings.set", { updateCheck }))
+          }
+          onCheckNow={async () => {
+            const next = await rpc("release.status", { force: true });
+            // The sidebar's notice reads the same query.
+            client.setQueryData(rpcQuery("release.status", {}).queryKey, next);
+            return next;
+          }}
         />
       )}
     </Loaded>

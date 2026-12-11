@@ -239,10 +239,15 @@ function failureLine(error: unknown): string {
   return lines.filter((line) => line !== "").at(-1) ?? message ?? "failed";
 }
 
-async function runArgv(argv: readonly string[], env: Env, cwd?: string): Promise<StepResult> {
+export async function runArgv(
+  argv: readonly string[],
+  env: Env,
+  cwd?: string,
+  timeoutMs = 60_000,
+): Promise<StepResult> {
   const [bin = "", ...args] = argv;
   try {
-    await run(bin, args, { env, cwd, timeout: 60_000 });
+    await run(bin, args, { env, cwd, timeout: timeoutMs });
     return { state: "done", text: "" };
   } catch (error) {
     return { state: "failed", text: `\`${shellLine(argv)}\` failed: ${failureLine(error)}` };
@@ -364,7 +369,7 @@ export interface HarnessSetup {
 }
 
 /** Whether Claude Code lists the fctry plugin as installed. */
-async function pluginInstalled(env: Env): Promise<boolean> {
+export async function pluginInstalled(env: Env): Promise<boolean> {
   try {
     const file = join(userHome(env), ".claude/plugins/installed_plugins.json");
     return (await readFile(file, "utf8")).includes('"fctry@fctry"');
