@@ -7,6 +7,7 @@ import {
   CARD_TEMPLATES,
   COMMAND_NAMES,
   DEFAULT_LAUNCHERS,
+  ENTRY_SKILLS,
   ERROR_CODES,
   definitionOf,
   pluginManifestSchema,
@@ -26,6 +27,7 @@ const SKILLS = [
   "projects",
   "gate",
   "intake",
+  "retro",
   "refine",
   "build",
   "fix",
@@ -110,7 +112,7 @@ describe("core plugin", () => {
     });
   });
 
-  it("has exactly the eighteen skills, each with a matching name and a description", () => {
+  it("has exactly the nineteen skills, each with a matching name and a description", () => {
     const dirs = readdirSync(skillsDir).filter((entry) =>
       statSync(join(skillsDir, entry)).isDirectory(),
     );
@@ -123,6 +125,10 @@ describe("core plugin", () => {
       // A YAML plain scalar cannot hold ": " or " #"; the skill catalog would fail to parse it.
       expect(description, name).not.toMatch(/: | #/);
     }
+  });
+
+  it("ships a skill directory for every entry skill", () => {
+    for (const name of ENTRY_SKILLS) expect(SKILLS, name).toContain(name);
   });
 
   it("names only real MCP tools", () => {

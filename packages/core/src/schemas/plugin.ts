@@ -223,7 +223,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-/** The seven skills of fctry itself every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
+/** The eight skills of fctry itself every harness gets as entry points (`/fctry:<name>`, MCP prompts). */
 export const ENTRY_SKILLS = [
   "start",
   "pause",
@@ -232,6 +232,7 @@ export const ENTRY_SKILLS = [
   "projects",
   "gate",
   "intake",
+  "retro",
 ] as const;
 export type EntrySkill = (typeof ENTRY_SKILLS)[number];
 

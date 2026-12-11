@@ -458,14 +458,14 @@
         <section class="dsec" id="prompts" aria-labelledby="prompts-title">
           <h2 id="prompts-title">Prompts</h2>
           <p>
-            The seven entry skills are also MCP prompts, under their own names: <code>start</code>,
+            The eight entry skills are also MCP prompts, under their own names: <code>start</code>,
             <code>pause</code>, <code>continue</code>, <code>plugins</code>, <code>projects</code>,
-            <code>gate</code> and <code>intake</code>. Each prompt takes one optional argument,
-            <code>args</code>. Its text is the body of the skill, followed by the line
-            <code>Arguments: &lt;args&gt;</code>. An enabled plugin whose manifest has
+            <code>gate</code>, <code>intake</code> and <code>retro</code>. Each prompt takes one
+            optional argument, <code>args</code>. Its text is the body of the skill, followed by the
+            line <code>Arguments: &lt;args&gt;</code>. An enabled plugin whose manifest has
             <code>entrySkill</code> adds one more prompt under its id, such as
             <code>knowledge</code> of the <a href="knowledge.html">knowledge base</a>, and
-            <code>fctry skills install</code> writes that skill beside the seven.
+            <code>fctry skills install</code> writes that skill beside the eight.
           </p>
         </section>
 
@@ -473,7 +473,7 @@
           <h2 id="skills-title">Skills</h2>
           <p>
             A skill is a <code>SKILL.md</code> file that tells an agent how to do one kind of work.
-            The core plugin ships 18. Entry skills are what you run in your harness. Each agent
+            The core plugin ships 19. Entry skills are what you run in your harness. Each agent
             stage of a process names a stage skill, and the brief that
             <code>task_start</code> returns hands the agent its URI. A helper skill is read by
             another skill.
@@ -535,6 +535,15 @@
                   <td data-label="Purpose">
                     Bring tickets, pull requests to review and dependency update pull requests into
                     fctry as tasks.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>retro</code></td>
+                  <td data-label="Kind">entry</td>
+                  <td data-label="Purpose">
+                    Hold a retrospective over the recent work of one project or of all, and turn
+                    each finding into a correction class, a knowledge entry, a follow-up task or a
+                    recommendation.
                   </td>
                 </tr>
                 <tr>
@@ -648,7 +657,7 @@
           <h2 id="claude-title">Claude Code</h2>
           <p>
             <code>fctry skills install --harness claude</code> writes a Claude Code plugin with the
-            seven entry skills to <code>~/.fctry/harness/claude/fctry</code>. The plugin also holds
+            eight entry skills to <code>~/.fctry/harness/claude/fctry</code>. The plugin also holds
             the HTTP MCP config in <code>.mcp.json</code>.
           </p>
           <pre
@@ -663,7 +672,7 @@
 <span class="out">  claude plugin marketplace add ~/.fctry/harness/claude</span>
 <span class="out">  claude plugin install fctry@fctry</span>
 <span class="out"></span>
-<span class="out">The entry skills then run as /fctry:start, /fctry:pause, /fctry:continue, /fctry:plugins, /fctry:projects, /fctry:gate, /fctry:intake.</span></code></pre>
+<span class="out">The entry skills then run as /fctry:start, /fctry:pause, /fctry:continue, /fctry:plugins, /fctry:projects, /fctry:gate, /fctry:intake, /fctry:retro.</span></code></pre>
           <p>
             In Claude Code, <code>/fctry:start B-1</code> starts task <code>B-1</code>, and
             <code>/fctry:start B-1 reviewer</code> starts it as its reviewer. These are also the
@@ -674,7 +683,7 @@
         <section class="dsec" id="agents" aria-labelledby="agents-title">
           <h2 id="agents-title">Other agents</h2>
           <p>
-            <code>fctry skills install --harness agents</code> writes the seven entry skills to
+            <code>fctry skills install --harness agents</code> writes the eight entry skills to
             <code>~/.agents/skills/fctry-&lt;name&gt;/SKILL.md</code>, with the skill name set to
             <code>fctry-&lt;name&gt;</code>. It then prints both MCP snippets; add one to the MCP
             config of your agent.
@@ -690,6 +699,7 @@
 <span class="out">  ~/.agents/skills/fctry-projects/SKILL.md</span>
 <span class="out">  ~/.agents/skills/fctry-gate/SKILL.md</span>
 <span class="out">  ~/.agents/skills/fctry-intake/SKILL.md</span>
+<span class="out">  ~/.agents/skills/fctry-retro/SKILL.md</span>
 <span class="out"></span>
 <span class="out">Add the fctry MCP server to your agent's MCP config:</span>
 <span class="out"></span>

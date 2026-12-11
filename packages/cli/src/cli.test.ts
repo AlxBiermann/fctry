@@ -467,7 +467,7 @@ describe("daemon lifecycle", () => {
   });
 });
 
-/** A core plugin with the seven entry skills; returns its directory. */
+/** A core plugin with the eight entry skills; returns its directory. */
 async function writeCorePlugin(): Promise<string> {
   const dir = join(home, "..", "core-plugin");
   for (const name of ENTRY_SKILLS) {
@@ -562,7 +562,7 @@ describe("skills install", () => {
       file.endsWith("/SKILL.md"),
     );
     expect(skills).toEqual([...ENTRY_SKILLS, "knowledge"].map((name) => `${name}/SKILL.md`).sort());
-    expect(claude.stdout).toContain("/fctry:intake, /fctry:knowledge.");
+    expect(claude.stdout).toContain("/fctry:intake, /fctry:retro, /fctry:knowledge.");
 
     const agents = await run(["skills", "install", "--harness", "agents"], {
       env: { FCTRY_CORE_PLUGIN: corePlugin },

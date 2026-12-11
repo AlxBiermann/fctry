@@ -11,7 +11,7 @@ export interface BuildServerOptions {
   invoke(name: string, input: unknown): Promise<unknown>;
   /** `<home>/run/skills`: the root of the Skills extension catalog. */
   skillsRoot: string;
-  /** The directory with the seven entry skills whose bodies become the prompts. */
+  /** The directory with the eight entry skills whose bodies become the prompts. */
   entrySkillsDir: string;
   /** Ids of enabled plugins with an entry skill; each is the prompt <id> read from <skillsRoot>/<id>/<id>/SKILL.md. */
   pluginEntrySkills: readonly string[];

@@ -51,7 +51,7 @@ async function pluginEntrySkills(home: string): Promise<string[]> {
 }
 
 /**
- * The entry skill directories: the six of the core plugin, every one of which must exist, then
+ * The entry skill directories: the eight of the core plugin, every one of which must exist, then
  * the entry skill of each enabled plugin as the engine materialised it.
  */
 async function entrySkillDirs(env: Env): Promise<{ name: string; dir: string }[]> {

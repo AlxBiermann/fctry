@@ -185,7 +185,7 @@ describe("fctry MCP server over stdio", () => {
     ]);
   });
 
-  it("serves the seven entry skills as prompts with the arguments line", async () => {
+  it("serves the eight entry skills as prompts with the arguments line", async () => {
     const { prompts } = await client.listPrompts();
     expect(prompts.map((prompt) => prompt.name).sort()).toEqual([...ENTRY_SKILLS].sort());
     expect(prompts.find((prompt) => prompt.name === "pause")?.description).toBe("Entry pause");
