@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/AlxBiermann/fctry/compare/v0.2.0...v0.2.1) (2026-12-11)
+
+
+### Features
+
+* plugin settings pages under Settings, Plugins ([fcbc4b6](https://github.com/AlxBiermann/fctry/commit/fcbc4b6219669ce1dd2bda49116ae06e5bd86d6d))
+
+
+### Bug Fixes
+
+* **web:** one event stream for all tabs, so many open tabs no longer stall every request ([98a1b1c](https://github.com/AlxBiermann/fctry/commit/98a1b1ce5b2c9cf9fc6c29fd9b0ba472fb1d23c2))
+
 ## [0.2.0](https://github.com/AlxBiermann/fctry/compare/v0.1.5...v0.2.0) (2026-12-10)
 
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "github",
   "name": "GitHub connector",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests; on request it approves and merges them",
   "actions": [
     {
