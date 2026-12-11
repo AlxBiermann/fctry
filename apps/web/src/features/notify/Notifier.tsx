@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { EVENTS_REOPENED } from "../../lib/events.ts";
+import { electWhileShown } from "../../lib/leader.ts";
 import { rpcQuery } from "../../lib/rpc.ts";
 import { useTitleBadge } from "../../lib/title.ts";
 import { readNotifyEnabled, readPermission, showNotice } from "./browser.ts";
-import { electNotifier } from "./leader.ts";
 import { NeedsYouNotifier, mayNotify } from "./rules.ts";
+
+/** The Web Lock the notifying fctry tab holds. */
+const NOTIFIER_LOCK = "fctry-notifier";
 
 export interface NotifierProps {
   /** Client-side navigation for a click on a notification. */
@@ -67,9 +70,16 @@ export function Notifier({ open }: NotifierProps) {
     });
     notifier.current = current;
     if (latest.current !== undefined) current.snapshot(latest.current);
-    const leave = electNotifier(navigator.locks, () => {
-      leader = true;
-    });
+    const leave = electWhileShown(
+      navigator.locks,
+      NOTIFIER_LOCK,
+      () => {
+        leader = true;
+      },
+      () => {
+        leader = false;
+      },
+    );
     // The stream was opened again: what it replays was there before, so a fresh read of the
     // current rows is the new baseline.
     function onReopened(): void {

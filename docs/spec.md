@@ -369,7 +369,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 - `ticket`: `{source, url?, externalId?, title, body, labels?: string[]}`; `source` is free text such as `github:owner/repo#12`, `linear:ABC-1` or `manual`. `task.create` and `task.import` skip a ticket whose `(project, source, externalId)` already exists on a non-cancelled task and return it as `{id, existed: true}`, so intake scripts are idempotent.
 - `input` for `core/review`: `{pr: {number, url, title, author, headRef, baseRef}}`; for `core/maintain`: `{pr: {number, url, headRef, author}, update: {ecosystem, package, from, to, semver: "patch"|"minor"|"major"|"unknown"}}` with `pr.set` carrying CI; for `core/improve`: `{class}`.
 - HTTP: `POST /api/rpc/<name>` with the JSON input as body. Response `{"ok": true, "result": ...}` or `{"ok": false, "error": {"code", "message", "reasons"?: string[]}}`. Codes and HTTP status: `invalid_input` 400, `not_found` 404, `guard_failed` 409, `conflict` 409, `forbidden_actor` 403, `herdr_unavailable` 503, `plugin_error` 500, `internal` 500. `invalid_input` messages are `<dotted.path>: <message>` lines from zod.
-- `GET /api/events?since=<id>`: `text/event-stream`, one `data:` line of JSON per event row, a comment line every 20 s as keep-alive.
+- `GET /api/events?since=<id>`: `text/event-stream`; first a `cursor` event whose `id:` and data are the id the stream delivers after (the `Last-Event-ID`, else `since`, else the latest event; an id beyond the latest counts as the latest), then one `data:` line of JSON per event row, a comment line every 20 s as keep-alive.
 - `GET /api/artifacts/<taskId>/<file>` and `GET /api/transcripts/<taskId>/<file>` serve files from the home directory; the resolved path must stay inside its root, else 404. `GET /api/plugins/<id>/ui.mjs` serves an approved, enabled plugin's UI module with `content-type: text/javascript`.
 - `GET /api/health`: `{ok: true, version, pid}`.
 
@@ -524,7 +524,7 @@ UI module (`ui.mjs`): defines custom elements whose tag starts with `fctry-<plug
 
 Routes: `/` (Home), `/review`, `/refine`, `/build`, `/maintain` (search `project`, `process`), `/$area/$taskId` (search `tab`), `/stats`, `/corrections`, `/plugins`, `/plugins/$id`, `/projects`, `/settings`, `/views/$pluginId/$viewId`; server routes `/mcp`, `/api/rpc/$`, `/api/events`, `/api/artifacts/$`, `/api/transcripts/$`, `/api/plugins/$id/ui[.]mjs`, `/api/health`.
 
-Data: `src/lib/rpc.ts` exports `rpc(name, input)` typed from the core definitions and sending `x-fctry-actor: ui`; queries are keyed `[name, input]`. One `EventSource('/api/events?since=<last id>')` in the root invalidates `board.get`, `dashboard.get` and the `task.get` of the event's task; `gate.check_finished` patches the cached gate so lamps change without a refetch.
+Data: `src/lib/rpc.ts` exports `rpc(name, input)` typed from the core definitions and sending `x-fctry-actor: ui`; queries are keyed `[name, input]`. One `EventSource('/api/events?since=<last id>')` per origin (per tab without Web Locks or `BroadcastChannel`), held by the tab holding the Web Lock `fctry-events`, which relays every event on the `BroadcastChannel` `fctry-events` to the other tabs; when it closes, the next tab resumes after the last id. Each event invalidates `board.get`, `dashboard.get` and the `task.get` of the event's task; `gate.check_finished` patches the cached gate so lamps change without a refetch.
 
 Views:
 

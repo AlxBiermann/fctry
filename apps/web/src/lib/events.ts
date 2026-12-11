@@ -13,6 +13,8 @@ import {
   type TaskDetail,
 } from "@fctry/core";
 import type { QueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import { elect } from "./leader.ts";
 
 /** A query key prefix: every query of a command, or those whose input contains these fields. */
 export type KeyPrefix = readonly [CommandName] | readonly [CommandName, Record<string, string>];
@@ -206,27 +208,105 @@ export const EVENTS_REOPENED = "fctry:events-reopened";
  */
 export const FACTORY_EVENT = "fctry:event";
 
+/** The Web Lock of the one tab that holds the stream; locks are per origin, so per daemon. */
+const EVENTS_LOCK = "fctry-events";
+
+/** The channel on which the tab holding the stream passes it on to the other tabs. */
+const EVENTS_CHANNEL = "fctry-events";
+
 /**
- * Follows `/api/events` and applies every event to the cache. The browser resumes a dropped
- * stream with `Last-Event-ID`; when the stream is closed for good (the daemon restarted), a new
- * one starts after the last seen id, or, before any event arrived, every query is refetched.
+ * What travels on {@link EVENTS_CHANNEL}: from the holder a factory event (checked again on
+ * receipt), its last id (`reset` when the id went down: another store behind the same origin),
+ * or that its stream was opened again; from a new tab a hello, which the holder answers with its
+ * last id.
+ */
+const relayedSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("event"), event: z.unknown() }),
+  z.object({ type: z.literal("cursor"), id: z.int().min(0), reset: z.boolean() }),
+  z.object({ type: z.literal("reopened") }),
+  z.object({ type: z.literal("hello") }),
+]);
+type Relayed = z.infer<typeof relayedSchema>;
+
+/**
+ * Follows `/api/events` and applies every event to the cache. Only one tab of the origin holds
+ * the stream (the holder of {@link EVENTS_LOCK}) and relays what it gets on
+ * {@link EVENTS_CHANNEL}; every tab applies it alike. One stream for all tabs keeps Chromium's six
+ * connections per host free for requests, however many tabs are open.
  *
- * The stream closes on `pagehide`: a page kept in the back/forward cache would otherwise hold its
- * connection, and after a few reloads Chromium's six connections per host are all old streams
- * while every request waits. A page restored from that cache (`pageshow` with `persisted`) opens
- * the stream again after the last seen id. Returns the function that stops following.
+ * Every tab keeps the last event id it saw, starting from the id the stream starts after (its
+ * `cursor` event), and applies each event once. When the holder closes, the next tab takes over
+ * and resumes after that id, so no event is lost in between. Without Web Locks or
+ * `BroadcastChannel` every tab holds its own stream. The browser resumes a dropped stream with
+ * `Last-Event-ID`; when the stream is closed for good (the daemon restarted), a new one starts
+ * after the last seen id, or, before any id is known, every query is refetched.
+ *
+ * The tab leaves on `pagehide`: a page kept in the back/forward cache would otherwise hold the
+ * stream or the lock. A page restored from that cache (`pageshow` with `persisted`) missed what
+ * was relayed meanwhile, so it refetches every query and joins again. Returns the function that
+ * stops following.
  */
 export function followEvents(client: QueryClient): () => void {
   let lastId: number | null = null;
   let source: EventSource | null = null;
+  let channel: BroadcastChannel | null = null;
+  let leave: (() => void) | null = null;
+  let leading = false;
   let timer: number | undefined;
   let stopped = false;
+
+  /**
+   * Applies one event, from this tab's stream or relayed; null when `raw` is not one or was
+   * applied already (a late relay of the previous holder that the new holder replays).
+   */
+  function receive(raw: unknown): FactoryEvent | null {
+    const parsed = factoryEventSchema.safeParse(raw);
+    if (!parsed.success || (lastId !== null && parsed.data.id <= lastId)) return null;
+    lastId = parsed.data.id;
+    applyEvent(client, parsed.data);
+    window.dispatchEvent(new CustomEvent(FACTORY_EVENT, { detail: parsed.data }));
+    return parsed.data;
+  }
+
+  function reopened(): void {
+    if (lastId === null) void client.invalidateQueries();
+    window.dispatchEvent(new Event(EVENTS_REOPENED));
+  }
+
+  function relay(message: Relayed): void {
+    channel?.postMessage(message);
+  }
+
+  function onRelayed(message: MessageEvent<unknown>): void {
+    const parsed = relayedSchema.safeParse(message.data);
+    if (!parsed.success) return;
+    const relayed = parsed.data;
+    if (relayed.type === "hello") {
+      if (leading && lastId !== null) relay({ type: "cursor", id: lastId, reset: false });
+      return;
+    }
+    // The holder's own stream replays what a late relay of the previous holder carries.
+    if (leading) return;
+    if (relayed.type === "event") receive(relayed.event);
+    else if (relayed.type === "cursor") {
+      if (relayed.reset || lastId === null || relayed.id > lastId) lastId = relayed.id;
+    } else reopened();
+  }
 
   function open(): void {
     const stream = new EventSource(
       lastId === null ? "/api/events" : `/api/events?since=${String(lastId)}`,
     );
     source = stream;
+    // The stream's own cursor is exact. It is below the last id only when another store answers
+    // behind the same origin; then the other tabs take it over too.
+    stream.addEventListener("cursor", (message: MessageEvent<string>) => {
+      const id = Number(message.data);
+      if (!Number.isSafeInteger(id) || id < 0) return;
+      const reset = lastId !== null && id < lastId;
+      lastId = id;
+      relay({ type: "cursor", id, reset });
+    });
     stream.onmessage = (message: MessageEvent<string>) => {
       let raw: unknown;
       try {
@@ -234,14 +314,11 @@ export function followEvents(client: QueryClient): () => void {
       } catch {
         return;
       }
-      const parsed = factoryEventSchema.safeParse(raw);
-      if (!parsed.success) return;
-      lastId = parsed.data.id;
-      applyEvent(client, parsed.data);
-      window.dispatchEvent(new CustomEvent(FACTORY_EVENT, { detail: parsed.data }));
+      const event = receive(raw);
+      if (event !== null) relay({ type: "event", event });
     };
     stream.onerror = () => {
-      if (stopped || source !== stream || stream.readyState !== EventSource.CLOSED) return;
+      if (source !== stream || stream.readyState !== EventSource.CLOSED) return;
       reopenLater(RECONNECT_MS);
     };
   }
@@ -249,32 +326,53 @@ export function followEvents(client: QueryClient): () => void {
   function reopenLater(delay: number): void {
     timer = window.setTimeout(() => {
       timer = undefined;
-      if (stopped) return;
-      if (lastId === null) void client.invalidateQueries();
-      window.dispatchEvent(new Event(EVENTS_REOPENED));
+      if (!leading) return;
+      reopened();
+      relay({ type: "reopened" });
       open();
     }, delay);
   }
 
-  function close(): void {
+  function join(): void {
+    // Sharing takes both: the lock elects the holder, the channel carries what it gets.
+    const locks = typeof BroadcastChannel === "undefined" ? undefined : navigator.locks;
+    if (locks !== undefined) {
+      channel = new BroadcastChannel(EVENTS_CHANNEL);
+      channel.onmessage = onRelayed;
+    }
+    leave = elect(locks, EVENTS_LOCK, () => {
+      leading = true;
+      open();
+    });
+    relay({ type: "hello" });
+  }
+
+  function part(): void {
+    leave?.();
+    leave = null;
+    leading = false;
     clearTimeout(timer);
     timer = undefined;
     source?.close();
     source = null;
+    channel?.close();
+    channel = null;
   }
 
   function onPageShow(event: PageTransitionEvent): void {
-    if (!event.persisted || stopped || source !== null) return;
-    reopenLater(0);
+    if (!event.persisted || stopped || leave !== null) return;
+    void client.invalidateQueries();
+    window.dispatchEvent(new Event(EVENTS_REOPENED));
+    join();
   }
 
-  window.addEventListener("pagehide", close);
+  window.addEventListener("pagehide", part);
   window.addEventListener("pageshow", onPageShow);
-  open();
+  join();
   return () => {
     stopped = true;
-    window.removeEventListener("pagehide", close);
+    window.removeEventListener("pagehide", part);
     window.removeEventListener("pageshow", onPageShow);
-    close();
+    part();
   };
 }

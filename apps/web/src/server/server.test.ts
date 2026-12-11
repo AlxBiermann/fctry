@@ -310,9 +310,13 @@ async function readUntil(
   return text;
 }
 
+/** The first lines of a stream that delivers after `id`. */
+const cursor = (id: number): string => `id: ${String(id)}\nevent: cursor\ndata: ${String(id)}\n\n`;
+
 describe("/api/events", () => {
-  it("delivers an event appended after connect, with its id, and keep-alives", async () => {
+  it("starts with the cursor, then delivers an event appended after connect, with its id, and keep-alives", async () => {
     recordError(engine, "test", new Error("before connect"));
+    const latest = engine.store.events.latestId();
     const controller = new AbortController();
     const response = await api.events(request("/api/events", { signal: controller.signal }));
     expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
@@ -322,7 +326,8 @@ describe("/api/events", () => {
       reader,
       (t) => t.includes("after connect") && t.includes(": keep-alive"),
     );
-    const data = text.split("\n").filter((line) => line.startsWith("data: "));
+    expect(text.startsWith(cursor(latest))).toBe(true);
+    const data = text.split("\n").filter((line) => line.startsWith("data: {"));
     expect(data).toHaveLength(1);
     const event = eventShape.parse(JSON.parse((data[0] ?? "").slice(6)));
     expect(event.type).toBe("error.reported");
@@ -341,6 +346,7 @@ describe("/api/events", () => {
     );
     const reader = bodyReader(response);
     const replayed = await readUntil(reader, (t) => t.includes("replayed"));
+    expect(replayed.startsWith(cursor(first))).toBe(true);
     expect(replayed).toContain("replayed");
     recordError(engine, "test", new Error("live"));
     expect(await readUntil(reader, (t) => t.includes("live"))).toContain("live");
@@ -360,8 +366,22 @@ describe("/api/events", () => {
       }),
     );
     const text = await readUntil(bodyReader(response), (t) => t.includes("missed while away"));
+    expect(text.startsWith(cursor(received))).toBe(true);
     expect(text).toContain("missed while away");
     expect(text).not.toContain("already received");
+    controller.abort();
+  });
+
+  it("treats an id beyond the latest (another store) as the latest and delivers what follows", async () => {
+    const latest = engine.store.events.latestId();
+    const controller = new AbortController();
+    const response = await api.events(
+      request(`/api/events?since=${String(latest + 1000)}`, { signal: controller.signal }),
+    );
+    const reader = bodyReader(response);
+    recordError(engine, "test", new Error("after the swap"));
+    const text = await readUntil(reader, (t) => t.includes("after the swap"));
+    expect(text.startsWith(cursor(latest))).toBe(true);
     controller.abort();
   });
 
