@@ -354,7 +354,8 @@ function diffFiles(): DiffFiles {
       { path: "src/retry.test.ts", status: "A", added: 64, removed: 0, binary: false },
       { path: "src/ui/ErrorBanner.tsx", status: "M", added: 9, removed: 2, binary: false },
       { path: "test/fixtures/timeouts.json", status: "A", added: 2400, removed: 0, binary: false },
-      { path: "docs/banner.png", status: "?", added: 0, removed: 0, binary: true },
+      { path: "docs/banner.png", status: "M", added: 0, removed: 0, binary: true },
+      { path: "docs/logo.svg", status: "M", added: 2, removed: 2, binary: false },
     ],
   };
 }

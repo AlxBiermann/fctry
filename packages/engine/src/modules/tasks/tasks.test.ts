@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -24,6 +24,7 @@ import type {
 } from "@fctry/core";
 import { settled } from "../../engine.ts";
 import { currentChangeKey } from "../../flow.ts";
+import { diffBlob } from "./diff.ts";
 import { SPEC, fixture, gitIn } from "./test-helpers.ts";
 import type { Fixture } from "./test-helpers.ts";
 
@@ -1290,6 +1291,37 @@ describe("read models", () => {
     // A path outside the worktree is never read, whatever is there.
     writeFileSync(join(worktree, "..", "outside.txt"), "secret\n");
     const outside = await read("../outside.txt").catch((error: unknown) => error);
+    expect(outside).toBeInstanceOf(FctryError);
+  });
+
+  it("reads the bytes of either side of a changed file and of no other path", async () => {
+    const committed = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+    const gone = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 9]);
+    writeFileSync(join(f.repo, "shot.png"), committed);
+    writeFileSync(join(f.repo, "gone.png"), gone);
+    gitIn(f.repo, "add", "shot.png", "gone.png");
+    gitIn(f.repo, "commit", "-q", "-m", "images");
+    const id = await buildTask();
+    const worktree = (await f.call<Brief>("task.start", { id }, "agent")).task.worktree?.path ?? "";
+    const changed = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 3, 4, 5]);
+    const added = Buffer.from([0x89, 0x50, 0x4e, 0x47, 7]);
+    writeFileSync(join(worktree, "shot.png"), changed);
+    rmSync(join(worktree, "gone.png"));
+    writeFileSync(join(worktree, "new.png"), added);
+    writeFileSync(join(f.root, "secret.txt"), "secret\n");
+    symlinkSync(join(f.root, "secret.txt"), join(worktree, "link.png"));
+    const read = (path: string, side: "old" | "new") => diffBlob(f.engine, id, path, side);
+
+    expect((await read("shot.png", "old")).equals(committed)).toBe(true);
+    expect((await read("shot.png", "new")).equals(changed)).toBe(true);
+    expect((await read("new.png", "new")).equals(added)).toBe(true);
+    await rejects(read("new.png", "old"), "not_found");
+    expect((await read("gone.png", "old")).equals(gone)).toBe(true);
+    await rejects(read("gone.png", "new"), "not_found");
+    await rejects(read("README.md", "new"), "not_found", `README.md is not changed in ${id}`);
+    // An untracked symlink is never followed out of the worktree.
+    await rejects(read("link.png", "new"), "not_found");
+    const outside = await read("../outside.png", "new").catch((error: unknown) => error);
     expect(outside).toBeInstanceOf(FctryError);
   });
 

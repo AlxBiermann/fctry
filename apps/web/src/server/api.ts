@@ -1,7 +1,7 @@
 import type { Engine } from "@fctry/engine";
 import type { McpHttpHandler } from "@modelcontextprotocol/server";
 import { handleEvents, KEEP_ALIVE_MS } from "./events.ts";
-import { handleHomeFile } from "./files.ts";
+import { handleDiffBlob, handleHomeFile } from "./files.ts";
 import { guarded } from "./guard.ts";
 import type { RequestHandler } from "./guard.ts";
 import { createMcpEndpoint } from "./mcp.ts";
@@ -15,6 +15,7 @@ export interface DaemonApi {
   artifacts: RequestHandler;
   transcripts: RequestHandler;
   pluginUi: RequestHandler;
+  diffBlob: RequestHandler;
   health: RequestHandler;
   mcp: RequestHandler;
 }
@@ -37,6 +38,7 @@ export function createApi(opts: DaemonApiOptions): DaemonApi {
     artifacts: withEngine((engine, request) => handleHomeFile(engine, "artifacts", request)),
     transcripts: withEngine((engine, request) => handleHomeFile(engine, "transcripts", request)),
     pluginUi: withEngine(handlePluginUi),
+    diffBlob: withEngine(handleDiffBlob),
     health: withEngine((engine) =>
       Response.json({ ok: true, version: engine.version, pid: process.pid, home: engine.home }),
     ),

@@ -104,6 +104,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Switches an SVG between its source diff and the image comparison. */
+.switch {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
 /* A label and counts, so not in mono. */
 .badge {
   flex: none;

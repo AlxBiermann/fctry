@@ -8,8 +8,8 @@ export interface GitResult {
   code: number;
 }
 
-/** Large diffs must fit: 256 MB of output. */
-const MAX_BUFFER = 256 * 1024 * 1024;
+/** Large diffs must fit: 256 MB of output. More is refused, not cut off. */
+export const MAX_BUFFER = 256 * 1024 * 1024;
 
 /** Runs `git <args>` in `cwd`; never throws for a non-zero exit (see `code`). */
 export function git(cwd: string, args: string[]): Promise<GitResult> {
@@ -27,6 +27,31 @@ export function git(cwd: string, args: string[]): Promise<GitResult> {
       if (error === null) resolve({ stdout, stderr, code: 0 });
       else if (typeof error.code === "number") resolve({ stdout, stderr, code: error.code });
       else reject(error);
+    },
+  );
+  return promise;
+}
+
+/** `git <args>` in `cwd` with stdout as bytes; null when git exits non-zero or writes more than `MAX_BUFFER`. */
+export function gitBytes(cwd: string, args: string[]): Promise<Buffer<ArrayBuffer> | null> {
+  const { promise, resolve, reject } = Promise.withResolvers<Buffer<ArrayBuffer> | null>();
+  execFile(
+    "git",
+    args,
+    {
+      cwd,
+      maxBuffer: MAX_BUFFER,
+      encoding: "buffer",
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+    },
+    (error, stdout) => {
+      if (error === null) resolve(stdout);
+      else if (
+        typeof error.code === "number" ||
+        error.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
+      ) {
+        resolve(null);
+      } else reject(error);
     },
   );
   return promise;

@@ -29,8 +29,13 @@ export const Route = createFileRoute("/dev/detail")({
   component: DevDetail,
 });
 
+/** A screenshot of an error banner; `mark` adds a 6px square at the bottom right. */
+function screenshotSvg(message: string, mark: boolean): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#f3f3f3"/><rect x="80" y="80" width="1120" height="96" fill="#ffffff"/><rect x="80" y="80" width="8" height="96" fill="#ff5a3c"/><text x="120" y="138" font-family="Helvetica, Arial" font-size="32" fill="#000">${message}</text><rect x="80" y="232" width="520" height="24" fill="#e3e3e3"/><rect x="80" y="280" width="760" height="24" fill="#e3e3e3"/><rect x="80" y="328" width="640" height="24" fill="#e3e3e3"/>${mark ? '<rect x="1100" y="700" width="6" height="6" fill="#ff5a3c"/>' : ""}</svg>`;
+}
+
 const SCREENSHOT = `data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#f3f3f3"/><rect x="80" y="80" width="1120" height="96" fill="#ffffff"/><rect x="80" y="80" width="8" height="96" fill="#ff5a3c"/><text x="120" y="138" font-family="Helvetica, Arial" font-size="32" fill="#000">The request failed. Request id 4be1c09a</text><rect x="80" y="232" width="520" height="24" fill="#e3e3e3"/><rect x="80" y="280" width="760" height="24" fill="#e3e3e3"/><rect x="80" y="328" width="640" height="24" fill="#e3e3e3"/></svg>`,
+  screenshotSvg("The request failed. Request id 4be1c09a", false),
 )}`;
 
 /** How long a fixture diff takes, so the Changes tab shows its loading state as the daemon does. */
@@ -59,6 +64,14 @@ function DevDetail() {
         if (entry === undefined) throw new Error(`${path} is not changed in this fixture.`);
         await new Promise((resolve) => setTimeout(resolve, DIFF_DELAY_MS));
         return fixtureDiff(entry);
+      },
+      loadImage: async (_taskId, _path, side) => {
+        await new Promise((resolve) => setTimeout(resolve, DIFF_DELAY_MS));
+        const svg =
+          side === "old"
+            ? screenshotSvg("The request failed.", false)
+            : screenshotSvg("The request failed. Request id 4be1c09a", true);
+        return new Blob([svg], { type: "image/svg+xml" });
       },
     }),
     [diffFiles],

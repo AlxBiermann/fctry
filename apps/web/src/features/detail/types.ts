@@ -40,4 +40,11 @@ export interface FileAccess {
   loadTranscript: (taskId: string, path: string) => Promise<string>;
   /** The unified diff of one changed file of a task (`diff.file`). */
   loadDiff: (taskId: string, path: string, signal: AbortSignal) => Promise<DiffFile>;
+  /** One side of a changed image (`GET /api/diff-blob`) as a blob typed by the path's extension. */
+  loadImage: (
+    taskId: string,
+    path: string,
+    side: "old" | "new",
+    signal: AbortSignal,
+  ) => Promise<Blob>;
 }

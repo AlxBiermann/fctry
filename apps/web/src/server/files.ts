@@ -2,6 +2,8 @@ import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { extname, join, resolve, sep } from "node:path";
 import { Readable } from "node:stream";
+import { isFctryError } from "@fctry/core";
+import { diffBlob } from "@fctry/engine";
 import type { Engine } from "@fctry/engine";
 
 /** The home directories served over HTTP, each below `/api/<root>/`. */
@@ -113,4 +115,34 @@ export async function handleHomeFile(
   if (request.method === "HEAD" || file.size === 0) return new Response(null, { status, headers });
   const stream = Readable.toWeb(createReadStream(file.path, { start, end }));
   return new Response(stream as ReadableStream<Uint8Array>, { status, headers });
+}
+
+/**
+ * `GET /api/diff-blob?id=<task>&path=<path>&side=old|new`: one side of a changed file. Always
+ * `application/octet-stream` as an attachment, so an SVG opened at this URL never runs as a
+ * document on the daemon's origin; the page types the blob itself.
+ */
+export async function handleDiffBlob(engine: Engine, request: Request): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const id = params.get("id");
+  const path = params.get("path");
+  const side = params.get("side");
+  if (!id || !path || (side !== "old" && side !== "new")) return notFound();
+  let bytes: Buffer<ArrayBuffer>;
+  try {
+    bytes = await diffBlob(engine, id, path, side);
+  } catch (error) {
+    if (isFctryError(error)) return notFound();
+    throw error;
+  }
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      "content-type": "application/octet-stream",
+      "content-length": String(bytes.length),
+      "cache-control": "no-cache",
+      "x-content-type-options": "nosniff",
+      "content-disposition": "attachment",
+    },
+  });
 }

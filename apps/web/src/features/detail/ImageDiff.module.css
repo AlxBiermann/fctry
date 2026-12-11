@@ -1,0 +1,148 @@
+/* Prose and controls about an image leave the machine ground, as `.note` in ChangesTab does. */
+.image {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 1rem;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
+  line-height: 1.5;
+}
+
+.image :focus-visible {
+  outline-color: var(--text);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+}
+
+.check,
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  margin: 0;
+}
+
+.meta {
+  margin: 0;
+  color: var(--text-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  color: var(--text-quiet);
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
+}
+
+/* Zoomed images scroll here, so the page never gets wider; the padding keeps outlines visible. */
+.scroll {
+  max-height: 80dvh;
+  overflow: auto;
+  padding: 0.375rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Zoomed, each image keeps its size and the stage scrolls over both. */
+.pair[data-zoomed] {
+  grid-template-columns: repeat(2, max-content);
+}
+
+.side {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.frame {
+  position: relative;
+  outline: 1px solid var(--line);
+  background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--bg) 0 50%) 0 0 / 1rem 1rem;
+}
+
+.frame[data-pixelated] img {
+  image-rendering: pixelated;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.layer img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  max-width: none;
+}
+
+.swipe {
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+.flip {
+  cursor: pointer;
+}
+
+.difference {
+  width: 100%;
+  height: 100%;
+  color: var(--hold);
+}
+
+.box {
+  position: absolute;
+  outline: 2px solid var(--hold);
+  outline-offset: 3px;
+  pointer-events: none;
+}
+
+/* Where the images will be, so nothing moves when they arrive. */
+.loading {
+  box-sizing: border-box;
+  padding: 1rem;
+  color: var(--machine-text);
+}
+
+@media (max-width: 899.98px) {
+  .pair,
+  .pair[data-zoomed] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

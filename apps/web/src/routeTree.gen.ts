@@ -19,6 +19,7 @@ import { Route as RefineRouteImport } from './routes/refine'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as StatsRouteImport } from './routes/stats'
 import { Route as AreaTaskIdRouteImport } from './routes/$area.$taskId'
+import { Route as ApiDiffBlobRouteImport } from './routes/api/diff-blob'
 import { Route as ApiEventsRouteImport } from './routes/api/events'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as DevAdminRouteImport } from './routes/dev/admin'
@@ -86,6 +87,11 @@ const StatsRoute = StatsRouteImport.update({
 const AreaTaskIdRoute = AreaTaskIdRouteImport.update({
   id: '/$area/$taskId',
   path: '/$area/$taskId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiDiffBlobRoute = ApiDiffBlobRouteImport.update({
+  id: '/api/diff-blob',
+  path: '/api/diff-blob',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiEventsRoute = ApiEventsRouteImport.update({
@@ -190,6 +196,7 @@ export interface FileRoutesByFullPath {
   '/review': typeof ReviewRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/diff-blob': typeof ApiDiffBlobRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
@@ -220,6 +227,7 @@ export interface FileRoutesByTo {
   '/review': typeof ReviewRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/diff-blob': typeof ApiDiffBlobRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
@@ -251,6 +259,7 @@ export interface FileRoutesById {
   '/review': typeof ReviewRoute
   '/stats': typeof StatsRoute
   '/$area/$taskId': typeof AreaTaskIdRoute
+  '/api/diff-blob': typeof ApiDiffBlobRoute
   '/api/events': typeof ApiEventsRoute
   '/api/health': typeof ApiHealthRoute
   '/dev/admin': typeof DevAdminRoute
@@ -283,6 +292,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/stats'
     | '/$area/$taskId'
+    | '/api/diff-blob'
     | '/api/events'
     | '/api/health'
     | '/dev/admin'
@@ -313,6 +323,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/stats'
     | '/$area/$taskId'
+    | '/api/diff-blob'
     | '/api/events'
     | '/api/health'
     | '/dev/admin'
@@ -343,6 +354,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/stats'
     | '/$area/$taskId'
+    | '/api/diff-blob'
     | '/api/events'
     | '/api/health'
     | '/dev/admin'
@@ -374,6 +386,7 @@ export interface RootRouteChildren {
   ReviewRoute: typeof ReviewRoute
   StatsRoute: typeof StatsRoute
   AreaTaskIdRoute: typeof AreaTaskIdRoute
+  ApiDiffBlobRoute: typeof ApiDiffBlobRoute
   ApiEventsRoute: typeof ApiEventsRoute
   ApiHealthRoute: typeof ApiHealthRoute
   DevAdminRoute: typeof DevAdminRoute
@@ -464,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/$area/$taskId'
       fullPath: '/$area/$taskId'
       preLoaderRoute: typeof AreaTaskIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/diff-blob': {
+      id: '/api/diff-blob'
+      path: '/api/diff-blob'
+      fullPath: '/api/diff-blob'
+      preLoaderRoute: typeof ApiDiffBlobRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/events': {
@@ -606,6 +626,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewRoute: ReviewRoute,
   StatsRoute: StatsRoute,
   AreaTaskIdRoute: AreaTaskIdRoute,
+  ApiDiffBlobRoute: ApiDiffBlobRoute,
   ApiEventsRoute: ApiEventsRoute,
   ApiHealthRoute: ApiHealthRoute,
   DevAdminRoute: DevAdminRoute,

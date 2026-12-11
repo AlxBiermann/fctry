@@ -15,6 +15,8 @@ import { rpcKey } from "../../lib/rpc.ts";
 import { DiffView } from "./DiffView.tsx";
 import { FileTree, STATUS_WORDS } from "./FileTree.tsx";
 import { buildTree, filesOf } from "./fileTree.ts";
+import { IMAGE_ESTIMATE, ImageDiff } from "./ImageDiff.tsx";
+import { imageTypeOf, readStoredImageMode, storeImageMode, type ImageMode } from "./imageDiff.ts";
 import styles from "./ChangesTab.module.css";
 import type { DiffFiles, FileAccess } from "./types.ts";
 import { holdScroll, nearWatcher, topbarHeight, type NearWatcher } from "./viewport.ts";
@@ -92,6 +94,9 @@ interface FileSectionProps {
   onToggle: (path: string) => void;
   /** Hands the section's element to the list, which finds the file being read with it. */
   register: (path: string, element: HTMLElement | null) => void;
+  /** The tab's image comparison; undefined for a file that is no image, so it never re-renders. */
+  imageMode: ImageMode | undefined;
+  onImageMode: (mode: ImageMode) => void;
 }
 
 /**
@@ -100,6 +105,7 @@ interface FileSectionProps {
  */
 const FileSection = memo(function FileSection(props: FileSectionProps) {
   const { taskId, entry, version, access, open, watcher, onToggle, register } = props;
+  const { imageMode, onImageMode } = props;
   const { path } = entry;
   const root = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -108,6 +114,10 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
     near: false,
     height: null,
   });
+  // An SVG is text: its source diff shows until the image is asked for.
+  const imageType = imageTypeOf(path);
+  const [rendered, setRendered] = useState(false);
+  const asImage = imageType !== null && (entry.binary || rendered);
 
   useEffect(() => {
     const element = root.current;
@@ -126,7 +136,7 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
     };
   }, [path, watcher, register]);
 
-  const estimate = estimatedHeight(entry);
+  const estimate = asImage ? IMAGE_ESTIMATE : estimatedHeight(entry);
   return (
     <figure ref={root} className={styles.file} data-path={path}>
       <figcaption className={styles.caption}>
@@ -142,12 +152,23 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
           <span className={styles.caret} data-open={open ? "" : undefined} aria-hidden="true" />
           <span className={styles.path}>{path}</span>
         </button>
+        {imageType !== null && !entry.binary ? (
+          <button
+            type="button"
+            className={styles.switch}
+            onClick={() => {
+              setRendered((shown) => !shown);
+            }}
+          >
+            {rendered ? "Show source" : "Show image"}
+          </button>
+        ) : null}
         <span className={styles.badge}>
           {STATUS_WORDS[entry.status] ?? entry.status}
           {entry.binary ? ", binary" : ` ${counts(entry.added, entry.removed)}`}
         </span>
       </figcaption>
-      {!open ? null : entry.binary ? (
+      {!open ? null : entry.binary && imageType === null ? (
         <p id={bodyId} className={styles.note}>
           This is a binary file; there is no text diff.
         </p>
@@ -157,7 +178,17 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
           ref={body}
           style={view.near ? undefined : { height: view.height ?? estimate }}
         >
-          {view.near ? (
+          {!view.near ? null : asImage ? (
+            <ImageDiff
+              taskId={taskId}
+              path={path}
+              status={entry.status}
+              version={version}
+              access={access}
+              mode={imageMode ?? "side"}
+              onModeChange={onImageMode}
+            />
+          ) : (
             <FileDiff
               taskId={taskId}
               path={path}
@@ -165,7 +196,7 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
               access={access}
               estimate={estimate}
             />
-          ) : null}
+          )}
         </div>
       )}
     </figure>
@@ -185,6 +216,8 @@ function Changes({ taskId, files, access }: ChangesProps) {
   const [current, setCurrent] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [watcher] = useState(nearWatcher);
+  // One comparison for every image of the tab, kept while a section leaves the viewport.
+  const [imageMode, setImageMode] = useState(readStoredImageMode);
   const sections = useRef(new Map<string, HTMLElement>());
   // The file chosen in the tree stays the current one while it is on screen, also when the page
   // is too short to bring it to the top; the next scroll by hand releases it.
@@ -213,6 +246,11 @@ function Changes({ taskId, files, access }: ChangesProps) {
       if (!next.delete(path)) next.add(path);
       return next;
     });
+  }, []);
+
+  const chooseImageMode = useCallback((mode: ImageMode) => {
+    storeImageMode(mode);
+    setImageMode(mode);
   }, []);
 
   const show = useCallback((path: string) => {
@@ -332,6 +370,8 @@ function Changes({ taskId, files, access }: ChangesProps) {
                 watcher={watcher}
                 onToggle={toggle}
                 register={register}
+                imageMode={imageTypeOf(entry.path) === null ? undefined : imageMode}
+                onImageMode={chooseImageMode}
               />
             ))
           )}

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -179,12 +180,14 @@ describe("Host and Origin checks", () => {
     ["events", api.events, () => ({})],
     ["mcp", api.mcp, () => ({ method: "POST", body: "{}" })],
     ["health", api.health, () => ({})],
+    ["diffBlob", api.diffBlob, () => ({})],
   ];
   const paths: Record<string, string> = {
     rpc: "/api/rpc/project.list",
     events: "/api/events",
     mcp: "/mcp",
     health: "/api/health",
+    diffBlob: "/api/diff-blob?id=B-1&path=a.png&side=new",
   };
 
   it("answers 403 to a foreign Origin", async () => {
@@ -242,6 +245,76 @@ describe("/api/health", () => {
       pid: process.pid,
       home: engine.home,
     });
+  });
+});
+
+describe("/api/diff-blob", () => {
+  it.each([
+    ["an unknown task", "?id=B-999&path=a.png&side=new"],
+    ["a missing path", "?id=B-1&side=new"],
+    ["an unknown side", "?id=B-1&path=a.png&side=both"],
+  ])("answers 404 for %s", async (_name, query) => {
+    const response = await api.diffBlob(request(`/api/diff-blob${query}`));
+    expect(response.status).toBe(404);
+  });
+
+  it("serves the working-tree bytes of a changed image as an attachment", async () => {
+    // An engine of its own: the project this test adds must not show up in other tests' lists.
+    const own = await createEngine({
+      home: join(root, "diff-blob-home"),
+      corePluginDir: CORE_PLUGIN_DIR,
+      modules,
+      version: "9.9.9",
+    });
+    try {
+      const ownApi = createApi({ engine: () => Promise.resolve(own), port: () => PORT });
+      const repo = join(root, "pics");
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: repo });
+      execFileSync("git", ["init", "-q", "-b", "main", repo]);
+      git("config", "user.email", "test@example.com");
+      git("config", "user.name", "Test");
+      writeFileSync(join(repo, "README.md"), "pics\n");
+      git("add", ".");
+      git("commit", "-q", "-m", "init");
+      await own.invoke("project.add", { path: repo }, "cli");
+      const spec = [
+        "## Goal",
+        "Demo",
+        "",
+        "## Scope",
+        "`src/**`",
+        "",
+        "## Proof criteria",
+        "- **P1** ok file exists: `test -f ok.txt` exits 0",
+        "",
+      ].join("\n");
+      const { id } = z
+        .object({ id: z.string() })
+        .parse(
+          await own.invoke(
+            "task.create",
+            { project: "pics", kind: "build", title: "Shot", spec },
+            "cli",
+          ),
+        );
+      const brief = z
+        .object({ task: z.object({ worktree: z.object({ path: z.string() }) }) })
+        .parse(await own.invoke("task.start", { id }, "agent"));
+      const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
+      writeFileSync(join(brief.task.worktree.path, "shot.png"), bytes);
+
+      const response = await ownApi.diffBlob(
+        request(
+          `/api/diff-blob?${new URLSearchParams({ id, path: "shot.png", side: "new" }).toString()}`,
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/octet-stream");
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true);
+    } finally {
+      await own.close();
+    }
   });
 });
 

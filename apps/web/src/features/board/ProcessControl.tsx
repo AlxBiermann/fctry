@@ -1,4 +1,4 @@
-import styles from "./ProcessControl.module.css";
+import { Segments } from "../../components/index.ts";
 
 export interface ProcessControlProps {
   processes: readonly { ref: string; title: string }[];
@@ -12,20 +12,11 @@ export interface ProcessControlProps {
  */
 export function ProcessControl({ processes, value, onChange }: ProcessControlProps) {
   return (
-    <div role="group" aria-label="Process" className={styles.control}>
-      {processes.map((process) => (
-        <button
-          key={process.ref}
-          type="button"
-          className={styles.segment}
-          aria-pressed={process.ref === value}
-          onClick={() => {
-            if (process.ref !== value) onChange?.(process.ref);
-          }}
-        >
-          {process.title}
-        </button>
-      ))}
-    </div>
+    <Segments
+      label="Process"
+      options={processes.map(({ ref, title }) => ({ id: ref, label: title }))}
+      value={value}
+      onChange={onChange}
+    />
   );
 }

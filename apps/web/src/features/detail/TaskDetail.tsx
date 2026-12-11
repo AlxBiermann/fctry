@@ -29,6 +29,7 @@ import { ChangesTab } from "./ChangesTab.tsx";
 import { DecisionsTab } from "./DecisionsTab.tsx";
 import { ageOf, apiFileUrl, areaTitle, statusWord } from "./format.ts";
 import { GatesTab } from "./GatesTab.tsx";
+import { imageTypeOf } from "./imageDiff.ts";
 import { NoteDialog } from "./NoteDialog.tsx";
 import { ProofsTab } from "./ProofsTab.tsx";
 import { ReviewTab } from "./ReviewTab.tsx";
@@ -58,6 +59,15 @@ export const DAEMON_FILES: FileAccess = {
     return response.text();
   },
   loadDiff: (taskId, path, signal) => rpc("diff.file", { id: taskId, path }, signal),
+  loadImage: async (taskId, path, side, signal) => {
+    const response = await fetch(
+      `/api/diff-blob?${new URLSearchParams({ id: taskId, path, side }).toString()}`,
+      { signal },
+    );
+    if (!response.ok) throw new Error(`The image answered ${String(response.status)}.`);
+    // Retyped by the extension without a copy: the daemon always answers octet-stream.
+    return (await response.blob()).slice(0, undefined, imageTypeOf(path) ?? "");
+  },
 };
 
 export interface TaskDetailProps {

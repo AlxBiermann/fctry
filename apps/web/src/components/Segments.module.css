@@ -1,4 +1,4 @@
-/* Drawn like `components/Tabs`: text over a 1px rule, the selected process underlined. */
+/* Drawn like `components/Tabs`: text over a 1px rule, the pressed option underlined. */
 .control {
   display: flex;
   flex-wrap: wrap;

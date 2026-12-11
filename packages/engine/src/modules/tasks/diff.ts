@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { lstat, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FctryError } from "@fctry/core";
 import type { DiffFileEntry, Project, Task } from "@fctry/core";
 import { baseRefOf, currentChangeKey, load } from "../../flow.ts";
-import { git, gitOk, mergeBase, untrackedFiles } from "../../git.ts";
-import type { Handler } from "../../types.ts";
+import { MAX_BUFFER, git, gitBytes, gitOk, mergeBase, untrackedFiles } from "../../git.ts";
+import type { Engine, Handler } from "../../types.ts";
 import { handle } from "./handle.ts";
 
 function splitZ(text: string): string[] {
@@ -122,10 +122,7 @@ async function fileDiff(worktree: string, baseRef: string, path: string): Promis
   ]);
   if (tracked !== "") return tracked;
   // Only a path git itself lists as untracked is read from disk.
-  const untracked = splitZ(
-    await gitOk(worktree, ["ls-files", "--others", "--exclude-standard", "-z", "--", spec]),
-  );
-  if (!untracked.includes(path)) return null;
+  if (!(await isUntracked(worktree, path))) return null;
   const result = await git(worktree, [
     "diff",
     "--no-color",
@@ -138,6 +135,88 @@ async function fileDiff(worktree: string, baseRef: string, path: string): Promis
   // `--no-index` exits 1 when the files differ, which an untracked file always does.
   if (result.code > 1) throw new FctryError("conflict", result.stderr.trim());
   return result.stdout;
+}
+
+/** Whether git lists `path` itself as untracked and not ignored. */
+async function isUntracked(worktree: string, path: string): Promise<boolean> {
+  const untracked = splitZ(
+    await gitOk(worktree, [
+      "ls-files",
+      "--others",
+      "--exclude-standard",
+      "-z",
+      "--",
+      `:(literal)${path}`,
+    ]),
+  );
+  return untracked.includes(path);
+}
+
+export type DiffSide = "old" | "new";
+
+/**
+ * The bytes of one side of a changed path: `old` at the merge base, `new` in the working tree.
+ * `not_found` without a worktree, for an unchanged path, and for a side that does not exist.
+ */
+export async function diffBlob(
+  engine: Engine,
+  id: string,
+  path: string,
+  side: DiffSide,
+): Promise<Buffer<ArrayBuffer>> {
+  const { task, project } = load(engine, id);
+  const worktree = worktreeOf(task);
+  if (worktree === null) throw new FctryError("not_found", "This task has no worktree yet.");
+  const base = await mergeBase(worktree, baseRefOf(task, project));
+  const unchanged = `${path} is not changed in ${task.id}`;
+  const tooLarge = `${String(MAX_BUFFER / 1024 / 1024)} MB`;
+  // Only a path git itself lists as changed is read, which keeps `..` and wildcards out.
+  const [letter = "", name] = splitZ(
+    await gitOk(worktree, [...DIFF_ARGS, "--name-status", base, "--", `:(literal)${path}`]),
+  );
+  let status: string;
+  if (name === path) status = letter.charAt(0);
+  else if (await isUntracked(worktree, path)) status = "?";
+  else throw new FctryError("not_found", unchanged);
+  if (side === "old") {
+    if (status === "A" || status === "?") {
+      throw new FctryError("not_found", `${path} has no version at the merge base`);
+    }
+    // `--filters` applies smudge filters, so a Git LFS file matches the working tree.
+    const bytes = await gitBytes(worktree, ["cat-file", "--filters", `${base}:${path}`]);
+    if (bytes === null) {
+      throw new FctryError(
+        "not_found",
+        `${path} at the merge base is no file or larger than ${tooLarge}`,
+      );
+    }
+    return bytes;
+  }
+  if (status === "D") throw new FctryError("not_found", `${path} is deleted in the worktree`);
+  const file = join(worktree, path);
+  // An agent working in the worktree can remove the file between git's listing and this read.
+  const info = await lstat(file).catch((error: unknown) => {
+    if (vanished(error)) return null;
+    throw error;
+  });
+  if (!info?.isFile()) throw new FctryError("not_found", unchanged);
+  if (info.size > MAX_BUFFER)
+    throw new FctryError("not_found", `${path} is larger than ${tooLarge}`);
+  try {
+    return await readFile(file);
+  } catch (error) {
+    if (vanished(error)) throw new FctryError("not_found", unchanged);
+    throw error;
+  }
+}
+
+/** Whether a file system error says the file (or a directory on its path) is gone. */
+function vanished(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    (error.code === "ENOENT" || error.code === "ENOTDIR")
+  );
 }
 
 export const diffHandlers: [string, Handler][] = [
