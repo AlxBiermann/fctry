@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.4](https://github.com/AlxBiermann/fctry/compare/v0.2.3...v0.2.4) (2026-12-11)
+
+
+### Features
+
+* compare changed images visually in the Changes tab ([889b941](https://github.com/AlxBiermann/fctry/commit/889b941ae93065bc342a50e46b080680d1f92e23))
+* fctry update and a new-release notice in the web app ([9e72535](https://github.com/AlxBiermann/fctry/commit/9e72535a4b88ba585c3d8ed9400f5da66fb25085))
+
 ## [0.2.3](https://github.com/AlxBiermann/fctry/compare/v0.2.2...v0.2.3) (2026-12-11)
 
 
