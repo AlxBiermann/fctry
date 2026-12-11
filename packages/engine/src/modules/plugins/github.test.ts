@@ -219,7 +219,7 @@ describe("the github plugin", () => {
 
     expect(await f.call("github.disconnect", {}, "ui")).toMatchObject({ connected: false });
     expect((await sync()).error).toBe(
-      "No token is saved. Add a personal access token on the GitHub page.",
+      "No token is saved. Add a personal access token in Settings, Plugins, GitHub connector.",
     );
   });
 
@@ -372,10 +372,14 @@ describe("the github plugin", () => {
     });
     await expect(merge()).rejects.toMatchObject({ code: "conflict" });
     await expect(
-      f.engine.invoke("github.configure", { merge: true }, "agent"),
+      f.engine.invoke("plugin.configure", { id: "github", values: { merge: true } }, "agent"),
     ).rejects.toMatchObject({ code: "forbidden_actor" });
 
-    await f.call("github.configure", { merge: true, mergeMethod: "rebase" }, "ui");
+    await f.call(
+      "plugin.configure",
+      { id: "github", values: { merge: true, mergeMethod: "rebase" } },
+      "ui",
+    );
     expect((await card()).actions).toEqual([
       {
         plugin: "github",
@@ -414,7 +418,7 @@ describe("the github plugin", () => {
       pr: { state: "merged" },
     });
 
-    await f.call("github.configure", { merge: false }, "ui");
+    await f.call("plugin.configure", { id: "github", values: { merge: false } }, "ui");
     await expect(f.engine.invoke("github.merge", { id }, "ui")).rejects.toMatchObject({
       code: "not_found",
     });
@@ -485,7 +489,7 @@ describe("the github plugin", () => {
     expect(await f.call("github.status", {}, "agent")).toMatchObject({ connected: true });
   });
 
-  it("follows its declared settings from the plugin page and runs its sync job on request", async () => {
+  it("follows its declared settings through plugin.configure and runs its sync job on request", async () => {
     await f.call("plugin.approve", { id: "github" }, "ui");
     const jobs = async () => (await f.call<PluginDetail>("plugin.get", { id: "github" })).jobs;
     // Without a token the sync runs only on request.

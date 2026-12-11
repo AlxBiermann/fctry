@@ -142,7 +142,7 @@ and merge its pull request.
 fctry plugin approve github   # or Approve and enable on the Plugins page
 ```
 
-Then save the token on the GitHub page of the web UI. See
+Then save the token in Settings, Plugins, GitHub connector of the web UI. See
 [The GitHub connector](https://alxbiermann.github.io/fctry/github.html).
 
 ## Knowledge base
@@ -174,7 +174,8 @@ on Linux. Its settings choose what notifies and set quiet hours.
 fctry plugin approve notify   # or Approve and enable on the Plugins page
 ```
 
-Then send a test notification from Settings, Notifications and allow notifications when macOS asks.
+Then send a test notification from Settings, Plugins, Desktop notifications and allow notifications
+when macOS asks.
 See [Desktop notifications](https://alxbiermann.github.io/fctry/notify.html).
 
 ## Sessions

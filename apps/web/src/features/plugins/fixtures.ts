@@ -211,6 +211,7 @@ export const dependabotPluginFixture: PluginDetail = {
         help: "Reads the open pull requests at once.",
       },
     ],
+    settingsPage: { element: "fctry-dependabot-settings" },
   },
   files: [
     {

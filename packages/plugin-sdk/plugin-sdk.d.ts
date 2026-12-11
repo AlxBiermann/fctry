@@ -232,7 +232,7 @@ declare module "@fctry/plugin-sdk" {
   }
 
   /**
-   * A button on the plugin's page: a human clicks it and runs `command`, a command of this
+   * A button on the plugin's settings page: a human clicks it and runs `command`, a command of this
    * plugin registered with `human: true`, with the input `{}`. A returned object's string
    * `message` is shown under the button, otherwise `Done.`.
    */
@@ -265,6 +265,8 @@ declare module "@fctry/plugin-sdk" {
     ui?: "ui.mjs" | undefined;
     settings?: PluginSetting[] | undefined;
     buttons?: PluginButton[] | undefined;
+    /** The plugin's own element on its settings page (Settings, Plugins), above the form of `settings`. */
+    settingsPage?: { element: string } | undefined;
     cards?: Record<string, string> | undefined;
     views?: { id: string; title: string; element: string }[] | undefined;
     tabs?:
@@ -436,7 +438,7 @@ declare module "@fctry/plugin-sdk" {
   export interface PluginElementProps {
     /** Cards and tabs. */
     task?: TaskDetail;
-    /** Views: the project selected in the sidebar, null for all projects. */
+    /** Views and the settings page: the project selected in the sidebar, null for all projects. */
     project?: Project | null;
     fctry: PluginUiHost;
   }

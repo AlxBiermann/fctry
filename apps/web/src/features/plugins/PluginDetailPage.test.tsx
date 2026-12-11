@@ -28,13 +28,10 @@ function renderDetail(plugin: PluginDetail, props: Partial<PluginDetailPageProps
   return render(
     <PluginDetailPage
       plugin={plugin}
-      projects={projectsFixture}
       onAction={() => undefined}
       onRemove={() => undefined}
       readFile={(path) => Promise.resolve({ path, text: "", truncated: false, binary: false })}
-      onConfigure={() => undefined}
       onRunJob={() => undefined}
-      onRunButton={() => Promise.resolve(null)}
       {...props}
     />,
   );
@@ -157,48 +154,6 @@ describe("plugin pages", () => {
     expect(await screen.findByText("This is a binary file. It is not shown as text.")).toBeTruthy();
   });
 
-  it("saves only changed settings, checks them first and shows the daemon's refusal at the field", async () => {
-    const onConfigure = vi.fn<PluginDetailPageProps["onConfigure"]>(() =>
-      Promise.reject(new Error("intervalMinutes: 45 is too often for GitHub")),
-    );
-    renderDetail(dependabotPluginFixture, { onConfigure });
-    const form = within(screen.getByRole("form", { name: "Settings of Dependabot maintenance" }));
-    const interval = form.getByLabelText<HTMLInputElement>("Sync interval");
-    expect(interval.value).toBe("30");
-    expect(form.getByLabelText<HTMLInputElement>("Merge patch updates").checked).toBe(true);
-    // A secret only says whether it is set.
-    expect(form.getByText(/^Set\. Type a new value to replace it\./)).toBeTruthy();
-    expect(form.getByLabelText<HTMLInputElement>("GitHub token").value).toBe("");
-
-    fireEvent.change(interval, { target: { value: "3" } });
-    fireEvent.click(form.getByRole("button", { name: "Save settings" }));
-    expect(onConfigure).not.toHaveBeenCalled();
-    expect(form.getByText("must be at least 5")).toBeTruthy();
-
-    fireEvent.change(interval, { target: { value: "45" } });
-    fireEvent.click(form.getByRole("button", { name: "Clear GitHub token" }));
-    fireEvent.click(form.getByRole("button", { name: "Save settings" }));
-    expect(onConfigure).toHaveBeenCalledWith({ intervalMinutes: 45, token: null }, undefined);
-    await waitFor(() => {
-      expect(form.getByText("45 is too often for GitHub")).toBeTruthy();
-    });
-    expect(interval.getAttribute("aria-invalid")).toBe("true");
-  });
-
-  it("keeps per-project settings per chosen project", () => {
-    const onConfigure = vi.fn();
-    renderDetail(dependabotPluginFixture, { onConfigure });
-    expect(screen.getByLabelText<HTMLInputElement>("Label").value).toBe("dependencies");
-    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "fctry" } });
-    const form = within(
-      screen.getByRole("form", { name: "Settings of Dependabot maintenance for fctry" }),
-    );
-    expect(form.getByLabelText<HTMLInputElement>("Label").value).toBe("");
-    fireEvent.change(form.getByLabelText("Label"), { target: { value: " deps " } });
-    fireEvent.click(form.getByRole("button", { name: "Save settings" }));
-    expect(onConfigure).toHaveBeenCalledWith({ label: "deps" }, "fctry");
-  });
-
   it("splits a refusal into field lines and the rest", () => {
     expect(
       fieldProblems("invalid_input: settings refused\nlabel: too long\nother: x", ["label"]),
@@ -218,79 +173,22 @@ describe("plugin pages", () => {
     expect(onRunJob).toHaveBeenCalledWith("sync");
   });
 
-  it("runs a button's command as a human and shows its message, Done. or the error", async () => {
-    const onRunButton = vi
-      .fn<PluginDetailPageProps["onRunButton"]>()
-      .mockResolvedValueOnce({ delivery: "osascript", message: "Sent through osascript." })
-      .mockResolvedValueOnce({ delivery: "osascript" })
-      .mockRejectedValueOnce(new Error("No delivery tool was found on this machine (linux)."));
-    renderDetail(notifyPluginFixture, { onRunButton });
-    const settings = within(screen.getByRole("region", { name: "Settings" }));
-    expect(settings.getByText("Ignores the sources and quiet hours.")).toBeTruthy();
-    const button = settings.getByRole("button", { name: "Send test notification" });
-    expect(button.getAttribute("aria-describedby")).not.toBeNull();
-    const item = button.closest("li");
-    if (item === null) throw new Error("the button is not in a list item");
-    const row = within(item);
-
-    fireEvent.click(button);
-    expect(onRunButton).toHaveBeenCalledWith("notify.test");
-    await waitFor(() => {
-      expect(row.getByRole("status").textContent).toBe("Sent through osascript.");
-    });
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(row.getByRole("status").textContent).toBe("Done.");
-    });
-    fireEvent.click(button);
-    await waitFor(() => {
-      expect(row.getByRole("alert").textContent).toBe(
-        "No delivery tool was found on this machine (linux).",
-      );
-    });
-    expect(row.getByRole("status").textContent).toBe("");
-
-    // A button whose command the server did not register stays off and says why.
-    expect(settings.getByRole("button", { name: "Ping" }).hasAttribute("disabled")).toBe(true);
-    expect(settings.getByText("server.mjs does not register notify.ping.")).toBeTruthy();
+  it("links to the settings page instead of showing settings and buttons", () => {
+    renderDetail(notifyPluginFixture);
+    expect(screen.getByRole("link", { name: "Open in Settings" }).getAttribute("href")).toBe(
+      "/settings/plugins/notify",
+    );
+    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send test notification" })).toBeNull();
     const declared = within(screen.getByRole("region", { name: "What it declares" }));
     expect(
-      declared.getByText("2 buttons run a command of the plugin when you click it on this page."),
+      declared.getByText(
+        "2 buttons run a command of the plugin when you click it on the plugin's settings page.",
+      ),
     ).toBeTruthy();
-  });
-
-  it("shows buttons disabled with one reason while the plugin is not loaded", () => {
-    const onRunButton = vi.fn<PluginDetailPageProps["onRunButton"]>();
-    renderDetail(dependabotPluginFixture, { onRunButton });
-    const settings = within(screen.getByRole("region", { name: "Settings" }));
-    const button = settings.getByRole("button", { name: "Sync now" });
-    expect(button.hasAttribute("disabled")).toBe(true);
-    expect(settings.getAllByText("Approve the plugin to use this.")).toHaveLength(1);
-    fireEvent.click(button);
-    expect(onRunButton).not.toHaveBeenCalled();
-
     cleanup();
-    // Without settings the buttons have a section of their own.
-    const manifest = notifyPluginFixture.manifest;
-    if (manifest === null) throw new Error("fixture has a manifest");
-    renderDetail({
-      ...notifyPluginFixture,
-      enabled: false,
-      state: "disabled",
-      loadedAt: null,
-      manifest: { ...manifest, settings: [] },
-      buttons: notifyPluginFixture.buttons.map((one) => ({
-        ...one,
-        available: false,
-        reason: "Enable the plugin to use this.",
-      })),
-    });
-    expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
-    const own = within(screen.getByRole("region", { name: "Commands" }));
-    expect(own.getAllByText("Enable the plugin to use this.")).toHaveLength(1);
-    expect(
-      own.getByRole("button", { name: "Send test notification" }).hasAttribute("disabled"),
-    ).toBe(true);
+    renderDetail(docsPluginFixture);
+    expect(screen.queryByRole("link", { name: "Open in Settings" })).toBeNull();
   });
 
   it("removes a plugin after a confirmation that keeps its directory, never the built-in one", () => {

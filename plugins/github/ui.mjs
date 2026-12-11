@@ -1,8 +1,10 @@
 // @ts-check
-// A browser ES module: the view `fctry-github-settings` of the GitHub connector. fctry sets
-// `project` and `fctry` on the element, again on every change. The view covers every project,
-// so the selected one changes nothing here. The structure is built once; every change only
-// updates values, so focus and a typed token stay where they are.
+// A browser ES module: the settings page element `fctry-github-settings` of the GitHub
+// connector (Settings, Plugins). fctry renders the declared settings as a form below it, so
+// the element holds only what a form cannot do: the token connection and the sync per project.
+// fctry sets `project` and `fctry` on the element, again on every change. The element covers
+// every project, so the selected one changes nothing here. The structure is built once; every
+// change only updates values, so focus and a typed token stay where they are.
 /** @import { PluginUiHost } from "@fctry/plugin-sdk" */
 const TAG = "fctry-github-settings";
 
@@ -14,8 +16,6 @@ section { display: grid; gap: 1rem; min-width: 0; }
 h2, p, ul, dl { margin: 0; }
 h2 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
 [hidden] { display: none !important; }
-.control.short { width: 8rem; }
-.select { width: 12rem; }
 .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
 .start { justify-self: start; }
 .projects { display: grid; padding: 0; border-top: 1px solid var(--line); list-style: none; }
@@ -34,7 +34,6 @@ h2 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
  * @typedef {object} Status
  * @property {boolean} connected
  * @property {string | null} login
- * @property {{ reviews: boolean, dependabot: boolean, intervalMinutes: number, merge: boolean, mergeMethod: string }} settings
  * @property {{ id: string, name: string, repo: string | null }[]} projects
  * @property {Sync | null} lastSync
  */
@@ -46,15 +45,13 @@ h2 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
  * @property {string | null} error
  */
 
-/** @typedef {"connection" | "intake" | "writing" | "sync"} Section */
+/** @typedef {"connection" | "sync"} Section */
 
 /**
  * @param {number} count
  * @param {string} word
  */
 const plural = (count, word) => `${String(count)} ${word}${count === 1 ? "" : "s"}`;
-
-const METHODS = { squash: "Squash", merge: "Merge commit", rebase: "Rebase" };
 
 class Settings extends HTMLElement {
   /** @type {PluginUiHost | null} */
@@ -132,16 +129,6 @@ class Settings extends HTMLElement {
   }
 
   /**
-   * @param {Record<string, unknown>} patch
-   * @param {Section} section
-   */
-  #configure(patch, section) {
-    return this.#act(section, async () => {
-      this.#status = /** @type {Status} */ (await this.#host.rpc("github.configure", patch));
-    });
-  }
-
-  /**
    * The static structure: every control exists once and keeps its identity.
    * @param {PluginUiHost} fctry
    */
@@ -150,28 +137,6 @@ class Settings extends HTMLElement {
     /** @param {Section} section */
     const alert = (section) =>
       el("p", { className: "error", role: "alert", hidden: true, "data-section": section });
-    /**
-     * @param {"reviews" | "dependabot" | "merge"} id
-     * @param {string} label
-     * @param {string} hint
-     * @param {Section} section
-     */
-    const check = (id, label, hint, section) => {
-      const input = el("input", {
-        id,
-        type: "checkbox",
-        "aria-describedby": `${id}-hint`,
-        onchange: () => void this.#configure({ [id]: input.checked }, section),
-      });
-      const row = el(
-        "div",
-        { className: "check" },
-        input,
-        el("label", { htmlFor: id, textContent: label }),
-        el("p", { id: `${id}-hint`, className: "meta", textContent: hint }),
-      );
-      return { input, row };
-    };
 
     const account = el("dd");
     const disconnect = el("button", {
@@ -238,89 +203,6 @@ class Settings extends HTMLElement {
       connectionAlert,
     );
 
-    const reviews = check(
-      "reviews",
-      "Pull requests that wait for your review",
-      "Each becomes a Review task. Drafts and requests to a team are left out.",
-      "intake",
-    );
-    const dependabot = check(
-      "dependabot",
-      "Dependabot pull requests",
-      "Each becomes a Maintain task whose card shows the CI steps, merge conflicts and how far it is behind its base.",
-      "intake",
-    );
-    const interval = el("input", {
-      id: "interval",
-      className: "control short",
-      type: "number",
-      min: "0",
-      max: "1440",
-      step: "1",
-      "aria-describedby": "interval-hint",
-      onchange: () => {
-        const minutes = interval.valueAsNumber;
-        if (Number.isInteger(minutes)) void this.#configure({ intervalMinutes: minutes }, "intake");
-      },
-    });
-    const intakeAlert = alert("intake");
-    const intake = el(
-      "section",
-      { hidden: true },
-      el("h2", { textContent: "What comes in" }),
-      reviews.row,
-      dependabot.row,
-      el(
-        "div",
-        { className: "field" },
-        el("label", {
-          className: "label",
-          htmlFor: "interval",
-          textContent: "Minutes between syncs",
-        }),
-        interval,
-        el("p", {
-          id: "interval-hint",
-          className: "meta",
-          textContent: "0 turns the automatic sync off.",
-        }),
-      ),
-      intakeAlert,
-    );
-
-    const merge = check(
-      "merge",
-      "Approve and merge Maintain pull requests from fctry",
-      "Off: fctry only reads from GitHub. On: Maintain cards offer Approve and merge via API. It asks first, and it is refused while the pull request has merge conflicts or its CI is failing or still running. The token then needs write access: the repository permissions Pull requests and Contents (fine-grained) or the repo scope (classic).",
-      "writing",
-    );
-    const method = el(
-      "select",
-      {
-        id: "merge-method",
-        className: "control",
-        onchange: () => void this.#configure({ mergeMethod: method.value }, "writing"),
-      },
-      ...Object.entries(METHODS).map(([value, textContent]) =>
-        el("option", { value, textContent }),
-      ),
-    );
-    const methodField = el(
-      "div",
-      { className: "field" },
-      el("label", { className: "label", htmlFor: "merge-method", textContent: "Merge method" }),
-      el("span", { className: "select" }, method),
-    );
-    const writingAlert = alert("writing");
-    const writing = el(
-      "section",
-      { hidden: true },
-      el("h2", { textContent: "Approve and merge" }),
-      merge.row,
-      methodField,
-      writingAlert,
-    );
-
     const list = el("ul", { className: "projects" });
     const noProjects = el("p", {
       className: "meta",
@@ -347,21 +229,15 @@ class Settings extends HTMLElement {
     );
 
     return {
-      roots: [connection, intake, writing, projects],
-      sections: [connection, intake, writing, projects],
-      alerts: [connectionAlert, intakeAlert, writingAlert, syncAlert],
+      roots: [connection, projects],
+      sections: [connection, projects],
+      alerts: [connectionAlert, syncAlert],
       account,
       connected,
       form,
       token,
       connect,
       disconnect,
-      reviews: reviews.input,
-      dependabot: dependabot.input,
-      interval,
-      merge: merge.input,
-      method,
-      methodField,
       list,
       noProjects,
       syncError,
@@ -390,22 +266,7 @@ class Settings extends HTMLElement {
     if (status === null) return;
 
     ui.account.textContent = `@${status.login ?? ""}`;
-    for (const control of [ui.token, ui.connect, ui.disconnect, ui.reviews, ui.dependabot]) {
-      control.disabled = busy;
-    }
-    ui.interval.disabled = busy;
-    ui.merge.disabled = busy;
-    ui.method.disabled = busy;
-    const { settings } = status;
-    ui.reviews.checked = settings.reviews;
-    ui.dependabot.checked = settings.dependabot;
-    // A field being typed into keeps what is typed.
-    if (this.shadowRoot?.activeElement !== ui.interval) {
-      ui.interval.value = String(settings.intervalMinutes);
-    }
-    ui.merge.checked = settings.merge;
-    ui.method.value = settings.mergeMethod;
-    ui.methodField.hidden = !settings.merge;
+    for (const control of [ui.token, ui.connect, ui.disconnect]) control.disabled = busy;
     this.#projects(status);
   }
 

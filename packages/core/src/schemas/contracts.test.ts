@@ -141,6 +141,22 @@ describe("pluginManifestSchema", () => {
     expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["cards.advisory"]);
   });
 
+  it("accepts a settings page element inside the plugin's prefix only", () => {
+    expect(
+      pluginManifestSchema.safeParse({
+        ...MANIFEST,
+        settingsPage: { element: "fctry-dependabot-settings" },
+      }).error?.issues,
+    ).toBeUndefined();
+    const result = pluginManifestSchema.safeParse({
+      ...MANIFEST,
+      settingsPage: { element: "fctry-other-settings" },
+    });
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual([
+      "settingsPage.element",
+    ]);
+  });
+
   it("refuses entrySkill for a plugin named like an entry skill of fctry", () => {
     const result = pluginManifestSchema.safeParse({ ...MANIFEST, id: "plugins", entrySkill: true });
     expect(

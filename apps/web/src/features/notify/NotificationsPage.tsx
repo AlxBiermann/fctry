@@ -3,8 +3,7 @@ import { useState, type ReactNode } from "react";
 import { TextButton } from "../../components/index.ts";
 import { RpcError } from "../../lib/rpc.ts";
 import { AppLink } from "../cards/index.ts";
-import { PluginButtons, type RunButton } from "../plugins/PluginButtons.tsx";
-import { PluginSettingsForm, type SaveSettings } from "../plugins/PluginSettingsForm.tsx";
+import { PLUGIN_STEPS, pluginSettingsHref } from "../plugins/settingsPage.ts";
 import {
   ActionError,
   AdminPage,
@@ -58,24 +57,15 @@ export function desktopPluginOf(query: {
 export interface NotificationsPageProps {
   /** The desktop part; left out while loading and when the plugin is not installed. */
   desktop: DesktopPlugin;
-  /** Runs a declared button's command of the plugin with the input `{}`. */
-  onRunButton: RunButton;
-  /** Saves the plugin's changed settings: `plugin.configure`. */
-  onConfigure: SaveSettings;
   /** Links to the other pages of Settings. */
   nav?: ReactNode;
 }
 
 /**
- * Settings, `Notifications`, the one place for them: `In this browser` and, while the plugin
- * `notify` is installed, `On the desktop`.
+ * Settings, `Notifications`: `In this browser` and, while the plugin `notify` is installed,
+ * `On the desktop`, a link to the desktop settings in Settings, Plugins.
  */
-export function NotificationsPage({
-  desktop,
-  onRunButton,
-  onConfigure,
-  nav,
-}: NotificationsPageProps) {
+export function NotificationsPage({ desktop, nav }: NotificationsPageProps) {
   return (
     <AdminPage
       title="Notifications"
@@ -83,7 +73,7 @@ export function NotificationsPage({
       nav={nav}
     >
       <BrowserPart />
-      <DesktopPart desktop={desktop} onRunButton={onRunButton} onConfigure={onConfigure} />
+      <DesktopPart desktop={desktop} />
     </AdminPage>
   );
 }
@@ -159,27 +149,12 @@ function BrowserPart() {
   );
 }
 
-/** What to do on the plugin page before the plugin can notify, by its state. */
-const DESKTOP_STEPS = {
-  needs_approval: "Approve it on its plugin page",
-  disabled: "Enable it on its plugin page",
-  error: "It did not load: see why on its plugin page",
-} as const;
-
 /**
  * `On the desktop`: nothing while `plugin.get` loads or when the plugin is not installed. A loaded
- * plugin shows its declared settings, its buttons and a link to its page; otherwise a link says
- * what to do on its page, so nothing is shown that cannot run.
+ * plugin links to its settings page in Settings, Plugins; otherwise a link says what to do on its
+ * plugin page, so nothing is shown that cannot run.
  */
-function DesktopPart({
-  desktop,
-  onRunButton,
-  onConfigure,
-}: {
-  desktop: DesktopPlugin;
-  onRunButton: RunButton;
-  onConfigure: SaveSettings;
-}) {
+function DesktopPart({ desktop }: { desktop: DesktopPlugin }) {
   if (desktop.status === "loading" || desktop.status === "absent") return null;
   if (desktop.status === "failed") {
     return (
@@ -196,34 +171,19 @@ function DesktopPart({
         note="The plugin Desktop notifications lets the daemon notify you on the desktop when a task starts to need you, also when no fctry tab is open."
       >
         <p className={styles.state}>
-          <AppLink href={DESKTOP_PLUGIN_HREF}>{DESKTOP_STEPS[plugin.state]}</AppLink>
+          <AppLink href={DESKTOP_PLUGIN_HREF}>{PLUGIN_STEPS[plugin.state]}</AppLink>
         </p>
       </AdminSection>
     );
   }
-  // Settings kept per project stay on the plugin page, which has the project picker.
-  const settings = (plugin.manifest?.settings ?? []).filter(
-    (setting) => setting.scope === undefined,
-  );
   return (
     <AdminSection
       title="On the desktop"
       note="The daemon notifies you on the desktop when a task starts to need you, also when no fctry tab is open."
     >
-      <div className={styles.desktop}>
-        {settings.length === 0 ? null : (
-          <PluginSettingsForm
-            label="Desktop notification settings"
-            settings={settings}
-            values={plugin.settings.values}
-            onSave={onConfigure}
-          />
-        )}
-        <PluginButtons buttons={plugin.buttons} onRun={onRunButton} />
-        <p className={styles.state}>
-          <AppLink href={DESKTOP_PLUGIN_HREF}>The plugin's files and approval</AppLink>
-        </p>
-      </div>
+      <p className={styles.state}>
+        <AppLink href={pluginSettingsHref("notify")}>Desktop notification settings</AppLink>
+      </p>
     </AdminSection>
   );
 }

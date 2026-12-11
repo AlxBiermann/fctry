@@ -454,8 +454,8 @@ describe.skipIf(process.platform !== "darwin" && process.platform !== "linux")(
             ? "Sent through terminal-notifier (exit status 0). A click on a notification opens its task. If nothing showed, allow notifications for terminal-notifier in System Settings, Notifications."
             : "Sent through notify-send (exit status 0). If nothing showed, allow notifications for fctry in your desktop's notification settings.",
       });
-      // The plugin page and Settings, Notifications offer the same command as a button while the
-      // plugin is loaded; the plugin adds no page of its own.
+      // Its settings page offers the command as a button while the plugin is loaded; the plugin
+      // adds no page of its own.
       const detail = await f.call<PluginDetail>("plugin.get", { id: "notify" });
       expect(detail.buttons).toEqual([
         {

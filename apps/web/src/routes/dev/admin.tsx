@@ -18,6 +18,7 @@ import {
   errorsFixture,
   unclassifiedFixture,
 } from "../../features/improve/fixtures.ts";
+import { PluginSettingsPage } from "../../features/plugin-settings/PluginSettingsPage.tsx";
 import { PluginDetailPage } from "../../features/plugins/PluginDetailPage.tsx";
 import { PluginsPage } from "../../features/plugins/PluginsPage.tsx";
 import {
@@ -25,9 +26,10 @@ import {
   corePluginFixture,
   dependabotPluginFixture,
   docsPluginFixture,
-  notifyPluginFixture,
+  pluginDetailFixtures,
   pluginListFixture,
 } from "../../features/plugins/fixtures.ts";
+import { hasSettingsPage } from "../../features/plugins/settingsPage.ts";
 import { ProjectsPage } from "../../features/projects/ProjectsPage.tsx";
 import { gateConfigsFixture, projectsFixture } from "../../features/projects/fixtures.ts";
 import { AgentsPage } from "../../features/settings/AgentsPage.tsx";
@@ -53,7 +55,9 @@ const PAGES = [
   { id: "plugin-core", title: "Built-in plugin" },
   { id: "plugin-disabled", title: "Plugin disabled" },
   { id: "plugin-error", title: "Plugin in error" },
-  { id: "plugin-buttons", title: "Plugin with buttons" },
+  { id: "plugin-settings", title: "Plugin settings" },
+  { id: "plugin-settings-buttons", title: "Plugin settings with buttons" },
+  { id: "plugin-settings-empty", title: "Plugin settings, none" },
   { id: "projects", title: "Projects" },
   { id: "projects-empty", title: "Projects, empty" },
   { id: "settings", title: "Settings" },
@@ -157,8 +161,12 @@ function AdminView({ page, stress }: { page: PageId; stress: Stress | undefined 
       return <PluginDemo plugin={stressed(corePluginFixture, stress)} onAction={pause} />;
     case "plugin-disabled":
       return <PluginDemo plugin={stressed(docsPluginFixture, stress)} onAction={pause} />;
-    case "plugin-buttons":
-      return <PluginDemo plugin={stressed(notifyPluginFixture, stress)} onAction={pause} />;
+    case "plugin-settings":
+      return <PluginSettingsDemo chosen="dependabot" stress={stress} />;
+    case "plugin-settings-buttons":
+      return <PluginSettingsDemo chosen="notify" stress={stress} />;
+    case "plugin-settings-empty":
+      return <PluginSettingsDemo chosen={null} stress={stress} />;
     case "plugin-error":
       return (
         <PluginDemo
@@ -301,13 +309,11 @@ function ProjectsDemo({
   );
 }
 
-/** A plugin page whose files, settings and jobs answer from the fixture after a short pause. */
+/** A plugin page whose files and jobs answer from the fixture after a short pause. */
 function PluginDemo({ plugin, onAction }: { plugin: PluginDetail; onAction: () => Promise<void> }) {
-  const [settings, setSettings] = useState(plugin.settings);
   return (
     <PluginDetailPage
-      plugin={{ ...plugin, settings }}
-      projects={projectsFixture}
+      plugin={plugin}
       onAction={onAction}
       onRemove={pause}
       readFile={async (path) => {
@@ -319,13 +325,56 @@ function PluginDemo({ plugin, onAction }: { plugin: PluginDetail; onAction: () =
         );
         return { path, text: lines.join("\n"), truncated: path === "server.mjs", binary: false };
       }}
+      onRunJob={pause}
+    />
+  );
+}
+
+/**
+ * Settings, Plugins from the fixtures: `chosen` names the plugin shown, null shows the page
+ * without any plugin that offers settings. Settings and buttons answer after a short pause.
+ */
+function PluginSettingsDemo({
+  chosen,
+  stress,
+}: {
+  chosen: string | null;
+  stress: Stress | undefined;
+}) {
+  const listed =
+    chosen === null
+      ? []
+      : stressed(pluginDetailFixtures, stress).filter(
+          (plugin) => plugin.manifest !== null && hasSettingsPage(plugin.manifest),
+        );
+  const initial = listed.find((plugin) => plugin.id === chosen) ?? null;
+  const [settings, setSettings] = useState(initial?.settings);
+  const plugin = initial === null || settings === undefined ? null : { ...initial, settings };
+  return (
+    <PluginSettingsPage
+      plugins={listed}
+      plugin={plugin}
+      projects={projectsFixture}
+      nav={<SettingsNav current="plugins" />}
+      pluginHref={(id) =>
+        `/dev/admin?page=${id === "notify" ? "plugin-settings-buttons" : "plugin-settings"}`
+      }
+      element={
+        chosen === "dependabot" ? (
+          <section>
+            <h2 className="t-object">Connection</h2>
+            <p className="t-card">The plugin's own element renders here.</p>
+          </section>
+        ) : undefined
+      }
       onConfigure={async (values, project) => {
         await pause();
         if (values.intervalMinutes === 7)
           throw new Error("invalid_input: intervalMinutes: 7 is unlucky");
         const stored = (key: string) => ({ value: values[key] ?? null, set: values[key] !== null });
-        setSettings((current) =>
-          project === undefined
+        setSettings((current) => {
+          if (current === undefined) return current;
+          return project === undefined
             ? {
                 ...current,
                 values: {
@@ -342,10 +391,9 @@ function PluginDemo({ plugin, onAction }: { plugin: PluginDetail; onAction: () =
                     ...Object.fromEntries(Object.keys(values).map((key) => [key, stored(key)])),
                   },
                 },
-              },
-        );
+              };
+        });
       }}
-      onRunJob={pause}
       onRunButton={async (command) => {
         await pause();
         return { message: `Ran ${command}.` };

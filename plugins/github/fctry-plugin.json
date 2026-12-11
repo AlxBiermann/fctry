@@ -78,11 +78,7 @@
       "default": "squash"
     }
   ],
-  "views": [
-    {
-      "id": "settings",
-      "title": "GitHub",
-      "element": "fctry-github-settings"
-    }
-  ]
+  "settingsPage": {
+    "element": "fctry-github-settings"
+  }
 }

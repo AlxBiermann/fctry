@@ -1,8 +1,8 @@
 import { SubNav } from "./AdminLayout.tsx";
 
-export type SettingsPageId = "general" | "agents" | "notifications";
+export type SettingsPageId = "general" | "agents" | "notifications" | "plugins";
 
-/** General, Agents and Notifications, the pages of Settings; the chosen project goes along. */
+/** General, Agents, Notifications and Plugins, the pages of Settings; the chosen project goes along. */
 export function SettingsNav({
   current,
   project,
@@ -22,6 +22,7 @@ export function SettingsNav({
           title: "Notifications",
           current: current === "notifications",
         },
+        { href: `/settings/plugins${query}`, title: "Plugins", current: current === "plugins" },
       ]}
     />
   );

@@ -119,11 +119,11 @@
             class="term-block"
           ><code><span class="prompt">$ </span>fctry plugin approve notify</code></pre>
           <p>
-            The plugin adds no page of its own: its controls are on the Notifications page of
-            Settings, in the part On the desktop. Once the plugin is enabled, that part shows its
-            <a href="#settings">settings</a>, Send test notification and a link to the plugin's page
-            under Plugins, which has the same settings and button besides its files and approval.
-            While the plugin waits for approval or is disabled, the part says so and links to that
+            The plugin adds no page to the sidebar: its <a href="#settings">settings</a> and Send
+            test notification are in Settings, Plugins, Desktop notifications, with a link to the
+            plugin's page under Plugins for its files and approval. The Notifications page of
+            Settings, in the part On the desktop, links there once the plugin is enabled; while the
+            plugin waits for approval or is disabled, the part says so and links to the plugin's
             page. The test sends one notification at once, whatever the sources and quiet hours say,
             and says which tool delivered it and its exit status, or which tools it looked for when
             none was found. An agent reads the state with the MCP tool <code>notify_status</code>;
@@ -179,9 +179,9 @@
           <p>
             The first notification makes macOS ask once whether the delivering app, Script Editor or
             terminal-notifier, may show notifications. Allow it, or later in System Settings,
-            Notifications. Send test notification, in Settings, Notifications or on the plugin's
-            page under Plugins, is the easy way to get the question; until you allow it,
-            notifications are lost without a trace.
+            Notifications. Send test notification, in Settings, Plugins, Desktop notifications, is
+            the easy way to get the question; until you allow it, notifications are lost without a
+            trace.
           </p>
           <p>
             The tool is looked up on the daemon's <code>PATH</code>, and on macOS also in
@@ -195,8 +195,8 @@
         <section class="dsec" id="settings" aria-labelledby="settings-title">
           <h2 id="settings-title">Settings</h2>
           <p>
-            The settings are a form on the Notifications page of Settings, and the same form on the
-            plugin's page under Plugins.
+            The settings are a form in Settings, Plugins, Desktop notifications; Settings,
+            Notifications links there.
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -234,9 +234,10 @@
           <p>
             The web UI can notify too, while a fctry tab is open in the background: see
             <a href="tasks.html#needs-you">Getting notified</a>. Use either. Settings, Notifications
-            holds both, In this browser and On the desktop. With both on, a task notifies twice,
-            once from the browser and once from the desktop. The desktop notifications also arrive
-            when no tab is open and the browser is closed, as long as the daemon runs.
+            holds both, In this browser and On the desktop, the latter as a link to the desktop
+            notification settings. With both on, a task notifies twice, once from the browser and
+            once from the desktop. The desktop notifications also arrive when no tab is open and the
+            browser is closed, as long as the daemon runs.
           </p>
         </section>
 

@@ -57,7 +57,7 @@ export const pluginActionSchema = z.strictObject({
 export type PluginAction = z.infer<typeof pluginActionSchema>;
 
 /**
- * A button on the plugin's page: a human clicks it and runs the plugin's own command `command`
+ * A button on the plugin's settings page: a human clicks it and runs the plugin's own command `command`
  * (`<pluginId>.<verb>`, registered with `human: true`) with the input `{}`.
  */
 export const pluginButtonSchema = z.strictObject({
@@ -98,6 +98,10 @@ export const pluginTabSchema = z.strictObject({
 });
 export type PluginTab = z.infer<typeof pluginTabSchema>;
 
+/** The plugin's own part of its settings page (Settings, Plugins): a custom element of `ui.mjs`. */
+export const pluginSettingsPageSchema = z.strictObject({ element: elementSchema });
+export type PluginSettingsPage = z.infer<typeof pluginSettingsPageSchema>;
+
 /** The key of a declared setting: camelCase, as the plugin reads it from `settings.get()`. */
 const settingKeySchema = z
   .string()
@@ -112,7 +116,7 @@ const settingBase = {
   scope: z.literal("project").optional(),
 };
 
-/** A setting the plugin declares; the plugin page renders a form from these. */
+/** A setting the plugin declares; the plugin's settings page renders a form from these. */
 export const pluginSettingSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...settingBase, type: z.literal("string"), default: z.string().optional() }),
   z.strictObject({
@@ -233,6 +237,7 @@ export const pluginManifestSchema = z
     ui: z.literal("ui.mjs").optional(),
     settings: z.array(pluginSettingSchema).optional(),
     buttons: z.array(pluginButtonSchema).optional(),
+    settingsPage: pluginSettingsPageSchema.optional(),
     cards: z.record(slugSchema, elementSchema).optional(),
     views: z.array(pluginViewSchema).optional(),
     tabs: z.array(pluginTabSchema).optional(),
@@ -254,6 +259,8 @@ export const pluginManifestSchema = z
     manifest.tabs?.forEach((tab, index) => {
       check(tab.element, ["tabs", index, "element"]);
     });
+    if (manifest.settingsPage !== undefined)
+      check(manifest.settingsPage.element, ["settingsPage", "element"]);
     manifest.actions?.forEach((action, index) => {
       if (action.via !== "command") return;
       if (PLUGIN_COMMAND_PATTERN.exec(action.run)?.[1] !== manifest.id) {

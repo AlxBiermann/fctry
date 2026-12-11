@@ -403,10 +403,10 @@ class Overview extends HTMLElement {
     const enabled = status.harnesses.filter((row) => row.enabled);
     const text =
       enabled.length === 0
-        ? "No harness is turned on. Turn on the harnesses you use on the Sessions plugin page, then scan."
+        ? "No harness is turned on. Turn on the harnesses you use in the Sessions settings, then scan."
         : status.lastScan === null
           ? "No scan yet. Scan now to read the logs of the harnesses on this machine."
-          : `No sessions found in the logs of ${enabled.map((row) => row.name).join(", ")} from the last ${plural(status.keepDays, "day", "days")}. Turn on the harnesses you use, or add the directories their logs are in, on the Sessions plugin page.`;
+          : `No sessions found in the logs of ${enabled.map((row) => row.name).join(", ")} from the last ${plural(status.keepDays, "day", "days")}. Turn on the harnesses you use, or add the directories their logs are in, in the Sessions settings.`;
     return el(
       "section",
       { className: "empty" },
@@ -420,9 +420,9 @@ class Overview extends HTMLElement {
             className: "button",
             type: "button",
             "data-variant": "text",
-            onclick: () => fctry.navigate("/plugins/sessions"),
+            onclick: () => fctry.navigate("/settings/plugins/sessions"),
           },
-          "Open plugin settings",
+          "Open Sessions settings",
         ),
       ),
     );

@@ -1,0 +1,103 @@
+/* The plugin list is the Settings sub-navigation turned on its side: a hairline rule between list
+   and page, the current plugin marked by a 3px bar lying on that rule. */
+.layout {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0 2.5rem;
+}
+
+.list {
+  position: sticky;
+  top: calc(var(--topbar) + var(--pad));
+  border-right: 1px solid var(--line);
+}
+
+.list .items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: grid;
+  align-content: center;
+  gap: 0.125rem;
+  min-height: var(--target);
+  margin-right: -1px;
+  padding: 0.375rem 1rem 0.375rem 0;
+  border-right: 3px solid transparent;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+  text-decoration: none;
+  /* A plugin name is a name: it wraps inside the list, also as one unbroken run. */
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+.link[aria-current="page"] {
+  border-right-color: var(--text);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.state {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+}
+
+.state[data-hold] {
+  color: var(--hold-text);
+}
+
+/* A flex column, not a one-column grid: a grid nested in the layout's `minmax(0, 1fr)` column
+   kept WebKit's layout from settling. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  min-width: 0;
+  max-width: 44rem;
+}
+
+.notice {
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--fs-card);
+}
+
+/* Waiting for approval or failed to load needs a human: the attention bar, never a red card. */
+.notice[data-hold] {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--hold);
+}
+
+/* Below 900px: one column, the list above the page on a bottom rule, the bar on the left. */
+@media (max-width: 899.98px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2rem 0;
+  }
+
+  .list {
+    position: static;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .link {
+    margin-right: 0;
+    padding-left: 0.75rem;
+    border-right: 0;
+    border-left: 3px solid transparent;
+  }
+
+  .link[aria-current="page"] {
+    border-left-color: var(--text);
+  }
+}

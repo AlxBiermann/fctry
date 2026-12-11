@@ -33,6 +33,8 @@ import { Route as SettingsNotificationsRouteImport } from './routes/settings.not
 import { Route as ApiArtifactsSplatRouteImport } from './routes/api/artifacts/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api/rpc/$'
 import { Route as ApiTranscriptsSplatRouteImport } from './routes/api/transcripts/$'
+import { Route as SettingsPluginsIndexRouteImport } from './routes/settings.plugins.index'
+import { Route as SettingsPluginsPluginIdRouteImport } from './routes/settings.plugins.$pluginId'
 import { Route as ViewsPluginIdViewIdRouteImport } from './routes/views.$pluginId.$viewId'
 import { Route as ApiPluginsIdSplatRouteImport } from './routes/api/plugins/$id/$'
 
@@ -156,6 +158,16 @@ const ApiTranscriptsSplatRoute = ApiTranscriptsSplatRouteImport.update({
   path: '/api/transcripts/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsPluginsIndexRoute = SettingsPluginsIndexRouteImport.update({
+  id: '/settings/plugins/',
+  path: '/settings/plugins/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsPluginsPluginIdRoute = SettingsPluginsPluginIdRouteImport.update({
+  id: '/settings/plugins/$pluginId',
+  path: '/settings/plugins/$pluginId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ViewsPluginIdViewIdRoute = ViewsPluginIdViewIdRouteImport.update({
   id: '/views/$pluginId/$viewId',
   path: '/views/$pluginId/$viewId',
@@ -192,7 +204,9 @@ export interface FileRoutesByFullPath {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/settings/plugins/$pluginId': typeof SettingsPluginsPluginIdRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
+  '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRoutesByTo {
@@ -220,7 +234,9 @@ export interface FileRoutesByTo {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/settings/plugins/$pluginId': typeof SettingsPluginsPluginIdRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
+  '/settings/plugins': typeof SettingsPluginsIndexRoute
   '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRoutesById {
@@ -249,7 +265,9 @@ export interface FileRoutesById {
   '/api/artifacts/$': typeof ApiArtifactsSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/api/transcripts/$': typeof ApiTranscriptsSplatRoute
+  '/settings/plugins/$pluginId': typeof SettingsPluginsPluginIdRoute
   '/views/$pluginId/$viewId': typeof ViewsPluginIdViewIdRoute
+  '/settings/plugins/': typeof SettingsPluginsIndexRoute
   '/api/plugins/$id/$': typeof ApiPluginsIdSplatRoute
 }
 export interface FileRouteTypes {
@@ -279,7 +297,9 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/settings/plugins/$pluginId'
     | '/views/$pluginId/$viewId'
+    | '/settings/plugins/'
     | '/api/plugins/$id/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -307,7 +327,9 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/settings/plugins/$pluginId'
     | '/views/$pluginId/$viewId'
+    | '/settings/plugins'
     | '/api/plugins/$id/$'
   id:
     | '__root__'
@@ -335,7 +357,9 @@ export interface FileRouteTypes {
     | '/api/artifacts/$'
     | '/api/rpc/$'
     | '/api/transcripts/$'
+    | '/settings/plugins/$pluginId'
     | '/views/$pluginId/$viewId'
+    | '/settings/plugins/'
     | '/api/plugins/$id/$'
   fileRoutesById: FileRoutesById
 }
@@ -364,7 +388,9 @@ export interface RootRouteChildren {
   ApiArtifactsSplatRoute: typeof ApiArtifactsSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
   ApiTranscriptsSplatRoute: typeof ApiTranscriptsSplatRoute
+  SettingsPluginsPluginIdRoute: typeof SettingsPluginsPluginIdRoute
   ViewsPluginIdViewIdRoute: typeof ViewsPluginIdViewIdRoute
+  SettingsPluginsIndexRoute: typeof SettingsPluginsIndexRoute
   ApiPluginsIdSplatRoute: typeof ApiPluginsIdSplatRoute
 }
 
@@ -538,6 +564,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTranscriptsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/plugins/': {
+      id: '/settings/plugins/'
+      path: '/settings/plugins'
+      fullPath: '/settings/plugins/'
+      preLoaderRoute: typeof SettingsPluginsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/plugins/$pluginId': {
+      id: '/settings/plugins/$pluginId'
+      path: '/settings/plugins/$pluginId'
+      fullPath: '/settings/plugins/$pluginId'
+      preLoaderRoute: typeof SettingsPluginsPluginIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/views/$pluginId/$viewId': {
       id: '/views/$pluginId/$viewId'
       path: '/views/$pluginId/$viewId'
@@ -580,7 +620,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiArtifactsSplatRoute: ApiArtifactsSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
   ApiTranscriptsSplatRoute: ApiTranscriptsSplatRoute,
+  SettingsPluginsPluginIdRoute: SettingsPluginsPluginIdRoute,
   ViewsPluginIdViewIdRoute: ViewsPluginIdViewIdRoute,
+  SettingsPluginsIndexRoute: SettingsPluginsIndexRoute,
   ApiPluginsIdSplatRoute: ApiPluginsIdSplatRoute,
 }
 export const routeTree = rootRouteImport

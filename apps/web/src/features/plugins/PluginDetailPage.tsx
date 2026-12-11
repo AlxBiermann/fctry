@@ -1,12 +1,6 @@
-import {
-  type PluginDetail,
-  type PluginManifest,
-  type PluginSetting,
-  type PluginSettingValue,
-  type ProcessPatch,
-} from "@fctry/core";
+import { type PluginDetail, type PluginManifest, type ProcessPatch } from "@fctry/core";
 import { useState, type ReactNode } from "react";
-import { Button, Field, Kv, Select, Table, TextButton } from "../../components/index.ts";
+import { Button, Kv, Table, TextButton } from "../../components/index.ts";
 import { Modal } from "../../lib/Modal.tsx";
 import {
   ActionError,
@@ -17,11 +11,10 @@ import {
   type RenderLink,
 } from "../settings/AdminLayout.tsx";
 import { formatMoment } from "../stats/format.ts";
-import { PluginButtons, type RunButton } from "./PluginButtons.tsx";
 import { PluginFiles, type ReadPluginFile } from "./PluginFiles.tsx";
 import { PluginJobs, type RunJob } from "./PluginJobs.tsx";
-import { PluginSettingsForm, type SaveSettings } from "./PluginSettingsForm.tsx";
 import { PluginState, SCOPE_WORDS } from "./PluginsPage.tsx";
+import { hasSettingsPage, pluginSettingsHref } from "./settingsPage.ts";
 import styles from "./PluginDetailPage.module.css";
 
 export type PluginAction = "approve" | "enable" | "disable" | "reload";
@@ -63,23 +56,14 @@ export function pluginActions(plugin: PluginDetail): {
 
 export interface PluginDetailPageProps {
   plugin: PluginDetail;
-  /** The projects, for the settings a plugin keeps per project. */
-  projects: readonly ProjectChoice[];
   /** Runs `plugin.approve`, `plugin.enable`, `plugin.disable` or `plugin.reload`. A rejection shows its message. */
   onAction: (action: PluginAction) => void | Promise<void>;
   /** Runs `plugin.remove`; the route then goes back to the list. A rejection shows in the dialog. */
   onRemove: () => void | Promise<void>;
   /** Reads one file for the viewer: `plugin.file`. */
   readFile: ReadPluginFile;
-  /** Runs `plugin.configure` for the plugin, or with `project` for one project. */
-  onConfigure: (
-    values: Record<string, PluginSettingValue>,
-    project: string | undefined,
-  ) => void | Promise<void>;
   /** Runs `plugin.run` for one scheduled job. */
   onRunJob: RunJob;
-  /** Runs a declared button's command with `{}`; resolves with the command's result. */
-  onRunButton: RunButton;
   /** The Plugins list, `/plugins` by default. */
   listHref?: string;
   renderLink?: RenderLink;
@@ -134,7 +118,7 @@ export function declarations(manifest: PluginManifest, skills: number): string[]
   const buttons = count(manifest.buttons);
   if (buttons > 0) {
     lines.push(
-      `${plural(buttons, "button runs", "buttons run")} a command of the plugin when you click it on this page.`,
+      `${plural(buttons, "button runs", "buttons run")} a command of the plugin when you click it on the plugin's settings page.`,
     );
   }
   if (skills > 0) lines.push(`Ships ${plural(skills, "skill", "skills")}.`);
@@ -179,13 +163,10 @@ function patchChanges(patch: ProcessPatch): ReactNode[] {
 /** A plugin's page: what it adds and changes, its files with sizes and sha256, and its actions. */
 export function PluginDetailPage({
   plugin,
-  projects,
   onAction,
   onRemove,
   readFile,
-  onConfigure,
   onRunJob,
-  onRunButton,
   listHref = "/plugins",
   renderLink = plainLink,
 }: PluginDetailPageProps) {
@@ -209,9 +190,6 @@ export function PluginDetailPage({
 
   const elements = manifest === null ? [] : interfaceRows(manifest);
   const declared = manifest === null ? [] : declarations(manifest, plugin.skills.length);
-  const settings = manifest?.settings ?? [];
-  const pluginSettings = settings.filter((setting) => setting.scope === undefined);
-  const projectSettings = settings.filter((setting) => setting.scope === "project");
 
   return (
     <AdminPage
@@ -264,6 +242,14 @@ export function PluginDetailPage({
                   ? formatMoment(plugin.loadedAt)
                   : "not loaded",
             },
+            ...(manifest !== null && hasSettingsPage(manifest)
+              ? [
+                  {
+                    key: "settings",
+                    value: renderLink(pluginSettingsHref(plugin.id), "Open in Settings"),
+                  },
+                ]
+              : []),
           ]}
         />
         {secondary.length === 0 && plugin.scope === "builtin" ? null : (
@@ -298,42 +284,6 @@ export function PluginDetailPage({
               ))}
             </ul>
           )}
-        </AdminSection>
-      )}
-
-      {settings.length === 0 ? null : (
-        <AdminSection
-          title="Settings"
-          note="Declared by the plugin. A secret is stored by fctry and never shown again."
-        >
-          {pluginSettings.length === 0 ? null : (
-            <PluginSettingsForm
-              label={`Settings of ${plugin.name}`}
-              settings={pluginSettings}
-              values={plugin.settings.values}
-              onSave={(values) => onConfigure(values, undefined)}
-            />
-          )}
-          {projectSettings.length === 0 ? null : (
-            <ProjectSettings
-              plugin={plugin}
-              projects={projects}
-              settings={projectSettings}
-              onSave={(values, project) => onConfigure(values, project)}
-            />
-          )}
-          {plugin.buttons.length === 0 ? null : (
-            <PluginButtons buttons={plugin.buttons} onRun={onRunButton} />
-          )}
-        </AdminSection>
-      )}
-
-      {settings.length > 0 || plugin.buttons.length === 0 ? null : (
-        <AdminSection
-          title="Commands"
-          note="Declared by the plugin; each runs one of its commands."
-        >
-          <PluginButtons buttons={plugin.buttons} onRun={onRunButton} />
         </AdminSection>
       )}
 
@@ -487,7 +437,7 @@ export function PluginDetailPage({
           {elements.length === 0 ? null : (
             <AdminSection title="Interface" note="Custom elements from ui.mjs.">
               <Table
-                caption="Cards, views and tabs"
+                caption="Cards, views, tabs and the settings page"
                 rows={elements}
                 rowKey={(row) => `${row.kind} ${row.name}`}
                 columns={[
@@ -533,66 +483,10 @@ function interfaceRows(
       element: view.element,
     })),
     ...(manifest.tabs ?? []).map((tab) => ({ kind: "tab", name: tab.title, element: tab.element })),
+    ...(manifest.settingsPage === undefined
+      ? []
+      : [{ kind: "settings page", name: manifest.name, element: manifest.settingsPage.element }]),
   ];
-}
-
-interface ProjectChoice {
-  id: string;
-  name: string;
-}
-
-/**
- * The settings a plugin keeps per project: a project picker and the form for the chosen one. A
- * project plugin serves only its own project; a global one every project.
- */
-function ProjectSettings({
-  plugin,
-  projects,
-  settings,
-  onSave,
-}: {
-  plugin: PluginDetail;
-  projects: readonly ProjectChoice[];
-  settings: readonly PluginSetting[];
-  onSave: (values: Parameters<SaveSettings>[0], project: string) => void | Promise<void>;
-}) {
-  const served =
-    plugin.scope === "project"
-      ? projects.filter((project) => project.id === plugin.projectId)
-      : projects;
-  const [chosen, setChosen] = useState<string | null>(null);
-  const project = served.find((candidate) => candidate.id === chosen) ?? served[0];
-  if (project === undefined) {
-    return <p className={styles.empty}>Some settings are kept per project. Add a project first.</p>;
-  }
-  return (
-    <div className={styles.projectSettings}>
-      <Field label="Project" hint="These settings are kept per project.">
-        {(control) => (
-          <Select
-            {...control}
-            value={project.id}
-            onChange={(event) => {
-              setChosen(event.currentTarget.value);
-            }}
-          >
-            {served.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.name}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <PluginSettingsForm
-        key={project.id}
-        label={`Settings of ${plugin.name} for ${project.name}`}
-        settings={settings}
-        values={plugin.settings.projects[project.id] ?? {}}
-        onSave={(values) => onSave(values, project.id)}
-      />
-    </div>
-  );
 }
 
 /** `Remove plugin` and its confirmation, which says what goes and that the directory stays. */

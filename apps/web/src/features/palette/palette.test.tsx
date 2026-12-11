@@ -38,6 +38,7 @@ describe("palette items", () => {
       "Settings",
       "Agents",
       "Notifications",
+      "Plugin settings",
       "D-3",
       "B-12",
       "F-2",

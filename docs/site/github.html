@@ -105,11 +105,11 @@
             class="term-block"
           ><code><span class="prompt">$ </span>fctry plugin approve github</code></pre>
           <p>
-            Once it is enabled, the sidebar shows the GitHub page. Save a
-            <a href="#token">token</a> there. The connector then reads every project whose remote
-            <code>origin</code> is a github.com repository. It reads only, unless you switch on
-            <a href="#merge">Approve and merge</a>. Its settings are on the GitHub page and on its
-            page under Plugins; in the terminal:
+            Once it is enabled, its settings are in Settings, Plugins, GitHub connector; it has no
+            page in the sidebar. Save a <a href="#token">token</a> there. The connector then reads
+            every project whose remote <code>origin</code> is a github.com repository. It reads
+            only, unless you switch on <a href="#merge">Approve and merge</a>. Its settings are a
+            form on the same page, below the connection; in the terminal:
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry plugin settings github
 <span class="prompt">$ </span>fctry plugin configure github --values '{"intervalMinutes": 30}'</code></pre>
@@ -167,11 +167,12 @@
         <section class="dsec" id="token" aria-labelledby="token-title">
           <h2 id="token-title">The token</h2>
           <p>
-            Save the token on the GitHub page. A fine-grained token needs the repository permissions
-            Pull requests, Checks, Commit statuses and Contents, each read-only; a classic token
-            needs the <code>repo</code> scope. Without the web UI, run this yourself in your own
-            terminal. Saving the token is a human's step: the header says a person sends it, and
-            without it the daemon takes the request as an agent's and refuses it.
+            Save the token in Settings, Plugins, GitHub connector. A fine-grained token needs the
+            repository permissions Pull requests, Checks, Commit statuses and Contents, each
+            read-only; a classic token needs the <code>repo</code> scope. Without the web UI, run
+            this yourself in your own terminal. Saving the token is a human's step: the header says
+            a person sends it, and without it the daemon takes the request as an agent's and refuses
+            it.
           </p>
           <pre
             class="term-block"
@@ -181,7 +182,7 @@
             file only your user can read (mode 0600, in a directory only you can open), and is sent
             to <code>api.github.com</code> only. It is not in <code>~/.fctry/fctry.db</code>; a
             token an older fctry kept there moves to the secret file when the connector loads. No
-            command returns it, and only a human can save or delete it. Disconnect on the GitHub
+            command returns it, and only a human can save or delete it. Disconnect on its settings
             page deletes it, and so does <code>fctry plugin remove github</code>.
           </p>
         </section>
@@ -189,13 +190,14 @@
         <section class="dsec" id="merge" aria-labelledby="merge-title">
           <h2 id="merge-title">Approve and merge</h2>
           <p>
-            Off by default. Switched on on the GitHub page, Maintain cards in Inbox and Mergeable
-            offer Approve and merge via API: after a confirmation the connector approves the pull
-            request and merges it with the chosen method (squash, merge commit or rebase), and the
-            task moves to Merged. Only a human can switch it on and run it. It is refused, with the
-            reason, while the pull request has merge conflicts or its CI is failing or still
-            running. The token then needs write access: the repository permissions Pull requests and
-            Contents for a fine-grained token, the <code>repo</code> scope for a classic one.
+            Off by default. Switched on in the connector's settings, Maintain cards in Inbox and
+            Mergeable offer Approve and merge via API: after a confirmation the connector approves
+            the pull request and merges it with the chosen method (squash, merge commit or rebase),
+            and the task moves to Merged. Only a human can switch it on and run it. It is refused,
+            with the reason, while the pull request has merge conflicts or its CI is failing or
+            still running. The token then needs write access: the repository permissions Pull
+            requests and Contents for a fine-grained token, the <code>repo</code> scope for a
+            classic one.
           </p>
         </section>
 
@@ -204,13 +206,13 @@
           <p>
             The sync is the connector's scheduled job <code>sync</code>: every 15 minutes while a
             token is saved, counted from the end of the last sync, also across a restart of the
-            daemon. The GitHub page sets the interval (0 turns the automatic sync off), chooses
-            which of the two kinds come in, and has Sync now; the connector's page under Plugins
-            shows the job's last run, its last error and its next run, and runs it on request, as
-            does <code>fctry plugin run github sync</code>. Two syncs never run at once. An agent
-            syncs with the MCP tool <code>github_sync</code> and reads the state with
+            daemon. Its settings page in Settings, Plugins sets the interval (0 turns the automatic
+            sync off), chooses which of the two kinds come in, and has Sync now; the connector's
+            page under Plugins shows the job's last run, its last error and its next run, and runs
+            it on request, as does <code>fctry plugin run github sync</code>. Two syncs never run at
+            once. An agent syncs with the MCP tool <code>github_sync</code> and reads the state with
             <code>github_status</code>. A sync that fails, for example because the token expired or
-            cannot read a repository, is recorded as an error once and shown on the GitHub page.
+            cannot read a repository, is recorded as an error once and shown on its settings page.
           </p>
         </section>
 

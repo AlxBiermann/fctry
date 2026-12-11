@@ -22,11 +22,3 @@
 .hint a {
   color: inherit;
 }
-
-/* `On the desktop` while the plugin is loaded: its settings, its buttons, the link to its page. */
-.desktop {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  max-width: 44rem;
-}

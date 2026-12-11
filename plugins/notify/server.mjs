@@ -122,7 +122,7 @@ export default async function register(fctry) {
   fctry.commands.register({
     name: "notify.test",
     description:
-      "Send a test notification now, regardless of sources and quiet hours, and say which tool delivered it (the button on the plugin's page and in Settings, Notifications).",
+      "Send a test notification now, regardless of sources and quiet hours, and say which tool delivered it (the button on its settings page in Settings, Plugins).",
     input: z.strictObject({}),
     human: true,
     handler: async () => {

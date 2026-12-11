@@ -14,15 +14,21 @@ import {
 afterEach(cleanup);
 
 describe("SettingsNav", () => {
-  it("links General, Agents and Notifications with the chosen project and marks the current one", () => {
+  it("links General, Agents, Notifications and Plugins with the chosen project and marks the current one", () => {
     render(<SettingsNav current="notifications" project="aletha" />);
     const links = screen.getAllByRole("link");
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["General", "/settings?project=aletha"],
       ["Agents", "/settings/agents?project=aletha"],
       ["Notifications", "/settings/notifications?project=aletha"],
+      ["Plugins", "/settings/plugins?project=aletha"],
     ]);
-    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, null, "page"]);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([
+      null,
+      null,
+      "page",
+      null,
+    ]);
   });
 });
 

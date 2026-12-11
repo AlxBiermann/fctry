@@ -18,7 +18,8 @@ const run = promisify(execFile);
 const API = "https://api.github.com";
 const DEPENDABOT = "dependabot[bot]";
 const REQUEST_TIMEOUT_MS = 20_000;
-const NOT_CONNECTED = "No token is saved. Add a personal access token on the GitHub page.";
+const NOT_CONNECTED =
+  "No token is saved. Add a personal access token in Settings, Plugins, GitHub connector.";
 
 /** Dependabot's branch segment for an ecosystem, where fctry names it differently. */
 const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" });
@@ -641,28 +642,6 @@ export default function register(fctry) {
       fctry.secrets.delete("token");
       fctry.kv.delete("login");
       schedule();
-      return status();
-    },
-  });
-  fctry.commands.register({
-    name: "github.configure",
-    description:
-      "Choose what the GitHub connector brings in (reviews, dependabot), the minutes between automatic syncs (0 turns them off), and whether a human may approve and merge Maintain pull requests from fctry (merge, with mergeMethod squash, merge or rebase).",
-    input: z.strictObject({
-      reviews: z.boolean().optional(),
-      dependabot: z.boolean().optional(),
-      intervalMinutes: z.int().min(0).max(1440).optional(),
-      merge: z.boolean().optional(),
-      mergeMethod: z.enum(["squash", "merge", "rebase"]).optional(),
-    }),
-    human: true,
-    handler(input) {
-      // Declared settings: the plugin page shows the same values; `onChange` reschedules.
-      /** @type {Record<string, boolean | number | string>} */
-      const values = {};
-      for (const [key, value] of Object.entries(input))
-        if (value !== undefined) values[key] = value;
-      fctry.settings.set(values);
       return status();
     },
   });

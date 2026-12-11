@@ -21,7 +21,10 @@ export interface PluginViewProps {
   project: unknown;
 }
 
-/** A plugin view at `/views/<pluginId>/<viewId>`: its element with the selected project. */
+/**
+ * A plugin view at `/views/<pluginId>/<viewId>` or a plugin's settings page element: the element
+ * with the selected project.
+ */
 export function PluginView({ plugin, tag, project }: PluginViewProps) {
   const fctry = usePluginFctry();
   return <PluginElement plugin={plugin} tag={tag} project={project} fctry={fctry} />;

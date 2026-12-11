@@ -1,15 +1,10 @@
 import type { PluginDetail } from "@fctry/core";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "../../lib/rpc.ts";
 import { notifyPluginFixture } from "../plugins/fixtures.ts";
 import { NOTIFY_HINT_STORAGE_KEY, NOTIFY_STORAGE_KEY } from "./browser.ts";
-import {
-  desktopPluginOf,
-  NotificationsPage,
-  type DesktopPlugin,
-  type NotificationsPageProps,
-} from "./NotificationsPage.tsx";
+import { desktopPluginOf, NotificationsPage, type DesktopPlugin } from "./NotificationsPage.tsx";
 import { NotifyHint } from "./NotifyHint.tsx";
 import { PERMISSION_WORDS } from "./rules.ts";
 
@@ -47,19 +42,9 @@ function testButton(): HTMLButtonElement {
   return screen.getByRole("button", { name: "Send a test notification" });
 }
 
-type Handlers = Pick<NotificationsPageProps, "onRunButton" | "onConfigure">;
-
-/** The page with `desktop` and stand-ins for its calls; returns the stand-ins. */
-function renderPage(
-  desktop: DesktopPlugin = { status: "absent" },
-  handlers: Partial<Handlers> = {},
-): Handlers {
-  const calls: Handlers = {
-    onRunButton: handlers.onRunButton ?? vi.fn(() => Promise.resolve(null)),
-    onConfigure: handlers.onConfigure ?? vi.fn(() => Promise.resolve()),
-  };
-  render(<NotificationsPage desktop={desktop} {...calls} />);
-  return calls;
+/** The page with `desktop`. */
+function renderPage(desktop: DesktopPlugin = { status: "absent" }): void {
+  render(<NotificationsPage desktop={desktop} />);
 }
 
 describe("NotificationsPage, in this browser", () => {
@@ -131,9 +116,9 @@ describe("NotificationsPage, on the desktop", () => {
       ],
     };
   };
-  const show = (desktop: DesktopPlugin, handlers: Partial<Handlers> = {}) => {
+  const show = (desktop: DesktopPlugin) => {
     stubNotification("granted");
-    return renderPage(desktop, handlers);
+    renderPage(desktop);
   };
   const desktopHeading = () => screen.queryByRole("heading", { name: "On the desktop" });
   const pluginLink = (name: string) => screen.getByRole("link", { name }).getAttribute("href");
@@ -149,32 +134,12 @@ describe("NotificationsPage, on the desktop", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("runs the plugin's test button and shows its message while the plugin is loaded", async () => {
-    const message =
-      "Sent through osascript (exit status 0). If nothing showed, allow notifications for Script Editor in System Settings, Notifications.";
-    const { onRunButton } = show(
-      { status: "present", plugin: plugin("enabled") },
-      {
-        onRunButton: vi.fn(() => Promise.resolve({ delivery: "osascript", exitCode: 0, message })),
-      },
-    );
+  it("links to the plugin's settings while it is enabled", () => {
+    show({ status: "present", plugin: plugin("enabled") });
     expect(desktopHeading()).toBeTruthy();
-    expect(pluginLink("The plugin's files and approval")).toBe("/plugins/notify");
-    fireEvent.click(screen.getByRole("button", { name: "Send test notification" }));
-    expect(onRunButton).toHaveBeenCalledWith("notify.test");
-    await waitFor(() => {
-      expect(screen.getByText(message)).toBeTruthy();
-    });
-  });
-
-  it("saves the plugin's changed settings through plugin.configure", async () => {
-    const { onConfigure } = show({ status: "present", plugin: plugin("enabled") });
-    const form = within(screen.getByRole("form", { name: "Desktop notification settings" }));
-    fireEvent.click(form.getByRole("checkbox", { name: "Paused tasks" }));
-    fireEvent.click(form.getByRole("button", { name: "Save settings" }));
-    await waitFor(() => {
-      expect(onConfigure).toHaveBeenCalledWith({ paused: true });
-    });
+    expect(pluginLink("Desktop notification settings")).toBe("/settings/plugins/notify");
+    expect(screen.queryByRole("button", { name: "Send test notification" })).toBeNull();
+    expect(screen.queryByRole("form")).toBeNull();
   });
 
   it("says what to do on the plugin page while it waits for approval, is disabled or failed", () => {

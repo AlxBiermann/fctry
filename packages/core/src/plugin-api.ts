@@ -113,7 +113,7 @@ export interface PluginSettings {
    * without `projectId` or a plugin setting with one; nothing is stored then.
    */
   set(values: Record<string, PluginSettingValue>, projectId?: string): void;
-  /** `fn` runs after every change, from the plugin page or from `set`, with the changed keys. */
+  /** `fn` runs after every change, from the settings page or from `set`, with the changed keys. */
   onChange(fn: (change: { projectId: string | null; keys: string[] }) => void): void;
 }
 
@@ -265,7 +265,7 @@ export interface PluginUiHost {
 export interface PluginElementProps {
   /** The `task.get` result (cards and tabs). */
   task?: TaskDetail;
-  /** The project selected in the sidebar, null for all projects (views). */
+  /** The project selected in the sidebar, null for all projects (views and the settings page). */
   project?: Project | null;
   fctry: PluginUiHost;
 }

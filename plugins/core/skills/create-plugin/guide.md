@@ -31,31 +31,36 @@ Where this file is:
 
 ## 2. What do you need?
 
-| You want to                                                                | Use                                                    | Needs approval | Section |
-| -------------------------------------------------------------------------- | ------------------------------------------------------ | -------------- | ------- |
-| A new kind of work with its own stages                                     | process (`processes/<id>.json`)                        | no             | 6       |
-| Other skills, limits or an extra stage in an existing process (core/build) | patch (`patches`)                                      | yes            | 6.3     |
-| Block a transition until a condition holds                                 | guard (`fctry.guards.register`) used in a transition   | yes (server)   | 8.2     |
-| A shell check in every gate run                                            | gate check (`gateChecks`)                              | yes            | 5.3     |
-| A check in JavaScript in every gate run                                    | gate check (`fctry.gate.register`)                     | yes (server)   | 8.3     |
-| A command for the web UI, other plugins or agents (MCP tool)               | command (`fctry.commands.register`, `mcp: true`)       | yes (server)   | 8.4     |
-| React to what happens (task created, stage changed, gate finished)         | event listener (`fctry.on`)                            | yes (server)   | 8.5     |
-| A shell command on events, without JavaScript                              | hook (`hooks`)                                         | yes            | 5.6     |
-| Sync something on a schedule (an external tracker, an index)               | scheduled job (`fctry.jobs.register`)                  | yes (server)   | 8.9     |
-| A value the human sets (interval, URL, on/off)                             | setting (`settings`, read with `fctry.settings.get`)   | no             | 5.2     |
-| A token or password the human enters                                       | setting of `type: "secret"`                            | no             | 5.2     |
-| A token the plugin obtains itself                                          | `fctry.secrets`                                        | yes (server)   | 8.8     |
-| A button a human clicks on a task                                          | action (`actions`)                                     | yes            | 5.4     |
-| A button on the plugin's page (send a test, sync now)                      | button (`buttons`) and a `human: true` command         | yes (server)   | 5.7     |
-| A way to start an agent on a task with a prompt                            | launcher (`launchers`)                                 | yes            | 5.5     |
-| A board card, a tab on the task page, a page in the sidebar                | card / tab / view (`cards`, `tabs`, `views`, `ui.mjs`) | yes (ui)       | 10      |
-| Instructions an agent follows in a stage, or on request                    | skill (`skills/<name>/SKILL.md`)                       | no             | 7       |
-| `/fctry:<id>` in the agent harness                                         | entry skill (`entrySkill: true`)                       | no             | 7       |
-| One extra instruction in every agent's brief                               | brief note (`fctry.brief.register`)                    | yes (server)   | 8.10    |
-| Tasks created from outside data                                            | job or command calling `task.import`                   | yes (server)   | 9       |
+| You want to                                                                   | Use                                                    | Needs approval | Section |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------ | -------------- | ------- |
+| A new kind of work with its own stages                                        | process (`processes/<id>.json`)                        | no             | 6       |
+| Other skills, limits or an extra stage in an existing process (core/build)    | patch (`patches`)                                      | yes            | 6.3     |
+| Block a transition until a condition holds                                    | guard (`fctry.guards.register`) used in a transition   | yes (server)   | 8.2     |
+| A shell check in every gate run                                               | gate check (`gateChecks`)                              | yes            | 5.3     |
+| A check in JavaScript in every gate run                                       | gate check (`fctry.gate.register`)                     | yes (server)   | 8.3     |
+| A command for the web UI, other plugins or agents (MCP tool)                  | command (`fctry.commands.register`, `mcp: true`)       | yes (server)   | 8.4     |
+| React to what happens (task created, stage changed, gate finished)            | event listener (`fctry.on`)                            | yes (server)   | 8.5     |
+| A shell command on events, without JavaScript                                 | hook (`hooks`)                                         | yes            | 5.6     |
+| Sync something on a schedule (an external tracker, an index)                  | scheduled job (`fctry.jobs.register`)                  | yes (server)   | 8.9     |
+| A value the human sets (interval, URL, on/off)                                | setting (`settings`, read with `fctry.settings.get`)   | no             | 5.2     |
+| A token or password the human enters                                          | setting of `type: "secret"`                            | no             | 5.2     |
+| A token the plugin obtains itself                                             | `fctry.secrets`                                        | yes (server)   | 8.8     |
+| A button a human clicks on a task                                             | action (`actions`)                                     | yes            | 5.4     |
+| A button on the plugin's settings page (send a test, sync now)                | button (`buttons`) and a `human: true` command         | yes (server)   | 5.7     |
+| A way to start an agent on a task with a prompt                               | launcher (`launchers`)                                 | yes            | 5.5     |
+| A board card, a tab on the task page, a page in the sidebar                   | card / tab / view (`cards`, `tabs`, `views`, `ui.mjs`) | yes (ui)       | 10      |
+| Settings UI a form cannot do (connect an account with a check, show a status) | settings page element (`settingsPage`, `ui.mjs`)       | yes (ui)       | 5.8     |
+| Instructions an agent follows in a stage, or on request                       | skill (`skills/<name>/SKILL.md`)                       | no             | 7       |
+| `/fctry:<id>` in the agent harness                                            | entry skill (`entrySkill: true`)                       | no             | 7       |
+| One extra instruction in every agent's brief                                  | brief note (`fctry.brief.register`)                    | yes (server)   | 8.10    |
+| Tasks created from outside data                                               | job or command calling `task.import`                   | yes (server)   | 9       |
 
 "Needs approval" is per plugin: one part that needs it makes the whole plugin wait for a human.
 A plugin with only skills, processes and settings needs none and an agent may enable it.
+
+A view is a page a person works in; the settings page is where a person configures the plugin. A
+plugin whose only page would be its settings declares no view: its settings, buttons and
+settings page element all show on its settings page (5.8).
 
 ## 3. Procedure
 
@@ -140,13 +145,14 @@ Strict JSON; an unknown key is an error. Paths are relative and stay inside the 
 | `server`          | `"server.mjs"`                       | no       | Exactly this value; the file must exist.                                                                                                       | yes      |
 | `ui`              | `"ui.mjs"`                           | no       | Exactly this value; the file must exist.                                                                                                       | yes      |
 | `settings`        | object[]                             | no       | Declared settings (5.2).                                                                                                                       | no       |
-| `buttons`         | `{command, title, help?}[]`          | no       | Buttons on the plugin's page, each running one of its commands (5.7).                                                                          | no²      |
+| `buttons`         | `{command, title, help?}[]`          | no       | Buttons on the plugin's settings page, each running one of its commands (5.7).                                                                 | no²      |
+| `settingsPage`    | `{element}`                          | no       | The plugin's own element on its settings page (5.8).                                                                                           | no¹      |
 | `cards`           | `{<card name>: <tag>}`               | no       | Card name (kebab-case) to custom element tag; a stage with `card: <card name>` shows it (10.1).                                                | no¹      |
 | `views`           | `{id, title, element}[]`             | no       | Pages at `/views/<pluginId>/<viewId>`, linked in the sidebar.                                                                                  | no¹      |
 | `tabs`            | `{id, title, element, processes?}[]` | no       | Tabs of the task page; `processes` (`<pluginId>/<id>` refs) limits them, all processes without it. A tab with a built-in tab's id is ignored.  | no¹      |
 | `entrySkill`      | `true`                               | no       | `skills/<id>/SKILL.md` becomes `/fctry:<id>` and an MCP prompt. Not for the ids `start`, `pause`, `continue`, `plugins`, `projects`, `intake`. | no       |
 
-¹ `cards`, `views` and `tabs` render only from `ui.mjs`, which needs approval.
+¹ `cards`, `views`, `tabs` and `settingsPage` render only from `ui.mjs`, which needs approval.
 ² A button runs a command of `server.mjs`, which needs approval.
 
 Ids (`id` of checks, actions, launchers, views, tabs, jobs, guards; stage ids; skill names) are
@@ -162,9 +168,10 @@ the action: `invalid_input: run: unresolved placeholder {pr.url}`.
 
 ### 5.2 Settings
 
-Each entry `{ key, type, label, help?, scope?, ... }`. The Plugins page renders a form from
-them; `fctry plugin configure <id> --values '<json>'` and `fctry plugin settings <id>` do the same
-from the CLI. A plugin needs no UI code for its settings.
+Each entry `{ key, type, label, help?, scope?, ... }`. The plugin's settings page
+`/settings/plugins/<pluginId>` (Settings, Plugins) renders a form from them (5.8);
+`fctry plugin configure <id> --values '<json>'` and `fctry plugin settings <id>` do the same from
+the CLI. A plugin needs no UI code for its settings.
 
 | `type`    | Extra fields                                           | Value                                                                |
 | --------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
@@ -231,8 +238,9 @@ UI or in their own terminal.
 
 ### 5.7 Buttons
 
-`{ command, title, help? }`. Each button shows on the plugin's page in the web UI, under the
-settings form (in a section of its own without settings). A person clicks it, and the daemon runs
+`{ command, title, help? }`. Each button shows on the plugin's settings page
+`/settings/plugins/<pluginId>` (Settings, Plugins), under the settings form (in a section of its
+own without settings). A person clicks it, and the daemon runs
 `command` with the input `{}` as that person; it works only while the plugin is loaded.
 
 - `command` is a command of this plugin, `<pluginId>.<verb>`, registered in `server.mjs` with
@@ -249,6 +257,25 @@ settings form (in a section of its own without settings). A person clicks it, an
 - `plugin.get` lists them as `buttons: [{ command, title, help, available, reason }]`.
 
 Example 16.1 has one (`Sync now`).
+
+### 5.8 Settings page
+
+Settings, Plugins in the web UI lists every plugin that declares `settings`, `buttons` or
+`settingsPage`, also while it is disabled or waits for approval. Each has its settings page
+`/settings/plugins/<pluginId>`, which shows, in this order:
+
+1. The element `settingsPage.element` from `ui.mjs`, only while the plugin is enabled and
+   approved. It gets `project` and `fctry` like a view (10.1).
+2. The form of `settings` (5.2); settings with `scope: "project"` get a project picker.
+3. The `buttons` (5.7).
+4. A link to the plugin page `/plugins/<pluginId>` (files, approval, state).
+
+- The host renders the plugin's `name` as the page title, so the element starts with `h2`
+  sections and has no heading of its own above them.
+- Put in the element only what a form cannot do (connect an account with a check, show a
+  status, list what was synced). Do not repeat declared settings there; the form below shows
+  them.
+- The tag starts with `fctry-<pluginId>-`, like every element tag.
 
 ## 6. Processes and patches
 
@@ -494,7 +521,7 @@ of the errors table with source `plugin:<id>` and the event `error.reported`. Re
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `settings.get(projectId?)`         | Every declared setting by key: the stored value, else the default, else null. A `scope: "project"` setting has the value of `projectId`, or its default without one. Secret-typed settings in plain text.                                                                         |
 | `settings.set(values, projectId?)` | Stores the given keys; null resets one. All are checked first; any problem throws `invalid_input` with one `key: reason` line each and nothing is stored: unknown key, wrong type, out of range, not an option, a project setting without `projectId`, a plugin setting with one. |
-| `settings.onChange(fn)`            | `fn({ projectId, keys })` after every change, from the Plugins page, `plugin.configure` or `set`. A throw is recorded as a plugin error.                                                                                                                                          |
+| `settings.onChange(fn)`            | `fn({ projectId, keys })` after every change, from the settings page, `plugin.configure` or `set`. A throw is recorded as a plugin error.                                                                                                                                         |
 
 Plain values live in `<home>/plugin-state/<id>.json`, secret-typed ones in the secret file.
 `plugin.get` and `plugin.settings` show `{ values: { key: { value, set } }, projects: { projectId:
@@ -637,15 +664,17 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 `ui.mjs` is a browser ES module that defines the custom elements the manifest names. The web UI
 imports it only for an enabled, approved plugin that declares `ui`.
 
-| Manifest | Where                                                                                                                                                                                                                                                                        | Properties set     |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `cards`  | Inside the host's card frame on the board (the frame shows id and title), for every stage of the plugin's own processes with that `card` (also a built-in name, which it then replaces), and for a card name that is not built in in any process (a stage a patch inserted). | `task`, `fctry`    |
-| `tabs`   | A tab of the task page, for the processes in `processes` (all without it).                                                                                                                                                                                                   | `task`, `fctry`    |
-| `views`  | A page `/views/<pluginId>/<viewId>`, linked in the sidebar; the host renders `title` as the page title.                                                                                                                                                                      | `project`, `fctry` |
+| Manifest       | Where                                                                                                                                                                                                                                                                        | Properties set     |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `cards`        | Inside the host's card frame on the board (the frame shows id and title), for every stage of the plugin's own processes with that `card` (also a built-in name, which it then replaces), and for a card name that is not built in in any process (a stage a patch inserted). | `task`, `fctry`    |
+| `tabs`         | A tab of the task page, for the processes in `processes` (all without it).                                                                                                                                                                                                   | `task`, `fctry`    |
+| `views`        | A page `/views/<pluginId>/<viewId>`, linked in the sidebar; the host renders `title` as the page title.                                                                                                                                                                      | `project`, `fctry` |
+| `settingsPage` | On the plugin's settings page `/settings/plugins/<pluginId>`, above the generated form (5.8).                                                                                                                                                                                | `project`, `fctry` |
 
 - `task`: the `task.get` result (`TaskDetail`: the task, `process`, `project`, `area`, `gate`,
   `feedback`, newest `events`, `next`, `humanNext`).
-- `project`: the project selected in the sidebar, or null for all projects.
+- `project`: the project selected in the sidebar, or null for all projects (views and the
+  settings page).
 - The host sets the properties after it created the element and again on every change, and
   `fctry` anew when the theme changes. Implement them as setters; render from them.
 - An element not defined within 3 s shows `Plugin <id> did not define <tag>.` instead.
@@ -655,7 +684,7 @@ imports it only for an enabled, approved plugin that declares `ui`.
 | Member      | Signature                               | Behaviour                                                                                                                                                                                                                                                                                        |
 | ----------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `rpc`       | `(name, input) => Promise<unknown>`     | Runs a command (built-in or a plugin's) as the human at the UI (`ui`). Rejects with `{ code, message, reasons }`. `plugin.approve` is refused (`forbidden_actor`).                                                                                                                               |
-| `navigate`  | `(path) => void`                        | In-app navigation (`/build/B-14`, `/plugins/<id>`).                                                                                                                                                                                                                                              |
+| `navigate`  | `(path) => void`                        | In-app navigation (`/build/B-14`, `/settings/plugins/<id>`).                                                                                                                                                                                                                                     |
 | `theme`     | `"paper" \| "ink"`                      | Colours follow the tokens by themselves; read it only for images.                                                                                                                                                                                                                                |
 | `styles`    | `CSSStyleSheet`                         | The shared classes (10.3), for `shadowRoot.adoptedStyleSheets`.                                                                                                                                                                                                                                  |
 | `el`        | `(tag, props?, ...children) => element` | A key that is a property of the element is set as property (`className`, `textContent`, `value`, `checked`, `disabled`, `onclick`), any other as attribute (`for`, `data-*`, `aria-*`, `role`). Null/undefined values, and null, undefined and false children, are skipped; strings become text. |
@@ -850,13 +879,13 @@ Outside the repository:
 
 They lie in `plugins/` of the installed package (beside `plugins/core`) and of the repository.
 
-| Plugin      | Files                                                           | Demonstrates                                                                                                                                                                                                                                                                |
-| ----------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core`      | `processes/*.json`, `skills/*`, manifest `actions`, `launchers` | Processes, stage skills, entry skills, an `herdr` action, launchers. No code.                                                                                                                                                                                               |
-| `notify`    | `server.mjs`, `notifier.mjs`                                    | Events (`on("*")`), declared boolean and string settings with `onChange`, `onUnload`, logic in a testable module, and a declared button for its `human: true` test command. No UI code.                                                                                     |
-| `github`    | `server.mjs`, `ui.mjs`                                          | A connector: a token kept with `secrets` through a `human: true` command, a scheduled `sync` job following a setting, `task.import` with `kv` bookkeeping, `pr.set`, a `via: "command"` action switched with `commands.register`/`unregister`, a settings view with a form. |
-| `knowledge` | `server.mjs`, `ui.mjs`, `skills/*`                              | Storage below `fctry.home`, MCP tools (`mcp: true`), an entry skill with sub-commands, `brief.register`, a view with search and Markdown.                                                                                                                                   |
-| `sessions`  | `server.mjs`, `readers.mjs`, `store.mjs`, `ui.mjs`              | Jobs reading local files, storage, settings per source, an overview view.                                                                                                                                                                                                   |
+| Plugin      | Files                                                           | Demonstrates                                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core`      | `processes/*.json`, `skills/*`, manifest `actions`, `launchers` | Processes, stage skills, entry skills, an `herdr` action, launchers. No code.                                                                                                                                                                                                                                       |
+| `notify`    | `server.mjs`, `notifier.mjs`                                    | Events (`on("*")`), declared boolean and string settings with `onChange`, `onUnload`, logic in a testable module, and a declared button for its `human: true` test command. No UI code: its settings page is generated.                                                                                             |
+| `github`    | `server.mjs`, `ui.mjs`                                          | A connector: a token kept with `secrets` through a `human: true` command, a scheduled `sync` job following a setting, `task.import` with `kv` bookkeeping, `pr.set`, a `via: "command"` action switched with `commands.register`/`unregister`, a settings page element for the connection beside declared settings. |
+| `knowledge` | `server.mjs`, `ui.mjs`, `skills/*`                              | Storage below `fctry.home`, MCP tools (`mcp: true`), an entry skill with sub-commands, `brief.register`, a view with search and Markdown.                                                                                                                                                                           |
+| `sessions`  | `server.mjs`, `readers.mjs`, `store.mjs`, `ui.mjs`              | Jobs reading local files, storage, settings per source on its generated settings page, an overview view.                                                                                                                                                                                                            |
 
 ## 16. Complete examples
 
@@ -1009,7 +1038,7 @@ export default function register(fctry) {
     handler: () => fctry.kv.get("lastSync") ?? null,
   });
 
-  // The button `Sync now` on the plugin's page: its `message` shows under the button.
+  // The button `Sync now` on the plugin's settings page: its `message` shows under the button.
   fctry.commands.register({
     name: "tracker.sync-now",
     description: "Sync every project's feed now.",
@@ -1025,10 +1054,10 @@ export default function register(fctry) {
 }
 ```
 
-The human then sets `feedUrl` per project and `token` on the Plugins page (or
-`fctry plugin configure tracker --project <id> --values '{"feedUrl": "https://..."}'` and
+The human then sets `feedUrl` per project and `token` on the plugin's settings page under
+Settings, Plugins (or `fctry plugin configure tracker --project <id> --values '{"feedUrl": "https://..."}'` and
 `fctry plugin configure tracker --values '{"token": "..."}'`) and runs it once with Sync now on
-the plugin's page or `fctry plugin run tracker sync`. Agents read the outcome with the MCP tool `tracker_status`.
+the same page or `fctry plugin run tracker sync`. Agents read the outcome with the MCP tool `tracker_status`.
 
 ### 16.2 Gate checks: a shell check and a JavaScript check
 
