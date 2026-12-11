@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "notify",
   "name": "Desktop notifications",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "The daemon tells you on the desktop when a task newly needs you, also when no fctry tab is open: terminal-notifier or osascript on macOS, notify-send on Linux",
   "server": "server.mjs",
   "settings": [
