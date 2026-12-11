@@ -170,7 +170,7 @@ const handlers = [
     return host.exclusive(async () => {
       const record = host.record(id);
       if (id === CORE_PLUGIN_ID) return host.summary(record);
-      await host.checkApproval(id);
+      const reloaded = await host.checkApproval(id);
       const manifest = await readManifest(record.path);
       requireVersion(engine, manifest);
       if (needsApproval(manifest) && !host.record(id).approved) {
@@ -181,7 +181,8 @@ const handlers = [
         );
       }
       enableRecord(engine, id);
-      await host.load(id);
+      // checkApproval already loaded an enabled plugin with its new files.
+      if (!(reloaded && record.enabled)) await host.load(id);
       await changed(engine);
       return host.summary(host.record(id));
     });

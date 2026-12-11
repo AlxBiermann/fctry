@@ -55,6 +55,7 @@ export interface EngineModule {
 export interface MetaRepo {
   get(key: string): string | null;
   set(key: string, value: string): void;
+  delete(key: string): void;
   /**
    * Increments `counter:<name>` (`counterKey`) and returns the new value, 1 the first time: task
    * numbers per id prefix (`B`) and the plugin enable order (`plugin-enable`).
@@ -202,11 +203,13 @@ export interface ErrorRepo {
 
 /**
  * Rows of `plugins`. Approval and enable order live in `meta` (see `pluginApprovedShaKey`,
- * `pluginEnabledSeqKey` and `PLUGIN_ENABLE_COUNTER_KEY` in `@fctry/core`):
- * `plugin:<id>:approved-sha` holds `{"files": {path: sha256}}` of every file of the plugin the
- * approval covers, taken at approval (any difference resets `approved`); `plugin:<id>:enabled-seq` holds the value of the
- * monotonic counter `counter:plugin-enable` taken when the plugin was enabled, which orders
- * patch application.
+ * `pluginApprovedVersionKey`, `pluginEnabledSeqKey` and `PLUGIN_ENABLE_COUNTER_KEY` in
+ * `@fctry/core`): `plugin:<id>:approved-sha` holds `{"files": {path: sha256}}` of every file of
+ * the plugin the approval covers, taken at approval (any difference resets `approved`, except for
+ * a shipped plugin updated with fctry, whose approval moves to its new files);
+ * `plugin:<id>:approved-version` holds the installed fctry version it was taken under;
+ * `plugin:<id>:enabled-seq` holds the value of the monotonic counter `counter:plugin-enable` taken
+ * when the plugin was enabled, which orders patch application.
  */
 export interface PluginRepo {
   get(id: string): PluginRecord | null;

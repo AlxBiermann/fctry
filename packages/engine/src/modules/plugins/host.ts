@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { registerHooks } from "node:module";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Script, constants as vmConstants } from "node:vm";
@@ -19,6 +20,7 @@ import {
   needsApproval,
   pluginActor,
   pluginApprovedShaKey,
+  pluginApprovedVersionKey,
   pluginEnabledSeqKey,
   pluginManifestSchema,
   qualifiedId,
@@ -383,15 +385,35 @@ export class PluginHost {
 
   /**
    * Adds a row for every plugin directory that has none; existing rows stay as they are, and a
-   * directory removed with `plugin.remove` stays out until `plugin.add` registers it again.
+   * directory removed with `plugin.remove` stays out until `plugin.add` registers it again. A
+   * shipped plugin of another fctry installation (fnm or nvm install one per Node version) moves to
+   * this installation's directory, like the built-in plugin does.
    */
   async discover(projectId?: string): Promise<void> {
     for (const location of await this.locations(projectId)) {
       const id = basename(location.dir);
-      if (this.engine.store.plugins.get(id) !== null) continue;
-      if (this.engine.store.meta.get(pluginRemovedKey(id)) === location.dir) continue;
+      const existing = this.engine.store.plugins.get(id);
+      if (existing !== null) {
+        if (existing.scope === "global" && this.otherInstallation(existing.path, location.dir)) {
+          this.engine.store.plugins.update(id, { path: location.dir });
+        }
+        continue;
+      }
+      const removed = this.engine.store.meta.get(pluginRemovedKey(id));
+      if (removed === location.dir) continue;
+      if (removed !== null && this.otherInstallation(removed, location.dir)) continue;
       await this.register(id, location);
     }
+  }
+
+  /**
+   * Whether `path` is the shipped plugin at `dir` in another fctry installation: `dir` lies beside
+   * the built-in plugin and both end in the same `<package>/plugins/<id>`. A plugin of the home
+   * (`.fctry/plugins/<id>`) or one added from elsewhere does not match.
+   */
+  private otherInstallation(path: string, dir: string): boolean {
+    if (path === dir || dirname(dir) !== dirname(this.engine.corePluginDir)) return false;
+    return path.split(sep).slice(-3).join(sep) === dir.split(sep).slice(-3).join(sep);
   }
 
   /** Inserts the row of a new plugin, disabled (or `needs_approval`, or `error` when its manifest is broken). */
@@ -430,26 +452,73 @@ export class PluginHost {
   // Approval
   // -------------------------------------------------------------------------------------------
 
-  /** Stores the sha256 of every covered file of the plugin and marks it approved. */
+  /**
+   * Stores the sha256 of every covered file of the plugin and the installed fctry version, and
+   * marks it approved.
+   */
   async approve(id: string): Promise<void> {
     const record = this.record(id);
     const { approval } = await snapshotPlugin(record.path);
+    const installed = await this.installedVersion();
     this.engine.store.transaction(() => {
-      this.engine.store.meta.set(pluginApprovedShaKey(id), approval);
+      this.pinApproval(id, approval, installed);
       this.engine.store.plugins.update(id, { approved: true });
     });
   }
 
+  private pinApproval(id: string, approval: string, installed: string | null): void {
+    this.engine.store.meta.set(pluginApprovedShaKey(id), approval);
+    if (installed === null) this.engine.store.meta.delete(pluginApprovedVersionKey(id));
+    else this.engine.store.meta.set(pluginApprovedVersionKey(id), installed);
+  }
+
   /**
-   * Resets `approved` when any covered file of the plugin was added, changed or removed since
-   * approval, and drops a plugin that may no longer run. True when it reset.
+   * The version in the `package.json` of the fctry package holding the built-in plugin, read from
+   * disk now: an update replaces it together with the shipped plugins, also while the daemon runs.
+   * Null without one (a source checkout).
+   */
+  private async installedVersion(): Promise<string | null> {
+    const file = join(dirname(dirname(this.engine.corePluginDir)), "package.json");
+    try {
+      const parsed = z
+        .object({ version: z.string() })
+        .safeParse(JSON.parse(await readFile(file, "utf8")));
+      return parsed.success ? parsed.data.version : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * After the covered files of an approved plugin changed. A shipped plugin (a directory beside
+   * the built-in plugin; its files come with fctry's own code, which runs without an approval)
+   * whose installed fctry version differs from the one it was approved under came with an update
+   * of fctry, so its approval moves to the new files (`approval`). Any other change, a shipped
+   * plugin's under the same version included, withdraws the approval.
+   */
+  private async filesChanged(record: PluginRecord, approval: string): Promise<PluginRecord> {
+    const shipped =
+      record.scope === "global" && dirname(record.path) === dirname(this.engine.corePluginDir);
+    const approvedUnder = this.engine.store.meta.get(pluginApprovedVersionKey(record.id));
+    const installed = shipped ? await this.installedVersion() : null;
+    if (installed === null || approvedUnder === null || installed === approvedUnder) {
+      return this.engine.store.plugins.update(record.id, { approved: false });
+    }
+    this.pinApproval(record.id, approval, installed);
+    return record;
+  }
+
+  /**
+   * Loads the plugin again when any covered file was added, changed or removed since approval: a
+   * shipped plugin updated with fctry keeps its approval, any other loses it and is dropped (see
+   * `filesChanged`). True when it reloaded.
    */
   async checkApproval(id: string): Promise<boolean> {
     const record = this.record(id);
     if (!record.approved || record.id === CORE_PLUGIN_ID) return false;
-    const stored = this.engine.store.meta.get(pluginApprovedShaKey(id));
-    if (stored === (await snapshotPlugin(record.path)).approval) return false;
-    this.engine.store.plugins.update(id, { approved: false });
+    const { approval } = await snapshotPlugin(record.path);
+    if (this.engine.store.meta.get(pluginApprovedShaKey(id)) === approval) return false;
+    await this.filesChanged(record, approval);
     await this.load(id);
     return true;
   }
@@ -508,12 +577,16 @@ export class PluginHost {
     } catch (error) {
       return this.fail(id, error);
     }
-    if (
-      record.approved &&
-      needsApproval(manifest) &&
-      this.engine.store.meta.get(pluginApprovedShaKey(id)) !== snapshot.approval
-    ) {
-      record = this.engine.store.plugins.update(id, { approved: false });
+    if (record.approved && needsApproval(manifest)) {
+      if (this.engine.store.meta.get(pluginApprovedShaKey(id)) !== snapshot.approval) {
+        record = await this.filesChanged(record, snapshot.approval);
+      } else if (this.engine.store.meta.get(pluginApprovedVersionKey(id)) === null) {
+        // An approval from before fctry recorded the version: the files are the approved ones.
+        const installed = await this.installedVersion();
+        if (installed !== null) {
+          this.engine.store.meta.set(pluginApprovedVersionKey(id), installed);
+        }
+      }
     }
     const state = this.restingState(record, manifest);
     if (state !== "enabled") {
@@ -1075,14 +1148,21 @@ export class PluginHost {
   }
 
   /**
-   * Runs the hooks for an event while the plugin's files are still the approved ones; a changed
-   * plugin loses its approval instead (`plugin.get` names the changed files).
+   * Runs the hooks for an event while the plugin's files are still the approved ones. A shipped
+   * plugin changed by an update of fctry loads again and its new hooks get the event; any other
+   * changed plugin loses its approval instead (`plugin.get` names the changed files).
    */
   private async runHooks(loaded: Loaded, hooks: readonly PluginHook[], event: FactoryEvent) {
     if ((await snapshotPlugin(loaded.dir)).approval !== loaded.approval) {
-      if (this.loaded.get(loaded.pluginId) === loaded) {
-        await this.exclusive(() => this.checkApproval(loaded.pluginId));
-      }
+      await this.exclusive(async () => {
+        if (this.engine.store.plugins.get(loaded.pluginId) === null) return; // removed meanwhile
+        if (await this.checkApproval(loaded.pluginId)) await this.engine.skills.rebuild();
+      });
+      // Also when another call reloaded the plugin meanwhile: the event reaches its new hooks.
+      const fresh = this.loaded.get(loaded.pluginId);
+      if (fresh === undefined || fresh === loaded) return;
+      const freshHooks = fresh.hooks.filter((hook) => hook.on === "*" || hook.on === event.type);
+      if (freshHooks.length > 0) await this.runHooks(fresh, freshHooks, event);
       return;
     }
     await Promise.all(

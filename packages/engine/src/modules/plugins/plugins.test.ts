@@ -1,12 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { FctryError, isEventType } from "@fctry/core";
 import type { Brief, PluginDetail, PluginSummary, PluginValidation, Task } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { skillsRoot } from "../../engine.ts";
+import { createEngine, settled, skillsRoot } from "../../engine.ts";
+import type { Engine } from "../../types.ts";
 import { tasksModule } from "../tasks/index.ts";
-import { SPEC, fixture, gitIn } from "../tasks/test-helpers.ts";
+import { CORE_PLUGIN_DIR, SPEC, fixture, gitIn } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
 import { APPROVAL_REQUIRED, hostOf, pluginsModule } from "./index.ts";
 
@@ -139,6 +147,123 @@ describe("scaffold, validate and approval", () => {
     expect(f.engine.guards.has("demo:ready")).toBe(false);
     expect(f.engine.commands.get("demo.mark-ready")).toBeNull();
     expect(existsSync(join(skillsRoot(f.home), "demo"))).toBe(false);
+  });
+
+  it("keeps a shipped plugin's approval through an fctry update, not through an edit", async () => {
+    const install = join(f.root, "install");
+    const shipped = join(install, "plugins");
+    cpSync(CORE_PLUGIN_DIR, join(shipped, "core"), { recursive: true });
+    const seen = join(f.root, "seen.txt");
+    /** An fctry release: the package version and the shipped plugin's files change together. */
+    const release = (version: string) => {
+      writePlugin(install, { "package.json": { name: "fctry", version } });
+      writePlugin(join(shipped, "bundled"), {
+        "fctry-plugin.json": manifest("bundled", {
+          version,
+          hooks: [{ on: "task.created", run: `printf ${version} > '${seen}'` }],
+        }),
+      });
+    };
+    const start = () =>
+      createEngine({
+        home: join(f.root, "home-shipped"),
+        corePluginDir: join(shipped, "core"),
+        modules: [tasksModule, pluginsModule],
+      });
+    const call = async <T>(engine: Engine, name: string, input: unknown): Promise<T> => {
+      const result = (await engine.invoke(name, input, "ui")) as T;
+      await settled(engine);
+      return result;
+    };
+
+    release("0.1.0");
+    const first = await start();
+    try {
+      await call(first, "plugin.approve", { id: "bundled" });
+    } finally {
+      await first.close();
+    }
+    // An update of fctry replaces the shipped files while the daemon is down.
+    release("0.2.0");
+    const engine = await start();
+    try {
+      const listed = await call<PluginSummary[]>(engine, "plugin.list", {});
+      expect(listed.find((plugin) => plugin.id === "bundled")).toMatchObject({
+        approved: true,
+        enabled: true,
+        state: "enabled",
+        version: "0.2.0",
+        approvalReason: null,
+      });
+
+      // An update while the daemon runs: the next event reaches the new hook.
+      await call(engine, "project.add", { path: f.repo });
+      release("0.3.0");
+      await call(engine, "task.create", { project: "demo", kind: "build", title: "Hi" });
+      await hostOf(engine).settled();
+      expect(readFileSync(seen, "utf8")).toBe("0.3.0");
+      expect(engine.store.plugins.get("bundled")).toMatchObject({
+        approved: true,
+        state: "enabled",
+        version: "0.3.0",
+      });
+
+      // An edit without an update withdraws the approval like for any other plugin.
+      writePlugin(join(shipped, "bundled"), { "lib.mjs": "export {};\n" });
+      expect(await call<PluginDetail>(engine, "plugin.get", { id: "bundled" })).toMatchObject({
+        approved: false,
+        state: "needs_approval",
+        approvalReason: "Changed since approval: lib.mjs (new).",
+      });
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it("moves shipped plugins to another fctry installation and keeps a removed one out", async () => {
+    const home = join(f.root, "home-moved");
+    /** fctry installed for one Node version (fnm), with the shipped plugins `bundled` and `dropped`. */
+    const install = (nodeDir: string, version: string): string => {
+      const pkg = join(f.root, nodeDir, "lib", "node_modules", "fctry");
+      cpSync(CORE_PLUGIN_DIR, join(pkg, "plugins", "core"), { recursive: true });
+      writePlugin(pkg, { "package.json": { name: "fctry", version } });
+      for (const id of ["bundled", "dropped"]) {
+        writePlugin(join(pkg, "plugins", id), {
+          "fctry-plugin.json": manifest(id, {
+            version,
+            hooks: [{ on: "task.created", run: "true" }],
+          }),
+        });
+      }
+      return join(pkg, "plugins", "core");
+    };
+    const start = (corePluginDir: string) =>
+      createEngine({ home, corePluginDir, modules: [tasksModule, pluginsModule] });
+
+    const before = await start(install("v24.14.1", "0.1.0"));
+    try {
+      await before.invoke("plugin.approve", { id: "bundled" }, "ui");
+      await before.invoke("plugin.remove", { id: "dropped" }, "ui");
+      await settled(before);
+    } finally {
+      await before.close();
+    }
+
+    // The old installation stays on disk, as fnm keeps every Node version.
+    const core = install("v24.15.0", "0.2.0");
+    const after = await start(core);
+    try {
+      expect(after.store.plugins.get("bundled")).toMatchObject({
+        path: join(dirname(core), "bundled"),
+        approved: true,
+        enabled: true,
+        state: "enabled",
+        version: "0.2.0",
+      });
+      expect(after.store.plugins.get("dropped")).toBeNull();
+    } finally {
+      await after.close();
+    }
   });
 
   it("reports every problem of a broken plugin", async () => {

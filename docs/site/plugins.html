@@ -384,7 +384,10 @@
             larger than 1 MiB is listed as not covered by the approval. When a covered file is
             added, changed or removed, the approval is gone: the plugin is unloaded and waits in
             <code>needs_approval</code> again, and its page names the files, such as
-            <code>Changed since approval: server.mjs, lib/api.mjs (new).</code>
+            <code>Changed since approval: server.mjs, lib/api.mjs (new).</code> The
+            <a href="#shipped">plugins shipped with fctry</a> are the exception when an update of
+            fctry changes their files: their approval moves to the new release. An edit that comes
+            without a new fctry version withdraws their approval too.
           </p>
           <p>
             Approvals made before fctry approved every file covered only
@@ -526,7 +529,9 @@
           <p>
             These optional plugins come with fctry, beside the built-in <code>core</code>. Each runs
             code in the daemon and adds a page to the web UI, so each waits in
-            <code>needs_approval</code> until you approve it.
+            <code>needs_approval</code> until you approve it. When you install fctry again for
+            another Node version (fnm and nvm keep one installation per version), they move to the
+            new installation with their approval, state and settings.
           </p>
           <div class="table-wrap">
             <table class="dtable">

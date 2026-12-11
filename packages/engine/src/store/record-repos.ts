@@ -7,6 +7,7 @@ import {
   gateRunSchema,
   handoverSchema,
   pluginApprovedShaKey,
+  pluginApprovedVersionKey,
   pluginEnabledSeqKey,
   pluginRecordSchema,
   proofSchema,
@@ -408,8 +409,8 @@ export function createPluginRepo(sql: Statements, transaction: <T>(fn: () => T) 
       transaction(() => {
         sql.get("DELETE FROM plugin_kv WHERE plugin_id = ?").run(id);
         sql
-          .get("DELETE FROM meta WHERE key IN (?, ?)")
-          .run(pluginApprovedShaKey(id), pluginEnabledSeqKey(id));
+          .get("DELETE FROM meta WHERE key IN (?, ?, ?)")
+          .run(pluginApprovedShaKey(id), pluginApprovedVersionKey(id), pluginEnabledSeqKey(id));
         sql.get("DELETE FROM plugins WHERE id = ?").run(id);
       });
     },

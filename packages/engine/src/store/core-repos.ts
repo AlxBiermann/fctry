@@ -3,6 +3,7 @@ import {
   counterKey,
   factoryEventSchema,
   pluginApprovedShaKey,
+  pluginApprovedVersionKey,
   pluginEnabledSeqKey,
   projectSchema,
   taskSchema,
@@ -38,6 +39,9 @@ export function createMetaRepo(sql: Statements): MetaRepo {
           "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         )
         .run(key, value);
+    },
+    delete(key) {
+      sql.get("DELETE FROM meta WHERE key = ?").run(key);
     },
     nextCounter(name) {
       const row = sql
@@ -108,8 +112,12 @@ export function createProjectRepo(
         for (const pluginId of plugins) {
           sql.get("DELETE FROM plugin_kv WHERE plugin_id = ?").run(pluginId);
           sql
-            .get("DELETE FROM meta WHERE key IN (?, ?)")
-            .run(pluginApprovedShaKey(pluginId), pluginEnabledSeqKey(pluginId));
+            .get("DELETE FROM meta WHERE key IN (?, ?, ?)")
+            .run(
+              pluginApprovedShaKey(pluginId),
+              pluginApprovedVersionKey(pluginId),
+              pluginEnabledSeqKey(pluginId),
+            );
         }
         sql.get("DELETE FROM plugins WHERE project_id = :id").run(params);
         sql.get("DELETE FROM tasks WHERE project_id = :id").run(params);

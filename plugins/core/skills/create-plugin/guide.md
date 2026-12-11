@@ -764,7 +764,10 @@ reload the browser tab (or raise `version`) to see it.
 - Any covered file added, changed or removed withdraws the approval: the plugin is unloaded, its
   state becomes `needs_approval`, and `approvalReason` names the files
   (`Changed since approval: server.mjs, lib/api.mjs (new).`). The check runs on `plugin.list`,
-  `plugin.get`, `plugin.enable`, `plugin.reload`, every load, and before hooks run.
+  `plugin.get`, `plugin.enable`, `plugin.reload`, every load, and before hooks run. Only the
+  plugins shipped with fctry (beside `plugins/core`) keep their approval, and only when an update
+  changes the installed fctry version with their files; an edit there withdraws it too. Plugins in
+  `~/.fctry/plugins`, added with `plugin.add` or in `.fctry/plugins` never keep it.
 - An approval made before fctry hashed every file reads `fctry now approves every file of a
 plugin, not only fctry-plugin.json, server.mjs and ui.mjs. Review the files and approve it
 again.`

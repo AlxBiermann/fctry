@@ -111,6 +111,11 @@ export function pluginApprovedShaKey(pluginId: string): string {
   return `plugin:${pluginId}:approved-sha`;
 }
 
+/** The `meta` key holding the fctry version a plugin's approval was taken or last moved under. */
+export function pluginApprovedVersionKey(pluginId: string): string {
+  return `plugin:${pluginId}:approved-version`;
+}
+
 /** The `meta` key holding the `counter:plugin-enable` value taken when the plugin was enabled. */
 export function pluginEnabledSeqKey(pluginId: string): string {
   return `plugin:${pluginId}:enabled-seq`;
