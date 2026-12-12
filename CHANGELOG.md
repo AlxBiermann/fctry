@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/AlxBiermann/fctry/compare/v0.2.6...v0.2.7) (2026-12-12)
+
+
+### Bug Fixes
+
+* harden proofs, plugins and home files; faster board, dashboard and stats ([4a4960e](https://github.com/AlxBiermann/fctry/commit/4a4960e564827165cf807e4343b2c6c65a7be976))
+
 ## [0.2.6](https://github.com/AlxBiermann/fctry/compare/v0.2.5...v0.2.6) (2026-12-11)
 
 

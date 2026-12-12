@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "sessions",
   "name": "Sessions",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Reads the metadata of local agent harness logs and shows how much agent work in your projects ran through fctry tasks and how much bypassed them, per harness and model",
   "server": "server.mjs",
   "ui": "ui.mjs",
