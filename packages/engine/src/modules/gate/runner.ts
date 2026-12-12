@@ -9,6 +9,7 @@ import {
   PROOFS_CHECK_ID,
   failedCheckIds,
   formatGateReport,
+  passingProof,
   type GateCheckConfig,
   type GateCheckOutcome,
   type GateContext,
@@ -16,6 +17,7 @@ import {
   type GateRun,
   type GateTrigger,
   type Project,
+  type ProofCriterion,
   type ReportCheck,
   type Task,
 } from "@fctry/core";
@@ -433,7 +435,18 @@ export class GateRuntime {
    * has a proof of its kind at the current change key.
    */
   private async proofsCheck(env: CheckEnv): Promise<Outcome | null> {
-    const criteria = frozenCriteria(env.task);
+    let criteria: ProofCriterion[];
+    try {
+      criteria = frozenCriteria(env.task);
+    } catch (error) {
+      if (!(error instanceof FctryError) || error.code !== "conflict") throw error;
+      return {
+        status: "fail",
+        lines: [error.message, ...(error.reasons ?? [])].slice(0, CHECK_OUTPUT_LINES),
+        fix: "Correct the frozen spec and run the gate again.",
+        reason: null,
+      };
+    }
     if (criteria.length === 0) {
       return { status: "skip", lines: [], fix: null, reason: NO_CRITERIA_REASON };
     }
@@ -441,14 +454,9 @@ export class GateRuntime {
     const attached = this.engine.store.proofs.listByTask(env.task.id);
     for (const criterion of criteria) {
       if (criterion.kind !== "command") {
-        const proven = attached.some(
-          (proof) =>
-            proof.criterionId === criterion.id &&
-            proof.kind === criterion.kind &&
-            proof.passed &&
-            proof.changeKey === env.changeKey,
-        );
-        if (!proven) lines.push(`${criterion.id} has no ${criterion.kind} at the current change`);
+        if (!passingProof(criterion, attached, env.changeKey)) {
+          lines.push(`${criterion.id} has no ${criterion.kind} at the current change`);
+        }
         continue;
       }
       const result = await runCommandProof(

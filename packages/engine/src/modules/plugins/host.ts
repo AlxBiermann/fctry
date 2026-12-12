@@ -121,10 +121,10 @@ interface Loaded {
   events: Promise<void>;
   jobs: Map<string, Job>;
   settingsListeners: ((change: { projectId: string | null; keys: string[] }) => void)[];
-  /** Cleared on unload, so a stale API object cannot register any more. */
-  active: { value: boolean };
+  /** Only synchronous cleanup can still use storage while the API is being revoked. */
+  phase: "active" | "disposing" | "unloaded";
   /** The plugin's `onUnload` functions. */
-  disposers: (() => void)[];
+  disposers: (() => void | Promise<void>)[];
 }
 
 /** The sentence for a plugin approved before fctry hashed every file of it. */
@@ -562,16 +562,23 @@ export class PluginHost {
    * is recorded.
    */
   private dispose(loaded: Loaded): void {
-    loaded.active.value = false;
+    loaded.phase = "disposing";
     for (const job of loaded.jobs.values()) this.stopJob(job);
     loaded.jobs.clear();
     for (const fn of loaded.disposers.splice(0)) {
       try {
-        fn();
+        // A JS disposer can return a promise. Observe errors without extending its access.
+        const result = fn();
+        if (result !== undefined) {
+          void Promise.resolve(result).catch((error: unknown) => {
+            recordError(this.engine, pluginActor(loaded.pluginId), error);
+          });
+        }
       } catch (error) {
         recordError(this.engine, pluginActor(loaded.pluginId), error);
       }
     }
+    loaded.phase = "unloaded";
   }
 
   /** Drops every registration of a plugin. */
@@ -638,7 +645,6 @@ export class PluginHost {
       return this.fail(id, new Error(tooOld(manifest, this.engine.version)));
     }
     const projectScope = record.projectId ?? undefined;
-    const active = { value: true };
     const loaded: Loaded = {
       pluginId: id,
       projectId: record.projectId,
@@ -652,7 +658,7 @@ export class PluginHost {
       events: Promise.resolve(),
       jobs: new Map(),
       settingsListeners: [],
-      active,
+      phase: "active",
       disposers: [],
     };
     try {
@@ -781,8 +787,18 @@ export class PluginHost {
   ): PluginServerApi {
     const { engine } = this;
     const id = record.id;
-    const live = () => {
-      if (!loaded.active.value) throw new Error(`Plugin ${id} was unloaded`);
+    const live = (access?: "storage") => {
+      if (loaded.phase === "active") return;
+      if (loaded.phase === "disposing" && access === "storage") return;
+      throw new Error(`Plugin ${id} was unloaded`);
+    };
+    const kv = () => {
+      live("storage");
+      return engine.store.pluginKv;
+    };
+    const files = () => {
+      live("storage");
+      return this.stateOf(id);
     };
     const slug = (kind: string, value: string) => {
       if (!SLUG_PATTERN.test(value)) {
@@ -865,16 +881,19 @@ export class PluginHost {
         loaded.disposers.push(fn);
       },
       kv: {
-        get: (key) => engine.store.pluginKv.get(id, key),
+        get: (key) => kv().get(id, key),
         set: (key, value) => {
-          engine.store.pluginKv.set(id, key, value);
+          kv().set(id, key, value);
         },
         delete: (key) => {
-          engine.store.pluginKv.delete(id, key);
+          kv().delete(id, key);
         },
-        list: (prefix) => engine.store.pluginKv.list(id, prefix),
+        list: (prefix) => kv().list(id, prefix),
       },
-      call: (command, input) => engine.invoke(command, input, pluginActor(id)),
+      call: async (command, input) => {
+        live();
+        return engine.invoke(command, input, pluginActor(id));
+      },
       home: engine.home,
       url,
       error: (code, message) => new FctryError(code, message),
@@ -885,7 +904,7 @@ export class PluginHost {
         },
       },
       settings: {
-        get: (projectId) => this.stateOf(id).values(manifest.settings ?? [], projectId ?? null),
+        get: (projectId) => files().values(manifest.settings ?? [], projectId ?? null),
         set: (values, projectId) => {
           live();
           const keys = this.stateOf(id).configure(
@@ -901,14 +920,14 @@ export class PluginHost {
         },
       },
       secrets: {
-        get: (key) => this.stateOf(id).secret(key),
+        get: (key) => files().secret(key),
         set: (key, value) => {
-          this.stateOf(id).setSecret(key, value);
+          files().setSecret(key, value);
         },
         delete: (key) => {
-          this.stateOf(id).deleteSecret(key);
+          files().deleteSecret(key);
         },
-        keys: () => this.stateOf(id).secretKeys(),
+        keys: () => files().secretKeys(),
       },
       jobs: {
         register: (jobId, options, fn) => {
@@ -956,7 +975,7 @@ export class PluginHost {
     clearTimeout(job.timer);
     job.timer = undefined;
     job.nextRunAt = null;
-    if (!loaded.active.value || job.everyMinutes === 0 || job.running !== null) return;
+    if (loaded.phase !== "active" || job.everyMinutes === 0 || job.running !== null) return;
     const history = this.stateOf(loaded.pluginId).job(job.id);
     const finished =
       history?.lastRunAt == null
@@ -1018,7 +1037,7 @@ export class PluginHost {
       }
       job.running = null;
       job.controller = null;
-      if (failure instanceof Stopped) return;
+      if (loaded.phase !== "active" || failure instanceof Stopped) return;
       const message = failure === null ? null : errorMessage(failure);
       const previous = files.job(job.id)?.lastError ?? null;
       files.setJob(job.id, {
@@ -1055,7 +1074,7 @@ export class PluginHost {
     trigger: "schedule" | "manual",
   ): Promise<PluginJob> {
     const job = loaded.jobs.get(jobId);
-    if (job === undefined || !loaded.active.value) {
+    if (job === undefined || loaded.phase !== "active") {
       throw new FctryError("not_found", `Plugin ${loaded.pluginId} has no job ${jobId}`);
     }
     await this.runJob(loaded, job, trigger);
@@ -1186,7 +1205,7 @@ export class PluginHost {
     depth: number | undefined,
   ): Promise<void> {
     for (const listener of listeners) {
-      if (!loaded.active.value) return;
+      if (loaded.phase !== "active") return;
       const timeoutMs = this.listenerTimeoutMs;
       const outcome = await within(
         Promise.resolve()
@@ -1361,7 +1380,7 @@ export class PluginHost {
     signal: PluginSignal,
   ): Promise<void> {
     for (const listener of listeners) {
-      if (!loaded.active.value) return;
+      if (loaded.phase !== "active") return;
       const timeoutMs = this.signalTimeoutMs;
       const outcome = await within(
         Promise.resolve()

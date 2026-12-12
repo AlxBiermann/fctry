@@ -2,6 +2,8 @@ import { MUST_RESOLVE } from "./enums.ts";
 import { isHuman } from "./ids.ts";
 import type { GuardContext, GuardResult } from "./plugin-api.ts";
 import type { BuiltinGuard } from "./schemas/process.ts";
+import type { Proof } from "./schemas/proof.ts";
+import type { ProofCriterion } from "./schemas/spec.ts";
 
 /** The reason of every guard that needs a change key on a task without a worktree. */
 export const NO_WORKTREE_REASON = "task has no worktree";
@@ -46,16 +48,34 @@ function gateGreen(ctx: GuardContext): GuardResult {
   return OK;
 }
 
+/**
+ * Proofs are newest first. Only the latest command attempt at this change counts; any passing
+ * attachment of the requested kind counts. Without a worktree there is no current change.
+ */
+export function passingProof(
+  criterion: ProofCriterion,
+  proofs: readonly Proof[],
+  changeKey: string | null,
+): boolean {
+  if (changeKey === null) return false;
+  for (const proof of proofs) {
+    if (
+      proof.criterionId !== criterion.id ||
+      proof.kind !== criterion.kind ||
+      proof.changeKey !== changeKey
+    ) {
+      continue;
+    }
+    if (criterion.kind === "command" || proof.passed) return proof.passed;
+  }
+  return false;
+}
+
 function proofsComplete(ctx: GuardContext): GuardResult {
   if (ctx.changeKey === null) return fail(NO_WORKTREE_REASON);
+  if (ctx.task.spec_frozen_hash !== null && ctx.spec?.ok !== true) return specValid(ctx);
   const missing = ctx.criteria
-    .filter(
-      (criterion) =>
-        !ctx.proofs.some(
-          (proof) =>
-            proof.criterionId === criterion.id && proof.passed && proof.changeKey === ctx.changeKey,
-        ),
-    )
+    .filter((criterion) => !passingProof(criterion, ctx.proofs, ctx.changeKey))
     .map((criterion) => criterion.id);
   if (missing.length === 0) return OK;
   return fail(

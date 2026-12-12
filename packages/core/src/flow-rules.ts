@@ -9,8 +9,8 @@ export type ReviewDecision =
   { action: "fix"; fixRounds: number } | { action: "escalate"; reason: string };
 
 /**
- * The outcome of the `count`-th `changes-requested` review since the last `task.resolved` or
- * `feedback.added` event (this one included): up to `maxFixRounds` fix rounds, then a human.
+ * The outcome of the `count`-th `changes-requested` review since the last resolution, reopening
+ * or feedback (this one included): up to `maxFixRounds` fix rounds, then a human.
  */
 export function nextAfterReview(count: number, limits: ProcessLimits): ReviewDecision {
   if (count <= limits.maxFixRounds) return { action: "fix", fixRounds: count };
@@ -21,8 +21,8 @@ export function nextAfterReview(count: number, limits: ProcessLimits): ReviewDec
 }
 
 /**
- * The `changes-requested` reviews created after `since` (the last `task.resolved` or
- * `feedback.added` event; null when there was none): the `count` of `nextAfterReview`.
+ * The `changes-requested` reviews created after `since` (the last resolution, reopening or
+ * feedback; null when there was none): the `count` of `nextAfterReview`.
  */
 export function changesRequestedSince(reviews: readonly Review[], since: string | null): number {
   return reviews.filter(

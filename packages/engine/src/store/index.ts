@@ -20,6 +20,7 @@ import {
   createReviewRepo,
   createSessionRepo,
 } from "./record-repos.ts";
+import { createStatsReader } from "./stats.ts";
 import { Statements } from "./table.ts";
 
 export {
@@ -98,6 +99,7 @@ export function openStore(file: string, opts: OpenStoreOptions = {}): Store {
     meta: createMetaRepo(sql),
     projects: createProjectRepo(sql, transaction),
     tasks: createTaskRepo(sql),
+    stats: createStatsReader(sql),
     events: createEventRepo(sql),
     sessions: createSessionRepo(sql),
     handovers: createHandoverRepo(sql),

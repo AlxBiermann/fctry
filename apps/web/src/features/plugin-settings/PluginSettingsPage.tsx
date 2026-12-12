@@ -106,6 +106,7 @@ export function PluginSettingsPage({
               <p className="t-card">No plugin {missing} offers settings. Pick one in the list.</p>
             ) : (
               <PluginBody
+                key={plugin.id}
                 plugin={plugin}
                 projects={projects}
                 element={element}

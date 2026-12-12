@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
-import { lstat, open, readFile } from "node:fs/promises";
+import { constants, existsSync } from "node:fs";
+import { lstat, open, readFile, readlink } from "node:fs/promises";
 import { join } from "node:path";
 import { FctryError } from "@fctry/core";
 import type { DiffFileEntry, Project, Task } from "@fctry/core";
@@ -12,16 +12,63 @@ function splitZ(text: string): string[] {
   return text.split("\0").filter((part) => part !== "");
 }
 
-/** Whether the first 8000 bytes hold a NUL (git's binary heuristic), and the file's line count. */
-async function scanFile(path: string): Promise<{ binary: boolean; lines: number }> {
-  const handle = await open(path, "r");
+/** Limit work across concurrent boards and file lists, not just within a single request. */
+function limitConcurrency(slots: number) {
+  const waiting: ((value: undefined) => void)[] = [];
+  return async function run<T>(work: () => Promise<T>): Promise<T> {
+    if (slots === 0) {
+      const { promise, resolve } = Promise.withResolvers<undefined>();
+      waiting.push(resolve);
+      await promise;
+    } else slots -= 1;
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next === undefined) slots += 1;
+      else next(undefined);
+    }
+  };
+}
+
+const runCount = limitConcurrency(4);
+const FILE_WORKERS = 4;
+const runFileWorker = limitConcurrency(FILE_WORKERS);
+const BINARY_PREFIX = 8000;
+
+/**
+ * Whether the first 8000 bytes hold a NUL (git's binary heuristic), and the file's line count.
+ * Reads the prefix first and then counts in chunks of `buffer`, never the whole file at once. A
+ * symlink counts as git stores it, its target text, and is never followed. Null when the file is
+ * gone since git listed it.
+ */
+async function scanFile(
+  path: string,
+  buffer: Buffer,
+): Promise<{ binary: boolean; lines: number } | null> {
+  let handle;
   try {
-    const content = await handle.readFile();
-    if (content.subarray(0, 8000).includes(0)) return { binary: true, lines: 0 };
-    if (content.length === 0) return { binary: false, lines: 0 };
+    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (vanished(error)) return null;
+    if (!(error instanceof Error && "code" in error && error.code === "ELOOP")) throw error;
+    const link = await readlink(path);
+    return { binary: false, lines: link.split("\n").length - Number(link.endsWith("\n")) };
+  }
+  try {
+    let prefixLeft = BINARY_PREFIX;
     let lines = 0;
-    for (const byte of content) if (byte === 10) lines += 1;
-    return { binary: false, lines: content.at(-1) === 10 ? lines : lines + 1 };
+    let partial = false;
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, 0, prefixLeft || buffer.length, null);
+      if (bytesRead === 0) return { binary: false, lines: lines + Number(partial) };
+      if (prefixLeft > 0) {
+        if (buffer.subarray(0, bytesRead).includes(0)) return { binary: true, lines: 0 };
+        prefixLeft -= bytesRead;
+      }
+      for (let i = 0; i < bytesRead; i++) if (buffer[i] === 10) lines += 1;
+      partial = buffer[bytesRead - 1] !== 10;
+    }
   } finally {
     await handle.close();
   }
@@ -54,12 +101,22 @@ async function numstat(
 
 /** Untracked, non-ignored files as diff entries (every line added). */
 async function untrackedEntries(worktree: string): Promise<DiffFileEntry[]> {
-  return Promise.all(
-    (await untrackedFiles(worktree)).map(async (path) => {
-      const scan = await scanFile(join(worktree, path));
-      return { path, status: "?", added: scan.lines, removed: 0, binary: scan.binary };
-    }),
-  );
+  const paths = await untrackedFiles(worktree);
+  const pending = paths.entries();
+  const entries: (DiffFileEntry | undefined)[] = [];
+  async function worker() {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for (const [index, path] of pending) {
+      const scan = await scanFile(join(worktree, path), buffer);
+      if (scan === null) continue;
+      entries[index] = { path, status: "?", added: scan.lines, removed: 0, binary: scan.binary };
+    }
+  }
+  // At most `FILE_WORKERS` files are open across every count and file list at once.
+  const length = Math.min(FILE_WORKERS, paths.length);
+  await Promise.all(Array.from({ length }, () => runFileWorker(worker)));
+  // A file gone since git listed it leaves a hole.
+  return entries.filter((entry): entry is DiffFileEntry => entry !== undefined);
 }
 
 /** `+added -removed in files` of a worktree against its merge base (two git calls, in parallel). */
@@ -67,16 +124,20 @@ export async function diffCounts(
   worktree: string,
   baseRef: string,
 ): Promise<{ added: number; removed: number; files: number }> {
-  const [tracked, untracked] = await Promise.all([
-    numstat(worktree, baseRef),
-    untrackedEntries(worktree),
-  ]);
-  const entries = [...tracked.values(), ...untracked];
-  return {
-    added: entries.reduce((sum, entry) => sum + entry.added, 0),
-    removed: entries.reduce((sum, entry) => sum + entry.removed, 0),
-    files: entries.length,
-  };
+  return runCount(async () => {
+    const [tracked, untracked] = await Promise.all([
+      numstat(worktree, baseRef),
+      untrackedEntries(worktree),
+    ]);
+    let added = 0;
+    let removed = 0;
+    for (const entry of tracked.values()) {
+      added += entry.added;
+      removed += entry.removed;
+    }
+    for (const entry of untracked) added += entry.added;
+    return { added, removed, files: tracked.size + untracked.length };
+  });
 }
 
 /** The changed files of a worktree against its merge base, tracked first, then untracked. */

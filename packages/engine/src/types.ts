@@ -28,6 +28,7 @@ import type {
   Session,
   SessionEndReason,
   SessionRole,
+  StatsInput,
   Task,
   TaskStatus,
 } from "@fctry/core";
@@ -108,12 +109,20 @@ export interface EventFilter {
   from?: string;
 }
 
+export interface TaskEventFacts {
+  enteredStageAt: string;
+  lastEventAt: string;
+  needsHumanAt: string | null;
+}
+
 export interface EventRepo {
   append(event: NewEvent): FactoryEvent;
   /** Events with an id above `id`, oldest first. */
   since(id: number, limit?: number): FactoryEvent[];
   /** A task's events with an id above `sinceId` (default 0), oldest first. */
   listByTask(taskId: string, sinceId?: number): FactoryEvent[];
+  /** Last event, entry into the current stage and escalation, by event order. */
+  taskFacts(ids: readonly string[]): Map<string, TaskEventFacts>;
   /** At most `limit` of a task's events with an id below `before` (all without it), newest first. */
   pageByTask(taskId: string, limit: number, before?: number): FactoryEvent[];
   /** How many events a task has. */
@@ -149,8 +158,6 @@ export interface GateRunRepo {
   running(taskId: string): GateRun | null;
   /** Newest first. */
   listByTask(taskId: string): GateRun[];
-  /** Every finished run, for stats. */
-  list(filter?: { projectId?: string; from?: string }): GateRun[];
 }
 
 export interface ProofRepo {
@@ -233,6 +240,8 @@ export interface Store {
   meta: MetaRepo;
   projects: ProjectRepo;
   tasks: TaskRepo;
+  /** Read the rows needed by computeStats for this UTC window, including boundary events. */
+  stats(period: Pick<StatsInput, "projectId" | "days" | "now">): StatsInput;
   events: EventRepo;
   sessions: SessionRepo;
   handovers: HandoverRepo;

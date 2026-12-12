@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { FctryError, boardSchema, pluginApprovedShaKey, taskDetailSchema } from "@fctry/core";
 import type {
@@ -69,7 +69,9 @@ const pluginErrors = (id: string) =>
   f.engine.store.errors.list().filter((row) => row.source === `plugin:${id}`);
 
 describe("jobs", () => {
-  const JOBS = `export default function (fctry) {
+  const JOBS = `import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+export default function (fctry) {
   fctry.jobs.register("tick", { everyMinutes: 1 }, async ({ signal, trigger }) => {
     fctry.kv.set("calls", (fctry.kv.get("calls") ?? 0) + 1);
     fctry.kv.set("trigger", trigger);
@@ -77,6 +79,7 @@ describe("jobs", () => {
     if (mode === "fail") throw new Error("boom");
     if (mode === "hang") {
       await new Promise((resolve) => signal.addEventListener("abort", resolve));
+      writeFileSync(join(fctry.home, "aborted"), String(signal.aborted));
       fctry.kv.set("aborted", signal.aborted);
     }
   });
@@ -131,7 +134,8 @@ describe("jobs", () => {
     await f.call("plugin.disable", { id: "jobs" });
     await Promise.all([first, second]);
     expect(kv("calls")).toBe(1);
-    expect(kv("aborted")).toBe(true);
+    expect(readFileSync(join(f.home, "aborted"), "utf8")).toBe("true");
+    expect(kv("aborted")).toBeUndefined();
     // Stopping is not a failure, and an unloaded plugin has no jobs to run.
     expect(pluginErrors("jobs")).toEqual([]);
     expect((await f.call<PluginDetail>("plugin.get", { id: "jobs" })).jobs).toEqual([]);
@@ -230,6 +234,57 @@ describe("secrets and settings", () => {
     expect(() => statSync(file)).toThrow();
   });
 
+  it.each(["plugin.reload", "plugin.remove"])(
+    "revokes a pending command's access to storage and calls on %s",
+    async (change) => {
+      const id = "pending";
+      await install(id, {
+        "fctry-plugin.json": manifest(id, { server: "server.mjs" }),
+        "server.mjs": `export default function (fctry) {
+  const unloaded = Promise.withResolvers();
+  fctry.onUnload(unloaded.resolve);
+  fctry.commands.register({
+    name: "pending.wait",
+    description: "Finish after unload.",
+    input: fctry.z.strictObject({}),
+    async handler() {
+      fctry.kv.set("keep", true);
+      fctry.secrets.set("token", "keep");
+      await unloaded.promise;
+      const attempts = [
+        () => fctry.kv.set("late", true),
+        () => fctry.kv.delete("keep"),
+        () => fctry.secrets.set("late", "late"),
+        () => fctry.secrets.delete("token"),
+        () => fctry.call("project.list", {}),
+      ];
+      return Promise.all(attempts.map(async (attempt) => {
+        try {
+          await attempt();
+          return "allowed";
+        } catch (error) {
+          return error.message;
+        }
+      }));
+    },
+  });
+}
+`,
+      });
+      const pending = f.engine.invoke("pending.wait", {}, "ui");
+      await f.call(change, { id });
+      expect(await pending).toEqual(Array<string>(5).fill("Plugin pending was unloaded"));
+      const file = join(f.home, "secrets", "pending.json");
+      if (change === "plugin.remove") {
+        expect(f.engine.store.pluginKv.list(id)).toEqual([]);
+        expect(existsSync(file)).toBe(false);
+      } else {
+        expect(f.engine.store.pluginKv.list(id)).toEqual(["keep"]);
+        expect(hostOf(f.engine).stateOf(id).secretKeys()).toEqual(["token"]);
+      }
+    },
+  );
+
   it("checks settings, fills defaults, keeps project values apart and masks secrets", async () => {
     await f.call("project.add", { path: f.repo });
     await vault();
@@ -318,7 +373,10 @@ describe("secrets and settings", () => {
       { projectId: null, keys: ["label", "every", "on", "mode", "apiKey"] },
       { projectId: "demo", keys: ["board"] },
     ]);
-    expect(readFileSync(join(f.home, "plugin-state", "vault.json"), "utf8")).not.toContain("k-123");
+    const state = join(f.home, "plugin-state", "vault.json");
+    expect(statSync(dirname(state)).mode & 0o777).toBe(0o700);
+    expect(statSync(state).mode & 0o777).toBe(0o600);
+    expect(readFileSync(state, "utf8")).not.toContain("k-123");
 
     // null resets to the default.
     const reset = await f.call<PluginSettingsView>(

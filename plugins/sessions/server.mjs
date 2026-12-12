@@ -332,7 +332,7 @@ export default function register(fctry) {
         out.error = error instanceof Error ? error.message : String(error);
       }
     }
-    const pruned = prune(db, new Date(cutoff).toISOString());
+    const pruned = prune(db, cutoff);
     let factoryError = null;
     try {
       await syncFactory();

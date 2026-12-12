@@ -155,7 +155,7 @@ export const cardSchema = z.strictObject({
     .strictObject({
       /**
        * The review awaited or under way in this cycle: 1 + `changes-requested` reviews since the
-       * last `task.resolved` or `feedback.added` event, at most `maxRounds` (same as `reviewRound`).
+       * last resolution, reopening or feedback, at most `maxRounds` (same as `reviewRound`).
        */
       round: countSchema,
       maxRounds: countSchema,
@@ -346,7 +346,7 @@ export const taskDetailSchema = taskSchema.extend({
   gate: gateRunSchema.nullable(),
   /**
    * The review awaited or under way in this cycle: 1 + `changes-requested` reviews since the last
-   * `task.resolved` or `feedback.added` event, at most `maxFixRounds + 1` (`Review round <n> of <m>`).
+   * resolution, reopening or feedback, at most `maxFixRounds + 1` (`Review round <n> of <m>`).
    */
   reviewRound: countSchema,
   /** When the task entered its current stage. */

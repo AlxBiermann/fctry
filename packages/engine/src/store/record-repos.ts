@@ -101,8 +101,8 @@ export function createHandoverRepo(sql: Statements): HandoverRepo {
   };
 }
 
-export function createGateRunRepo(sql: Statements): GateRunRepo {
-  const table = new Table(
+export function gateRunTable(sql: Statements) {
+  return new Table(
     sql,
     "gate_runs",
     "Gate run",
@@ -121,6 +121,10 @@ export function createGateRunRepo(sql: Statements): GateRunRepo {
     },
     gateRunSchema,
   );
+}
+
+export function createGateRunRepo(sql: Statements): GateRunRepo {
+  const table = gateRunTable(sql);
   const newestFirst =
     "SELECT * FROM gate_runs WHERE task_id = :taskId ORDER BY started_at DESC, rowid DESC";
   return {
@@ -135,20 +139,11 @@ export function createGateRunRepo(sql: Statements): GateRunRepo {
         { taskId },
       ),
     listByTask: (taskId) => table.all(newestFirst, { taskId }),
-    list: (filter = {}) =>
-      table.all(
-        `SELECT gate_runs.* FROM gate_runs JOIN tasks ON tasks.id = gate_runs.task_id
-         WHERE gate_runs.finished_at IS NOT NULL
-           AND (:projectId IS NULL OR tasks.project_id = :projectId)
-           AND (:from IS NULL OR gate_runs.started_at >= :from)
-         ORDER BY gate_runs.started_at, gate_runs.rowid`,
-        { projectId: filter.projectId ?? null, from: filter.from ?? null },
-      ),
   };
 }
 
-export function createProofRepo(sql: Statements): ProofRepo {
-  const table = new Table(
+export function proofTable(sql: Statements) {
+  return new Table(
     sql,
     "proofs",
     "Proof",
@@ -172,6 +167,10 @@ export function createProofRepo(sql: Statements): ProofRepo {
     },
     proofSchema,
   );
+}
+
+export function createProofRepo(sql: Statements): ProofRepo {
+  const table = proofTable(sql);
   return {
     get: (id) => table.get(id),
     insert: (proof) => table.insert({ ...proof, id: proof.id ?? randomUUID(), createdAt: now() }),
@@ -183,8 +182,8 @@ export function createProofRepo(sql: Statements): ProofRepo {
   };
 }
 
-export function createReviewRepo(sql: Statements): ReviewRepo {
-  const table = new Table(
+export function reviewTable(sql: Statements) {
+  return new Table(
     sql,
     "reviews",
     "Review",
@@ -201,6 +200,10 @@ export function createReviewRepo(sql: Statements): ReviewRepo {
     },
     reviewSchema,
   );
+}
+
+export function createReviewRepo(sql: Statements): ReviewRepo {
+  const table = reviewTable(sql);
   return {
     get: (id) => table.get(id),
     insert: (review) => table.insert({ ...review, id: randomUUID(), createdAt: now() }),

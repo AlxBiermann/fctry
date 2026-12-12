@@ -270,6 +270,52 @@ describe("computeStats", () => {
     ]);
   });
 
+  it("buckets the first instant of the period and now, not the instant before it", () => {
+    const edges = computeStats({
+      ...INPUT,
+      tasks: [
+        task("E-1", { finished_at: "2026-03-04T00:00:00.000Z" }),
+        task("E-2", { finished_at: "2026-03-03T23:59:59.999Z" }),
+        task("E-3", { finished_at: INPUT.now }),
+        task("E-4", { finished_at: "2026-03-10T12:00:00.001Z" }),
+      ],
+      events: [],
+    });
+    expect(edges.finishedPerDay.map((day) => day.count)).toEqual([1, 0, 0, 0, 0, 0, 1]);
+  });
+
+  it("measures a stage and a pause that began before the period", () => {
+    const crossing = computeStats({
+      ...INPUT,
+      days: 1,
+      tasks: BUILDS.map((id) => task(id, {})),
+      // Only the boundary events the store reads: each interval's opening and closing event.
+      events: BUILDS.flatMap((id) => [
+        event(id, "task.created", "2026-03-09T20:00:00.000Z", {
+          kind: "build",
+          process: "core/build",
+          stage: "ready",
+          title: id,
+          parentTaskId: null,
+        }),
+        event(id, "task.paused", "2026-03-09T22:00:00.000Z", { handoverId: "h", summary: "s" }),
+        event(id, "task.continued", "2026-03-10T01:00:00.000Z", {
+          sessionId: "s",
+          handoverId: "h",
+        }),
+        event(id, "task.stage_changed", "2026-03-10T02:00:00.000Z", {
+          from: "ready",
+          to: "building",
+          forced: false,
+        }),
+      ]),
+    });
+    expect(crossing.stageTime).toEqual([
+      { process: "core/build", stage: "ready", n: 5, medianHours: 6 },
+    ]);
+    expect(crossing.medianPausedHours).toBe(3);
+  });
+
   it("returns null for a figure whose denominator is 4", () => {
     const four = computeStats({
       ...INPUT,

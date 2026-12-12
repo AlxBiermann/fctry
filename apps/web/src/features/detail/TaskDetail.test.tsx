@@ -1,16 +1,25 @@
 import type { TaskDetail as TaskDetailData } from "@fctry/core";
+import type { ReactNode } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "../../lib/rpc.ts";
+import { Sidebar } from "../../shell/Sidebar.tsx";
 import { callsOf, promptOf } from "./actions.ts";
 import { DETAIL_FIXTURES, FIXTURE_NOW } from "./fixtures.ts";
 import type { SaveSpec } from "./SpecTab.tsx";
 import { TaskDetail, type TaskDetailProps } from "./TaskDetail.tsx";
 
-function renderFixture(id: string, overrides: Partial<TaskDetailProps> = {}) {
+// The sidebar's links need a router; a plain link keeps the Escape path under test.
+vi.mock("../../shell/NavLink.tsx", () => ({
+  NavLink: ({ href, children }: { href: string; children: ReactNode }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+function fixtureProps(id: string, overrides: Partial<TaskDetailProps>): TaskDetailProps {
   const fixture = DETAIL_FIXTURES.find((entry) => entry.id === id);
   if (fixture === undefined) throw new Error(`no fixture ${id}`);
-  const props: TaskDetailProps = {
+  return {
     task: fixture.task,
     data: fixture.data,
     onTabChange: vi.fn(),
@@ -20,6 +29,10 @@ function renderFixture(id: string, overrides: Partial<TaskDetailProps> = {}) {
     now: FIXTURE_NOW,
     ...overrides,
   };
+}
+
+function renderFixture(id: string, overrides: Partial<TaskDetailProps> = {}) {
+  const props = fixtureProps(id, overrides);
   render(<TaskDetail {...props} />);
   return props;
 }
@@ -27,7 +40,7 @@ function renderFixture(id: string, overrides: Partial<TaskDetailProps> = {}) {
 afterEach(cleanup);
 
 describe("TaskDetail", () => {
-  it("offers the three resolutions to a task that needs a human and asks for a note first", () => {
+  it("offers the three resolutions to a task that needs a human and asks for a note first", async () => {
     const props = renderFixture("needs-human");
     const header = document.querySelector("header");
     if (header === null) throw new Error("no header");
@@ -47,7 +60,53 @@ describe("TaskDetail", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send back to build" }));
     expect(props.onAction).toHaveBeenCalledWith("retry", "Do not retry on a caller abort.");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("keeps a failed note for retry and blocks dismissal and resubmission while pending", async () => {
+    const first = Promise.withResolvers<undefined>();
+    const onAction = vi.fn(() => Promise.resolve()).mockReturnValueOnce(first.promise);
+    renderFixture("needs-human", { onAction });
+    const name = "Send back to build";
+    fireEvent.click(screen.getByRole("button", { name }));
+    const dialog = screen.getByRole("dialog", { name });
+    const confirm = within(dialog).getByRole("button", { name });
+    const input = within(dialog).getByLabelText("Note for the agent");
+    const note = "  Keep the abort signal.  ";
+    fireEvent.change(input, { target: { value: note } });
+    fireEvent.click(confirm);
+    expect(confirm).toHaveProperty("disabled", true);
+    expect(input).toHaveProperty("readOnly", true);
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveProperty("disabled", true);
+    expect(fireEvent(dialog, new Event("cancel", { cancelable: true }))).toBe(false);
+    fireEvent.click(confirm);
+    expect(onAction).toHaveBeenCalledTimes(1);
+
+    first.reject(new RpcError("conflict", "The task changed.", ["Check the stage and try again."]));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(
+      "Check the stage and try again.",
+    );
+    expect(input).toHaveProperty("value", note);
+    expect(input).toHaveProperty("readOnly", false);
+    fireEvent.click(confirm);
+    expect(onAction).toHaveBeenCalledTimes(2);
+    expect(onAction).toHaveBeenLastCalledWith("retry", note.trim());
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("shows a failed confirmation even when there is no note field", async () => {
+    const onAction = vi.fn(() => Promise.reject(new Error("Choose findings again.")));
+    renderFixture("review-triage", { onAction });
+    const name = "Post review";
+    fireEvent.click(screen.getByRole("button", { name }));
+    const dialog = screen.getByRole("dialog", { name });
+    fireEvent.click(within(dialog).getByRole("button", { name }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Choose findings again.");
+    expect(within(dialog).getByRole("button", { name })).toHaveProperty("disabled", false);
   });
 
   it("cancels with an empty note as null", () => {
@@ -58,13 +117,67 @@ describe("TaskDetail", () => {
     expect(props.onAction).toHaveBeenCalledWith("cancel", null);
   });
 
-  it("returns to the board on Esc, but not while typing", () => {
-    const props = renderFixture("refine-spec", { tab: "spec", onSaveSpec: vi.fn() });
+  it("returns to the board on Esc, but not while typing or while a spec draft is open", () => {
+    const props = fixtureProps("refine-spec", { tab: "spec", onSaveSpec: vi.fn() });
+    const { rerender } = render(<TaskDetail {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Edit spec" }));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Spec" }), { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    // The draft stays open on another tab, and Esc there still keeps the page.
+    rerender(<TaskDetail {...props} tab="ticket" />);
+    fireEvent.keyDown(document.body, { key: "Escape" });
     expect(props.onBack).not.toHaveBeenCalled();
+    rerender(<TaskDetail {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(props.onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not show a dismissed dialog failure in the header again", async () => {
+    const message = "The task changed.";
+    const onAction = vi.fn(() => Promise.reject(new Error(message)));
+    const props = fixtureProps("needs-human", { onAction });
+    const { rerender } = render(<TaskDetail {...props} />);
+    const name = "Cancel task";
+    fireEvent.click(screen.getByRole("button", { name }));
+    const dialog = screen.getByRole("dialog", { name });
+    fireEvent.click(within(dialog).getByRole("button", { name }));
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(message);
+    // The page's action keeps the failure as its error, as the route's does.
+    rerender(<TaskDetail {...props} error={message} />);
+    expect(within(header()).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(within(header()).queryByRole("alert")).toBeNull();
+    // Opening a dialog again and closing it without confirming keeps the failure dismissed.
+    fireEvent.click(screen.getByRole("button", { name }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name })).getByRole("button", { name: "Close" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(within(header()).queryByRole("alert")).toBeNull();
+    // A later failure with the same words is news again.
+    rerender(<TaskDetail {...props} error={null} />);
+    rerender(<TaskDetail {...props} error={message} />);
+    expect(within(header()).getByRole("alert").textContent).toBe(message);
+  });
+
+  it("closes the mobile menu on Escape without leaving the task", () => {
+    const { onBack } = renderFixture("ready");
+    render(<Sidebar projects={[]} project={null} onProjectChange={vi.fn()} />);
+    const menu = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(menu);
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(screen.getByRole("link", { name: "Stats" }), { key: "Escape" });
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu);
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it("shows the process's tabs and the primary action of its stage", () => {
@@ -275,6 +388,17 @@ describe("TaskDetail actions", () => {
     expect(document.activeElement).toBe(editor);
   });
 
+  it("focuses the editor Write spec opens from another tab once the Spec tab shows", () => {
+    const props = fixtureProps("ready-no-spec", { tab: "ticket", onSaveSpec: vi.fn() });
+    const { container, rerender } = render(<TaskDetail {...props} />);
+    fireEvent.click(within(header()).getByRole("button", { name: "Write spec" }));
+    expect(props.onTabChange).toHaveBeenCalledWith("spec");
+    // Not mounted hidden while the tab change is under way: autoFocus would miss a hidden field.
+    expect(container.querySelector("textarea")).toBeNull();
+    rerender(<TaskDetail {...props} tab="spec" />);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Spec" }));
+  });
+
   it("starts the inbox of a fix, which needs no spec, with Start", () => {
     const props = renderFixture("fix-inbox");
     expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Start"]);
@@ -455,6 +579,47 @@ describe("the spec editor", () => {
     return screen.getByRole("textbox", { name: "Spec" });
   }
 
+  it("keeps a draft and its original base across tabs, blocking approval until discarded", async () => {
+    const save = Promise.withResolvers<undefined>();
+    const onSaveSpec = vi.fn(() => save.promise);
+    const props = fixtureProps("refine-spec", { tab: "spec", onSaveSpec });
+    const spec = props.data.spec;
+    if (spec === undefined) throw new Error("no spec fixture");
+    const { rerender } = render(<TaskDetail {...props} />);
+    const approve = screen.getByRole("button", { name: "Approve spec" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit spec" }));
+    expect(approve).toHaveProperty("disabled", true);
+    const draft = "## Goal\nKeep my changes.";
+    fireEvent.change(screen.getByRole("textbox", { name: "Spec" }), { target: { value: draft } });
+    fireEvent.click(screen.getByRole("tab", { name: "Ticket" }));
+    expect(props.onTabChange).toHaveBeenCalledWith("ticket");
+    rerender(<TaskDetail {...props} tab="ticket" />);
+    expect(screen.queryByRole("textbox", { name: "Spec" })).toBeNull();
+    fireEvent.click(approve);
+    expect(props.onAction).not.toHaveBeenCalled();
+    expect(screen.getByText(/Save or discard your changes in Spec/)).toBeTruthy();
+
+    const newer = { ...spec, markdown: "## Goal\nNewer", hash: "b".repeat(64) };
+    rerender(<TaskDetail {...props} data={{ ...props.data, spec: newer }} />);
+    const input = screen.getByRole("textbox", { name: "Spec" });
+    expect(input).toHaveProperty("value", draft);
+    fireEvent.click(screen.getByRole("button", { name: "Save spec" }));
+    expect(onSaveSpec).toHaveBeenCalledWith(draft, null, spec.hash);
+    expect(input).toHaveProperty("readOnly", true);
+    const discard = screen.getByRole("button", { name: "Discard changes" });
+    expect(discard).toHaveProperty("disabled", true);
+    fireEvent.click(discard);
+    fireEvent.click(approve);
+    expect(props.onAction).not.toHaveBeenCalled();
+
+    save.reject(new Error("Save failed."));
+    expect(await screen.findByText("Save failed.")).toBeTruthy();
+    expect(approve).toHaveProperty("disabled", true);
+    fireEvent.click(discard);
+    fireEvent.click(approve);
+    expect(props.onAction).toHaveBeenCalledWith("approve-spec", null);
+  });
+
   it("moves focus into the text and sends the hash of the spec it was loaded from", async () => {
     const onSaveSpec = vi.fn(() => Promise.resolve());
     const editor = openEditor("refine-spec", onSaveSpec);
@@ -492,17 +657,7 @@ describe("the spec editor", () => {
     const fixture = DETAIL_FIXTURES.find((entry) => entry.id === "refine-spec");
     const spec = fixture?.data.spec;
     if (fixture === undefined || spec === undefined) throw new Error("no fixture");
-    const props: TaskDetailProps = {
-      task: fixture.task,
-      data: fixture.data,
-      tab: "spec",
-      onTabChange: vi.fn(),
-      onAction: vi.fn(),
-      onBack: vi.fn(),
-      boardHref: "/refine",
-      now: FIXTURE_NOW,
-      onSaveSpec,
-    };
+    const props = fixtureProps("refine-spec", { tab: "spec", onSaveSpec });
     const { rerender } = render(<TaskDetail {...props} />);
     fireEvent.click(screen.getByRole("button", { name: "Edit spec" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Spec" }), {

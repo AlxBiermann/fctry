@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BUILTIN_GUARD_FNS, NO_WORKTREE_REASON } from "./guards.ts";
+import { BUILTIN_GUARD_FNS, NO_WORKTREE_REASON, passingProof } from "./guards.ts";
 import type { GuardContext } from "./plugin-api.ts";
 import type { GateRun } from "./schemas/gate.ts";
 import { BUILTIN_GUARDS, processSchema } from "./schemas/process.ts";
@@ -243,6 +243,44 @@ describe("built-in guards", () => {
       "P2 has no passing proof at the current change.",
     );
     expect(reason("proofs.complete", context({ changeKey: null }))).toBe(NO_WORKTREE_REASON);
+  });
+
+  it("does not mistake an invalid or missing frozen spec for an empty proof requirement", () => {
+    for (const spec of [parseSpec(SPEC.replace("## Goal\n\ng", "## Goal")), null]) {
+      const ctx = context({ spec, criteria: [] });
+      expect(run("proofs.complete", ctx).ok).toBe(false);
+    }
+    expect(reason("proofs.complete", context({ spec: null, criteria: [] }))).toBe(
+      "The task has no spec.",
+    );
+    const unfrozen = withTask({ spec_frozen_hash: null }, { spec: null, criteria: [] });
+    expect(run("proofs.complete", unfrozen).ok).toBe(true);
+  });
+
+  it("uses the latest command attempt at this change, ignoring unrelated keys and kinds", () => {
+    const pass = proof("P1", true);
+    const fail = proof("P1", false);
+    const shot = proof("P2", true);
+    const unrelated = [proof("P1", true, "other"), { ...shot, criterionId: "P1" }];
+    expect(reason("proofs.complete", context({ proofs: [...unrelated, fail, pass, shot] }))).toBe(
+      "P1 has no passing proof at the current change.",
+    );
+    expect(
+      run("proofs.complete", context({ proofs: [proof("P1", false, "other"), pass, fail, shot] }))
+        .ok,
+    ).toBe(true);
+  });
+
+  it("requires a passing attachment of the specified kind and a current change", () => {
+    const shot = proof("P2", true);
+    const wrongKind: Proof = { ...shot, kind: "video" };
+    const command = proof("P1", true);
+    expect(reason("proofs.complete", context({ proofs: [command, wrongKind] }))).toBe(
+      "P2 has no passing proof at the current change.",
+    );
+    const criterion = { id: "P2", kind: "screenshot", claim: "b" } as const;
+    expect(passingProof(criterion, [proof("P2", false), shot], KEY)).toBe(true);
+    expect(passingProof(criterion, [{ ...shot, changeKey: null }], null)).toBe(false);
   });
 
   it("review.submitted", () => {

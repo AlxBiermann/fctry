@@ -7,6 +7,7 @@ import type {
   CorrectionReport,
   ErrorRecord,
   FactoryEvent,
+  NewEvent,
   Task,
 } from "@fctry/core";
 import { escalate, guardContext, load } from "../../flow.ts";
@@ -445,7 +446,58 @@ describe("stats.get", () => {
     expect(stats.redRate).toEqual([]);
   });
 
-  it("refuses an unknown project", async () => {
+  it("reads only the period, keeping stages and pauses that cross its start", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const emitAt = (ts: string, event: NewEvent) => {
+      vi.setSystemTime(new Date(ts));
+      f.engine.store.transaction(() => f.engine.emit(event));
+    };
+    const current: string[] = [];
+    for (let k = 1; k <= 5; k += 1) {
+      // History before the period: a finished task whose events all predate it.
+      vi.setSystemTime(new Date("2026-02-01T08:00:00.000Z"));
+      const old = await buildTask(`Old ${String(k)}`);
+      f.moveTo(old, "building");
+      f.engine.store.tasks.update(old, {
+        status: "done",
+        started_at: "2026-02-01T08:00:00.000Z",
+        finished_at: "2026-02-01T09:00:00.000Z",
+      });
+      // Entered `ready` at 20:00 the day before, left it at 02:00: 6 hours across midnight.
+      vi.setSystemTime(new Date("2026-03-01T20:00:00.000Z"));
+      const id = await buildTask(`Task ${String(k)}`);
+      current.push(id);
+      const base = { projectId: "demo", taskId: id, actor: "system" } as const;
+      emitAt("2026-03-01T22:00:00.000Z", {
+        ...base,
+        type: "task.paused",
+        data: { handoverId: "h", summary: "s" },
+      });
+      emitAt("2026-03-02T01:00:00.000Z", {
+        ...base,
+        type: "task.continued",
+        data: { sessionId: "s", handoverId: "h" },
+      });
+      stageChange(id, "ready", "building", "02:00");
+    }
+
+    const now = "2026-03-02T12:00:00.000Z";
+    vi.setSystemTime(new Date(now));
+    const input = f.engine.store.stats({ projectId: "demo", days: 1, now });
+    expect(input.tasks.map((t) => t.id).sort()).toEqual([...current].sort());
+    expect(input.events.every((e) => e.taskId !== null && current.includes(e.taskId))).toBe(true);
+
+    const stats = statsSchema.parse(await f.call("stats.get", { project: "demo", days: 1 }));
+    expect(stats.finishedPerDay).toEqual([{ date: DAY, count: 0 }]);
+    expect(stats.leadTime).toEqual([]);
+    expect(stats.stageTime).toEqual([
+      expect.objectContaining({ stage: "ready", n: 5, medianHours: 6 }),
+    ]);
+    expect(stats.medianPausedHours).toBe(3);
+  });
+
+  it("refuses more days than a year and an unknown project", async () => {
+    await rejects(f.call("stats.get", { project: "demo", days: 367 }), "invalid_input");
     await rejects(f.call("stats.get", { project: "nope" }), "not_found", "Project nope not found");
   });
 });

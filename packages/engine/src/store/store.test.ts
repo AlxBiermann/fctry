@@ -590,7 +590,7 @@ describe("task records", () => {
     expect(store.handovers.latest("B-2")).toBeNull();
   });
 
-  it("gate runs: running until finished, latest, history and finished list", () => {
+  it("gate runs: running until finished, latest and history", () => {
     const run = store.gateRuns.insert({
       taskId: "B-1",
       trigger: "stage",
@@ -605,7 +605,6 @@ describe("task records", () => {
       report: null,
     });
     expect(store.gateRuns.running("B-1")).toEqual(run);
-    expect(store.gateRuns.list()).toEqual([]);
     const finished = store.gateRuns.update(run.id, {
       finishedAt: "2026-12-09T10:00:00.000Z",
       green: false,
@@ -626,9 +625,6 @@ describe("task records", () => {
     expect(store.gateRuns.running("B-1")).toBeNull();
     expect(store.gateRuns.latest("B-1")).toEqual(finished);
     expect(store.gateRuns.listByTask("B-1")).toEqual([finished]);
-    expect(store.gateRuns.list({ projectId: "aletha" })).toEqual([finished]);
-    expect(store.gateRuns.list({ projectId: "other" })).toEqual([]);
-    expect(store.gateRuns.list({ from: "2999-01-01T00:00:00.000Z" })).toEqual([]);
   });
 
   it("proofs: a given id is kept, booleans round-trip", () => {

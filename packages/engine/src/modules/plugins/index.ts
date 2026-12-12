@@ -1,5 +1,6 @@
+import { lstatSync, rmSync } from "node:fs";
 import { mkdir, open, realpath } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import {
   CORE_PLUGIN_ID,
   FctryError,
@@ -29,6 +30,7 @@ import { dirNames, exists, isFile, skippedName, snapshotPlugin } from "./files.t
 import { PluginHost, pluginRemovedKey, tooOld } from "./host.ts";
 import type { PluginLocation } from "./host.ts";
 import { writeScaffold } from "./scaffold.ts";
+import { protectPluginState } from "./state.ts";
 import { validatePlugin } from "./validate.ts";
 
 /** The sentence an agent gets when it enables a plugin that needs a human's approval. */
@@ -99,6 +101,16 @@ function scopeRoot(
     };
   }
   return { root: join(engine.home, "plugins"), scope: "global", projectId: null };
+}
+
+/** Only the shipped Sessions plugin owns this index, not its source logs or other home files. */
+function removeSessionsIndex(home: string): void {
+  const dir = join(home, "sessions");
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return;
+  for (const name of ["index.db", "index.db-wal", "index.db-shm", "index.db-journal"]) {
+    const file = join(dir, name);
+    if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) rmSync(file, { force: true });
+  }
 }
 
 const handlers = [
@@ -239,6 +251,13 @@ const handlers = [
         throw new FctryError("conflict", "The built-in core plugin cannot be removed.");
       }
       host.unload(id);
+      if (
+        id === "sessions" &&
+        record.scope === "global" &&
+        record.path === join(dirname(engine.corePluginDir), "sessions")
+      ) {
+        removeSessionsIndex(engine.home);
+      }
       engine.store.transaction(() => {
         engine.store.plugins.delete(id);
         engine.store.pluginKv.clear(id);
@@ -263,7 +282,7 @@ const handlers = [
   }),
   handle("plugin.configure", async ({ id, project, values }, { engine }) => {
     const host = hostOf(engine);
-    return host.configure(host.record(id), project ?? null, values);
+    return host.exclusive(() => host.configure(host.record(id), project ?? null, values));
   }),
   handle("plugin.run", async ({ id, job }, { engine }) => hostOf(engine).runNow(id, job)),
 ];
@@ -377,6 +396,7 @@ export const pluginsModule: EngineModule = {
   name: "plugins",
   handlers: Object.fromEntries(handlers),
   async start(engine) {
+    protectPluginState(engine.home);
     const host = hostOf(engine);
     await host.exclusive(() => reloadAll(host));
     await changed(engine);

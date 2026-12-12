@@ -1,4 +1,18 @@
-import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FctryError, definitions } from "@fctry/core";
@@ -6,6 +20,7 @@ import type { FactoryEvent } from "@fctry/core";
 import { CORE_PLUGIN_DIR, fixture } from "./modules/tasks/test-helpers.ts";
 import type { Fixture } from "./modules/tasks/test-helpers.ts";
 import { tasksModule } from "./modules/tasks/index.ts";
+import { createEngine } from "./engine.ts";
 
 let f: Fixture | null = null;
 
@@ -108,6 +123,101 @@ describe("emit", () => {
     }).toThrow("roll back");
     expect(seen).toHaveLength(1);
     expect(f.engine.store.events.list().map((event) => event.data)).toEqual([{ text: "kept" }]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("private home files", () => {
+  const mode = (path: string): number => statSync(path).mode & 0o777;
+
+  it("creates a new home and its database for the owner only", async () => {
+    f = await fixture();
+    expect(mode(f.home)).toBe(0o700);
+    for (const dir of ["artifacts", "transcripts", "run", "logs"]) {
+      expect(mode(join(f.home, dir))).toBe(0o700);
+    }
+    expect(mode(join(f.home, "fctry.db"))).toBe(0o600);
+  });
+
+  it("restricts proofs of older releases once, leaving the home, links and hard links alone", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "fctry-modes-")));
+    const home = join(root, "home");
+    try {
+      const task = join(home, "transcripts", "B-1");
+      mkdirSync(task, { recursive: true });
+      mkdirSync(join(home, "artifacts", "B-1"), { recursive: true });
+      chmodSync(home, 0o755);
+      chmodSync(task, 0o755);
+      chmodSync(join(home, "artifacts", "B-1"), 0o755);
+      writeFileSync(join(task, "old.txt"), "secret output");
+      chmodSync(join(task, "old.txt"), 0o644);
+      // The user's own files outside the home, reachable by a symlink and a hard link.
+      const linked = join(root, "linked.txt");
+      const hard = join(root, "hard.txt");
+      for (const file of [linked, hard]) {
+        writeFileSync(file, "user");
+        chmodSync(file, 0o644);
+      }
+      symlinkSync(linked, join(task, "link.txt"));
+      linkSync(hard, join(task, "hard.txt"));
+      // Wider modes from an older release on an existing database.
+      writeFileSync(join(home, "fctry.db"), "");
+      chmodSync(join(home, "fctry.db"), 0o644);
+
+      const engine = await createEngine({ home, corePluginDir: CORE_PLUGIN_DIR, modules: [] });
+      await engine.close();
+
+      expect(mode(home)).toBe(0o755);
+      expect(mode(join(home, "transcripts"))).toBe(0o700);
+      expect(mode(task)).toBe(0o700);
+      expect(mode(join(home, "artifacts", "B-1"))).toBe(0o700);
+      expect(mode(join(task, "old.txt"))).toBe(0o600);
+      expect(mode(join(home, "fctry.db"))).toBe(0o600);
+      expect(mode(linked)).toBe(0o644);
+      expect(mode(hard)).toBe(0o644);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["symlink", "hard link"])(
+    "starts with a database the user put elsewhere by a %s and leaves its mode",
+    async (kind) => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), "fctry-modes-")));
+      const home = join(root, "home");
+      try {
+        const first = await createEngine({ home, corePluginDir: CORE_PLUGIN_DIR, modules: [] });
+        await first.close();
+        const moved = join(root, "fctry.db");
+        renameSync(join(home, "fctry.db"), moved);
+        chmodSync(moved, 0o644);
+        if (kind === "symlink") symlinkSync(moved, join(home, "fctry.db"));
+        else linkSync(moved, join(home, "fctry.db"));
+        const again = await createEngine({ home, corePluginDir: CORE_PLUGIN_DIR, modules: [] });
+        expect(again.store.plugins.get("core")).not.toBeNull();
+        await again.close();
+        expect(mode(moved)).toBe(0o644);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("keeps a top-level directory the user made a symlink", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "fctry-modes-")));
+    const home = join(root, "home");
+    try {
+      const elsewhere = join(root, "logs-elsewhere");
+      mkdirSync(elsewhere, { mode: 0o755 });
+      chmodSync(elsewhere, 0o755);
+      mkdirSync(home);
+      symlinkSync(elsewhere, join(home, "logs"));
+      const engine = await createEngine({ home, corePluginDir: CORE_PLUGIN_DIR, modules: [] });
+      await engine.close();
+      expect(lstatSync(join(home, "logs")).isSymbolicLink()).toBe(true);
+      expect(mode(elsewhere)).toBe(0o755);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

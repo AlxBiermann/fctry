@@ -44,9 +44,10 @@ export interface DetailActions {
   openPr: PrRef | null;
 }
 
-/** What the actions of a page know beyond the task: the review of a task in triage. */
+/** What the actions of a page know beyond the task. */
 export interface ActionContext {
   review?: ReviewView | undefined;
+  editingSpec?: boolean;
 }
 
 export function prRefOf(task: TaskDetail): PrRef | null {
@@ -269,7 +270,11 @@ export function actionsOf(task: TaskDetail, context: ActionContext = {}): Detail
     return {
       ...base,
       primary: "approve-spec",
-      primaryDisabled: problems !== null,
+      primaryDisabled: context.editingSpec === true || problems !== null,
+      explanation:
+        context.editingSpec === true
+          ? "Save or discard your changes in Spec before approving."
+          : null,
       others: backStage(task) === null ? withNote : ["send-back", "cancel"],
     };
   }

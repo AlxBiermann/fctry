@@ -290,6 +290,7 @@ export function followEvents(client: QueryClient): () => void {
     if (relayed.type === "event") receive(relayed.event);
     else if (relayed.type === "cursor") {
       if (relayed.reset || lastId === null || relayed.id > lastId) lastId = relayed.id;
+      if (relayed.reset) void client.resetQueries();
     } else reopened();
   }
 
@@ -305,6 +306,9 @@ export function followEvents(client: QueryClient): () => void {
       if (!Number.isSafeInteger(id) || id < 0) return;
       const reset = lastId !== null && id < lastId;
       lastId = id;
+      // IDs (including task IDs) can be reused by the new store. Drop old answers even
+      // for inactive tabs and refetch active queries without waiting for another event.
+      if (reset) void client.resetQueries();
       relay({ type: "cursor", id, reset });
     });
     stream.onmessage = (message: MessageEvent<string>) => {

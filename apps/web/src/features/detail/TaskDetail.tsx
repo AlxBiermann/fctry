@@ -7,7 +7,7 @@ import {
   type TaskDetail as TaskDetailData,
   type TaskPr,
 } from "@fctry/core";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
   Button,
   Kv,
@@ -20,7 +20,7 @@ import {
   type KvItem,
   type TabItem,
 } from "../../components/index.ts";
-import { rpc } from "../../lib/rpc.ts";
+import { errorText, rpc } from "../../lib/rpc.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { ActionError } from "../settings/AdminLayout.tsx";
 import { actionLabel, actionsOf, prRefOf, promptOf, type DetailAction } from "./actions.ts";
@@ -83,8 +83,8 @@ export interface TaskDetailProps {
    */
   tab?: string | undefined;
   onTabChange: (tab: string) => void;
-  /** A header action; `note` is what the human wrote in its dialog, null when it has none. */
-  onAction: (action: DetailAction, note: string | null) => void;
+  /** Actions with a dialog return their result so a rejection keeps the note open for retry. */
+  onAction: (action: DetailAction, note: string | null) => Promise<void> | void;
   /** Back to the task's board: the breadcrumb link and `Esc`. */
   onBack: () => void;
   /** The board this task belongs to, for the breadcrumb link. */
@@ -351,21 +351,17 @@ export function TaskDetail(props: TaskDetailProps) {
   const files = props.files ?? DAEMON_FILES;
   const [prompting, setPrompting] = useState<DetailAction | null>(null);
   const [editingSpec, setEditingSpec] = useState(false);
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (prompting === null && escapeLeaves(event)) onBack();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onBack, prompting]);
+  /** The failure of the open dialog's last attempt; it belongs to the dialog, not the header. */
+  const dialogError = useRef<string | null>(null);
+  /** A dialog failure the human dismissed: the header does not show it again. */
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
+  /** The open spec editor was shown once: from then on it stays mounted on other tabs too. */
+  const [draftShown, setDraftShown] = useState(false);
+  const error = props.error ?? null;
+  // Adjusted during render, not in an effect: a changed error ends the dismissal at once.
+  if (dismissedError !== null && error !== dismissedError) setDismissedError(null);
 
   const verdict = verdictOf(task, now);
-  const actions = actionsOf(task, { review: data.review });
-  const copyLauncher =
-    actions.primary === "start" || actions.primary === "continue" ? actions.primary : null;
   const crumb = task.area === null ? task.process.title : areaTitle(task.area);
   const closed =
     task.status === "done" ||
@@ -379,12 +375,37 @@ export function TaskDetail(props: TaskDetailProps) {
   for (const [id, renderer] of Object.entries(tabRenderers)) {
     if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
   }
+  // The built-in editor holds a draft: it stays mounted on other tabs and blocks approval.
+  const specDraft =
+    editingSpec &&
+    !closed &&
+    props.onSaveSpec !== undefined &&
+    tabRenderers.spec === undefined &&
+    tabs.some((tab) => tab.id === "spec");
+  const actions = actionsOf(task, { review: data.review, editingSpec: specDraft });
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      // An open spec editor holds a draft that leaving would lose.
+      if (prompting === null && !specDraft && escapeLeaves(event)) onBack();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onBack, prompting, specDraft]);
+
+  const copyLauncher =
+    actions.primary === "start" || actions.primary === "continue" ? actions.primary : null;
   const selected =
     selectedTab(
       task,
       tabs.map((tab) => tab.id),
       props.tab,
     ) ?? "activity";
+  // The editor mounts where it is first seen, so its autoFocus lands; it then keeps its draft.
+  const keepDraft = specDraft && (draftShown || selected === "spec");
+  if (keepDraft !== draftShown) setDraftShown(keepDraft);
   // Diffs need the width: on the Changes tab the fact rail gives way to them.
   const wide = selected === "changes" && tabRenderers.changes === undefined;
 
@@ -394,7 +415,7 @@ export function TaskDetail(props: TaskDetailProps) {
       onTabChange("spec");
       return;
     }
-    if (promptOf(action, task, { review: data.review }) === null) onAction(action, null);
+    if (promptOf(action, task, { review: data.review }) === null) void onAction(action, null);
     else setPrompting(action);
   }
 
@@ -561,12 +582,14 @@ export function TaskDetail(props: TaskDetailProps) {
             {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
           </VerdictBar>
         </div>
-        <ActionError message={props.error} />
+        {prompting === null && error !== dismissedError ? <ActionError message={error} /> : null}
       </header>
       <div className={styles.body} data-wide={wide ? "" : undefined}>
         <div className={styles.main}>
           <Tabs tabs={tabs} value={selected} onChange={onTabChange} label="Task">
-            {panel(selected)}
+            {/* Keep the draft, its base hash and any pending save together across tab changes. */}
+            {keepDraft ? <div hidden={selected !== "spec"}>{panel("spec")}</div> : null}
+            {keepDraft && selected === "spec" ? null : panel(selected)}
           </Tabs>
         </div>
         {wide ? null : (
@@ -580,11 +603,19 @@ export function TaskDetail(props: TaskDetailProps) {
           title={actionLabel(prompting, task)}
           sentence={prompt.sentence}
           note={prompt.note}
-          onConfirm={(note) => {
-            setPrompting(null);
-            onAction(prompting, note);
+          onConfirm={async (note) => {
+            try {
+              await onAction(prompting, note);
+              dialogError.current = null;
+            } catch (failure) {
+              dialogError.current = errorText(failure);
+              throw failure;
+            }
           }}
           onClose={() => {
+            // Only a dialog that failed dismisses its failure; closing another keeps that dismissal.
+            if (dialogError.current !== null) setDismissedError(dialogError.current);
+            dialogError.current = null;
             setPrompting(null);
           }}
         />

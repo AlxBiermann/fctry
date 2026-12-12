@@ -25,19 +25,10 @@ function statsOf(engine: Engine, projectId: string | null, days: number): Stats 
   if (projectId !== null && store.projects.get(projectId) === null) {
     throw new FctryError("not_found", `Project ${projectId} not found`);
   }
-  const scope = projectId === null ? {} : { projectId };
-  const tasks = store.tasks.list(scope);
-  const stats = computeStats({
-    projectId,
-    days,
-    now: new Date().toISOString(),
-    tasks,
-    events: store.events.list(scope),
-    gateRuns: store.gateRuns.list(scope),
-    reviews: tasks.flatMap((task) => store.reviews.listByTask(task.id)),
-    proofs: tasks.flatMap((task) => store.proofs.listByTask(task.id)),
-  });
-  const projectOf = new Map(tasks.map((task) => [task.process_id, task.project_id]));
+  const input = store.stats({ projectId, days, now: new Date().toISOString() });
+  const stats = computeStats(input);
+  const projectOf = new Map<string, string>();
+  for (const task of input.tasks) projectOf.set(task.process_id, task.project_id);
   const processes = new Map(
     [...projectOf.keys()].map((ref) => [ref, effectiveProcess(engine, projectOf, ref)]),
   );

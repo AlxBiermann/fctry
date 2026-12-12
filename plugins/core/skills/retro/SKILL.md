@@ -21,12 +21,12 @@ The improve loop is not replaced: an `Enforce: <class>` task (skill `skill://cor
 
 ## 2. Read the records
 
-| Call                                        | Keep                                                                                                                                                                                           |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stats_get` with `project` and `days`       | Every figure. A `null` means fewer than five cases: write `not measured` and draw no conclusion from it.                                                                                       |
-| `correction_report` with `project`          | `due` (classes on two tasks without an enforcer), the classes without a `rule`, the classes with one, each `improveTaskId`.                                                                    |
-| `correction_list` with `project`            | The rows dated in the period. Those of class `unclassified` nobody has looked at yet.                                                                                                          |
-| `task_list` with `project` and `limit: 200` | The tasks whose `finished_at` or `updated_at` lies in the period. Mark the costly ones: `status` `needs_human`, `paused` or `cancelled`, `fix_rounds` of 2 or more, `red_rounds` of 2 or more. |
+| Call                                      | Keep                                                                                                                                                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stats_get` with `project` and `days`     | Every figure. A `null` means fewer than five cases: write `not measured` and draw no conclusion from it.                                                                                       |
+| `correction_report` with `project`        | `due` (classes on two tasks without an enforcer), the classes without a `rule`, the classes with one, each `improveTaskId`.                                                                    |
+| `correction_list` with `project`          | The rows dated in the period. Those of class `unclassified` nobody has looked at yet.                                                                                                          |
+| `task_list` with `project` and no `limit` | The tasks whose `finished_at` or `updated_at` lies in the period. Mark the costly ones: `status` `needs_human`, `paused` or `cancelled`, `fix_rounds` of 2 or more, `red_rounds` of 2 or more. |
 
 Then look closer at no more than eight marked tasks, the costliest first:
 

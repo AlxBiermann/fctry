@@ -46,7 +46,15 @@ export const tasksModule: EngineModule = {
     })().catch(() => undefined);
   },
   async onEvent(event, engine) {
-    if (event.taskId !== null) void warmDiffStats(engine, event.taskId).catch(() => undefined);
+    // Warm on entering a working stage or changing its worktree, not on notes and other activity.
+    if (
+      event.taskId !== null &&
+      (event.type === "task.stage_changed" ||
+        event.type === "task.started" ||
+        (event.type === "task.updated" && event.data.worktree.length > 0))
+    ) {
+      void warmDiffStats(engine, event.taskId).catch(() => undefined);
+    }
     if (isEventType(event, "gate.finished")) await afterGate(engine, event);
   },
 };

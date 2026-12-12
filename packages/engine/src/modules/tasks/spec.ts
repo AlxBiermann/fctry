@@ -1,11 +1,16 @@
-import { FctryError, criteriaSection, freezeHash, isHuman, sha256Hex, stageOf } from "@fctry/core";
-import type { SpecView, Task } from "@fctry/core";
+import { FctryError, freezeHash, isHuman, parseSpec, sha256Hex, stageOf } from "@fctry/core";
+import type { SpecParseResult, SpecView, Task } from "@fctry/core";
 import { load, parsedSpec } from "../../flow.ts";
 import type { Handler } from "../../types.ts";
 import { handle } from "./handle.ts";
 
-export function specView(task: Task): SpecView {
-  const parsed = parsedSpec(task);
+function hashForFreeze(parsed: SpecParseResult | null): string {
+  if (parsed === null) throw new FctryError("conflict", "The task has no spec.");
+  if (!parsed.ok) throw new FctryError("conflict", "The spec is not valid.", parsed.problems);
+  return freezeHash(parsed.spec.criteriaSection);
+}
+
+function specView(task: Task, parsed = parsedSpec(task)): SpecView {
   return {
     taskId: task.id,
     markdown: task.spec_md,
@@ -23,7 +28,8 @@ export const specHandlers: [string, Handler][] = [
   handle("spec.set", ({ id, markdown, criteriaChanged, baseHash }, { engine, actor }) =>
     engine.store.transaction(() => {
       const { task, process } = load(engine, id);
-      if (baseHash !== undefined && baseHash !== specView(task).hash) {
+      const currentHash = task.spec_md === null ? null : sha256Hex(task.spec_md);
+      if (baseHash !== undefined && baseHash !== currentHash) {
         throw new FctryError(
           "conflict",
           "The spec changed since it was loaded. Reload it and apply your edit again.",
@@ -37,21 +43,22 @@ export const specHandlers: [string, Handler][] = [
           `${task.id} waits for a human in ${stage.title}; only a human changes its spec there.`,
         );
       }
-      const hash = freezeHash(criteriaSection(markdown) ?? "");
-      const changesFrozen = task.spec_frozen_hash !== null && hash !== task.spec_frozen_hash;
+      const parsed = parseSpec(markdown);
+      const hash = task.spec_frozen_hash === null ? null : hashForFreeze(parsed);
+      const changesFrozen = hash !== null && hash !== task.spec_frozen_hash;
       if (changesFrozen && criteriaChanged === undefined) {
         throw new FctryError("conflict", "Proof criteria are frozen");
       }
       if (changesFrozen && !isHuman(actor)) {
         throw new FctryError("forbidden_actor", "Only a human can change frozen proof criteria.");
       }
-      let after = engine.store.tasks.update(id, { spec_md: markdown });
-      const view = specView(after);
+      const after = engine.store.tasks.update(id, {
+        spec_md: markdown,
+        ...(changesFrozen
+          ? { spec_frozen_hash: hash, spec_frozen_at: new Date().toISOString() }
+          : {}),
+      });
       if (changesFrozen) {
-        after = engine.store.tasks.update(id, {
-          spec_frozen_hash: hash,
-          spec_frozen_at: new Date().toISOString(),
-        });
         engine.emit({
           projectId: after.project_id,
           taskId: id,
@@ -65,21 +72,17 @@ export const specHandlers: [string, Handler][] = [
         taskId: id,
         type: "spec.updated",
         actor,
-        data: { valid: view.valid },
+        data: { valid: parsed.ok },
       });
-      return specView(after);
+      return specView(after, parsed);
     }),
   ),
   handle("spec.freeze", ({ id }, { engine, actor }) =>
     engine.store.transaction(() => {
       const { task } = load(engine, id);
       const parsed = parsedSpec(task);
-      if (parsed === null) throw new FctryError("conflict", "The task has no spec.");
-      if (!parsed.ok) {
-        throw new FctryError("conflict", "The spec is not valid.", parsed.problems);
-      }
-      const hash = freezeHash(parsed.spec.criteriaSection);
-      if (task.spec_frozen_hash === hash) return specView(task);
+      const hash = hashForFreeze(parsed);
+      if (task.spec_frozen_hash === hash) return specView(task, parsed);
       if (task.spec_frozen_hash !== null) {
         throw new FctryError("conflict", "Proof criteria are frozen");
       }
@@ -94,7 +97,7 @@ export const specHandlers: [string, Handler][] = [
         actor,
         data: { hash },
       });
-      return specView(after);
+      return specView(after, parsed);
     }),
   ),
   handle("decision.add", (input, { engine, actor }) =>

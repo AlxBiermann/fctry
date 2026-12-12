@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { FactoryEvent } from "./events.ts";
 import type { GateRun } from "./schemas/gate.ts";
 import type { Proof } from "./schemas/proof.ts";
@@ -11,6 +12,14 @@ export const MIN_DENOMINATOR = 5;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
+
+/** `stats.get` days: at most a leap year, today included, so reads and buckets stay bounded. */
+export const statsDaysSchema = z.int().positive().max(366);
+
+/** UTC midnight of the earliest day, shared by the read window and daily buckets. */
+export function statsPeriodStart(nowMs: number, days: number): number {
+  return (Math.floor(nowMs / DAY_MS) - days + 1) * DAY_MS;
+}
 
 /** The nearest-rank `p`-th percentile of `values`; null when fewer than `MIN_DENOMINATOR`. */
 export function percentile(values: readonly number[], p: number): number | null {
@@ -35,7 +44,7 @@ export interface StatsInput {
   /** The end of the period. */
   now: string;
   tasks: readonly Task[];
-  /** Events of every task, any order. */
+  /** Any order. Include the opening transition of each interval ending in the period. */
   events: readonly FactoryEvent[];
   gateRuns: readonly GateRun[];
   reviews: readonly Review[];
@@ -67,21 +76,29 @@ function coverage(
   const parsed = parseSpec(task.spec_md);
   if (!parsed.ok) return { covered: 0, total: 0 };
   const finished = Date.parse(task.finished_at ?? "");
-  const last = runs
-    .filter((run) => run.finishedAt !== null && Date.parse(run.finishedAt) <= finished)
-    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
-    .at(-1);
-  const changeKey = last?.changeKey ?? null;
-  const covered = parsed.spec.criteria.filter((criterion) =>
-    proofs.some(
-      (proof) =>
-        changeKey !== null &&
-        proof.criterionId === criterion.id &&
-        proof.passed &&
-        proof.changeKey === changeKey,
-    ),
-  ).length;
-  return { covered, total: parsed.spec.criteria.length };
+  let latestStart = -Infinity;
+  let changeKey: string | null = null;
+  for (const run of runs) {
+    if (run.finishedAt === null || Date.parse(run.finishedAt) > finished) continue;
+    const started = Date.parse(run.startedAt);
+    if (started >= latestStart) {
+      latestStart = started;
+      changeKey = run.changeKey;
+    }
+  }
+  const total = parsed.spec.criteria.length;
+  if (changeKey === null) return { covered: 0, total };
+  const passed = new Set<string>();
+  for (const proof of proofs) {
+    if (proof.passed && proof.changeKey === changeKey && proof.criterionId !== null) {
+      passed.add(proof.criterionId);
+    }
+  }
+  let covered = 0;
+  for (const criterion of parsed.spec.criteria) {
+    if (passed.has(criterion.id)) covered += 1;
+  }
+  return { covered, total };
 }
 
 /**
@@ -92,10 +109,12 @@ function coverage(
  */
 export function computeStats(input: StatsInput): Stats {
   const nowMs = Date.parse(input.now);
-  const todayStart = Math.floor(nowMs / DAY_MS) * DAY_MS;
-  const start = todayStart - (input.days - 1) * DAY_MS;
-  const inPeriod = (ts: string | null) =>
-    ts !== null && Date.parse(ts) >= start && Date.parse(ts) <= nowMs;
+  const start = statsPeriodStart(nowMs, input.days);
+  const inPeriod = (ts: string | null) => {
+    if (ts === null) return false;
+    const at = Date.parse(ts);
+    return at >= start && at <= nowMs;
+  };
 
   const tasks = input.tasks.filter(
     (task) => input.projectId === null || task.project_id === input.projectId,
@@ -119,16 +138,19 @@ export function computeStats(input: StatsInput): Stats {
     (p) => p.taskId,
   );
 
-  const finished = tasks.filter((task) => task.status === "done" && inPeriod(task.finished_at));
-
-  const finishedPerDay = Array.from({ length: input.days }, (_, index) => {
-    const dayStart = start + index * DAY_MS;
-    const count = finished.filter((task) => {
-      const at = Date.parse(task.finished_at ?? "");
-      return at >= dayStart && at < dayStart + DAY_MS;
-    }).length;
-    return { date: new Date(dayStart).toISOString().slice(0, 10), count };
-  });
+  const finishedPerDay = Array.from({ length: input.days }, (_, index) => ({
+    date: new Date(start + index * DAY_MS).toISOString().slice(0, 10),
+    count: 0,
+  }));
+  const finished: Task[] = [];
+  for (const task of tasks) {
+    if (task.status !== "done" || task.finished_at === null) continue;
+    const at = Date.parse(task.finished_at);
+    if (at < start || at > nowMs) continue;
+    const day = finishedPerDay[Math.floor((at - start) / DAY_MS)];
+    if (day !== undefined) day.count += 1;
+    finished.push(task);
+  }
 
   const leadTime = [...groupBy(finished, (task) => task.process_id)].map(([process, group]) => {
     const hours = group.flatMap((task) =>

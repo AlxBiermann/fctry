@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, stat, writeFile } from "node:fs/promises";
+import { copyFile, stat, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import {
   FctryError,
@@ -12,16 +12,24 @@ import {
   type Task,
   type VisualProofKind,
 } from "@fctry/core";
+import { ensurePrivateDir, requirePrivateFile } from "../../private-files.ts";
 import type { Actor, Engine } from "../../types.ts";
 import { outputLines, runShell, type ShellOptions } from "./exec.ts";
 
 export type CommandCriterion = Extract<ProofCriterion, { kind: "command" }>;
 
-/** The criteria of a task's frozen spec; empty when it has no spec or it is not frozen. */
+/** Only unfrozen tasks may skip proofs. A damaged frozen spec must be repaired first. */
 export function frozenCriteria(task: Task): ProofCriterion[] {
-  if (task.spec_md === null || task.spec_frozen_hash === null) return [];
-  const parsed = parseSpec(task.spec_md);
-  return parsed.ok ? parsed.spec.criteria : [];
+  if (task.spec_frozen_hash === null) return [];
+  const parsed = task.spec_md === null ? null : parseSpec(task.spec_md);
+  if (parsed?.ok !== true) {
+    throw new FctryError(
+      "conflict",
+      "The frozen spec is not valid.",
+      parsed?.problems ?? ["The task has no spec."],
+    );
+  }
+  return parsed.spec.criteria;
 }
 
 /** Inserts a proof row and its `proof.recorded` event in one transaction. */
@@ -51,6 +59,12 @@ export interface CommandProofResult {
   failure: string | null;
 }
 
+/** `<home>/<root>/<taskId>/`, created or restricted to the owner (0700). */
+function taskDir(engine: Engine, root: "transcripts" | "artifacts", taskId: string): void {
+  ensurePrivateDir(join(engine.home, root));
+  ensurePrivateDir(join(engine.home, root, taskId));
+}
+
 /**
  * Runs a command criterion the way a gate check runs, writes the transcript to
  * `transcripts/<taskId>/<proofId>.txt` and stores the proof. It passes when the exit code is the
@@ -72,8 +86,9 @@ export async function runCommandProof(
   const transcript = chunks.join("");
   const id = randomUUID();
   const transcriptPath = join("transcripts", task.id, `${id}.txt`);
-  await mkdir(join(engine.home, "transcripts", task.id), { recursive: true });
-  await writeFile(join(engine.home, transcriptPath), transcript);
+  taskDir(engine, "transcripts", task.id);
+  // A fresh name: `wx` never follows or truncates whatever might already be there.
+  await writeFile(join(engine.home, transcriptPath), transcript, { mode: 0o600, flag: "wx" });
 
   let failure: string | null = null;
   if (result.timedOut) {
@@ -177,8 +192,13 @@ export async function attachProof(
   for await (const chunk of createReadStream(input.path)) hash.update(chunk as Buffer);
   const sha = hash.digest("hex");
   const artifactPath = join("artifacts", task.id, `${sha}.${ext}`);
-  await mkdir(join(engine.home, "artifacts", task.id), { recursive: true });
-  await copyFile(input.path, join(engine.home, artifactPath));
+  taskDir(engine, "artifacts", task.id);
+  const target = join(engine.home, artifactPath);
+  // The same content may be attached again: overwrite only a private regular file, never a link,
+  // and take away the source's mode, which `copyFile` keeps.
+  requirePrivateFile(target);
+  await copyFile(input.path, target);
+  requirePrivateFile(target);
 
   return recordProof(engine, task, actor, {
     taskId: task.id,

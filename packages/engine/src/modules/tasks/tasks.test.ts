@@ -491,6 +491,16 @@ describe("spec", () => {
     await f.call("spec.set", { id, markdown: changed.replace("Demo", "Demo two") }, "agent");
   });
 
+  it("keeps frozen proofs required when an edit invalidates the rest of the spec", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    await rejects(
+      f.call("spec.set", { id, markdown: SPEC.replace("Demo", "") }, "agent"),
+      "conflict",
+    );
+    expect(task(id).spec_md).toBe(SPEC);
+  });
+
   it("refuses an agent's spec while the task waits for a human", async () => {
     const id = await buildTask();
     await rejects(
@@ -884,6 +894,28 @@ describe("refine", () => {
 });
 
 describe("task.reopen", () => {
+  it("starts a fresh review cycle even after two rounds of changes", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    const requestChanges = async () => {
+      const sessionId = await reviewerSession(id);
+      await f.call(
+        "review.submit",
+        { id, sessionId, verdict: "changes-requested", findings: [finding] },
+        "agent",
+      );
+    };
+    await requestChanges();
+    await requestChanges();
+    await f.call("task.cancel", { id });
+    await f.call("task.reopen", { id });
+    expect(detail(await f.call("task.get", { id })).reviewRound).toBe(1);
+    await f.call("task.start", { id }, "agent");
+    await requestChanges();
+    expect(task(id)).toMatchObject({ stage: "building", status: "active", fix_rounds: 1 });
+    expect(detail(await f.call("task.get", { id })).reviewRound).toBe(1);
+  });
+
   it("reopens a cancelled task in its first stage and adds its worktree again on start", async () => {
     const id = await buildTask();
     const started = await f.call<Brief>("task.start", { id }, "agent");
@@ -1236,6 +1268,45 @@ describe("read models", () => {
     expect(await say()).toBe("Paused. Continue the task to resume.");
     // A human who pauses is named as the human, not as the agent whose session ended.
     expect(f.engine.store.handovers.latest(id)?.by).toBe("ui");
+  });
+
+  it("counts the latest command result for the current change on the validating card", async () => {
+    const id = await buildTask();
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    f.moveTo(id, "validating");
+    const changeKey = await currentChangeKey(
+      task(id),
+      await f.call<Project>("project.get", { id: "demo" }),
+    );
+    const record = (passed: boolean) =>
+      f.engine.store.proofs.insert({
+        taskId: id,
+        criterionId: "P1",
+        kind: "command",
+        command: "test -f ok.txt",
+        expectExit: 0,
+        expectOutput: null,
+        exitCode: passed ? 0 : 1,
+        claim: "ok file exists",
+        passed,
+        changeKey,
+        transcriptPath: null,
+        artifactPath: null,
+        caption: null,
+        mime: null,
+      });
+    const passing = async () => {
+      const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+      return board.columns.flatMap((column) => column.cards).find((card) => card.id === id)?.proofs
+        .passing;
+    };
+    record(true);
+    expect(await passing()).toBe(1);
+    record(false);
+    expect(await passing()).toBe(0);
+    record(true);
+    writeFileSync(join(brief.task.worktree?.path ?? "", "other.txt"), "a different change");
+    expect(await passing()).toBe(0);
   });
 
   it("shows new diff counts on the Building card right after a commit", async () => {

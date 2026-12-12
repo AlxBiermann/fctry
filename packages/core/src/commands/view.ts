@@ -3,6 +3,7 @@ import { AREAS, areaSchema } from "../enums.ts";
 import { pluginRefSchema, projectIdSchema } from "../ids.ts";
 import { boardSchema, dashboardSchema, statsSchema } from "../schemas/views.ts";
 import type { AttentionRow, Board, Dashboard } from "../schemas/views.ts";
+import { statsDaysSchema } from "../stats.ts";
 import { commandGroup, defineCommand, textTable } from "./define.ts";
 
 const plural = (count: number, one: string, many = `${one}s`): string =>
@@ -110,7 +111,7 @@ export const viewCommands = commandGroup(
       project: projectIdSchema
         .optional()
         .describe("A project id to filter by; all projects without it"),
-      days: z.int().positive().default(30).describe("Days to look back; default 30"),
+      days: statsDaysSchema.default(30).describe("UTC days to look back (1–366); default 30"),
     }),
     output: statsSchema,
     mcp: true,

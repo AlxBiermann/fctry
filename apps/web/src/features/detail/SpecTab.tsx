@@ -71,6 +71,7 @@ function SpecEditor({
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (saving) return;
     const why = reason.trim();
     if (
       spec.frozenHash !== null &&
@@ -115,7 +116,7 @@ function SpecEditor({
             from.
           </p>
           <div className={styles.buttons}>
-            <TextButton disabled={spec.hash === base} onClick={loadNewer}>
+            <TextButton disabled={saving || spec.hash === base} onClick={loadNewer}>
               Load the new version
             </TextButton>
           </div>
@@ -131,6 +132,7 @@ function SpecEditor({
             machine
             rows={22}
             autoFocus
+            readOnly={saving}
             value={markdown}
             onChange={(event) => {
               setMarkdown(event.target.value);
@@ -147,6 +149,7 @@ function SpecEditor({
           {(control) => (
             <Input
               {...control}
+              readOnly={saving}
               value={reason}
               onChange={(event) => {
                 setReason(event.target.value);
@@ -161,7 +164,9 @@ function SpecEditor({
         <TextButton type="submit" disabled={saving}>
           Save spec
         </TextButton>
-        <TextButton onClick={onClose}>Discard changes</TextButton>
+        <TextButton disabled={saving} onClick={onClose}>
+          Discard changes
+        </TextButton>
       </div>
       {mine === null ? null : (
         <Field label="Your edit" hint="What you wrote before you loaded the new version.">

@@ -70,7 +70,9 @@ export function Sidebar({
     <aside
       className={styles.sidebar}
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !open) return;
+        if (event.key !== "Escape" || !open || event.defaultPrevented) return;
+        event.preventDefault();
+        event.stopPropagation();
         setOpen(false);
         menu.current?.focus();
       }}

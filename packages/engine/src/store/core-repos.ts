@@ -15,6 +15,7 @@ import type {
   MetaRepo,
   NewTask,
   ProjectRepo,
+  TaskEventFacts,
   TaskFilter,
   TaskPatch,
   TaskRepo,
@@ -252,6 +253,32 @@ export function createEventRepo(sql: Statements): EventRepo {
         taskId,
         sinceId,
       }),
+    taskFacts(ids) {
+      const facts = new Map<string, TaskEventFacts>();
+      if (ids.length === 0) return facts;
+      // Indexed last-row lookups, not a scan of every event payload in the history.
+      const rows = sql
+        .get(
+          `SELECT t.id,
+             COALESCE((SELECT ts FROM events WHERE task_id = t.id
+               ORDER BY id DESC LIMIT 1), t.updated_at) AS last_event,
+             COALESCE((SELECT ts FROM events WHERE task_id = t.id AND type = 'task.stage_changed'
+               AND json_extract(data_json, '$.to') = t.stage
+               ORDER BY id DESC LIMIT 1), t.created_at) AS entered,
+             (SELECT ts FROM events WHERE task_id = t.id AND type = 'task.needs_human'
+               ORDER BY id DESC LIMIT 1) AS escalated
+           FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?))`,
+        )
+        .iterate(JSON.stringify(ids));
+      for (const row of rows) {
+        facts.set(String(row.id), {
+          lastEventAt: String(row.last_event),
+          enteredStageAt: String(row.entered),
+          needsHumanAt: row.escalated === null ? null : String(row.escalated),
+        });
+      }
+      return facts;
+    },
     pageByTask: (taskId, limit, before) =>
       table.all(
         `SELECT * FROM events WHERE task_id = :taskId AND (:before IS NULL OR id < :before)

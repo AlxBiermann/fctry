@@ -59,6 +59,7 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
         }),
     ...(patch.updateCheck === undefined ? {} : { updateCheck: patch.updateCheck }),
   });
-  await writeFile(configPath(home), `${JSON.stringify(next, null, 2)}\n`);
+  // The mode applies when the file is created; a file the user made keeps the mode they chose.
+  await writeFile(configPath(home), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
   return next;
 }

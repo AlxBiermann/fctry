@@ -147,6 +147,23 @@ describe("PluginSettingsPage", () => {
     expect(interval.getAttribute("aria-invalid")).toBe("true");
   });
 
+  it("does not carry edits to a different plugin with the same setting keys", () => {
+    const other = { ...dependabotPluginFixture, id: "another", name: "Another connector" };
+    const props = {
+      plugins: [dependabotPluginFixture, other],
+      projects: projectsFixture,
+      onConfigure: vi.fn(),
+      onRunButton: () => Promise.resolve(null),
+    };
+    const { rerender } = renderPage(dependabotPluginFixture, props);
+    fireEvent.change(screen.getByLabelText("Sync interval"), { target: { value: "45" } });
+    rerender(<PluginSettingsPage {...props} plugin={other} />);
+    const form = within(screen.getByRole("form", { name: "Settings of Another connector" }));
+    expect(form.getByLabelText<HTMLInputElement>("Sync interval").value).toBe("30");
+    fireEvent.click(form.getByRole("button", { name: "Save settings" }));
+    expect(props.onConfigure).not.toHaveBeenCalled();
+  });
+
   it("keeps per-project settings per chosen project", () => {
     const onConfigure = vi.fn();
     renderPage(dependabotPluginFixture, { onConfigure });

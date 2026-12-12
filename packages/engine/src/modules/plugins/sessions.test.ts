@@ -619,6 +619,134 @@ describe("the sessions plugin", () => {
     expect(scanned(await scan(), "claude")).toMatchObject({ files: 2, read: 0, sessions: 1 });
   });
 
+  it("drops the kept metadata of expired sessions and reads a log that grows again from its start", async () => {
+    const now = Date.now();
+    const ended = put(
+      claudeFile("-a", "ended"),
+      claudeLog({ id: "ended", cwd: f.repo, start: now - 4 * DAY, end: now - 3 * DAY }),
+    );
+    const old = put(
+      claudeFile("-a", "old"),
+      claudeLog({ id: "old", cwd: f.repo, start: now - 6 * DAY, end: now - 5 * DAY }),
+    );
+    utimesSync(old, new Date(now - 5 * DAY), new Date(now - 5 * DAY));
+    await approve();
+    await scan();
+    const index = new DatabaseSync(join(f.home, "sessions", "index.db"));
+    const state = (path: string) =>
+      index.prepare("SELECT state FROM files WHERE path = ?").get(path) as
+        { state: string | null } | undefined;
+    try {
+      const kept = state(ended)?.state;
+      expect(kept).toContain('"id":"ended"');
+      expect(state(old)?.state).toContain('"id":"old"');
+
+      await f.call("plugin.configure", { id: "sessions", values: { keepDays: 2 } }, "ui");
+      await scan();
+      expect((await list({ days: 30 })).total).toBe(0);
+      // The log no scan reads any more is forgotten; the expired session's metadata is gone.
+      expect(state(old)).toBeUndefined();
+      expect(state(ended)).toEqual({ state: null });
+
+      // Metadata an earlier version left behind goes with the next scan.
+      index.prepare("UPDATE files SET state = ? WHERE path = ?").run(kept ?? null, ended);
+      await scan();
+      expect(state(ended)).toEqual({ state: null });
+    } finally {
+      index.close();
+    }
+
+    // The log grows: it is read from the start, so the session is whole again.
+    appendFileSync(
+      ended,
+      `${JSON.stringify({
+        type: "assistant",
+        sessionId: "ended",
+        timestamp: iso(now - MINUTE),
+        message: {
+          id: "m9",
+          model: "claude-opus-5-5",
+          usage: { input_tokens: 1, output_tokens: 1 },
+        },
+      })}\n`,
+    );
+    expect(scanned(await scan(), "claude")).toMatchObject({ read: 1, sessions: 1 });
+    expect((await list({ days: 30 })).sessions).toMatchObject([
+      {
+        id: "ended",
+        startedAt: iso(now - 4 * DAY),
+        endedAt: iso(now - MINUTE),
+        tokens: 167,
+        cost: 0.5,
+      },
+    ]);
+  });
+
+  it("attributes a session again when fctry's side changes and writes only changed answers", async () => {
+    const now = Date.now();
+    put(
+      claudeFile("-late", "late"),
+      claudeLog({ id: "late", cwd: join(f.repo, "docs"), start: now - MINUTE, end: now + MINUTE }),
+    );
+    put(
+      claudeFile("-wt", "wt"),
+      claudeLog({
+        id: "wt",
+        cwd: join(`${f.repo}-worktrees`, "B-77"),
+        start: now - DAY,
+        end: now - DAY + MINUTE,
+      }),
+    );
+    await approve();
+    await scan();
+    const answers = async () =>
+      Object.fromEntries(
+        (await list()).sessions.map((s) => [s.id, [s.factory, s.rule, s.taskId, s.projectId]]),
+      );
+    expect(await answers()).toEqual({
+      late: [false, null, null, "demo"],
+      wt: [true, "worktree", null, "demo"],
+    });
+
+    const index = new DatabaseSync(join(f.home, "sessions", "index.db"));
+    try {
+      index.exec(`CREATE TABLE attributed (key TEXT NOT NULL);
+        CREATE TRIGGER attributed AFTER UPDATE OF root_key, project_id, factory, rule, task_id
+        ON sessions BEGIN INSERT INTO attributed (key) VALUES (new.key); END;`);
+      const written = () =>
+        (index.prepare("SELECT key FROM attributed").all() as { key: string }[]).map(
+          (row) => row.key,
+        );
+
+      await scan();
+      expect(written()).toEqual([]);
+
+      // A fctry session in the repository now overlaps the one in a directory below it.
+      const created = await f.call<Task>("task.create", {
+        project: "demo",
+        kind: "build",
+        title: "Late",
+        spec: SPEC,
+      });
+      await f.call(
+        "task.start",
+        { id: created.id, agent: { label: "claude", harness: "claude" }, cwd: f.repo },
+        "agent",
+      );
+      await scan();
+      expect(await answers()).toEqual({
+        late: [true, "overlap", created.id, "demo"],
+        wt: [true, "worktree", null, "demo"],
+      });
+      expect(written()).toEqual([expect.stringContaining("late.jsonl")]);
+
+      await scan();
+      expect(written()).toHaveLength(1);
+    } finally {
+      index.close();
+    }
+  });
+
   it("reads extra log directories and leaves out a harness that is turned off", async () => {
     const now = Date.now();
     const extra = join(f.root, "more-claude");

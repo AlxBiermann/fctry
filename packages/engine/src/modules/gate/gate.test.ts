@@ -492,6 +492,24 @@ describe("proofs", () => {
     writeGate({ schema: 1, checks: [] });
   });
 
+  it.each([
+    [SPEC.replace("Show a greeting.", ""), "Goal is empty"],
+    [null, "The task has no spec."],
+  ])("fails the proofs check for a damaged frozen spec: %s", async (markdown, reason) => {
+    store.tasks.update("B-1", { spec_md: markdown });
+    const run = await runGate();
+    expect(run.green).toBe(false);
+    expect(check(run, "proofs")).toMatchObject({
+      status: "fail",
+      lines: ["The frozen spec is not valid.", reason],
+    });
+    await expect(call("proof.list", { id: "B-1" })).rejects.toMatchObject({
+      code: "conflict",
+      reasons: [reason],
+    });
+    expect(store.proofs.listByTask("B-1")).toEqual([]);
+  });
+
   it("gives two identical red runs the same report hash", async () => {
     const first = await runGate();
     const second = await runGate();

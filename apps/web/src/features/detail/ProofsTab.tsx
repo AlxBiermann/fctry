@@ -33,7 +33,12 @@ function TranscriptPanel({
     <details
       className={styles.transcript}
       onToggle={(event) => {
-        if (!event.currentTarget.open || transcript.state !== "idle") return;
+        if (
+          !event.currentTarget.open ||
+          transcript.state === "loading" ||
+          transcript.state === "done"
+        )
+          return;
         setTranscript({ state: "loading" });
         files.loadTranscript(taskId, path).then(
           (text) => {
@@ -70,7 +75,7 @@ function CommandProof({
   status: CriterionStatus;
   files: FileAccess;
 }) {
-  const proof = status.proofs[0];
+  const proof = status.commandProof;
   if (status.criterion.kind !== "command") return null;
   const expect = status.criterion;
   return (
@@ -85,7 +90,9 @@ function CommandProof({
       >
         {`expects exit ${String(expect.expectExit)}${expect.expectOutput === null ? "" : `\noutput matches /${expect.expectOutput}/m`}`}
       </MachinePanel>
-      {proof === undefined ? null : <TranscriptPanel taskId={taskId} proof={proof} files={files} />}
+      {proof === undefined ? null : (
+        <TranscriptPanel key={proof.id} taskId={taskId} proof={proof} files={files} />
+      )}
     </div>
   );
 }

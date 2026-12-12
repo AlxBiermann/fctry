@@ -6,9 +6,10 @@ import {
   TASK_GET_EVENTS,
   isInFlightStage,
   maintainInputSchema,
-  reviewInputSchema,
+  passingProof,
   percentile,
   ratio,
+  reviewInputSchema,
   stageOf,
 } from "@fctry/core";
 import type {
@@ -28,9 +29,9 @@ import type {
   TaskAttention,
   TaskDetail,
 } from "@fctry/core";
-import { baseRefOf, load, parsedSpec } from "../../flow.ts";
+import { baseRefOf, currentChangeKey, load, parsedSpec, reviewCycle } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
-import type { Engine } from "../../types.ts";
+import type { Engine, TaskEventFacts } from "../../types.ts";
 import { availableActions, boardActions, enabledManifests } from "./actions.ts";
 import type { LoadedManifest } from "./actions.ts";
 import { nextFor } from "./brief.ts";
@@ -48,12 +49,6 @@ export function areaOf(kind: string): Area | null {
   return (AREAS as readonly string[]).includes(kind) ? (kind as Area) : null;
 }
 
-/**
- * The review round to show. In a reviewer stage with no review submitted since the task entered
- * it: the review awaited, 1 + the `changes-requested` reviews since the last `task.resolved` or
- * `feedback.added` event (the count the escalation rule uses). Otherwise the round of the latest
- * review submitted in that cycle (at least 1). Never above `maxFixRounds + 1`.
- */
 /** An agent holds an open session in the stage's role, or one lives in herdr for the task. */
 function agentAttached(engine: Engine, task: Task, stage: Stage): boolean {
   return (
@@ -63,32 +58,15 @@ function agentAttached(engine: Engine, task: Task, stage: Stage): boolean {
 }
 
 function reviewRound(engine: Engine, task: Task, process: Process): number {
-  let changes = 0;
-  let submitted = 0;
-  let entered = 0;
-  let latestReview = 0;
-  for (const event of engine.store.events.listByTask(task.id)) {
-    if (event.type === "task.resolved" || event.type === "feedback.added") {
-      changes = 0;
-      submitted = 0;
-    } else if (event.type === "review.submitted") {
-      submitted += 1;
-      latestReview = event.id;
-      if (event.data.verdict === "changes-requested") changes += 1;
-    } else if (event.type === "task.stage_changed" && event.data.to === task.stage) {
-      entered = event.id;
-    }
-  }
-  const awaiting = stageOf(process, task.stage)?.role === "reviewer" && latestReview < entered;
+  const { changes, submitted, awaiting: entered } = reviewCycle(engine, task);
+  const awaiting = stageOf(process, task.stage)?.role === "reviewer" && entered;
   const round = awaiting || submitted === 0 ? 1 + changes : submitted;
   return Math.min(process.limits.maxFixRounds + 1, round);
 }
 
 /** Diff counts of a worktree per task, reused while nothing that could change them moved. */
-const diffCache = new Map<string, { key: string; at: number; value: Card["diff"] }>();
-/** Refreshes under way per task. */
-const diffRefreshes = new Map<string, Promise<Card["diff"]>>();
-/** Untracked edits change no git file; counts older than this are refreshed regardless. */
+const diffCache = new Map<string, { key: string; at: number; value: Promise<Card["diff"]> }>();
+/** Unstaged edits change no git file; counts older than this must be refreshed before use. */
 const DIFF_CACHE_MS = 10_000;
 
 /** The worktree's git directory: `.git` itself, or the `gitdir:` a linked worktree's `.git` names. */
@@ -103,52 +81,35 @@ async function gitDirOf(worktree: string): Promise<string> {
 /** What changes with a commit, a checkout or staging: the index and the HEAD reflog. */
 async function diffKey(worktree: string): Promise<string> {
   const gitDir = await gitDirOf(worktree);
-  const mtime = async (file: string) =>
-    (await stat(join(gitDir, file)).catch(() => null))?.mtimeMs ?? 0;
-  return `${String(await mtime("index"))}:${String(await mtime(join("logs", "HEAD")))}`;
+  const stamp = async (file: string) => {
+    const info = await stat(join(gitDir, file)).catch(() => null);
+    return info === null ? "" : `${String(info.mtimeMs)}:${String(info.ino)}:${String(info.size)}`;
+  };
+  return `${await stamp("index")}:${await stamp(join("logs", "HEAD"))}`;
 }
 
-function refreshDiff(task: Task, project: Project, worktree: string): Promise<Card["diff"]> {
-  const running = diffRefreshes.get(task.id);
-  if (running !== undefined) return running;
-  const refresh = (async () => {
-    try {
-      const key = await diffKey(worktree);
-      const value = await diffCounts(worktree, baseRefOf(task, project));
-      diffCache.set(task.id, { key, at: Date.now(), value });
-      return value;
-    } catch {
-      // A worktree git cannot read (removed by hand, broken base ref) shows no counts.
-      diffCache.delete(task.id);
-      return null;
-    } finally {
-      diffRefreshes.delete(task.id);
-    }
-  })();
-  diffRefreshes.set(task.id, refresh);
-  return refresh;
-}
-
-/**
- * `+added -removed in files` of a task's worktree for its card. A cached count is used while the
- * index and HEAD reflog are unchanged and it is younger than `DIFF_CACHE_MS`; once older (only
- * untracked edits can have changed it) it is shown while a refresh runs in the background. A
- * refresh already under way is awaited first; a changed index or HEAD reflog is then recounted.
- */
+/** Warmups and board reads share a count only for the same worktree, base and git state. */
 async function diffStats(task: Task, project: Project): Promise<Card["diff"]> {
   const worktree = task.worktree_path;
   if (worktree === null) return null;
-  // A refresh under way may have read the worktree before its latest commit: wait for it, then
-  // compare its key with the worktree's like any cached count.
-  await diffRefreshes.get(task.id);
+  const baseRef = baseRefOf(task, project);
+  const state = await diffKey(worktree).catch(() => null);
+  if (state === null) return null;
+  const key = `${worktree}\0${baseRef}\0${state}`;
   const hit = diffCache.get(task.id);
-  if (hit === undefined) return refreshDiff(task, project, worktree);
-  const key = await diffKey(worktree).catch(() => null);
-  // A commit, checkout or staging changed the key: the cached counts are wrong, wait for new ones.
-  if (key !== hit.key) return refreshDiff(task, project, worktree);
-  if (Date.now() - hit.at < DIFF_CACHE_MS) return hit.value;
-  void refreshDiff(task, project, worktree);
-  return hit.value;
+  if (hit?.key === key && Date.now() - hit.at < DIFF_CACHE_MS) return hit.value;
+
+  // Cache the promise before awaiting git. A newer commit can replace it while this count runs.
+  const at = Date.now();
+  const value = diffCounts(worktree, baseRef).catch(() => {
+    if (diffCache.get(task.id)?.value === value) diffCache.delete(task.id);
+    return null;
+  });
+  const entry = { key, at: Infinity, value };
+  diffCache.set(task.id, entry);
+  const counts = await value;
+  entry.at = at;
+  return counts;
 }
 
 /**
@@ -162,7 +123,7 @@ export async function warmDiffStats(engine: Engine, taskId: string): Promise<voi
   if (project === null) return;
   const process = engine.processes.effective(project.id, task.process_id);
   if (stageOf(process, task.stage)?.card !== "working") return;
-  await refreshDiff(task, project, task.worktree_path);
+  await diffStats(task, project);
 }
 
 /**
@@ -187,14 +148,7 @@ class ViewContext {
   readonly now = Date.now();
   readonly #processes = new Map<string, Process>();
   readonly #projects = new Map<string, Project>();
-  readonly #facts = new Map<
-    string,
-    {
-      enteredStageAt: string;
-      lastEventAt: string;
-      needsHumanAt: string | null;
-    }
-  >();
+  #facts: ReadonlyMap<string, TaskEventFacts> = new Map();
   readonly engine: Engine;
   readonly manifests: readonly LoadedManifest[];
   readonly herdrEnabled: boolean;
@@ -235,27 +189,13 @@ class ViewContext {
     return stageOf(this.process(task), task.stage);
   }
 
-  /** When the task entered its stage, its latest event, and when it last asked for a human. */
-  facts(task: Task) {
-    let facts = this.#facts.get(task.id);
-    if (facts === undefined) {
-      const events = this.engine.store.events.listByTask(task.id);
-      let enteredStageAt = task.created_at;
-      let needsHumanAt: string | null = null;
-      for (const event of events) {
-        if (event.type === "task.stage_changed" && event.data.to === task.stage) {
-          enteredStageAt = event.ts;
-        }
-        if (event.type === "task.needs_human") needsHumanAt = event.ts;
-      }
-      const last = events.at(-1);
-      facts = {
-        enteredStageAt,
-        lastEventAt: last?.ts ?? task.updated_at,
-        needsHumanAt,
-      };
-      this.#facts.set(task.id, facts);
-    }
+  loadFacts(tasks: readonly Task[]): void {
+    this.#facts = this.engine.store.events.taskFacts(tasks.map((task) => task.id));
+  }
+
+  facts(task: Task): TaskEventFacts {
+    const facts = this.#facts.get(task.id);
+    if (facts === undefined) throw new FctryError("not_found", `Task ${task.id} not found`);
     return facts;
   }
 
@@ -321,6 +261,7 @@ interface Attention extends TaskAttention {
  * the task detail all read it.
  */
 function attentionOf(view: ViewContext, task: Task): Attention | null {
+  if (task.status === "done" || task.status === "cancelled") return null;
   const process = view.process(task);
   const facts = view.facts(task);
   if (task.status === "needs_human") {
@@ -343,7 +284,6 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
       tab: tabOf(process, []),
     };
   }
-  if (task.status !== "active") return null;
   if (task.agent?.state === "blocked") {
     return {
       source: "blocked",
@@ -455,16 +395,14 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
   const spec = parsedSpec(task);
   const criteria = spec?.ok === true ? spec.spec.criteria : [];
   const gate = engine.store.gateRuns.latest(task.id);
-  const proofs = engine.store.proofs.listByTask(task.id);
-  const proofKey = gate?.changeKey;
-  const passing = criteria.filter((criterion) =>
-    proofs.some(
-      (proof) =>
-        proof.criterionId === criterion.id &&
-        proof.passed &&
-        (proofKey === undefined || proof.changeKey === proofKey),
-    ),
-  ).length;
+  const proofs = criteria.length === 0 ? [] : engine.store.proofs.listByTask(task.id);
+  // Only a validating card shows proof progress. Compare it to the live change, not a
+  // previous run that may have checked different files.
+  const proofKey =
+    stage?.card === "gates" && proofs.length > 0
+      ? await currentChangeKey(task, project).catch(() => null)
+      : (gate?.changeKey ?? null);
+  const passing = criteria.filter((criterion) => passingProof(criterion, proofs, proofKey)).length;
   const reviews = engine.store.reviews.listByTask(task.id);
   const latestReview = reviews.at(-1);
   const counts = { blocker: 0, major: 0, minor: 0, nit: 0 };
@@ -635,6 +573,7 @@ export async function boardOf(
     (task) => areaOf(task.kind) === input.area,
   );
   const processTasks = areaTasks.filter((task) => task.process_id === chosen.ref);
+  view.loadFacts(processTasks);
   // Without a project the columns cover every shown task, including stages a project plugin inserted.
   const projectIds =
     input.project === undefined
@@ -687,7 +626,9 @@ export async function dashboardOf(
   const view = await ViewContext.create(engine);
   if (projectId !== undefined) view.project(projectId);
   const tasks = visibleTasks(engine, projectId);
-  const needsYou = attentionRows(view, tasks);
+  const open = tasks.filter((task) => task.status !== "done");
+  view.loadFacts(open);
+  const needsYou = attentionRows(view, open);
   const areaCounts = { review: 0, refine: 0, build: 0, maintain: 0 };
   for (const row of needsYou) if (row.area !== null) areaCounts[row.area] += 1;
   const projects = view
@@ -695,7 +636,7 @@ export async function dashboardOf(
     .filter((project) => projectId === undefined || project.id === projectId);
   const inFlight = projects.map((project) => {
     const cell = (area: Area) => {
-      const own = tasks.filter(
+      const own = open.filter(
         (task) => task.project_id === project.id && areaOf(task.kind) === area,
       );
       return {
@@ -794,6 +735,7 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
   const loaded = load(engine, id);
   const { task, project, process } = loaded;
   const view = await ViewContext.create(engine);
+  view.loadFacts([task]);
   const role = stageOf(process, task.stage)?.role ?? "worker";
   const gate = engine.store.gateRuns.latest(task.id);
   const found = attentionOf(view, task);

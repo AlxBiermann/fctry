@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -598,6 +601,72 @@ describe("review fixes", () => {
     expect(ids(await f.call<PluginSummary[]>("plugin.list", {}))).toContain("gone");
   });
 
+  it("protects existing plugin state on startup without following links", async () => {
+    const home = join(f.root, "old-home");
+    const dir = join(home, "plugin-state");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "disabled.json");
+    const other = join(f.root, "other.json");
+    writeFileSync(file, "{}");
+    writeFileSync(other, "{}");
+    chmodSync(dir, 0o755);
+    chmodSync(file, 0o644);
+    chmodSync(other, 0o644);
+    symlinkSync(other, join(dir, "link.json"));
+    const engine = await createEngine({
+      home,
+      corePluginDir: CORE_PLUGIN_DIR,
+      modules: [pluginsModule],
+    });
+    try {
+      expect(statSync(dir).mode & 0o777).toBe(0o700);
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(other).mode & 0o777).toBe(0o644);
+    } finally {
+      await engine.close();
+    }
+  });
+
+  it.each(["enabled", "disabled"])("removes only the %s shipped Sessions index", async (state) => {
+    const id = "sessions";
+    await f.call("plugin.configure", { id, values: { intervalMinutes: 0 } });
+    expect(await f.call("plugin.approve", { id })).toMatchObject({ state: "enabled" });
+    const dir = join(f.home, id);
+    const index = join(dir, "index.db");
+    const notes = join(dir, "index.db.backup");
+    writeFileSync(notes, "keep");
+    if (state === "disabled") {
+      await f.call("plugin.disable", { id });
+      for (const suffix of ["-wal", "-shm", "-journal"]) writeFileSync(index + suffix, "old");
+      await f.call("plugin.reload", { id });
+      expect(existsSync(index + "-wal")).toBe(true);
+    }
+    expect(existsSync(index)).toBe(true);
+    await f.call("plugin.remove", { id });
+    for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+      expect(existsSync(index + suffix)).toBe(false);
+    }
+    expect(readFileSync(notes, "utf8")).toBe("keep");
+  });
+
+  it("does not follow a linked Sessions directory or clean up for an unrelated plugin of the same id", async () => {
+    const id = "sessions";
+    const dir = join(f.home, id);
+    const outside = join(f.root, "elsewhere");
+    mkdirSync(outside);
+    writeFileSync(join(outside, "index.db"), "keep");
+    symlinkSync(outside, dir);
+    await f.call("plugin.remove", { id });
+    expect(readFileSync(join(outside, "index.db"), "utf8")).toBe("keep");
+
+    const path = writePlugin(join(f.root, "other-plugin"), {
+      "fctry-plugin.json": manifest(id),
+    });
+    await f.call("plugin.add", { path });
+    await f.call("plugin.remove", { id });
+    expect(readFileSync(join(outside, "index.db"), "utf8")).toBe("keep");
+  });
+
   it("runs a plugin's onUnload functions when it is disabled", async () => {
     const dir = writePlugin(join(f.root, "ticker"), {
       "fctry-plugin.json": manifest("ticker", { server: "server.mjs" }),
@@ -613,6 +682,27 @@ describe("review fixes", () => {
     expect(f.engine.store.pluginKv.get("ticker", "stopped")).toBeUndefined();
     await f.call("plugin.disable", { id: "ticker" });
     expect(f.engine.store.pluginKv.get("ticker", "stopped")).toBe(true);
+  });
+
+  it("does not extend a disposer's storage access past its first await", async () => {
+    const id = "delayed";
+    const path = writePlugin(join(f.root, id), {
+      "fctry-plugin.json": manifest(id, { server: "server.mjs" }),
+      "server.mjs": `export default function (fctry) {
+  fctry.onUnload(async () => {
+    await Promise.resolve();
+    fctry.secrets.set("late", "secret");
+  });
+}
+`,
+    });
+    await f.call("plugin.add", { path });
+    await f.call("plugin.approve", { id });
+    await f.call("plugin.remove", { id });
+    expect(existsSync(join(f.home, "secrets", "delayed.json"))).toBe(false);
+    expect(f.engine.store.errors.list()).toContainEqual(
+      expect.objectContaining({ source: "plugin:delayed", message: "Plugin delayed was unloaded" }),
+    );
   });
 
   it("bounds a server module that never finishes loading", async () => {

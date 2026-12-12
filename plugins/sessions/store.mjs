@@ -105,10 +105,6 @@ export function normPath(/** @type {string | null | undefined} */ path) {
   return out;
 }
 
-/** Whether `path` is `dir` or below it. */
-const within = (/** @type {string} */ path, /** @type {string} */ dir) =>
-  path === dir || path.startsWith(`${dir}/`);
-
 /** fctry's harness labels (`claude`, `claude-code`, `Codex CLI`) as reader ids. */
 export function harnessId(/** @type {string | null | undefined} */ label) {
   if (typeof label !== "string") return null;
@@ -234,12 +230,32 @@ export function saveSession(
   }
 }
 
-/** Deletes the sessions that ended before `cutoff` (ISO). Answers how many. */
-export function prune(/** @type {DatabaseSync} */ db, /** @type {string} */ cutoff) {
-  db.prepare("DELETE FROM models WHERE key IN (SELECT key FROM sessions WHERE ended_at < ?)").run(
-    cutoff,
-  );
-  return Number(db.prepare("DELETE FROM sessions WHERE ended_at < ?").run(cutoff).changes);
+/**
+ * Deletes what is older than `cutoff` (epoch ms): the sessions that ended before it, the read
+ * positions of logs last changed before it (a scan no longer reads them; one that changes again is
+ * read from the start), and the metadata kept of a log whose session ended before it, so a log
+ * that grows again is read from the start instead of on from expired metadata. A log still being
+ * read in parts (stamp -1) keeps its metadata until it is read through. Answers how many sessions.
+ */
+export function prune(/** @type {DatabaseSync} */ db, /** @type {number} */ cutoff) {
+  const iso = new Date(cutoff).toISOString();
+  db.exec("BEGIN");
+  try {
+    db.prepare("DELETE FROM models WHERE key IN (SELECT key FROM sessions WHERE ended_at < ?)").run(
+      iso,
+    );
+    const pruned = Number(db.prepare("DELETE FROM sessions WHERE ended_at < ?").run(iso).changes);
+    db.prepare("DELETE FROM files WHERE mtime >= 0 AND mtime < ?").run(cutoff);
+    db.prepare(
+      `UPDATE files SET state = NULL WHERE mtime >= 0 AND state IS NOT NULL
+         AND CASE WHEN json_valid(state) THEN json_extract(state, '$.endedAt') END < ?`,
+    ).run(iso);
+    db.exec("COMMIT");
+    return pruned;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -324,6 +340,52 @@ export function keepTasks(/** @type {DatabaseSync} */ db, /** @type {Set<string>
 // ---------------------------------------------------------------------------------------------
 
 /**
+ * A path and the directories above it, nearest first: `/a/b/c`, `/a/b`, `/a`; the directories
+ * `path` is, or is below.
+ * @param {string} path
+ */
+function* upward(path) {
+  let current = path;
+  for (;;) {
+    yield current;
+    const slash = current.lastIndexOf("/");
+    if (slash <= 0) return;
+    current = current.slice(0, slash);
+  }
+}
+
+/**
+ * The fctry sessions of one harness and directory, by start, with the latest end up to each, to
+ * find an overlapping one without walking all.
+ * @typedef {object} Spans
+ * @property {{ taskId: string, start: number, end: number }[]} items
+ * @property {number[]} reach  `reach[i]`: the latest end of `items[0..i]`
+ */
+
+/**
+ * The latest-starting fctry session of `spans` that overlaps `[start, end]`, or undefined.
+ * @param {Spans} spans
+ * @param {number} start
+ * @param {number} end
+ */
+function overlapping(spans, start, end) {
+  const { items, reach } = spans;
+  let low = 0;
+  let high = items.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (/** @type {(typeof items)[number]} */ (items[middle]).start <= end) low = middle + 1;
+    else high = middle;
+  }
+  for (let index = low - 1; index >= 0; index -= 1) {
+    if (/** @type {number} */ (reach[index]) < start) return undefined;
+    const item = /** @type {(typeof items)[number]} */ (items[index]);
+    if (item.end >= start) return item;
+  }
+  return undefined;
+}
+
+/**
  * Decides for every session its project and whether it ran through the factory, by the first
  * rule that holds:
  *   `worktree`  its directory is a task worktree (`<repo>-worktrees/<task>` or a task's
@@ -331,24 +393,46 @@ export function keepTasks(/** @type {DatabaseSync} */ db, /** @type {Set<string>
  *   `overlap`   a fctry session of the same harness and directory overlaps it in time;
  *   `mcp`       its log shows calls of fctry MCP tools.
  * A session belongs to a project when its directory is the repository, below it, or a task
- * worktree of it. A subagent's session takes its root session's answer.
+ * worktree of it. A subagent's session takes its root session's answer. Every session is decided
+ * again on each call, so changed projects, tasks and fctry sessions move it, but by lookups along
+ * its directory's path, and only a changed answer is written.
  * @param {DatabaseSync} db
  * @param {number} now  epoch ms, the end of a fctry session still open
  */
 export function attribute(db, now) {
   const projects = /** @type {{ id: string, repo: string }[]} */ (
     db.prepare("SELECT id, repo FROM projects").all()
-  ).map((project) => {
-    const repo = /** @type {string} */ (normPath(project.repo));
-    return { id: project.id, repo, worktrees: `${dirname(repo)}/${basename(repo)}-worktrees` };
-  });
+  );
   const tasks = /** @type {{ id: string, project_id: string, worktree: string | null }[]} */ (
     db.prepare("SELECT id, project_id, worktree FROM tasks").all()
   );
   const taskById = new Map(tasks.map((task) => [task.id, task]));
-  const repoOf = new Map(projects.map((project) => [project.id, project.repo]));
-  /** @type {Map<string, { taskId: string, cwd: string, start: number, end: number }[]>} */
-  const factoryByHarness = new Map();
+  /** The project of each repository and of each `<repo>-worktrees` directory; the first wins. */
+  /** @type {Map<string, string>} */
+  const projectByRepo = new Map();
+  /** @type {Map<string, string>} */
+  const projectByWorktrees = new Map();
+  /** @type {Map<string, string>} */
+  const repoOf = new Map();
+  for (const project of projects) {
+    const repo = normPath(project.repo);
+    if (repo === null) continue;
+    repoOf.set(project.id, repo);
+    if (!projectByRepo.has(repo)) projectByRepo.set(repo, project.id);
+    const worktrees = `${dirname(repo)}/${basename(repo)}-worktrees`;
+    if (!projectByWorktrees.has(worktrees)) projectByWorktrees.set(worktrees, project.id);
+  }
+  /** The task of each recorded worktree; the first wins. */
+  /** @type {Map<string, (typeof tasks)[number]>} */
+  const taskByWorktree = new Map();
+  for (const task of tasks) {
+    const worktree = normPath(task.worktree);
+    if (worktree !== null && !taskByWorktree.has(worktree)) taskByWorktree.set(worktree, task);
+  }
+
+  /** The fctry sessions by harness and directory. */
+  /** @type {Map<string, Spans>} */
+  const spansOf = new Map();
   const fsessions =
     /** @type {{ task_id: string, harness: string | null, cwd: string | null, started_at: string, ended_at: string | null }[]} */ (
       db.prepare("SELECT task_id, harness, cwd, started_at, ended_at FROM fsessions").all()
@@ -357,55 +441,74 @@ export function attribute(db, now) {
     const harness = harnessId(row.harness);
     const task = taskById.get(row.task_id);
     const cwd = normPath(row.cwd ?? task?.worktree ?? repoOf.get(task?.project_id ?? "") ?? null);
-    if (harness === null || cwd === null) continue;
-    const list = factoryByHarness.get(harness) ?? [];
-    list.push({
-      taskId: row.task_id,
-      cwd,
-      start: Date.parse(row.started_at),
-      end: row.ended_at === null ? now : Date.parse(row.ended_at),
-    });
-    factoryByHarness.set(harness, list);
+    const start = Date.parse(row.started_at);
+    const end = row.ended_at === null ? now : Date.parse(row.ended_at);
+    if (harness === null || cwd === null || Number.isNaN(start) || Number.isNaN(end)) continue;
+    const key = `${harness}\u0000${cwd}`;
+    let spans = spansOf.get(key);
+    if (spans === undefined) {
+      spans = { items: [], reach: [] };
+      spansOf.set(key, spans);
+    }
+    spans.items.push({ taskId: row.task_id, start, end });
+  }
+  for (const spans of spansOf.values()) {
+    spans.items.sort((a, b) => a.start - b.start);
+    let reach = -Infinity;
+    for (const item of spans.items) {
+      reach = Math.max(reach, item.end);
+      spans.reach.push(reach);
+    }
   }
 
-  /**
-   * @param {string | null} cwd
-   * @returns {{ projectId: string | null, taskId: string | null, inWorktree: boolean }}
-   */
-  const place = (cwd) => {
-    if (cwd === null) return { projectId: null, taskId: null, inWorktree: false };
-    for (const task of tasks) {
-      const worktree = normPath(task.worktree);
-      if (worktree !== null && within(cwd, worktree)) {
+  /** @typedef {{ projectId: string | null, taskId: string | null, inWorktree: boolean }} Place */
+  /** @param {string} cwd @returns {Place} */
+  const locate = (cwd) => {
+    for (const dir of upward(cwd)) {
+      const task = taskByWorktree.get(dir);
+      if (task !== undefined) {
         return { projectId: task.project_id, taskId: task.id, inWorktree: true };
       }
     }
-    for (const project of projects) {
-      if (within(cwd, project.worktrees) && cwd !== project.worktrees) {
-        const segment = cwd.slice(project.worktrees.length + 1).split("/")[0] ?? "";
-        const taskId = taskById.has(segment) ? segment : null;
-        return { projectId: project.id, taskId, inWorktree: true };
-      }
+    for (const dir of upward(cwd)) {
+      if (dir === cwd) continue;
+      const projectId = projectByWorktrees.get(dir);
+      if (projectId === undefined) continue;
+      const segment = cwd.slice(dir.length + 1).split("/")[0] ?? "";
+      return { projectId, taskId: taskById.has(segment) ? segment : null, inWorktree: true };
     }
-    let best = null;
-    for (const project of projects) {
-      if (within(cwd, project.repo) && (best === null || project.repo.length > best.repo.length)) {
-        best = project;
-      }
+    for (const dir of upward(cwd)) {
+      const projectId = projectByRepo.get(dir);
+      if (projectId !== undefined) return { projectId, taskId: null, inWorktree: false };
     }
-    return { projectId: best?.id ?? null, taskId: null, inWorktree: false };
+    return { projectId: null, taskId: null, inWorktree: false };
+  };
+  /** @type {Map<string, Place>} */
+  const places = new Map();
+  /** @param {string | null} cwd @returns {Place} */
+  const place = (cwd) => {
+    if (cwd === null) return { projectId: null, taskId: null, inWorktree: false };
+    let found = places.get(cwd);
+    if (found === undefined) {
+      found = locate(cwd);
+      places.set(cwd, found);
+    }
+    return found;
   };
 
-  const rows =
-    /** @type {{ key: string, harness: string, id: string, parent_id: string | null, cwd: string | null, started_at: string, ended_at: string, fctry_tools: string, task_hint: string | null }[]} */ (
-      db
-        .prepare(
-          "SELECT key, harness, id, parent_id, cwd, started_at, ended_at, fctry_tools, task_hint FROM sessions",
-        )
-        .all()
-    );
+  /**
+   * @typedef {{ key: string, harness: string, id: string, parent_id: string | null, cwd: string | null, started_at: string, ended_at: string, fctry_tools: string, task_hint: string | null, root_key: string | null, project_id: string | null, factory: number, rule: string | null, task_id: string | null }} Row
+   */
+  const rows = /** @type {Row[]} */ (
+    db
+      .prepare(
+        `SELECT key, harness, id, parent_id, cwd, started_at, ended_at, fctry_tools, task_hint,
+           root_key, project_id, factory, rule, task_id FROM sessions`,
+      )
+      .all()
+  );
   const byId = new Map(rows.map((row) => [`${row.harness}\u0000${row.id}`, row]));
-  /** @param {(typeof rows)[number]} row */
+  /** @param {Row} row */
   const rootOf = (row) => {
     let current = row;
     for (let hops = 0; hops < 16 && current.parent_id !== null; hops += 1) {
@@ -415,9 +518,7 @@ export function attribute(db, now) {
     }
     return current;
   };
-  /** @type {Map<string, { projectId: string | null, factory: boolean, rule: string | null, taskId: string | null }>} */
-  const answers = new Map();
-  /** @param {(typeof rows)[number]} row */
+  /** @param {Row} row */
   const decide = (row) => {
     const cwd = normPath(row.cwd);
     const where = place(cwd);
@@ -426,9 +527,11 @@ export function attribute(db, now) {
     }
     const start = Date.parse(row.started_at);
     const end = Date.parse(row.ended_at);
-    for (const fsession of factoryByHarness.get(row.harness) ?? []) {
-      if (cwd === null || !within(cwd, fsession.cwd)) continue;
-      if (fsession.start <= end && start <= fsession.end) {
+    if (cwd !== null && !Number.isNaN(start) && !Number.isNaN(end)) {
+      for (const dir of upward(cwd)) {
+        const spans = spansOf.get(`${row.harness}\u0000${dir}`);
+        const fsession = spans === undefined ? undefined : overlapping(spans, start, end);
+        if (fsession === undefined) continue;
         const task = taskById.get(fsession.taskId);
         return {
           projectId: where.projectId ?? task?.project_id ?? null,
@@ -449,27 +552,36 @@ export function attribute(db, now) {
     }
     return { projectId: where.projectId, factory: false, rule: null, taskId: null };
   };
+  /** @type {Map<string, ReturnType<typeof decide>>} */
+  const answers = new Map();
+  /** @type {[string, string | null, number, string | null, string | null, string][]} */
+  const changed = [];
+  for (const row of rows) {
+    const root = rootOf(row);
+    let answer = answers.get(root.key);
+    if (answer === undefined) {
+      answer = decide(root);
+      answers.set(root.key, answer);
+    }
+    const factory = answer.factory ? 1 : 0;
+    if (
+      row.root_key === root.key &&
+      row.project_id === answer.projectId &&
+      row.factory === factory &&
+      row.rule === answer.rule &&
+      row.task_id === answer.taskId
+    ) {
+      continue;
+    }
+    changed.push([root.key, answer.projectId, factory, answer.rule, answer.taskId, row.key]);
+  }
+  if (changed.length === 0) return;
   const update = db.prepare(
     "UPDATE sessions SET root_key = ?, project_id = ?, factory = ?, rule = ?, task_id = ? WHERE key = ?",
   );
   db.exec("BEGIN");
   try {
-    for (const row of rows) {
-      const root = rootOf(row);
-      let answer = answers.get(root.key);
-      if (answer === undefined) {
-        answer = decide(root);
-        answers.set(root.key, answer);
-      }
-      update.run(
-        root.key,
-        answer.projectId,
-        answer.factory ? 1 : 0,
-        answer.rule,
-        answer.taskId,
-        row.key,
-      );
-    }
+    for (const values of changed) update.run(...values);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

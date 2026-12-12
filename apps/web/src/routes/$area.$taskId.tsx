@@ -4,6 +4,7 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { useCallback, useEffect, useState } from "react";
 import {
   callsOf,
+  promptOf,
   selectedTab,
   TaskDetail,
   type DetailAction,
@@ -155,18 +156,24 @@ function Detail({ task, area, action }: DetailProps) {
   // of a paused or stale task, and the resolutions of a task that needs a human stand in for it.
   const offerAgent = task.status === "active" && stage?.driver === "agent" && !task.stale;
 
-  function onAction(detailAction: DetailAction, note: string | null) {
+  function onAction(detailAction: DetailAction, note: string | null): Promise<void> | undefined {
     if (detailAction === "start" || detailAction === "continue") {
       agent.launch(id, detailAction);
-      return;
+      return undefined;
     }
-    action.run(async () => {
+    const work = async () => {
       const posts = detailAction === "post-review" || detailAction === "post-empty";
       const view = posts ? (review.data ?? (await rpc("review.get", byId))) : undefined;
       for (const call of callsOf(detailAction, task, note, view)) {
         await rpc<DetailCall["name"]>(call.name, call.input);
       }
-    });
+    };
+    // A dialog handles the rejection itself; immediate actions use the page's error banner.
+    if (promptOf(detailAction, task, { review: review.data }) !== null) {
+      return action.runAsync(work);
+    }
+    action.run(work);
+    return undefined;
   }
 
   return (
@@ -225,7 +232,7 @@ function Detail({ task, area, action }: DetailProps) {
             {controls.detail(task, offerAgent)}
           </>
         }
-        pending={action.pending || agent.pending || controls.pending}
+        pending={action.pending || specSave.pending || agent.pending || controls.pending}
         error={errorSentence(agent.error ?? controls.error) ?? action.error}
       />
       {agent.dialog}

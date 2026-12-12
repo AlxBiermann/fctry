@@ -872,20 +872,30 @@ export async function resolveTask(
   });
 }
 
-/**
- * The `changes-requested` reviews of a task since its last `task.resolved` or `feedback.added`
- * event, counted by event order so reviews in the same millisecond still count right.
- */
-export function changesRequestedCount(engine: Engine, taskId: string): number {
-  const events = engine.store.events.listByTask(taskId);
-  let count = 0;
-  for (const event of events) {
-    if (event.type === "task.resolved" || event.type === "feedback.added") count = 0;
-    else if (event.type === "review.submitted" && event.data.verdict === "changes-requested") {
-      count += 1;
+/** The same event-ordered review cycle drives both escalation and the displayed round. */
+export function reviewCycle(engine: Engine, task: Task) {
+  let changes = 0;
+  let submitted = 0;
+  let awaiting = false;
+  for (const event of engine.store.events.listByTask(task.id)) {
+    switch (event.type) {
+      case "task.resolved":
+      case "feedback.added":
+      case "task.reopened":
+        changes = 0;
+        submitted = 0;
+        break;
+      case "review.submitted":
+        submitted += 1;
+        awaiting = false;
+        if (event.data.verdict === "changes-requested") changes += 1;
+        break;
+      case "task.stage_changed":
+        if (event.data.to === task.stage) awaiting = true;
+        break;
     }
   }
-  return count;
+  return { changes, submitted, awaiting };
 }
 
 /**
@@ -908,7 +918,7 @@ export async function afterReview(
     if (forward !== null) await tryTransition(engine, loaded, forward, actor);
     return;
   }
-  const decision = nextAfterReview(changesRequestedCount(engine, task.id), process.limits);
+  const decision = nextAfterReview(reviewCycle(engine, task).changes, process.limits);
   if (decision.action === "escalate") {
     engine.store.transaction(() => {
       // A pause or cancel that landed meanwhile wins over the escalation.

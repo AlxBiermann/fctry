@@ -1,5 +1,15 @@
 import { spawn } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, realpathSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  realpathSync,
+} from "node:fs";
 import { readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { dirname } from "node:path";
@@ -47,6 +57,7 @@ async function savePort(home: string, port: number): Promise<void> {
   await writeFile(
     file,
     `${JSON.stringify({ ...(config.success ? config.data : {}), port }, null, 2)}\n`,
+    { mode: 0o600 },
   );
 }
 
@@ -129,6 +140,58 @@ export function foreignMessage(foreign: ForeignDaemon): string {
   return `Port ${String(foreign.port)} is used by the fctry daemon ${owner}. Start this home's daemon on another port: "fctry up --port <n>".`;
 }
 
+const POSIX = process.platform !== "win32";
+
+/**
+ * Opens `<home>/logs/daemon.log` for appending, readable by its owner only: the log holds the
+ * daemon's diagnostics. The home is created 0700 when new and otherwise left as the user set it;
+ * `logs/` is created 0700 or restricted when it is this user's and not a symlink. The log is
+ * restricted to 0600 when it is this user's single regular file; a symlink the user set up is
+ * written through and, like a hard link, another user's file or a file system without modes,
+ * keeps its mode: restricting never stops the daemon.
+ */
+export function openDaemonLog(home: string, file: string): number {
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const dir = dirname(file);
+  try {
+    mkdirSync(dir, { mode: 0o700 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const info = lstatSync(dir);
+    if (POSIX && !info.isSymbolicLink() && (info.mode & 0o777) !== 0o700) {
+      // Checked and changed through one descriptor, so a swapped-in symlink is never followed.
+      const fd = openSync(dir, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+      try {
+        if (fstatSync(fd).uid === process.getuid?.()) fchmodSync(fd, 0o700);
+      } catch (error) {
+        if (!keepsNoModes(error)) throw error;
+      } finally {
+        closeSync(fd);
+      }
+    }
+  }
+  const fd = openSync(file, "a", 0o600);
+  if (!POSIX || lstatSync(file).isSymbolicLink()) return fd;
+  try {
+    const info = fstatSync(fd);
+    if (info.isFile() && info.nlink === 1 && info.uid === process.getuid?.()) {
+      if ((info.mode & 0o777) !== 0o600) fchmodSync(fd, 0o600);
+    }
+  } catch (error) {
+    if (!keepsNoModes(error)) {
+      closeSync(fd);
+      throw error;
+    }
+  }
+  return fd;
+}
+
+/** A file system that refuses `fchmod` (FAT, some network mounts): the mode stays as it is. */
+function keepsNoModes(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "EPERM" || code === "ENOTSUP" || code === "EOPNOTSUPP" || code === "EROFS";
+}
+
 function portFree(port: number): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>();
   const server = createServer();
@@ -163,8 +226,7 @@ async function startDaemon(env: Env, port: number): Promise<string> {
       `The daemon is not built: ${entry} is missing. Run "pnpm build".`,
     );
   }
-  mkdirSync(dirname(files.log), { recursive: true });
-  const log = openSync(files.log, "a");
+  const log = openDaemonLog(home, files.log);
   const url = daemonUrl(port);
   let exitCode: number | null | undefined;
   try {
@@ -201,8 +263,8 @@ async function startDaemon(env: Env, port: number): Promise<string> {
         version: answer.version,
         startedAt: new Date().toISOString(),
       };
-      await mkdir(dirname(files.daemon), { recursive: true });
-      await writeFile(files.daemon, `${JSON.stringify(info, null, 2)}\n`);
+      await mkdir(dirname(files.daemon), { recursive: true, mode: 0o700 });
+      await writeFile(files.daemon, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
       return url;
     }
     if (exitCode !== undefined) {

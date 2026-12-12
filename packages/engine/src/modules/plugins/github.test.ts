@@ -60,7 +60,7 @@ const dependabot = (number: number, title: string, ref: string) =>
     labels: [{ name: "dependencies" }],
   });
 
-/** api.github.com for the account `me` with the one repository acme/demo, two pulls per page. */
+/** api.github.com for `me` with acme/demo (two pulls per page) and its empty fork me/demo. */
 class FakeGitHub {
   open: Pull[] = [];
   /** Pull requests that left the open list: number to merged. */
@@ -125,6 +125,7 @@ class FakeGitHub {
     }
     if (url.pathname === "/user") return Response.json({ login: "me" });
     if (!this.readable) return Response.json({ message: "Not Found" }, { status: 404 });
+    if (url.pathname === "/repos/me/demo/pulls") return Response.json([]);
     if (url.pathname === `${REPO}/pulls`) {
       if (this.broken) return new Response("<html>busy</html>", { status: 200 });
       const page = Number(url.searchParams.get("page") ?? "1");
@@ -606,6 +607,81 @@ describe("the github plugin", () => {
     expect(f.engine.store.tasks.get(build.id)).toMatchObject({
       stage: "pr",
       pr: { state: "open", url: "http://github.com/upstream/demo/pull/9" },
+    });
+  });
+
+  it("keeps syncing, refreshing and merging a Maintain pull in its upstream after switching to a fork", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    await f.call("plugin.configure", { id: "github", values: { merge: true } }, "ui");
+    github.open = [dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod")];
+    // The first lookup fails: only the input identifies the pull request.
+    github.failing.add(4);
+    await sync();
+    const { id, pr } = await taskOf(4);
+    expect(pr).toBeNull();
+    github.failing.clear();
+    gitIn(f.repo, "remote", "set-url", "origin", "git@github.com:me/demo.git");
+
+    github.checks.set("sha4", [{ name: "test", status: "in_progress", conclusion: null }]);
+    expect((await sync()).projects[0]?.error).toBeNull();
+    expect((await taskOf(4)).pr).toMatchObject({ state: "open", ci: "pending" });
+    // Absence from the fork's open list must not end tracking.
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "failure" }]);
+    await sync();
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "failing" });
+    expect(await f.call("github.merge", { id }, "ui")).toMatchObject({
+      ok: false,
+      message: "CI of #4 is failing: test.",
+    });
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "success" }]);
+    expect(await f.call("github.refresh", { id }, "agent")).toMatchObject({ ok: true });
+    expect((await taskOf(4)).pr).toMatchObject({ ci: "passing" });
+    expect(await f.call("github.merge", { id }, "ui")).toMatchObject({ ok: true });
+    expect(github.writes).toEqual([
+      ["POST", `${REPO}/pulls/4/reviews`, { event: "APPROVE", commit_id: "sha4" }],
+      ["PUT", `${REPO}/pulls/4/merge`, { merge_method: "squash", sha: "sha4" }],
+    ]);
+  });
+
+  it("refuses conflicting or malformed pull URLs instead of acting on origin's same-numbered pull", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    await f.call("plugin.configure", { id: "github", values: { merge: true } }, "ui");
+    github.open = [dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod")];
+    await sync();
+    const { id } = await taskOf(4);
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "success" }]);
+
+    for (const url of [
+      "https://github.com/acme/demo/pull/5",
+      "https://other.example/acme/demo/pull/4",
+      "https://github.com/acme/demo?bad/pull/4",
+    ]) {
+      await f.call("pr.set", { id, number: 4, url, state: "open" }, "agent");
+      expect(await f.call("github.refresh", { id }, "agent")).toMatchObject({ ok: false });
+      expect(await f.call("github.merge", { id }, "ui")).toMatchObject({ ok: false });
+      expect((await sync()).projects[0]?.error).toContain(id);
+      expect((await taskOf(4)).pr).toMatchObject({ url, ci: "unknown", state: "open" });
+    }
+    expect(github.writes).toEqual([]);
+  });
+
+  it("falls back to origin when a task input names a pull number without a URL", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    github.open = [pull(9, {})];
+    const { id } = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "B",
+      input: { pr: { number: 9 } },
+    });
+    expect(await f.call("github.refresh", { id }, "agent")).toMatchObject({ ok: true });
+    expect(f.engine.store.tasks.get(id)?.pr).toMatchObject({
+      number: 9,
+      url: "https://github.com/acme/demo/pull/9",
+      state: "open",
     });
   });
 

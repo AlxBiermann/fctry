@@ -1,5 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { FctryError, checkSettingValue } from "@fctry/core";
 import type {
   PluginSetting,
@@ -8,6 +8,7 @@ import type {
   PluginSettingsView,
 } from "@fctry/core";
 import { z } from "zod";
+import { ensurePrivateDir, restrictPrivateFile } from "../../private-files.ts";
 
 // Defaults are functions: zod hands out a default object itself, and these objects are mutated.
 /** Values by key, and project-scoped values by project id, then key. */
@@ -59,11 +60,24 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
 }
 
 /** Writes through a temporary file and a rename, so a reader never sees half a file. */
-function writeJson(file: string, value: unknown, mode: number): void {
+function writeJson(file: string, value: unknown): void {
+  ensurePrivateDir(dirname(file));
   const temporary = `${file}.${String(process.pid)}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode });
-  chmodSync(temporary, mode);
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(temporary, 0o600);
   renameSync(temporary, file);
+}
+
+/** Repair files from older releases at startup, even for plugins that stay disabled. */
+export function protectPluginState(home: string): void {
+  const dir = join(home, "plugin-state");
+  ensurePrivateDir(dir);
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+    const file = join(dir, entry.name);
+    // Links and other users' files are left alone (see `restrictPrivateFile`).
+    restrictPrivateFile(file);
+  }
 }
 
 /** The directory of the plugins' secret files, created only the owner can enter (0700). */
@@ -79,12 +93,10 @@ export function secretsDir(home: string): string {
 export class PluginStateFiles {
   private readonly stateFile: string;
   private readonly secretsFile: string;
-  private readonly home: string;
   private state: State | null = null;
   private secretsData: Secrets | null = null;
 
   constructor(home: string, pluginId: string) {
-    this.home = home;
     this.stateFile = join(home, "plugin-state", `${pluginId}.json`);
     this.secretsFile = join(secretsDir(home), `${pluginId}.json`);
   }
@@ -95,8 +107,7 @@ export class PluginStateFiles {
   }
 
   private saveState(): void {
-    mkdirSync(join(this.home, "plugin-state"), { recursive: true });
-    writeJson(this.stateFile, this.loadState(), 0o644);
+    writeJson(this.stateFile, this.loadState());
   }
 
   private loadSecrets(): Secrets {
@@ -105,10 +116,7 @@ export class PluginStateFiles {
   }
 
   private saveSecrets(): void {
-    const dir = secretsDir(this.home);
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    chmodSync(dir, 0o700);
-    writeJson(this.secretsFile, this.loadSecrets(), 0o600);
+    writeJson(this.secretsFile, this.loadSecrets());
   }
 
   // --- secrets -------------------------------------------------------------------------------

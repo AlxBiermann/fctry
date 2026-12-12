@@ -19,13 +19,21 @@ import {
   createGuardRegistry,
   createProcessRegistry,
 } from "./registries.ts";
+import { ensurePrivateDir, restrictExistingProofs, restrictPrivateFile } from "./private-files.ts";
 import { createSkillsTree } from "./skills-tree.ts";
 import type { SkillSource } from "./skills-tree.ts";
 import { openStore } from "./store/index.ts";
 import type { CreateEngineOptions, Engine, EngineModule, Handler, Store } from "./types.ts";
 
-/** Directories of the home every part of the daemon expects. */
+/**
+ * Directories of the home every part of the daemon expects, kept to the owner (0700): they hold
+ * proof transcripts and artifacts, logs and run state. A symlink there is the user's choice and
+ * is left as it is.
+ */
 const HOME_DIRS = ["artifacts", "transcripts", "plugins", "harness", "run", "logs"] as const;
+
+/** `meta` key set once the transcripts and artifacts of older releases were restricted. */
+const PRIVATE_PROOFS_KEY = "home:private-proofs";
 
 /**
  * The ids of the enabled plugins with an entry skill, a sorted JSON array. The skill tree writes
@@ -104,9 +112,14 @@ export function recordError(
 }
 
 export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
-  await mkdir(opts.home, { recursive: true });
-  for (const dir of HOME_DIRS) await mkdir(join(opts.home, dir), { recursive: true });
-  const raw = openStore(join(opts.home, "fctry.db"));
+  // A new home is private; an existing one may be shared on purpose and keeps its mode.
+  await mkdir(opts.home, { recursive: true, mode: 0o700 });
+  for (const dir of HOME_DIRS) ensurePrivateDir(join(opts.home, dir));
+  // SQLite gives its -wal and -shm files the database's mode, so the database comes first.
+  const db = join(opts.home, "fctry.db");
+  restrictPrivateFile(db, true);
+  for (const suffix of ["-wal", "-shm"]) restrictPrivateFile(`${db}${suffix}`);
+  const raw = openStore(db);
 
   const handlers = new Map<string, { module: EngineModule; handler: Handler }>();
   for (const module of opts.modules) {
@@ -269,6 +282,10 @@ export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
   });
 
   try {
+    if (store.meta.get(PRIVATE_PROOFS_KEY) === null) {
+      restrictExistingProofs(opts.home);
+      store.meta.set(PRIVATE_PROOFS_KEY, "1");
+    }
     const manifest = await loadCoreProcesses(processes, opts.corePluginDir);
     const existing = store.plugins.get(CORE_PLUGIN_ID);
     store.plugins.upsert({

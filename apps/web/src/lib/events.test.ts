@@ -401,15 +401,24 @@ describe("followEvents", () => {
   it("takes a lower cursor (another store behind the origin) over in every tab", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { seen } = stubOrigin();
-    const stopFirst = followEvents(new QueryClient());
-    const stopSecond = followEvents(new QueryClient());
+    const first = new QueryClient();
+    const second = new QueryClient();
+    const stopFirst = followEvents(first);
+    const stopSecond = followEvents(second);
     await settle();
+    const key = ["project.list", {}];
+    first.setQueryData(key, ["old project"]);
+    second.setQueryData(key, ["old project"]);
     live()[0]?.send(note(7));
     live()[0]?.fail();
     vi.advanceTimersByTime(2000);
     await settle();
 
+    expect(second.getQueryData(key)).toEqual(["old project"]);
     live()[0]?.cursor(2);
+    await settle();
+    expect(first.getQueryData(key)).toBeUndefined();
+    expect(second.getQueryData(key)).toBeUndefined();
     live()[0]?.send(note(3));
     await settle();
     // Event 7 and event 3, in both tabs.

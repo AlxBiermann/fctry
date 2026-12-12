@@ -22,7 +22,7 @@ export const specCommands = commandGroup(
   defineCommand({
     name: "spec.set",
     description:
-      "Replace a task's spec Markdown. After freezing, a different Proof criteria section is refused unless a human passes criteriaChanged with the reason. While the task waits in a human stage only a human may set it.",
+      "Replace a task's spec Markdown. After freezing, an invalid spec is refused, and a different Proof criteria section is refused unless a human passes criteriaChanged with the reason. While the task waits in a human stage only a human may set it.",
     input: z.strictObject({
       id: taskId,
       markdown: z.string().describe("The whole spec Markdown: Goal, Scope, Proof criteria, ..."),

@@ -88,12 +88,13 @@ class GitHubError extends Error {
  */
 function parseRemote(url) {
   const match =
-    /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/.exec(
+    /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(
       url.trim(),
     );
-  return match?.[1] === undefined || match[2] === undefined
+  const name = match?.[2];
+  return match?.[1] === undefined || name === undefined || name === "." || name === ".."
     ? null
-    : { owner: match[1], name: match[2] };
+    : { owner: match[1], name };
 }
 
 /**
@@ -169,16 +170,44 @@ async function getAll(token, path) {
 }
 
 /**
- * `{owner, name}` of a github.com pull request page (`https://github.com/<owner>/<name>/pull/<n>`);
- * null for any other URL.
- * @param {string} url
- * @returns {Repo | null}
+ * A github.com pull request page must name exactly the number we will ask for.
+ * @param {unknown} url
+ * @param {number} number
  */
-function repoOfPullUrl(url) {
-  const match = /^https:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/\d+\/?$/.exec(url.trim());
-  return match?.[1] === undefined || match[2] === undefined
-    ? null
-    : { owner: match[1], name: match[2] };
+function pullBase(url, number) {
+  if (typeof url !== "string") return null;
+  const match = /^https:\/\/github\.com\/([\w-]+)\/([\w.-]+)\/pull\/(\d+)\/?$/.exec(url.trim());
+  if (
+    match?.[1] === undefined ||
+    match[2] === undefined ||
+    match[2] === "." ||
+    match[2] === ".." ||
+    match[3] !== String(number)
+  ) {
+    return null;
+  }
+  return `/repos/${match[1]}/${match[2]}`;
+}
+
+/**
+ * Use the reported pull request, else the one in the input. Its URL names the repository
+ * (a fork's pull request can be in its upstream). Only a missing URL permits using origin.
+ * @param {Task} task
+ * @param {Project} project
+ * @param {string} [originBase] already known during a project sync
+ */
+async function taskPull(task, project, originBase) {
+  const input = /** @type {{ pr?: { number?: number, url?: string } } | null} */ (task.input);
+  const pr = task.pr ?? input?.pr;
+  const number = pr?.number;
+  if (number === undefined || !Number.isSafeInteger(number) || number < 1) return null;
+  if (pr?.url !== undefined) {
+    const base = pullBase(pr.url, number);
+    return base === null ? null : { base, number };
+  }
+  if (originBase !== undefined) return { base: originBase, number };
+  const repo = await repoOf(project.repoPath);
+  return repo === null ? null : { base: `/repos/${repo.owner}/${repo.name}`, number };
 }
 
 /**
@@ -189,7 +218,13 @@ function repoOfPullUrl(url) {
  * @returns {Promise<any>}
  */
 async function getPull(token, base, number) {
-  return (await request(token, `${base}/pulls/${String(number)}`)).json();
+  const path = `${base}/pulls/${String(number)}`;
+  const pull = await (await request(token, path)).json();
+  // The repository may answer under a new name after a rename; the number must still match.
+  if (pull.number !== number) {
+    throw new GitHubError(`GitHub returned a different pull request for ${path}.`, 0);
+  }
+  return pull;
 }
 
 /**
@@ -469,12 +504,12 @@ export default function register(fctry) {
    * `pr:<project>:<number>` entry, kept while it is open so a cancelled task is not created
    * again. Maintain tasks get the CI steps, merge conflicts and staleness, and so do Build and
    * Fix tasks whose agent reported an open pull request (read in the repository its URL names);
-   * a pull request that left the open list is reported as merged or closed, and its entry ends.
+   * once the pull request is reported as merged or closed, its entry ends.
    * A GitHub failure for one pull request is kept as an error line and the others go on.
    * @param {string} token
    * @param {string} base
    * @param {Project} project
-   * @param {Map<number, any>} open
+   * @param {Set<number>} open
    * @returns {Promise<{ updated: number, errors: string[] }>}
    */
   async function refresh(token, base, project, open) {
@@ -482,32 +517,38 @@ export default function register(fctry) {
     /** @type {string[]} */
     const errors = [];
     /**
-     * Runs `work` for one task's pull request; a GitHub failure other than a rejected token is
-     * kept as an error line, so the other pull requests go on. Answers whether it went through.
-     * @param {string} taskId
-     * @param {() => Promise<void>} work
+     * @param {Task} task
+     * @param {{ key: string, number: number, kind: string }} [tracked]
      */
-    const guarded = async (taskId, work) => {
+    const follow = async (task, tracked) => {
+      const target = await taskPull(task, project, base);
+      if (target === null || (tracked !== undefined && tracked.number !== target.number)) {
+        errors.push(`${task.id}: Invalid or conflicting GitHub pull request number or URL.`);
+        return;
+      }
+      const { base: repoBase, number } = target;
+      const review = tracked?.kind === "review";
+      // The project's open list says nothing about a same-numbered pull in another repository.
+      if (review && repoBase.toLowerCase() === base.toLowerCase() && open.has(number)) return;
       try {
-        await work();
-        return true;
+        const pull = await getPull(token, repoBase, number);
+        if (review) {
+          if (pull.state === "open") return;
+          const state = pull.merged === true ? "merged" : "closed";
+          await fctry.call("task.note", {
+            id: task.id,
+            text: `The pull request was ${state} on GitHub.`,
+          });
+        } else if ((await report(token, repoBase, task.id, task.pr, pull)).changed) {
+          updated += 1;
+        }
+        // Keep tracking an open pull or a failed lookup, even if it wasn't in origin's list.
+        if (tracked !== undefined && pull.state !== "open") fctry.kv.delete(tracked.key);
       } catch (error) {
         if (!(error instanceof GitHubError) || error.status === 401) throw error;
-        errors.push(`${taskId}: ${error.message}`);
-        return false;
+        errors.push(`${task.id}: ${error.message}`);
       }
     };
-    /**
-     * @param {string} taskId
-     * @param {Task["pr"]} known
-     * @param {string} repoBase
-     * @param {number} number
-     */
-    const follow = (taskId, known, repoBase, number) =>
-      guarded(taskId, async () => {
-        const pull = await getPull(token, repoBase, number);
-        if ((await report(token, repoBase, taskId, known, pull)).changed) updated += 1;
-      });
     const prefix = prKey(project.id, "");
     /** @type {Map<string, Task>} */
     const tasks = new Map();
@@ -522,36 +563,15 @@ export default function register(fctry) {
       const { task: taskId, kind } = entry;
       const number = Number(key.slice(prefix.length));
       const task = tasks.get(taskId);
-      if (open.has(number)) {
-        if (task === undefined) fctry.kv.delete(key);
-        if (task === undefined || !isLive(task) || kind !== "maintain") continue;
-        await follow(taskId, task.pr, base, number);
-        continue;
-      }
-      // The entry ends once the task heard how it ended; a failure tries again next sync.
       if (task === undefined || !isLive(task)) {
-        fctry.kv.delete(key);
+        if (task === undefined || !open.has(number)) fctry.kv.delete(key);
         continue;
       }
-      const reported =
-        kind === "maintain"
-          ? await follow(taskId, task.pr, base, number)
-          : await guarded(taskId, async () => {
-              const closed = await getPull(token, base, number);
-              const state = closed.merged === true ? "merged" : "closed";
-              await fctry.call("task.note", {
-                id: taskId,
-                text: `The pull request was ${state} on GitHub.`,
-              });
-            });
-      if (reported) fctry.kv.delete(key);
+      await follow(task, { key, number, kind });
     }
     for (const task of listed) {
       if (!FOLLOWED.has(task.process_id) || !isLive(task) || task.pr?.state !== "open") continue;
-      // A pull request of a fork goes to its upstream; the URL names the repository.
-      const repo = repoOfPullUrl(task.pr.url);
-      if (repo === null) continue;
-      await follow(task.id, task.pr, `/repos/${repo.owner}/${repo.name}`, task.pr.number);
+      await follow(task);
     }
     return { updated, errors };
   }
@@ -574,16 +594,11 @@ export default function register(fctry) {
     if (task.status === "done" || task.status === "cancelled") {
       return refused(`${taskId} is ${task.status}.`);
     }
-    const input = /** @type {{ pr?: { number?: number, url?: string } } | null} */ (task.input);
-    const number = task.pr?.number ?? input?.pr?.number;
-    const url = task.pr?.url ?? input?.pr?.url;
-    // The URL names the repository (a fork's pull request is in its upstream); only a task
-    // without one is looked up in the checkout's origin. A URL fctry cannot read names none.
-    const repo = url === undefined ? await repoOf(task.project.repoPath) : repoOfPullUrl(url);
-    if (repo === null || number === undefined) {
+    const target = await taskPull(task, task.project);
+    if (target === null) {
       return refused(`${taskId} has no pull request in a github.com repository.`);
     }
-    const base = `/repos/${repo.owner}/${repo.name}`;
+    const { base, number } = target;
     try {
       const { line } = await report(
         saved,
@@ -612,16 +627,15 @@ export default function register(fctry) {
     if (saved === undefined) return refused(NOT_CONNECTED);
     const task = /** @type {TaskDetail} */ (await fctry.call("task.get", { id: taskId }));
     if (task.process_id !== "core/maintain") return refused(`${taskId} is not a Maintain task.`);
-    const repo = await repoOf(task.project.repoPath);
-    const input = /** @type {{ pr?: { number?: number } } | null} */ (task.input);
-    const number = task.pr?.number ?? input?.pr?.number;
-    if (repo === null || number === undefined) {
+    const target = await taskPull(task, task.project);
+    if (target === null) {
       return refused(`${taskId} has no pull request in a github.com repository.`);
     }
+    const { base, number } = target;
     const name = `#${String(number)}`;
-    const path = `/repos/${repo.owner}/${repo.name}/pulls/${String(number)}`;
+    const path = `${base}/pulls/${String(number)}`;
     try {
-      const pull = await (await request(saved, path)).json();
+      const pull = await getPull(saved, base, number);
       if (pull.merged === true) return { ok: true, lines: [`${name} is already merged.`] };
       if (pull.state !== "open") return refused(`${name} is closed on GitHub.`);
       if (pull.draft === true) return refused(`${name} is a draft.`);
@@ -633,7 +647,7 @@ export default function register(fctry) {
       if (pull.mergeable === false) {
         return refused(`${name} has merge conflicts with ${pull.base.ref}. Rebase it first.`);
       }
-      const health = await healthOf(saved, `/repos/${repo.owner}/${repo.name}`, pull);
+      const health = await healthOf(saved, base, pull);
       if (health.ci === "failing" || health.ci === "pending") {
         const steps = health.checks
           .filter((check) => check.state === health.ci)
@@ -730,7 +744,7 @@ export default function register(fctry) {
         token,
         base,
         project,
-        new Map(pulls.map((pull) => [pull.number, pull])),
+        new Set(pulls.map((pull) => pull.number)),
       );
       outcome.updated = followed.updated;
       if (followed.errors.length > 0) outcome.error = followed.errors.join("; ");
