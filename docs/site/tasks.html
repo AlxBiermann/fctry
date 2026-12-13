@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html" aria-current="page">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -239,7 +240,8 @@
             process, a human stage, it moves the task on; see
             <a href="areas.html#advance">How a task advances</a>. It creates the worktree when the
             process wants one and the task has none, opens a session and returns the brief. In the
-            web UI, Start agent uses the runtime for the role. Without one, the UI shows the prompt
+            web UI, Start agent starts the agent of the stage's role in the runtime chosen for it;
+            see <a href="agents.html#start">Agents</a>. Without one, the UI shows the prompt
             <code>/fctry:start &lt;id&gt;</code> to give an agent by hand. When the way out of the
             first stage needs a spec (<code>spec.valid</code> or <code>spec.frozen</code>) and the
             task has no valid one, the task page offers Write spec instead, which opens the spec
@@ -410,6 +412,13 @@
             <code>HEAD</code> commit and whether it was dirty. Every open session of the task ends.
             In the web UI, Pause task asks only for the handover summary.
           </p>
+          <p>
+            With Pause task you write the handover yourself. A live ACP or Pi agent of the task
+            stops with the pause; a herdr terminal stays open. To let the agent write its own
+            handover first, pause it on the Agents page or with
+            <code>fctry agent pause &lt;id&gt;</code>; see
+            <a href="agents.html#handover">Agents</a>.
+          </p>
           <pre
             class="term-block"
           ><code><span class="prompt">$ </span>fctry task pause B-1 --handover '{"summary":"Greeting drafted, proof not run yet","done":["Wrote hello.txt"],"next":["Run P1 with proof_run"],"openQuestions":[],"files":["hello.txt"]}'
@@ -427,9 +436,13 @@
           <p>
             <code>fctry task continue &lt;id&gt;</code> makes a paused task active again, opens a
             new session and returns the brief with the latest handover. The handover is marked as
-            consumed. Resume agent in the web UI uses the prompt
-            <code>/fctry:continue &lt;id&gt;</code>. In a stage that needs no agent, such as a
-            running gate or a human review, Continue task resumes the task without starting one.
+            consumed. Resume agent in the web UI, or <code>fctry agent resume &lt;id&gt;</code>,
+            starts the role's agent with the <code>continue</code> launcher; an ACP or Pi agent that
+            can load its earlier conversation picks it up again. Without a runtime the UI shows the
+            prompt <code>/fctry:continue &lt;id&gt;</code> to copy. In a stage that needs no agent,
+            such as a running gate or a human review, Continue task resumes the task without
+            starting one. <a href="agents.html#handover">Agents</a> explains how pausing an agent
+            relates to pausing the task.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task continue B-1
 <span class="out">…</span>
@@ -615,7 +628,9 @@
             minutes, and no live agent run is attached to it. Its card then shows
             <code>No agent attached</code> with Resume agent. The task page also says
             <code>No agent attached.</code> when no session of the stage's role is open and no live
-            agent is attached.
+            agent is attached. A daemon restart ends a live ACP or Pi run, since its connection
+            cannot be reattached; the run then shows as failed on the Agents page, and Resume agent
+            starts it again. See <a href="agents.html#troubleshooting">Agents</a>.
           </p>
           <p>
             Resume agent on a stale task gets a new agent working on it, and the agent runs

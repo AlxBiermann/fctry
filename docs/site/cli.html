@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -200,7 +201,8 @@
             <code>fctry up --port</code>, run <code>fctry setup</code> again). With the daemon
             running it also lists plugins that failed to load or wait for approval, the open errors,
             and the gate file of each project, or says that there is no project yet. It exits 1 when
-            a check fails.
+            a check fails. It does not check the programs of the ACP and Pi runtimes; see
+            <a href="agents.html#troubleshooting">Agents</a>.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
 <span class="out">http://127.0.0.1:4780</span>
@@ -400,8 +402,8 @@ Dry run: nothing was written or run.</span></code></pre>
             The daemon counts the actors <code>cli</code> and <code>ui</code> as humans. The CLI
             calls as <code>cli</code> only when a person runs it: standard input is a terminal and
             none of these agent markers is set in the environment: <code>FCTRY_ACTOR</code> (agents
-            fctry launches through herdr get <code>FCTRY_ACTOR=agent</code>; elsewhere, including
-            herdr-app, the harness's own marker below applies; set it yourself for any other agent),
+            fctry starts through herdr, ACP or Pi get <code>FCTRY_ACTOR=agent</code>; in herdr-app
+            the harness's own marker below applies; set it yourself for any other agent),
             <code>CLAUDECODE</code> (Claude Code, also in its IDE terminals),
             <code>CODEX_THREAD_ID</code> (Codex), <code>GEMINI_CLI</code> (Gemini CLI),
             <code>CURSOR_AGENT</code> (Cursor), <code>OPENCODE</code> (OpenCode),
@@ -1253,7 +1255,10 @@ A person takes it by running the same command in their own terminal, or on the t
         <section class="dsec" id="agent" aria-labelledby="agent-title">
           <h2 id="agent-title">Agents</h2>
           <p>
-            Human controls for the runtime chosen in Settings, Agents. Start with
+            Human controls for the agent runs fctry starts in the runtime chosen in Settings,
+            Agents. A run is one process of a runtime; it is not a task session, and stopping it
+            changes neither the task's stage nor its status.
+            <a href="agents.html#controls">Agents</a> explains each control. Start with
             <code>fctry agent start B-14</code>. The process picks the role. Use
             <code>--launcher</code> for a particular launcher. <code>fctry agent list</code> lists
             live and recent runs; add <code>--project</code> or <code>--id</code> to narrow it down.
@@ -1261,7 +1266,7 @@ A person takes it by running the same command in their own terminal, or on the t
             Use <code>--run-id</code> to address a specific run instead of the current role.
           </p>
           <pre class="term-block"><code>fctry agent prompt B-14 "Check the empty case"
-fctry agent steer B-14 "Keep the public API"
+fctry agent steer B-12 "Cap retries at 10 seconds"
 fctry agent follow-up B-14 "Run the integration tests"
 fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-id&gt;</code></pre>
           <p>
@@ -1276,13 +1281,113 @@ fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-i
             agent or consuming its handover. Add <code>--paused-stage validating</code> to require
             that the task is still paused in that stage.
           </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Command</th>
+                  <th scope="col">What it does</th>
+                  <th scope="col">For agents</th>
+                  <th scope="col">Humans only</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>fctry agent list</code></td>
+                  <td data-label="What it does">List live and recent agent runs, newest first.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent inspect &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Show an agent run, pending permissions and recent output.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent start &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Launch the agent configured for the task's current role.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent prompt &lt;id&gt; &lt;message&gt;</code></td>
+                  <td data-label="What it does">Send a new prompt to an idle agent.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent steer &lt;id&gt; &lt;message&gt;</code></td>
+                  <td data-label="What it does">Redirect a running turn when supported.</td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent follow-up &lt;id&gt; &lt;message&gt;</code></td>
+                  <td data-label="What it does">
+                    Queue a message after the running turn when supported.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>fctry agent respond &lt;id&gt; &lt;request-id&gt; &lt;option-id&gt;</code>
+                  </td>
+                  <td data-label="What it does">
+                    Answer a pending agent permission request with one of its exact options.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent interrupt &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Interrupt the current turn without pausing the task.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent pause &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Ask the agent to leave a handover before stopping.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent resume &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Resume the agent, or continue a paused gate or human decision without one.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent stop &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Stop the agent without changing task status or creating a handover.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section class="dsec" id="herdr" aria-labelledby="herdr-title">
           <h2 id="herdr-title">herdr</h2>
           <p>
-            herdr is optional: it launches and watches agents in terminal workspaces.
-            <a href="files.html#herdr">herdr</a> describes the setup.
+            herdr is optional: it launches and watches agents in terminal workspaces. It is one of
+            the runtimes <code>fctry agent</code> controls, see
+            <a href="agents.html#runtimes">Agents</a>; <a href="files.html#herdr">herdr</a>
+            describes the setup.
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -1329,6 +1434,9 @@ fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-i
           <h2 id="settings-title">Settings</h2>
           <p>
             <a href="files.html#config"><code>config.json</code></a> lists the settings.
+            <code>fctry settings set</code> also changes the agent limits, such as
+            <code>--scheduler '{"maxConcurrentAgents":3}'</code>; see
+            <a href="agents.html#scheduling">Agents</a>.
           </p>
           <div class="table-wrap">
             <table class="dtable">

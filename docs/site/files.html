@@ -6,7 +6,7 @@
     <title>Files and settings: fctry docs</title>
     <meta
       name="description"
-      content="Where fctry keeps its data, the settings in config.json, environment variables, files in a repository, the network rules and herdr."
+      content="Where fctry keeps its data, the settings in config.json, environment variables, files in a repository, the network rules, agent settings and herdr."
     />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -81,6 +82,7 @@
           <li><a href="#env">Environment variables</a></li>
           <li><a href="#repository">In a repository</a></li>
           <li><a href="#network">Network</a></li>
+          <li><a href="#agents">Agent settings</a></li>
           <li><a href="#herdr">herdr</a></li>
         </ol>
       </nav>
@@ -133,7 +135,7 @@
                 <tr>
                   <td><code>config.json</code></td>
                   <td data-label="What it holds">
-                    The settings: port, herdr and launchers. See
+                    The settings: port, herdr, launchers, agents and their limits. See
                     <a href="#config"><code>config.json</code></a
                     >.
                   </td>
@@ -215,7 +217,8 @@
                   <td><code>herdr.enabled</code></td>
                   <td data-label="Default"><code>false</code></td>
                   <td data-label="What it sets">
-                    Whether agents are launched through herdr. See <a href="#herdr">herdr</a>.
+                    Whether herdr can run agents. A role without a runtime of its own runs in herdr
+                    while this is on. See <a href="#herdr">herdr</a>.
                   </td>
                 </tr>
                 <tr>
@@ -240,8 +243,8 @@
                   <td><code>projectDefaults.harness</code></td>
                   <td data-label="Default"><code>claude</code></td>
                   <td data-label="What it sets">
-                    The harness of a new project: the command that starts its agents through herdr.
-                    See <a href="#herdr">herdr</a>.
+                    The harness of a new project: the command herdr starts for its agents. ACP and
+                    Pi start their own command. See <a href="#agents">Agent settings</a>.
                   </td>
                 </tr>
                 <tr>
@@ -256,15 +259,16 @@
                   <td><code>projectDefaults.autoLaunch.reviewer</code></td>
                   <td data-label="Default"><code>true</code></td>
                   <td data-label="What it sets">
-                    Whether a new project launches a reviewer when a task enters a review stage.
+                    Whether a new project launches a reviewer when a task enters a review stage. See
+                    <a href="#agents">Agent settings</a>.
                   </td>
                 </tr>
                 <tr>
                   <td><code>projectDefaults.autoLaunch.worker</code></td>
                   <td data-label="Default"><code>false</code></td>
                   <td data-label="What it sets">
-                    Whether a new project launches a worker when a task enters an agent stage and no
-                    worker is live.
+                    Whether a new project launches a worker when a task returns to an agent stage
+                    and no worker is live. See <a href="#agents">Agent settings</a>.
                   </td>
                 </tr>
                 <tr>
@@ -276,17 +280,32 @@
                     <code>runtime.reviewer</code> to an object with <code>kind</code> set to
                     <code>herdr</code>, <code>acp</code> or <code>pi</code>. The last two take an
                     optional <code>command</code> (defaults: <code>claude-agent-acp</code> and
-                    <code>pi --mode rpc</code>). See <a href="cli.html#agent">Agents</a>.
+                    <code>pi --mode rpc</code>). See <a href="#agents">Agent settings</a>.
                   </td>
                 </tr>
                 <tr>
-                  <td><code>scheduler</code></td>
-                  <td data-label="Default">5 slots, no retries, manual starts</td>
+                  <td><code>scheduler.maxConcurrentAgents</code></td>
+                  <td data-label="Default"><code>5</code></td>
                   <td data-label="What it sets">
-                    <code>maxConcurrentAgents</code> limits simultaneous active turns, not idle
-                    sessions. <code>maxRetries</code> limits retries of failed automatic launches.
-                    <code>autoLaunch</code> starts new Ready tasks with a valid spec. Leave it off
-                    unless you trust incoming tasks to use your tools and accounts.
+                    How many agents may be busy at once across all projects, 1 to 50: starting,
+                    working, waiting for a permission or pausing. Idle agents take no slot.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>scheduler.maxRetries</code></td>
+                  <td data-label="Default"><code>0</code></td>
+                  <td data-label="What it sets">
+                    How often fctry retries an automatic launch that failed, 0 to 5. Interrupted
+                    work is not replayed.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>scheduler.autoLaunch</code></td>
+                  <td data-label="Default"><code>false</code></td>
+                  <td data-label="What it sets">
+                    Whether a new Ready task with a valid spec gets an agent without anyone starting
+                    it. Leave it off unless you trust incoming tasks to use your tools and accounts.
+                    See <a href="agents.html#scheduling">Agents</a>.
                   </td>
                 </tr>
               </tbody>
@@ -334,7 +353,8 @@
           </p>
           <p>
             The Settings page of the web UI changes the same keys, and so does
-            <code>fctry settings set</code>.
+            <code>fctry settings set</code>; <code>agents</code> and <code>scheduler</code> are on
+            Settings, Agents.
           </p>
         </section>
 
@@ -366,8 +386,9 @@
                   <td><code>FCTRY_ACTOR</code></td>
                   <td data-label="What it does">
                     Set (to <code>agent</code>), the CLI calls the daemon as an agent even in a
-                    terminal. Agents fctry launches through herdr get it; elsewhere the harness's
-                    own marker applies. See <a href="cli.html#humans">Humans and agents</a>.
+                    terminal. Agents fctry starts through herdr, ACP or Pi get it; in herdr-app the
+                    harness's own marker applies. See
+                    <a href="cli.html#humans">Humans and agents</a>.
                   </td>
                 </tr>
                 <tr>
@@ -461,57 +482,69 @@
 <span class="out">Forbidden: requests from https://example.com are not accepted.</span></code></pre>
         </section>
 
-        <section class="dsec" id="herdr" aria-labelledby="herdr-title">
-          <h2 id="herdr-title">herdr</h2>
+        <section class="dsec" id="agents" aria-labelledby="agents-title">
+          <h2 id="agents-title">Agent settings</h2>
           <p>
-            herdr runs agents in terminals that stay alive. fctry works without it. With herdr on
-            <code>PATH</code>, the switch <code>Use herdr to launch agents</code> on the Settings
-            page sets <code>herdr.enabled</code>.
+            Open <strong>Settings → Agents</strong> to choose a runtime and harness for each process
+            and role, and to request a model for each stage. Select a project in the sidebar to
+            override the defaults. A project replaces the entire runtime choice for that role,
+            including the command. <a href="agents.html#runtimes">Compare runtimes</a>.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Runtime</th>
+                  <th scope="col">What it starts</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>herdr terminal</td>
+                  <td data-label="What it starts">
+                    The role's harness in a herdr terminal. Needs <code>herdr.enabled</code>; see
+                    <a href="#herdr">herdr</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>ACP agent, headless</td>
+                  <td data-label="What it starts">
+                    An ACP v1 agent over stdio: <code>claude-agent-acp</code> unless the role names
+                    another command. It gets the fctry MCP server.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Pi in RPC mode, headless</td>
+                  <td data-label="What it starts">
+                    <code>pi --mode rpc</code> unless the role names another command.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A role without a runtime of its own runs in herdr while herdr is on. Otherwise, and when
+            herdr is chosen but off, Start agent shows the prompt and working directory to copy. The
+            daemon starts an ACP or Pi command without a shell, from its own
+            <code>PATH</code>, in the task's worktree, or in the repository when the task has none.
           </p>
           <p>
-            <code>Client</code> on the same page sets <code>herdr.client</code>:
-            <code>herdr</code> is the terminal multiplexer, <code>herdr-app</code> the desktop app.
-            The app needs <code>herdr-app</code> and its runtime <code>hc</code> on
-            <code>PATH</code>. The two keep separate terminals: an agent started through one does
-            not show in the other.
-          </p>
-          <p>
-            With herdr selected, Start agent creates the worktree if needed and starts the agent in
-            a new herdr workspace, or with herdr-app in a space named
-            <code>fctry-&lt;task id&gt;</code>. <code>Show terminal</code> brings the agent to the
-            front; herdr-app needs its window open for that, while its agents keep running without
-            one. Use Open in Agents to control an existing run. Copy prompt beside a launcher, Start
-            agent or Resume agent starts nothing. Without a runtime the UI shows the prompt and
-            working directory to copy.
-          </p>
-          <p>
-            The agent started is the launcher's harness, else the harness of its role in the task's
-            process, else the project's: a command line with the program first, such as
-            <code>claude</code> or <code>codex --model o3</code>, quoted as in a shell. A project's
-            harness and the one new projects get are set on the Projects page, or with
+            The harness is the launcher's, else the one of the role in the task's process, else the
+            project's: a command line with the program first, such as <code>claude</code> or
+            <code>codex --model o3</code>, quoted as in a shell. A project's harness and the one new
+            projects get are set on the Projects page, or with
             <code>fctry project update &lt;id&gt; --harness "&lt;command&gt;"</code>. herdr starts
-            only the agents it knows (<code>claude</code>, <code>codex</code>, <code>gemini</code>,
-            <code>opencode</code>, <code>omp</code> and more) and passes the arguments on; herdr-app
-            runs any program.
+            the harness; ACP and Pi start their runtime command instead.
           </p>
           <p>
-            Settings, Agents sets per process the harness of each role, the worker and the reviewer,
-            and the model each agent stage asks for: for all projects, or with a project chosen in
-            the sidebar for that project, whose values win. A model a stage asks for is given per
-            harness program, such as <code>claude</code> with model <code>haiku</code> and effort
-            <code>low</code>. It reaches the agent in its brief as <code>run</code>; an agent that
-            can start a subagent on that model works the stage there, any other works it on its own
-            model. fctry does not check which model ran.
+            A model a stage asks for is given per harness program, such as <code>claude</code> with
+            model <code>haiku</code> and effort <code>low</code>. It reaches the agent in its brief
+            as <code>run</code>; an agent that can start a subagent on that model works the stage
+            there, any other works it on its own model. fctry does not check which model ran.
           </p>
           <p>
-            Every 5 seconds the daemon reads the state of each task's herdr agent:
-            <code>idle</code>, <code>working</code>, <code>blocked</code>, <code>done</code> or
-            <code>unknown</code>. herdr-app shows only what the agent itself reports; an agent that
-            reports nothing stays <code>unknown</code>.
-          </p>
-          <p>
-            When herdr is enabled, two project settings launch agents on their own when a task
-            changes stage:
+            Two project settings, on the Projects page, start agents on their own when a task
+            changes stage and its role has a runtime:
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -527,24 +560,73 @@
                   <td><code>autoLaunch.reviewer</code></td>
                   <td data-label="Default"><code>true</code></td>
                   <td data-label="What it does">
-                    Entering a reviewer stage launches the <code>review</code> launcher.
+                    Launch a reviewer when a task enters review: entering a reviewer stage starts
+                    the reviewer with the <code>review</code> launcher.
                   </td>
                 </tr>
                 <tr>
                   <td><code>autoLaunch.worker</code></td>
                   <td data-label="Default"><code>false</code></td>
                   <td data-label="What it does">
-                    Entering a worker stage from an agent or system stage, for example back from a
-                    red gate, launches the <code>continue</code> launcher. When it is off, a live
-                    worker still gets the <code>continue</code> prompt.
+                    Launch a worker when a task returns to an agent stage, for example back from a
+                    red gate or a review that requests changes, with the <code>continue</code>
+                    launcher. When it is off, a live worker still gets the
+                    <code>continue</code> prompt.
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p>
+            New Ready tasks start on their own only with <code>scheduler.autoLaunch</code>, which is
+            off. Every automatic start waits for a free slot of
+            <code>scheduler.maxConcurrentAgents</code>. A start that failed for good is listed under
+            Errors with the source <code>agent.launch</code>. See
+            <a href="agents.html#scheduling">Agents</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="herdr" aria-labelledby="herdr-title">
+          <h2 id="herdr-title">herdr</h2>
+          <p>
+            herdr runs agents in terminals that stay alive. fctry works without it. With herdr on
+            <code>PATH</code>, the switch <code>Use herdr to launch agents</code> on the Settings
+            page sets <code>herdr.enabled</code>.
+          </p>
+          <p>
+            <code>Client</code> on the same page sets <code>herdr.client</code>:
+            <code>herdr</code> is the terminal multiplexer, <code>herdr-app</code> the desktop app.
+            The app needs <code>herdr-app</code> and its runtime <code>hc</code> on
+            <code>PATH</code>. The two keep separate terminals: an agent started through one does
+            not show in the other.
+          </p>
+          <p>
+            With herdr as the role's runtime, Start agent creates the worktree if needed and starts
+            the agent in a new herdr workspace, or with herdr-app in a space named
+            <code>fctry-&lt;task id&gt;</code>. <code>Show terminal</code> brings the agent to the
+            front; herdr-app needs its window open for that, while its agents keep running without
+            one. A live agent gets the launcher's prompt in its terminal instead of a second
+            terminal. Copy prompt beside a launcher starts nothing.
+          </p>
+          <p>
+            herdr starts only the agents it knows (<code>claude</code>, <code>codex</code>,
+            <code>gemini</code>, <code>opencode</code>, <code>omp</code> and more) and passes the
+            arguments on; herdr-app runs any program. The agent in the terminal answers its own
+            permission prompts there: fctry cannot approve them, steer the agent or queue
+            follow-ups.
+          </p>
+          <p>
+            Every 5 seconds the daemon reads the state of each task's herdr agent:
+            <code>idle</code>, <code>working</code>, <code>blocked</code>, <code>done</code> or
+            <code>unknown</code>. herdr-app shows only what the agent itself reports; an agent that
+            reports nothing stays <code>unknown</code>. A herdr terminal outlives a daemon restart,
+            and the daemon finds it again.
+          </p>
+          <p>
             The commands are <code>fctry herdr status</code>, <code>fctry herdr launch</code> and
-            <code>fctry herdr focus</code>; they are not MCP tools.
+            <code>fctry herdr focus</code>; they are not MCP tools. Start, pause and stop a herdr
+            agent like any other with <a href="cli.html#agent"><code>fctry agent</code></a
+            >.
           </p>
         </section>
 

@@ -1,4 +1,4 @@
-// Page behavior: the hero's board, the copy button of the install command, the docs page's
+// Page behavior: the process board, the copy button of the install command, the docs page's
 // contents that follow the reader, and the docs sidebar.
 const { document, window, navigator, setTimeout, clearTimeout, IntersectionObserver } = globalThis;
 import { startBoard } from "./board.js";
@@ -64,8 +64,8 @@ if (side) {
   sync();
 }
 
-const hero = document.querySelector("[data-hero]");
-if (hero) startBoard(hero);
+const board = document.querySelector("[data-board]");
+if (board) startBoard(board);
 if (navigator.clipboard)
   for (const box of document.querySelectorAll("[data-start]")) startCopy(box);
 const toc = document.querySelector("[data-toc]");

@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -248,7 +249,9 @@ title               Enforce: undocumented-default
             <code>fctry error report</code> (<code>--message</code>, optionally
             <code>--task</code> and <code>--detail</code>); its source is the caller, such as
             <code>agent</code>. The daemon records its own failures with the source that failed:
-            <code>gate</code>, <code>herdr</code>, <code>daemon</code>,
+            <code>gate</code>, <code>agents</code> (watching agent runs), <code>agent.launch</code>
+            (an automatic agent start that failed, see
+            <a href="agents.html#troubleshooting">Agents</a>), <code>daemon</code>,
             <code>plugin:&lt;id&gt;</code> or <code>module:&lt;name&gt;</code>.
           </p>
           <p>

@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html" aria-current="page">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -110,12 +111,14 @@
           <h3>What happens</h3>
           <p>
             A build task waits in Ready with its title, its ticket and its spec. A human drives this
-            stage: the task stays until you start it. Start agent in the web UI uses the worker's
-            runtime. Without a runtime, it shows a prompt (<code>/fctry:start &lt;id&gt;</code>) to
-            give an agent by hand. The agent starts the task over MCP, the same command as
-            <code>fctry task start &lt;id&gt;</code>, which freezes the proof criteria of a valid
-            spec, creates the task's worktree on a new branch, moves the task to Building and
-            returns the brief.
+            stage: the task stays until you start it. Start agent in the web UI starts the worker in
+            the runtime chosen for it, a herdr terminal, an ACP agent or Pi; see
+            <a href="agents.html#start">Agents</a>. Without a runtime, it shows a prompt (<code
+              >/fctry:start &lt;id&gt;</code
+            >) to give an agent by hand. The agent starts the task over MCP or the CLI, the same
+            command as <code>fctry task start &lt;id&gt;</code>, which freezes the proof criteria of
+            a valid spec, creates the task's worktree on a new branch, moves the task to Building
+            and returns the brief.
           </p>
           <h3>Why</h3>
           <p class="dstep__why">
@@ -194,13 +197,14 @@
           <h3>What happens</h3>
           <p>
             A separate reviewer session reviews the change:
-            <code>fctry task start &lt;id&gt;</code> opens one in this stage, and with herdr on
-            fctry can launch one by itself. The reviewer follows <code>core/review</code>, reads the
-            ticket, the spec, the diff and the gate report, changes nothing, and submits its
-            findings with a verdict through <code>fctry review submit</code>.
-            <code>approve</code> moves the task to PR once <code>review.approved</code> holds.
-            <code>changes-requested</code> sends it back to Building for a fix round, and after 2
-            fix rounds the task waits for a human.
+            <code>fctry task start &lt;id&gt;</code> opens one in this stage. When the reviewer has
+            a runtime, fctry starts one by itself as the task enters the stage, unless the project
+            turned that off; see <a href="agents.html#scheduling">Agents</a>. The reviewer follows
+            <code>core/review</code>, reads the ticket, the spec, the diff and the gate report,
+            changes nothing, and submits its findings with a verdict through
+            <code>fctry review submit</code>. <code>approve</code> moves the task to PR once
+            <code>review.approved</code> holds. <code>changes-requested</code> sends it back to
+            Building for a fix round, and after 2 fix rounds the task waits for a human.
           </p>
           <h3>Why</h3>
           <p class="dstep__why">The author does not review its own work.</p>
@@ -281,7 +285,7 @@
 
         <nav class="pager" aria-label="Previous and next page">
           <a href="first-task.html"><span>Previous</span> Your first task</a>
-          <a href="areas.html"><span>Next</span> Areas and processes</a>
+          <a href="agents.html"><span>Next</span> Agents</a>
         </nav>
       </main>
     </div>

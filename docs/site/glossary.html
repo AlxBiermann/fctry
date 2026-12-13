@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -91,6 +92,20 @@
         <section class="dsec" id="a-f" aria-labelledby="a-f-title">
           <h2 id="a-f-title">A to F</h2>
           <dl class="terms">
+            <dt>ACP</dt>
+            <dd>
+              The Agent Client Protocol: one of the runtimes, an agent such as
+              <code>claude-agent-acp</code> that fctry starts headless and talks to over stdio. See
+              <a href="agents.html#runtimes">Agents</a>.
+            </dd>
+
+            <dt>Agent run</dt>
+            <dd>
+              One agent process fctry started for a task and role in a runtime, with its state,
+              output and permission requests; it is not a session, and stopping it leaves the task
+              as it is. See <a href="agents.html#controls">Agents</a>.
+            </dd>
+
             <dt>Area</dt>
             <dd>
               One of the four kinds of work, Review, Refine, Build and Maintain, each with its own
@@ -192,14 +207,16 @@
             <dt>Harness</dt>
             <dd>
               The program an agent runs in, such as Claude Code, with its arguments: the command
-              fctry starts through herdr. A new project's harness is <code>claude</code> unless
-              changed on the Projects page. See <a href="files.html#herdr">herdr</a>.
+              fctry starts in a herdr terminal. A new project's harness is <code>claude</code>
+              unless changed on the Projects page. See
+              <a href="files.html#agents">Agent settings</a>.
             </dd>
 
             <dt>herdr</dt>
             <dd>
-              An optional program that runs agents in terminal workspaces; fctry can launch and
-              watch agents through it. See <a href="files.html#herdr">herdr</a>.
+              An optional program that runs agents in terminal workspaces, and the runtime fctry
+              uses for a role without one of its own while herdr is on. See
+              <a href="files.html#herdr">herdr</a>.
             </dd>
 
             <dt>Lamp</dt>
@@ -207,6 +224,13 @@
               The square that shows the state of one gate check: <code>ok</code>, <code>fail</code>,
               <code>skip</code>, <code>wait</code> or <code>run</code>. See
               <a href="gate.html#lamps">Lamps</a>.
+            </dd>
+
+            <dt>Launcher</dt>
+            <dd>
+              A prompt that starts an agent on a task, such as <code>start</code>,
+              <code>continue</code> or <code>review</code>, from <code>config.json</code> or a
+              plugin. See <a href="plugins.html#actions">Actions, launchers and hooks</a>.
             </dd>
 
             <dt>Mergeable</dt>
@@ -221,6 +245,13 @@
               for all of it: stopped tasks, agents waiting for input, tasks in a later human stage,
               and paused tasks. See
               <a href="tasks.html#needs-you">Needs you</a>.
+            </dd>
+
+            <dt>Pi</dt>
+            <dd>
+              One of the runtimes: the Pi coding agent in RPC mode (<code>pi --mode rpc</code>),
+              started headless; it can be steered during a turn. See
+              <a href="agents.html#runtimes">Agents</a>.
             </dd>
 
             <dt>Plugin</dt>
@@ -281,11 +312,18 @@
               See <a href="review.html#reviewer">Who reviews</a>.
             </dd>
 
+            <dt>Runtime</dt>
+            <dd>
+              Where fctry starts the agent of a role: a herdr terminal, an ACP agent or Pi, set per
+              process in Settings, Agents. Without one, Start agent shows a prompt to copy. See
+              <a href="agents.html#runtimes">Agents</a>.
+            </dd>
+
             <dt>Session</dt>
             <dd>
               One agent's work on a task, from start or continue until it ends: paused, finished,
-              replaced, cancelled or resolved. See
-              <a href="tasks.html#brief">Start and the brief</a>.
+              replaced, cancelled or resolved. A session is the task's record; an agent run is the
+              process doing the work. See <a href="tasks.html#brief">Start and the brief</a>.
             </dd>
 
             <dt>Skill</dt>

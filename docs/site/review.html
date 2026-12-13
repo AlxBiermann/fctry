@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -102,6 +103,12 @@
             <code>skill://core/review/SKILL.md</code>. The skill has the session read the ticket,
             the spec, the diff, the gate report and the earlier rounds, and answer a checklist
             against the diff. The session changes nothing.
+          </p>
+          <p>
+            When the reviewer role has a runtime, fctry starts the reviewer as a task enters a
+            reviewer stage, unless the project turned off Launch a reviewer when a task enters
+            review. The reviewer runs as its own agent run, apart from the worker's. See
+            <a href="agents.html#scheduling">Agents</a>.
           </p>
           <p>
             <code>fctry review submit</code> accepts a review only from an open reviewer session of

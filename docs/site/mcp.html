@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -103,6 +104,13 @@
             <code>fctry setup</code> adds the HTTP server to the harnesses it knows; see
             <a href="cli.html#setup">Agent setup</a>. <code>fctry doctor</code> checks that each
             harness has it at the daemon's current port.
+          </p>
+          <p>
+            An ACP agent that fctry starts gets the stdio server in its session, run as
+            <code>fctry mcp</code> with <code>FCTRY_ACTOR=agent</code>, so it needs no MCP config of
+            its own. fctry gives Pi no MCP server; with a default launcher, its first prompt tells
+            it to use the <code>fctry</code> CLI when MCP is not there. See
+            <a href="agents.html#runtimes">Agents</a>.
           </p>
           <p>
             On <code>initialize</code> the server sends instructions that tell an agent how to
@@ -434,8 +442,9 @@
             <code>project.update</code>, <code>project.remove</code>, <code>task.resolve</code>,
             <code>task.reopen</code>, <code>decision.answer</code>, <code>review.select</code>,
             <code>plugin.approve</code>, <code>plugin.action</code>, <code>plugin.file</code>,
-            <code>plugin.configure</code>, <code>plugin.run</code> and <code>settings.set</code>.
-            None of them is offered as a tool.
+            <code>plugin.configure</code>, <code>plugin.run</code>, <code>settings.set</code>,
+            <code>herdr.launch</code> and every <code>agent.*</code> command. None of them is
+            offered as a tool: an agent cannot start, steer or approve another agent.
           </p>
           <p>
             Who counts as a human: the web UI, and the CLI when a person runs it in a terminal (see
@@ -683,7 +692,10 @@
           <p>
             In Claude Code, <code>/fctry:start B-1</code> starts task <code>B-1</code>, and
             <code>/fctry:start B-1 reviewer</code> starts it as its reviewer. These are also the
-            prompts of the default launchers in <code>config.json</code>.
+            prompts of the default launchers in <code>config.json</code>. An ACP or Pi agent that
+            fctry starts with an unchanged default launcher gets a plain instruction instead: read
+            the entry skill with <code>skill_read</code>, or with <code>fctry skill read</code> when
+            MCP is not there, and follow it.
           </p>
         </section>
 

@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agents: fctry docs</title>
+    <meta
+      name="description"
+      content="Start and control the agents that work your tasks: choose ACP, Pi or herdr per role, prompt and steer a run, answer its permission requests, pause it with a handover and set automatic starts."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="site.js"></script>
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="mark" href="index.html" aria-label="fctry, home">
+        <img src="fctry-mark.png" alt="" width="32" height="32" />
+        fctry
+      </a>
+      <nav class="top__nav" aria-label="Main">
+        <a href="docs.html" aria-current="page">Docs</a>
+        <a href="index.html#process">Process</a>
+        <a href="index.html#status">Status</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="docs">
+      <details class="side" data-side>
+        <summary>Docs pages</summary>
+        <nav aria-label="Docs">
+          <h2>Start</h2>
+          <ul>
+            <li><a href="what-is.html">What fctry is</a></li>
+            <li><a href="install.html">Install (pre-release)</a></li>
+            <li><a href="first-task.html">Your first task</a></li>
+          </ul>
+          <h2>Process</h2>
+          <ul>
+            <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html" aria-current="page">Agents</a></li>
+            <li><a href="areas.html">Areas and processes</a></li>
+            <li><a href="tasks.html">Tasks, pause and handover</a></li>
+            <li><a href="specs.html">Specs and proof criteria</a></li>
+            <li><a href="gate.html">The gate</a></li>
+            <li><a href="review.html">Independent review</a></li>
+            <li><a href="improve.html">Corrections and stats</a></li>
+          </ul>
+          <h2>Reference</h2>
+          <ul>
+            <li><a href="cli.html">CLI</a></li>
+            <li><a href="mcp.html">MCP and skills</a></li>
+            <li>
+              <a href="plugins.html">Plugins</a>
+              <ul>
+                <li><a href="create-plugin.html">Create your own plugin</a></li>
+                <li><a href="github.html">GitHub connector</a></li>
+                <li><a href="knowledge.html">Knowledge base</a></li>
+                <li><a href="notify.html">Desktop notifications</a></li>
+                <li><a href="sessions.html">Sessions</a></li>
+              </ul>
+            </li>
+            <li><a href="files.html">Files and settings</a></li>
+            <li><a href="glossary.html">Glossary</a></li>
+          </ul>
+        </nav>
+      </details>
+
+      <nav class="toc" aria-labelledby="toc-title" data-toc>
+        <h2 id="toc-title">On this page</h2>
+        <ol>
+          <li><a href="#runtimes">Runtimes</a></li>
+          <li><a href="#setup">Before the first run</a></li>
+          <li><a href="#configure">Choose a runtime</a></li>
+          <li><a href="#start">Start B-14</a></li>
+          <li><a href="#controls">Prompts and controls</a></li>
+          <li><a href="#permissions">Permission requests</a></li>
+          <li><a href="#handover">Pause, resume, continue</a></li>
+          <li><a href="#roles">Stage and role</a></li>
+          <li><a href="#scheduling">Automatic starts and limits</a></li>
+          <li><a href="#troubleshooting">Troubleshooting</a></li>
+        </ol>
+      </nav>
+
+      <main id="main" class="doc">
+        <header class="doc__head">
+          <h1>Agents</h1>
+          <p class="doc__lead">
+            Launch a worker, answer its requests and hand the change to a reviewer. Each run belongs
+            to one task and role. Ending a run does not finish the task: the gate, proof criteria
+            and review still apply.
+          </p>
+          <ol class="flow" aria-label="From choosing a runtime to a handover, in order">
+            <li><a href="#runtimes">Pick a runtime</a></li>
+            <li><a href="#setup">Install</a></li>
+            <li><a href="#configure">Configure</a></li>
+            <li><a href="#start">Start</a></li>
+            <li><a href="#controls">Steer</a></li>
+            <li><a href="#handover">Hand over</a></li>
+          </ol>
+          <p class="doc__note">
+            Try the <a href="index.html#agents">interactive demo</a> first. These examples use its
+            tasks and sample output. For a real run, substitute your project, task and run IDs. Jump
+            to <a href="#permissions">permissions</a>, <a href="#scheduling">automatic starts</a>,
+            <a href="#troubleshooting">troubleshooting</a> or the
+            <a href="cli.html#agent">CLI reference</a>.
+          </p>
+        </header>
+
+        <section class="dsec" id="runtimes" aria-labelledby="runtimes-title">
+          <h2 id="runtimes-title">Runtimes</h2>
+          <p>
+            Choose a runtime for the worker and reviewer separately. For example, use the Claude
+            Code adapter for the worker and Pi for the reviewer. You can also start either by hand.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Runtime</th>
+                  <th scope="col">Program and connection</th>
+                  <th scope="col">Controls in Agents</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>ACP</td>
+                  <td data-label="Program and connection">
+                    <code>claude-agent-acp</code> or another Agent Client Protocol v1 command. fctry
+                    supplies its MCP server to the session.
+                  </td>
+                  <td data-label="Controls in Agents">
+                    Read output, answer requests, send prompts and queue follow-ups.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Pi RPC</td>
+                  <td data-label="Program and connection">
+                    <code>pi --mode rpc</code>. Pi can use the fctry CLI without an MCP server.
+                  </td>
+                  <td data-label="Controls in Agents">
+                    Read output, answer extension dialogs, send prompts, steer and queue follow-ups.
+                  </td>
+                </tr>
+                <tr>
+                  <td>herdr</td>
+                  <td data-label="Program and connection">
+                    Your terminal harness, such as <code>claude</code> or <code>codex</code>, with
+                    its own skills and MCP setup.
+                  </td>
+                  <td data-label="Controls in Agents">
+                    Send prompts and open the terminal for output and approvals.
+                  </td>
+                </tr>
+                <tr>
+                  <td>Manual</td>
+                  <td data-label="Program and connection">
+                    Copy the prompt into an agent you start yourself. It uses MCP or the CLI.
+                  </td>
+                  <td data-label="Controls in Agents">
+                    No managed run. Use the task page to pause or continue.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>How the agent connects</h3>
+          <dl class="terms">
+            <dt>Runtime</dt>
+            <dd>How fctry starts the agent and talks to its process: ACP, Pi RPC or herdr.</dd>
+            <dt>Harness</dt>
+            <dd>
+              The program that runs the model and its tools. For herdr, the Harness field selects
+              the terminal command. For ACP and Pi, set the runtime command instead.
+            </dd>
+            <dt>MCP</dt>
+            <dd>
+              How the agent calls fctry: <code>task_start</code>, <code>task_advance</code>,
+              <code>task_pause</code>. It points from the agent to fctry, never the other way. See
+              <a href="mcp.html#connect">MCP and skills</a>.
+            </dd>
+          </dl>
+          <p>
+            Headless means no window. ACP and Pi stream their messages, tool calls and status into
+            the run's log on the Agents page. herdr sends no log to fctry: the output and any
+            question the agent asks stay in its terminal. The daemon keeps the last 200 log entries
+            of each run on your machine. Do not put secrets into prompts.
+          </p>
+          <p>
+            All three runtimes support interrupt, pause and stop. A stage can request a particular
+            model in its brief, but the harness decides which model runs.
+          </p>
+        </section>
+
+        <section class="dsec" id="setup" aria-labelledby="setup-title">
+          <h2 id="setup-title">Before the first run</h2>
+          <p class="callout">
+            Check <code>fctry agent --help</code>. If your npm release lacks the agent commands, use
+            a newer release or <a href="install.html#checkout">build from main</a> for the Agents
+            page, ACP, Pi and scheduler controls.
+          </p>
+          <ol class="olist">
+            <li>
+              <strong>Install the agent program and log in.</strong> For ACP, the Claude Code
+              adapter <code>claude-agent-acp</code>, logged in to Claude. For Pi,
+              <code>pi</code> with a model it can use. For herdr, <code>herdr</code> or
+              <code>herdr-app</code> with its runtime <code>hc</code>, and a harness such as
+              <code>claude</code>.
+            </li>
+            <li>
+              <strong>Put it and <code>fctry</code> on the daemon's <code>PATH</code>.</strong> A
+              headless command runs without a shell, in the task's worktree or repository. Aliases
+              and shell functions do not count. ACP sessions start <code>fctry mcp</code>, and Pi
+              can call <code>fctry</code> directly. Use the same build as the daemon.
+            </li>
+            <li>
+              <strong>For herdr, connect the harness.</strong>
+              <code>fctry setup</code> writes the entry skills and adds the MCP server to supported
+              harnesses. In Claude Code this enables <code>/fctry:start B-14</code>. See
+              <a href="first-task.html#agent">Connect your agent</a>. In Settings → General, turn on
+              <strong>Use herdr to launch agents</strong>. ACP and Pi need neither step.
+            </li>
+            <li>
+              <strong>Start the daemon from that shell.</strong>
+            </li>
+          </ol>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>command -v claude-agent-acp pi fctry
+<span class="out">/opt/homebrew/bin/claude-agent-acp</span>
+<span class="out">/opt/homebrew/bin/pi</span>
+<span class="out">/opt/homebrew/bin/fctry</span>
+<span class="prompt">$ </span>fctry up
+<span class="out">http://127.0.0.1:4780</span></code></pre>
+          <p>
+            The task needs a project with a gate and, for Build, a valid spec. See
+            <a href="first-task.html">Your first task</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="configure" aria-labelledby="configure-title">
+          <h2 id="configure-title">Choose a runtime</h2>
+          <p>Runtimes are set per process and role, for all projects or for one.</p>
+          <ol class="olist">
+            <li>
+              Open <strong>Settings → Agents</strong>. Each process lists its roles and runtimes.
+            </li>
+            <li>Choose Edit beside Build.</li>
+            <li>
+              Under Worker runs in, choose ACP agent, headless. Leave Worker command empty to run
+              <code>claude-agent-acp</code>, or enter your own command, quoted as in a shell.
+            </li>
+            <li>Under Reviewer runs in, choose Pi in RPC mode, headless, or another runtime.</li>
+            <li>Choose Save Build.</li>
+          </ol>
+          <p>
+            To give one project its own runtimes, choose the project in the sidebar first. Its
+            choices win; an empty one reads As for all projects. Show all projects returns to the
+            shared values.
+          </p>
+          <h3>Which runtime a role gets</h3>
+          <ul class="rests">
+            <li>The project's choice for the role in that process.</li>
+            <li>Else the choice for all projects.</li>
+            <li>
+              Otherwise, herdr if enabled. If herdr is disabled, both an empty setting and an
+              explicit herdr choice give you a prompt to copy.
+            </li>
+          </ul>
+          <p>
+            A choice is taken whole: a project that picks ACP without a command runs
+            <code>claude-agent-acp</code>, not the command set for all projects. With herdr, the
+            agent is the launcher's harness, else the role's harness, else the project's.
+          </p>
+          <h3>The same from the CLI</h3>
+          <p>
+            <code>fctry settings set --agents</code> takes a JSON object keyed by process; a project
+            override goes through <code>fctry project update</code>. Run these commands in your own
+            terminal. The second example overrides the reviewer for the project <code>aletha</code>.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry settings set --agents '{"core/build":{"runtime":{"worker":{"kind":"acp"},"reviewer":{"kind":"pi","command":"pi --mode rpc"}}}}'
+<span class="prompt">$ </span>fctry project update aletha --settings '{"agents":{"core/build":{"runtime":{"reviewer":{"kind":"acp"}}}}}'</code></pre>
+          <p>The first command sets this part of <code>~/.fctry/config.json</code>:</p>
+          <pre class="term-block"><code>{
+  "agents": {
+    "core/build": {
+      "runtime": {
+        "worker": { "kind": "acp" },
+        "reviewer": { "kind": "pi", "command": "pi --mode rpc" }
+      }
+    }
+  }
+}</code></pre>
+          <p class="callout">
+            <code>--agents</code> replaces the whole entry of <code>core/build</code>, including its
+            harnesses and model hints. To change one value, use Settings → Agents, or include the
+            values you keep. <code>kind</code> is <code>acp</code>, <code>pi</code> or
+            <code>herdr</code>; herdr takes no <code>command</code>. See
+            <a href="files.html#agents">Agent settings</a> and
+            <a href="files.html#config"><code>config.json</code></a
+            >.
+          </p>
+        </section>
+
+        <section class="dsec" id="start" aria-labelledby="start-title">
+          <h2 id="start-title">Start B-14</h2>
+          <p>
+            <code>B-14</code> waits in Ready with a valid spec. Start it from any of three places:
+          </p>
+          <ul class="rests">
+            <li>Start agent on its card or on its task page.</li>
+            <li>
+              Start agent on the Agents page, in the sidebar. The dialog lists the tasks that wait
+              for an agent and shows the stage, the role and the runtime before you start.
+            </li>
+            <li><code>fctry agent start B-14</code> in your own terminal.</li>
+          </ul>
+          <p>
+            The task's stage picks the role: Ready and Building start a worker, Reviewing a
+            reviewer. fctry creates the worktree if needed and starts the role's runtime there. A
+            headless agent's first prompt tells it to read the <code>core/start</code> skill and
+            start the task, with the CLI as a fallback when MCP is missing. A herdr agent gets
+            <code>/fctry:start B-14</code>. The agent then calls <code>task_start</code>, which
+            freezes the proof criteria and moves the task to Building.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry agent start B-14
+<span class="out">B-14 worker (claude, acp): working [0b6f1c2e-5d1a-4f0e-9a43-7c8e2d915b60]</span>
+<span class="prompt">$ </span>fctry agent list --project aletha
+<span class="out">Task  Role    Harness  Runtime  State    Run</span>
+<span class="out">B-14  worker  claude   acp      working  0b6f1c2e-5d1a-4f0e-9a43-7c8e2d915b60</span>
+<span class="prompt">$ </span>fctry agent inspect B-14
+<span class="out">B-14 worker (claude, acp): working [0b6f1c2e-5d1a-4f0e-9a43-7c8e2d915b60]</span>
+<span class="out">/r/aletha-worktrees/B-14</span>
+<span class="out">Last seen: 2026-12-13T09:40:12.000Z</span>
+<span class="out">2026-12-13T09:40:01.000Z message: Reading the spec of B-14.</span></code></pre>
+          <p>
+            Without a runtime for the role, <strong>Start agent</strong> in the UI shows the prompt
+            and working directory to copy. The CLI requires a runtime. A live run replaces the start
+            controls: Open in Agents shows it, Answer in Agents goes straight to a waiting request,
+            and with herdr Show terminal opens the terminal.
+          </p>
+          <p class="callout">
+            Run <code>fctry agent</code> commands in your own terminal. Inside an agent, for example
+            in Claude Code's shell, they fail with <code>forbidden_actor</code>. See
+            <a href="cli.html#humans">Humans and agents</a>.
+          </p>
+        </section>
+
+        <section class="dsec" id="controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">Prompts and controls</h2>
+          <p>
+            The Agents page groups runs into Needs you, Working, Idle, State unknown and Recent.
+            Choose a run to read its log and use the controls its runtime and state allow.
+          </p>
+          <h3>Send a message</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Button</th>
+                  <th scope="col">When</th>
+                  <th scope="col">Runtimes</th>
+                  <th scope="col">CLI</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Send prompt</td>
+                  <td data-label="When">The agent is idle. The prompt starts its next turn.</td>
+                  <td data-label="Runtimes">all three</td>
+                  <td data-label="CLI">
+                    <code>fctry agent prompt B-14 "Check the empty case"</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Steer</td>
+                  <td data-label="When">
+                    The agent is working. The message reaches it before its next step in this turn.
+                  </td>
+                  <td data-label="Runtimes">Pi</td>
+                  <td data-label="CLI">
+                    <code>fctry agent steer B-12 "Cap retries at 10 seconds"</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Queue follow-up</td>
+                  <td data-label="When">
+                    The agent is working. The message waits until the turn ends.
+                  </td>
+                  <td data-label="Runtimes">Pi, ACP</td>
+                  <td data-label="CLI">
+                    <code>fctry agent follow-up B-14 "Run the integration tests"</code>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            ACP holds up to 16 follow-ups in the daemon's memory and sends the next one when a turn
+            ends normally. They are dropped on an interrupt, an error, a refusal, a daemon restart
+            or when the task's stage passes to another role. A herdr agent that is working takes no
+            message; interrupt the turn first.
+          </p>
+          <p>
+            Only the run of the role that owns the task's current stage takes messages, and only
+            while the task is active. See <a href="#roles">Stage and role</a>.
+          </p>
+          <h3>Interrupt, pause, stop</h3>
+          <dl class="terms">
+            <dt>Interrupt turn</dt>
+            <dd>
+              Cancels the current turn. The agent stays, idle, and takes your next prompt. Open
+              permission requests are cancelled and queued messages dropped.
+              <code>fctry agent interrupt B-14</code>
+            </dd>
+            <dt>Pause with handover</dt>
+            <dd>
+              Asks the agent to save a handover. The run shows Writing handover. The task only
+              pauses once the agent has saved it.
+              <code>fctry agent pause B-14</code>
+            </dd>
+            <dt>Stop agent</dt>
+            <dd>
+              Ends the runtime now, mid-turn if it is working. No handover; the task stays active in
+              its stage with its worktree and branch. <code>fctry agent stop B-14</code>
+            </dd>
+          </dl>
+          <p>
+            None of these commands advances the task to another stage. Add
+            <code>--run-id &lt;run&gt;</code> to address a particular run instead of the current
+            role's.
+          </p>
+        </section>
+
+        <section class="dsec" id="permissions" aria-labelledby="permissions-title">
+          <h2 id="permissions-title">Permission requests</h2>
+          <p>
+            When an ACP agent asks to run a command or edit a file, the run waits and shows up under
+            Needs you on Home, on the Agents page and on the task's card with Answer in Agents. The
+            request shows its title, for example
+            <code>Run pnpm test retry in /r/aletha-worktrees/B-14</code>, and the options the agent
+            offers. Nothing is answered for you.
+          </p>
+          <h3>Choose the narrowest answer</h3>
+          <ul class="rests">
+            <li>
+              If the agent offers a one-time approval, it appears as a filled button. It covers this
+              request only.
+            </li>
+            <li>Reject and other single answers sit beside it as text buttons.</li>
+            <li>
+              Answers that may cover later requests, such as Always allow, stand apart under the
+              note that the agent's runtime decides how far they reach. fctry does not limit them.
+              Check the scope in your harness before granting lasting access.
+            </li>
+          </ul>
+          <p>
+            From the CLI, take the run id, the request id and the option id from
+            <code>inspect</code>. Request ids repeat after a restart, so the run id is required.
+          </p>
+          <pre class="term-block"><code><span class="prompt">$ </span>fctry agent inspect B-14
+<span class="out">B-14 worker (claude, acp): blocked [0b6f1c2e-5d1a-4f0e-9a43-7c8e2d915b60]</span>
+<span class="out">…</span>
+<span class="out">permission-1: Run pnpm test retry in /r/aletha-worktrees/B-14</span>
+<span class="out">  allow: Allow (allow_once)</span>
+<span class="out">  reject: Reject (reject_once)</span>
+<span class="prompt">$ </span>fctry agent respond B-14 permission-1 allow --run-id 0b6f1c2e-5d1a-4f0e-9a43-7c8e2d915b60</code></pre>
+          <p>
+            Pi shows a request when an extension opens a choice or a yes-or-no dialog; one that asks
+            for free text is cancelled. herdr takes no answers from fctry: answer in its terminal.
+            Interrupting or stopping a run cancels its open requests.
+          </p>
+        </section>
+
+        <section class="dsec" id="handover" aria-labelledby="handover-title">
+          <h2 id="handover-title">Pause, resume, continue</h2>
+          <p>
+            A pause saves a handover: what is done, what comes next, open questions and the files
+            that matter. The next agent starts from it. See
+            <a href="tasks.html#pause">Pause with a handover</a>.
+          </p>
+          <ul class="rests">
+            <li>
+              <strong>Pause with handover</strong> on the Agents page asks the agent to write it. If
+              its turn ends without one, the run says
+              <code>The turn ended without a handover. The task is still active.</code>
+            </li>
+            <li>
+              <strong>Pause task</strong> on the task page writes your own summary as the handover.
+              A headless run then ends; a herdr terminal stays open.
+            </li>
+          </ul>
+          <h3>Resume or continue</h3>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Action</th>
+                  <th scope="col">Offered when</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Resume agent</td>
+                  <td data-label="Offered when">
+                    The task is paused in an agent stage, or its run ended or failed
+                  </td>
+                  <td data-label="What it does">
+                    Starts the role's agent with the continue prompt. The agent calls
+                    <code>task_continue</code> and gets the brief with the latest handover.
+                    <code>fctry agent resume B-14</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td>Continue task</td>
+                  <td data-label="Offered when">
+                    The task is paused in a stage no agent works: its gate or a human decision
+                  </td>
+                  <td data-label="What it does">
+                    Makes the task active again without starting an agent. The handover stays for
+                    the next agent. <code>fctry agent resume B-14 --paused-stage validating</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>task continue</code></td>
+                  <td data-label="Offered when">An agent picks up a task</td>
+                  <td data-label="What it does">
+                    The agent's own call, over MCP or the CLI. It opens a session and consumes the
+                    handover. See <a href="tasks.html#continue">Continue</a>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Use <code>--paused-stage</code> to prevent a duplicate start. The command fails if the
+            task is no longer paused in the stage you named.
+          </p>
+          <h3>Same conversation or a new one</h3>
+          <p>
+            Resume reopens the previous conversation only for the same role, runtime, command and
+            directory, and only when the runtime can: an ACP agent that offers session resume or
+            load, or Pi with a session file. Otherwise a new conversation starts from the handover.
+            herdr reuses a terminal that is still open. A start that failed before the agent
+            attached does not replace the conversation before it.
+          </p>
+          <p>
+            After a daemon restart, herdr terminals reconnect by their pane. Headless runs end with
+            <code>Daemon restarted without the agent connection. Resume to continue.</code>
+          </p>
+        </section>
+
+        <section class="dsec" id="roles" aria-labelledby="roles-title">
+          <h2 id="roles-title">Stage and role</h2>
+          <p>
+            At most one run per task and role can be live. When <code>B-14</code> advances from
+            Building through Validating to Reviewing, the worker's run stays but no longer owns the
+            stage. On the Agents page it says
+            <code
+              >The task’s stage no longer belongs to the worker. Stop this run, or open the task to
+              see its stage.</code
+            >
+            It keeps Interrupt, Stop, Show terminal and its open requests, and takes no prompts.
+          </p>
+          <ul class="rests">
+            <li>
+              The reviewer starts by itself when the project launches reviewers, else with Start
+              agent. It waits until a headless worker has finished its last turn.
+            </li>
+            <li>
+              Leave the idle worker or stop it; an idle run takes no slot. Back from a red gate or a
+              review, the task returns to the worker: a live worker gets the continue prompt,
+              otherwise Start agent sends it to a new one.
+            </li>
+            <li>
+              In a stage no agent works, such as Validating, Start agent fails with
+              <code>No agent works B-14 in validating.</code> Wait for the gate.
+            </li>
+            <li>
+              To change a role's runtime or command, stop its live run first. Settings changes apply
+              to the next start.
+            </li>
+          </ul>
+        </section>
+
+        <section class="dsec" id="scheduling" aria-labelledby="scheduling-title">
+          <h2 id="scheduling-title">Automatic starts and limits</h2>
+          <p>
+            Every automatic start needs a runtime for the role. Set the rule for new tasks in
+            <strong>Settings → Agents → Limits</strong>. In <strong>Projects</strong>, choose
+            whether to launch reviewers and returning workers for each project.
+          </p>
+          <div class="table-wrap">
+            <table class="dtable">
+              <thead>
+                <tr>
+                  <th scope="col">Setting</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">Starts</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Start agents for new ready tasks<br /><code>scheduler.autoLaunch</code></td>
+                  <td data-label="Default">Off</td>
+                  <td data-label="Starts">
+                    A worker when a task is created in Ready or its spec changes there. The task
+                    needs a valid spec and no previous run. Enabling this leaves waiting tasks
+                    alone.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    Launch a reviewer when a task enters review<br /><code
+                      >autoLaunch.reviewer</code
+                    >
+                  </td>
+                  <td data-label="Default">On for new projects</td>
+                  <td data-label="Starts">A reviewer when the task enters a review stage.</td>
+                </tr>
+                <tr>
+                  <td>
+                    Launch a worker when a task returns to an agent stage<br /><code
+                      >autoLaunch.worker</code
+                    >
+                  </td>
+                  <td data-label="Default">Off</td>
+                  <td data-label="Starts">
+                    A worker when the task enters a worker stage and none is live. A live worker
+                    gets the continue prompt even if this setting is off.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="callout">
+            An agent runs as your user, with your tools, files, credentials and accounts. Turn on
+            Start agents for new ready tasks only when you trust every source of new tasks. The
+            reviewer trigger is on by default in new projects. Turn it off before configuring a
+            reviewer runtime if you want to start each review yourself.
+          </p>
+          <h3>Limits</h3>
+          <ul class="rests">
+            <li>
+              <strong>Agents at once</strong>, 1 to 50, default 5, across all projects. A run that
+              is starting, working, waiting for approval or writing its handover takes a slot; an
+              idle one does not. A manual start with every slot taken fails; an automatic one waits
+              for a free slot.
+            </li>
+            <li>
+              <strong>Retries after a failure</strong>, 0 to 5, default 0. Only an automatic start
+              that failed to launch is tried again, after 5 seconds, then 10, 20 and so on. A failed
+              or interrupted turn is never replayed.
+            </li>
+          </ul>
+          <p>
+            Retries are not gate rounds. A red gate sends the task back to Building and counts a red
+            round; after 3, or 2 fix rounds after review, the task waits under Needs you. See
+            <a href="gate.html#red-rounds">Red rounds</a> and
+            <a href="review.html#fix-rounds">Fix rounds</a>. Automatic starts wait in the daemon's
+            memory and are dropped on a restart. The keys are listed under
+            <a href="files.html#agents">Agent settings</a>.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry settings set --scheduler '{"maxConcurrentAgents":3,"maxRetries":1,"autoLaunch":false}'
+<span class="prompt">$ </span>fctry project update aletha --settings '{"autoLaunch":{"reviewer":true,"worker":false}}'</code></pre>
+        </section>
+
+        <section class="dsec" id="troubleshooting" aria-labelledby="troubleshooting-title">
+          <h2 id="troubleshooting-title">Troubleshooting</h2>
+          <div class="table-wrap">
+            <table class="dtable dtable--errors">
+              <thead>
+                <tr>
+                  <th scope="col">Message</th>
+                  <th scope="col">What to do</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Choose a runtime in Settings → Agents or enable Herdr.</code></td>
+                  <td data-label="What to do">
+                    The role has no runtime. Choose one, or use the prompt to copy.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code
+                      >Cannot start acp: claude-agent-acp was not found; install it or set its
+                      command in the agent settings</code
+                    >
+                  </td>
+                  <td data-label="What to do">
+                    The program is not on the daemon's <code>PATH</code>. Install it, then restart
+                    the daemon from a shell that finds it, or give an absolute path as the command.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>claude-agent-acp needs you to log in first: …</code></td>
+                  <td data-label="What to do">
+                    Log in to Claude Code in a terminal once, then start again.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>… speaks ACP version 2; fctry supports version 1</code>, or
+                    <code>… did not answer initialize within 60 s</code>
+                  </td>
+                  <td data-label="What to do">
+                    The command is not an ACP version 1 agent. Check the role's command.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>B-14 needs a valid spec before starting.</code></td>
+                  <td data-label="What to do">
+                    Write the spec on the task page; see <a href="specs.html">Specs</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code
+                      >All agent slots are busy. Wait for a turn to finish or stop an agent.</code
+                    >
+                  </td>
+                  <td data-label="What to do">Wait, stop a run, or raise Agents at once.</td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>The worker of B-14 is busy. Wait or interrupt its current turn.</code>
+                  </td>
+                  <td data-label="What to do">
+                    A run is mid-turn. Queue a follow-up, steer, or interrupt it.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>The worker of B-14 is already running. Send a prompt instead.</code>
+                  </td>
+                  <td data-label="What to do">Use Send prompt on the Agents page.</td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Stop the existing acp agent before switching runtimes.</code>, or
+                    <code>… before changing its command.</code>
+                  </td>
+                  <td data-label="What to do">Stop the live run, then start again.</td>
+                </tr>
+                <tr>
+                  <td><code>The worker no longer owns this stage.</code></td>
+                  <td data-label="What to do">
+                    The task moved on. See <a href="#roles">Stage and role</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>The turn ended without a handover. The task is still active.</code></td>
+                  <td data-label="What to do">
+                    Pause again, or use Pause task on the task page and write the summary yourself.
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <code>Daemon restarted without the agent connection. Resume to continue.</code>
+                  </td>
+                  <td data-label="What to do">Use Resume agent.</td>
+                </tr>
+                <tr>
+                  <td>
+                    State unknown, or
+                    <code>Reconnect to Herdr to stop the original terminal.</code>
+                  </td>
+                  <td data-label="What to do">
+                    Check the terminal and make sure herdr is running. fctry checks every five
+                    seconds. A connected terminal may also report no state.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>forbidden_actor: Only a human can run agent.start.</code></td>
+                  <td data-label="What to do">
+                    The command ran inside an agent. Run it in your own terminal.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>No agent attached</code> on a card</td>
+                  <td data-label="What to do">
+                    No live run and no activity for 30 minutes. Use Resume agent; see
+                    <a href="tasks.html#stale">Tasks without an agent</a>.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            A failed automatic start without retries left is recorded as an error under
+            <a href="improve.html#errors">Errors</a>. <code>fctry agent inspect B-14</code> shows
+            the run's last output and its error.
+          </p>
+        </section>
+
+        <nav class="pager" aria-label="Previous and next page">
+          <a href="docs.html"><span>Previous</span> How it works</a>
+          <a href="areas.html"><span>Next</span> Areas and processes</a>
+        </nav>
+      </main>
+    </div>
+
+    <footer class="foot">
+      <span>fctry, pre-release</span>
+      <nav aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
+        <a href="https://github.com/AlxBiermann/fctry/blob/main/LICENSE">Apache-2.0</a>
+      </nav>
+    </footer>
+  </body>
+</html>

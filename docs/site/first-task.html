@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -260,10 +261,12 @@ hello.txt greets the reader.
         <section class="dsec" id="start" aria-labelledby="start-title">
           <h2 id="start-title">Start the task</h2>
           <p>
-            In the web UI, Start agent uses the runtime set for the worker in Settings, Agents.
-            Without a runtime it shows the prompt and working directory to give an agent by hand. If
-            the agent needs approval, Answer in Agents takes you to the request. The agent then
-            calls <code>task_start</code>. From the CLI:
+            In the web UI, Start agent uses the runtime set for the worker in Settings, Agents, or
+            herdr while it is on and no runtime is set. Without a runtime it shows the prompt and
+            working directory to give an agent by hand. If the agent needs approval, Answer in
+            Agents takes you to the request. <a href="agents.html#start">Agents</a> shows how to
+            choose a runtime and follow the agent. The agent then calls <code>task_start</code>.
+            From the CLI:
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task start B-1
 <span class="out">…</span>
@@ -345,8 +348,9 @@ hello.txt greets the reader.
         <section class="dsec" id="review" aria-labelledby="review-title">
           <h2 id="review-title">The review</h2>
           <p>
-            A second session reviews the change. It starts as a reviewer, in Claude Code with
-            <code>/fctry:start B-1 reviewer</code>, and gets the review skill:
+            A second session reviews the change. When the reviewer has a runtime, fctry starts it as
+            the task enters Reviewing; by hand it starts as a reviewer, in Claude Code with
+            <code>/fctry:start B-1 reviewer</code>. Either way it gets the review skill:
           </p>
           <pre
             class="term-block"
@@ -500,6 +504,10 @@ hello.txt greets the reader.
               spec from you.
               <code>fctry task create --project hello --process core/fix --title "…"</code> creates
               a Fix task; its agent reproduces the bug, writes the spec and fixes it.
+            </li>
+            <li>
+              <a href="agents.html">Agents</a>: start the agent from fctry, answer its permission
+              requests and pause it with a handover.
             </li>
             <li>
               <a href="tasks.html#pause">Tasks, pause and handover</a>: stop an agent and let

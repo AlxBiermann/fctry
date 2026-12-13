@@ -1,4 +1,4 @@
-// The hero's build board: task B-14 moves through the stages of the Build process, fails its first
+// The process demo: task B-14 moves through the stages of the Build process, fails its first
 // gate on `lint`, goes back to Building, passes the second gate and ends in Merged. The state is a
 // pure function of the loop time; rendering writes to the page only when the frame changes.
 const {
@@ -61,10 +61,10 @@ const KEYS = [
       green: false,
       proofs: "2 of 3 proofs",
       running: null,
-      verdict: { text: "Ready: Waiting for you in Ready" },
+      verdict: { text: "Ready: waiting for a worker" },
     },
   ],
-  [2000, { stage: "building", verdict: { text: "Building: claude is working on Building." } }],
+  [2000, { stage: "building", verdict: { text: "Building: worker on ACP" } }],
   ...gateRun(4400, ["fail", "ok", "ok"]),
   [
     8200,
@@ -86,7 +86,7 @@ const KEYS = [
       verdict: { v: "green", text: "gate: GREEN", machine: true },
     },
   ],
-  [16200, { stage: "reviewing", verdict: { text: "Review round 1 of 3" } }],
+  [16200, { stage: "reviewing", verdict: { text: "Reviewing: reviewer on herdr" } }],
   [18000, { stage: "pr", verdict: { text: "PR: Waiting for the pull request to merge." } }],
   [19600, { stage: "merged", verdict: { v: "green", text: "Merged 1 min ago" } }],
 ];

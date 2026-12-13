@@ -44,6 +44,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -508,11 +509,13 @@
             A launcher is a prompt that starts an agent on a task: <code>id</code>,
             <code>title</code>, <code>prompt</code> with the same placeholders, and optionally
             <code>harness</code>, the command line of the agent such as
-            <code>codex --model o3</code>, which defaults to the project's. The launchers of
+            <code>codex --model o3</code>, which defaults to the role's, else the project's; only
+            herdr starts it, ACP and Pi run their own command. The launchers of
             <code>config.json</code> come first, then those of the core plugin, then those of the
             enabled plugins of the project. Start agent on a task offers them: with a runtime it
             starts an agent, without one it shows the prompt and the working directory to copy. See
-            <a href="files.html#herdr">herdr</a>.
+            <a href="files.html#agents">Agent settings</a> and
+            <a href="agents.html#start">Agents</a>.
           </p>
           <h3>Hooks</h3>
           <p>

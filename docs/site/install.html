@@ -46,6 +46,7 @@
           <h2>Process</h2>
           <ul>
             <li><a href="docs.html">How it works</a></li>
+            <li><a href="agents.html">Agents</a></li>
             <li><a href="areas.html">Areas and processes</a></li>
             <li><a href="tasks.html">Tasks, pause and handover</a></li>
             <li><a href="specs.html">Specs and proof criteria</a></li>
@@ -127,9 +128,18 @@
               worktrees.
             </li>
             <li>
-              <strong>herdr</strong>, optional. With herdr enabled in Settings, fctry launches and
-              watches agents in terminals: through the terminal multiplexer <code>herdr</code>, or
-              through the desktop app <code>herdr-app</code> with its runtime <code>hc</code>.
+              <strong>An agent runtime</strong>, optional. Without one, Start agent shows the prompt
+              and working directory to give your agent by hand. With one, fctry starts the agent of
+              a task itself: in a herdr terminal, as an ACP agent such as
+              <code>claude-agent-acp</code>, or as Pi with <code>pi --mode rpc</code>. Install and
+              sign in to the program first, and keep it and <code>fctry</code> on the daemon's
+              <code>PATH</code>. See <a href="agents.html#runtimes">Agents</a>.
+            </li>
+            <li>
+              <strong>herdr</strong>, optional, the terminal runtime. With herdr enabled in
+              Settings, fctry launches and watches agents in terminals that stay open: through the
+              terminal multiplexer <code>herdr</code>, or through the desktop app
+              <code>herdr-app</code> with its runtime <code>hc</code>.
             </li>
             <li>
               <strong><code>gh</code></strong
@@ -168,6 +178,11 @@
             on your <code>PATH</code> is also what the stdio MCP config runs; see
             <a href="mcp.html#connect">MCP and skills</a>.
           </p>
+          <p class="callout">
+            The site follows the main branch. If <code>fctry agent --help</code> reports an unknown
+            command, your release predates the <a href="agents.html">Agents page</a> and headless
+            runtimes. Use a newer release or build <a href="#checkout">from a checkout</a>.
+          </p>
         </section>
 
         <section class="dsec" id="checkout" aria-labelledby="checkout-title">
@@ -191,8 +206,10 @@
             only inside the checkout, so give paths to other repositories as absolute paths.
           </p>
           <p>
-            <code>pnpm package</code> builds the npm package from the checkout into
-            <code>dist/fctry</code>.
+            To put the checkout's <code>fctry</code> on your <code>PATH</code> for ACP and Pi, run
+            <code>pnpm package</code>, then <code>npm install -g ./dist/fctry</code>. This replaces
+            the global fctry command. Restart the daemon from a shell that can find both
+            <code>fctry</code> and your agent program.
           </p>
         </section>
 

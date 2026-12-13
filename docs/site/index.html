@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>fctry: agents do the work, the board shows where it stands</title>
+    <title>fctry: a local control plane for coding agents</title>
     <meta
       name="description"
-      content="fctry is a local software factory: a daemon with a web UI, an MCP server and a CLI through which coding agents take on work, and a board that shows where every task stands."
+      content="Run coding agents in local worktrees with ACP, Pi RPC or herdr. Steer a run, answer permission requests and hand work to a reviewer after the gate passes."
     />
     <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
@@ -14,6 +14,7 @@
     <link rel="preload" href="fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="styles.css" />
     <script type="module" src="site.js"></script>
+    <script type="module" src="agent-demo.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -24,27 +25,24 @@
         fctry
       </a>
       <nav class="top__nav" aria-label="Main">
-        <a href="docs.html">How it works</a>
+        <a href="#agents">Agents</a>
         <a href="#process">Process</a>
+        <a href="docs.html">Docs</a>
         <a href="#status">Status</a>
         <a href="https://github.com/AlxBiermann/fctry">GitHub</a>
       </nav>
     </header>
 
     <main id="main">
-      <section class="lead" aria-labelledby="lead-title" data-hero>
+      <section class="lead" aria-labelledby="lead-title">
         <div class="lead__grid">
           <div class="lead__words">
-            <h1 id="lead-title">
-              <span>Agents do the work.</span> <span>The board shows</span>
-              <span>where it stands.</span>
-            </h1>
+            <h1 id="lead-title"><span>One control plane</span> <span>for coding agents.</span></h1>
           </div>
           <div class="lead__text">
             <p class="lead__sentence">
-              fctry is a local software factory. Coding agents take tasks over MCP or the CLI. A
-              gate, frozen proof criteria and a second agent decide when a task moves, and one board
-              shows every task of every project.
+              Start agents in local worktrees, steer a change and hand it off for review. Your
+              agents write the code. fctry checks the work and shows you where to step in.
             </p>
             <div class="start" data-start>
               <code class="start__cmd"
@@ -56,11 +54,145 @@
               </button>
             </div>
             <!-- x-release-please-start-version -->
-            <p class="lead__status">Pre-release 0.2.8. It needs Node 24.15 or newer.</p>
+            <p class="lead__status">
+              Pre-release 0.2.8. Node 24.15 or newer.
+              <a href="agents.html#setup">Agent prerequisites</a>
+            </p>
             <!-- x-release-please-end -->
             <p class="lead__links">
               <a class="link" href="first-task.html">Run your first task</a>
-              <a class="link" href="docs.html">Read how it works</a>
+              <a class="link" href="agents.html">Read the Agents guide</a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="agents" class="desk wrap" aria-labelledby="desk-title">
+        <div class="desk__head">
+          <h2 id="desk-title">Agent control center</h2>
+          <p>Interactive demo. No commands run.</p>
+          <button type="button" class="link" data-reset hidden>Reset demo</button>
+        </div>
+        <noscript>
+          <p>
+            Enable JavaScript to try the controls, or
+            <a href="agents.html#controls">read about them</a>.
+          </p>
+        </noscript>
+        <div class="desk__body" data-demo hidden>
+          <div class="desk__runs" role="group" aria-label="Choose a task">
+            <button type="button" data-run="acp" aria-controls="run-panel">
+              <span class="mono">B-14</span>
+              <span class="desk__state"></span>
+              <span class="desk__task">Retry on timeout</span>
+            </button>
+            <button type="button" data-run="pi" aria-controls="run-panel">
+              <span class="mono">B-12</span>
+              <span class="desk__state"></span>
+              <span class="desk__task">Cap total retry time</span>
+            </button>
+            <button type="button" data-run="herdr" aria-controls="run-panel">
+              <span class="mono">B-11</span>
+              <span class="desk__state"></span>
+              <span class="desk__task">Abort signal support</span>
+            </button>
+          </div>
+          <div class="desk__panel" id="run-panel" role="group" aria-labelledby="run-title">
+            <div class="desk__toolbar">
+              <h3 id="run-title" tabindex="-1">
+                <span data-task></span>
+                <span data-role></span>
+                <span data-stage></span>
+              </h3>
+              <div class="desk__buttons" data-controls></div>
+            </div>
+            <ol class="desk__tape" aria-label="Example activity"></ol>
+            <div class="desk__action" role="group" aria-labelledby="demo-instruction">
+              <div class="desk__copy">
+                <p id="demo-instruction"></p>
+                <p data-detail></p>
+                <input
+                  type="text"
+                  aria-label="Message to the example agent"
+                  aria-describedby="demo-instruction"
+                  autocomplete="off"
+                  maxlength="120"
+                  hidden
+                />
+              </div>
+              <div class="desk__buttons" data-options></div>
+            </div>
+          </div>
+          <p class="visually-hidden" role="status" data-announcement></p>
+        </div>
+      </section>
+
+      <section class="band band--paper" aria-labelledby="runtimes-title">
+        <div class="wrap split">
+          <div>
+            <h2 class="title" id="runtimes-title">Choose who builds and who reviews.</h2>
+            <p class="standfirst">
+              Use Claude Code for a build and Pi for the independent review, or keep both in
+              terminals. Under <strong>Settings → Agents</strong>, choose a runtime for each role
+              and override it per project.
+            </p>
+            <a class="link" href="agents.html#runtimes">Set up a runtime</a>
+          </div>
+          <dl class="runtimes">
+            <div>
+              <dt>ACP</dt>
+              <dd>
+                Start Claude Code with <code>claude-agent-acp</code> or use another ACP v1 command.
+                Read output and answer permission requests in Agents.
+              </dd>
+            </div>
+            <div>
+              <dt>Pi RPC</dt>
+              <dd>
+                Run <code>pi --mode rpc</code>. Steer Pi before its next step or queue a follow-up
+                for when it finishes the turn.
+              </dd>
+            </div>
+            <div>
+              <dt>herdr</dt>
+              <dd>
+                Launch your terminal harness, such as Codex or OpenCode, in herdr or herdr-app. Open
+                the terminal to see its output and take over.
+              </dd>
+            </div>
+            <div>
+              <dt>Manual</dt>
+              <dd>
+                Without an enabled runtime, copy the prompt and working directory into your own
+                agent. It can still get the brief and submit proof over
+                <a href="mcp.html">MCP</a> or the <a href="cli.html">CLI</a>.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section
+        class="band band--ink dispatch"
+        id="process"
+        aria-labelledby="dispatch-title"
+        data-board
+      >
+        <div class="wrap split">
+          <h2 class="title" id="dispatch-title">Let the process call the next agent.</h2>
+          <div>
+            <p class="standfirst">
+              B-14 fails lint and goes back to its worker. Once the gate passes and the proofs are
+              in, fctry can start a separate reviewer. An agent finishing a turn never moves the
+              card on its own.
+            </p>
+            <p>
+              New Ready tasks wait for you by default. For trusted work, turn on automatic starts
+              for valid specs. Set a limit on active turns and decide per project when to launch
+              reviewers or bring back workers.
+            </p>
+            <p class="dispatch__links">
+              <a class="link" href="agents.html#scheduling">Configure automatic starts</a>
               <button class="pause" type="button" data-pause aria-pressed="false" hidden>
                 <svg viewBox="0 0 12 12" aria-hidden="true">
                   <rect class="pause__bar" x="2" y="1" width="3" height="10" />
@@ -140,7 +272,7 @@
                     <p class="card__id"><span class="mono">B-12</span></p>
                     <h3 class="card__title">Cap total retry time</h3>
                     <div class="card__body">
-                      <p class="q">claude</p>
+                      <p class="q">Worker on Pi</p>
                       <p class="q">2 h in Building</p>
                       <p><span class="tab">+41 -3</span> in 2 files</p>
                     </div>
@@ -166,7 +298,7 @@
                         <p class="act">Start agent</p>
                       </div>
                       <div data-for="building">
-                        <p class="q">claude</p>
+                        <p class="q">Worker on ACP</p>
                         <p class="q"><span data-age>3 min</span> in Building</p>
                         <p><span class="tab">+86 -9</span> in 4 files</p>
                       </div>
@@ -318,41 +450,7 @@
         </figure>
       </section>
 
-      <section class="band band--paper problem" aria-labelledby="problem-title">
-        <div class="wrap">
-          <h2 class="title" id="problem-title">Agents work where nobody is looking.</h2>
-          <p class="standfirst">
-            One agent in one terminal is easy to follow. Five agents in three repositories are not.
-          </p>
-          <ul class="points">
-            <li>
-              <h3>Work is scattered.</h3>
-              <p>
-                Each agent runs in its own terminal and worktree. Nothing lists what is in flight.
-              </p>
-            </li>
-            <li>
-              <h3>Done is a claim.</h3>
-              <p>
-                An agent reports success. Whether the checks pass is somewhere in the scrollback.
-              </p>
-            </li>
-            <li>
-              <h3>A stopped session forgets.</h3>
-              <p>
-                What was done and what comes next ends with the session, unless someone writes it
-                down.
-              </p>
-            </li>
-            <li>
-              <h3>A stuck agent waits.</h3>
-              <p>It keeps waiting until someone happens to look at its terminal.</p>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <section class="band band--ink" id="process" aria-labelledby="areas-title">
+      <section class="band band--ink" aria-labelledby="areas-title">
         <div class="wrap">
           <h2 class="title" id="areas-title">Four areas, one board each.</h2>
           <p class="standfirst">
@@ -517,10 +615,12 @@
 
       <section class="band band--mist modules" aria-labelledby="modules-title">
         <div class="wrap">
-          <h2 class="title" id="modules-title">What runs today</h2>
-          <!-- x-release-please-start-version -->
-          <p class="standfirst">Version 0.2.8. Everything below ships in the npm package.</p>
-          <!-- x-release-please-end -->
+          <h2 class="title" id="modules-title">Inside fctry</h2>
+          <p class="standfirst">
+            One local daemon serves the web UI, CLI and MCP server. The site follows
+            <a href="https://github.com/AlxBiermann/fctry">main</a>, which may be ahead of the
+            <a href="#status">npm release</a>.
+          </p>
           <dl class="modules__list">
             <div>
               <dt>Web UI</dt>
@@ -529,6 +629,16 @@
                 ticket, spec, changes, gates, proofs, review and activity.
               </dd>
               <dd class="cmds"><code>fctry up</code> <code>fctry open</code></dd>
+            </div>
+            <div>
+              <dt>Agents</dt>
+              <dd>
+                <a href="agents.html#controls">Control a run</a> without changing its task's stage.
+                Pause to request a handover or stop the run without saving one.
+              </dd>
+              <dd class="cmds">
+                <code>fctry agent start B-14</code> <code>fctry agent list</code>
+              </dd>
             </div>
             <div>
               <dt>CLI</dt>
@@ -577,22 +687,7 @@
               </dd>
               <dd class="cmds"><code>fctry correction</code> <code>fctry stats get</code></dd>
             </div>
-            <div>
-              <dt>herdr</dt>
-              <dd>Optional: launches and watches agents in terminal workspaces.</dd>
-              <dd class="cmds"><code>fctry herdr launch</code></dd>
-            </div>
           </dl>
-          <div class="harnesses">
-            <p>
-              fctry has no model and no agent of its own. Agents reach it from the harness you
-              already use:
-            </p>
-            <ul>
-              <li>Claude Code</li>
-              <li>Any MCP client</li>
-            </ul>
-          </div>
         </div>
       </section>
 
@@ -621,7 +716,7 @@
                 </button>
               </div>
               <a class="link" href="first-task.html">Run your first task</a>
-              <a class="link" href="docs.html">Read how it works</a>
+              <a class="link" href="agents.html">Set up agents</a>
               <a class="link" href="https://github.com/AlxBiermann/fctry">View on GitHub</a>
             </div>
           </div>
