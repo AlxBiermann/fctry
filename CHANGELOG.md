@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.8](https://github.com/AlxBiermann/fctry/compare/v0.2.7...v0.2.8) (2026-12-13)
+
+
+### Features
+
+* control task agents via ACP, Pi RPC and herdr ([5adae88](https://github.com/AlxBiermann/fctry/commit/5adae88e6c0d64258d86e876d93f88db6a584c77))
+
 ## [0.2.7](https://github.com/AlxBiermann/fctry/compare/v0.2.6...v0.2.7) (2026-12-12)
 
 
