@@ -7,12 +7,10 @@ import styles from "./LaunchControl.module.css";
 
 export interface LaunchControlProps {
   taskId: string;
-  /** The launchers `herdr.launch` accepts for the task, in menu order. */
+  /** The launchers `agent.start` accepts for the task, in menu order. */
   launchers: readonly Launcher[];
-  /** herdr is enabled: launchers start agents; otherwise they give the copy field. */
-  herdr: boolean;
-  /** The task has an agent in herdr: `Focus in herdr` shows. */
-  inHerdr: boolean;
+  /** The role has a runtime (herdr or headless): launchers start agents; else the copy field. */
+  managed: boolean;
   /** The launcher the copy field opens with. */
   preferred: string;
   /** Renders a launcher for the copy field and `Copy prompt`; must keep its identity. */
@@ -20,18 +18,15 @@ export interface LaunchControlProps {
   /** Writes a prompt to the clipboard; the default is the browser's. */
   copy?: CopyText;
   onLaunch: (launcher: string) => void;
-  onFocus: () => void;
   disabled?: boolean;
 }
 
 /**
- * `Launch agent` for a task. With herdr enabled a menu of the launchers, each starting an agent
- * (or prompting the live one) and each with `Copy prompt`, which starts nothing and puts the
- * rendered prompt on the clipboard; and `Focus in herdr` when the task has an agent there. Without
- * herdr the same button opens the copy field: the launcher's prompt and the working directory.
+ * `Start agent` offers launchers for the task's runtime, each with a separate copy action.
+ * Without a runtime, open the prompt and working directory for a manual start.
  */
 export function LaunchControl(props: LaunchControlProps) {
-  const { taskId, launchers, herdr, disabled = false } = props;
+  const { taskId, launchers, managed, disabled = false } = props;
   const copy = props.copy ?? ((text: string) => navigator.clipboard.writeText(text));
   const [open, setOpen] = useState(false);
   /** The launcher the copy field is open with; null while it is closed. */
@@ -88,14 +83,14 @@ export function LaunchControl(props: LaunchControlProps) {
         launchers={launchers}
         initial={copying}
         resolve={props.resolveCopy}
-        herdr={herdr}
+        managed={managed}
         onClose={() => {
           setCopying(null);
         }}
       />
     );
 
-  if (!herdr) {
+  if (!managed) {
     return (
       <>
         <TextButton
@@ -104,7 +99,7 @@ export function LaunchControl(props: LaunchControlProps) {
             setCopying(props.preferred);
           }}
         >
-          Launch agent
+          Start agent
         </TextButton>
         {dialog}
       </>
@@ -151,7 +146,7 @@ export function LaunchControl(props: LaunchControlProps) {
             setOpen(!open);
           }}
         >
-          Launch agent
+          Start agent
         </button>
         {open ? (
           <ul
@@ -191,11 +186,6 @@ export function LaunchControl(props: LaunchControlProps) {
           </ul>
         ) : null}
       </div>
-      {props.inHerdr ? (
-        <TextButton disabled={disabled} onClick={props.onFocus}>
-          Focus in herdr
-        </TextButton>
-      ) : null}
       {dialog}
     </>
   );

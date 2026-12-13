@@ -18,7 +18,11 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 const errorJsonSchema = z.object({
   error: z.union([
     z.string().min(1),
-    z.object({ message: z.string().min(1), kind: z.string().optional() }),
+    z.object({
+      message: z.string().min(1),
+      kind: z.string().optional(),
+      code: z.string().optional(),
+    }),
   ]),
 });
 
@@ -46,7 +50,7 @@ function failureOf(output: string): Pick<CliFailure, "kind" | "message"> | null 
       const { error } = parsed.data;
       return typeof error === "string"
         ? { kind: null, message: error }
-        : { kind: error.kind ?? null, message: error.message };
+        : { kind: error.kind ?? error.code ?? null, message: error.message };
     }
   } catch {
     // Not JSON: the raw text is the message.
@@ -59,6 +63,7 @@ export function run(
   bin: string,
   args: readonly string[],
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<{ stdout: string } | { failure: CliFailure }> {
   const { promise, resolve } = Promise.withResolvers<
     { stdout: string } | { failure: CliFailure }
@@ -66,7 +71,7 @@ export function run(
   execFile(
     bin,
     args,
-    { timeout: timeoutMs, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+    { timeout: timeoutMs, signal, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
     (error, stdout, stderr) => {
       if (error === null) {
         resolve({ stdout });
@@ -102,13 +107,15 @@ export function unavailable(failure: CliFailure): FctryError {
   return new FctryError("herdr_unavailable", failure.message);
 }
 
-/** The stdout of a CLI call; a failure is `herdr_unavailable`. */
+/** The stdout of a CLI call; a failure is `herdr_unavailable`, an abort of `signal` its reason. */
 export async function cli(
   bin: string,
   args: readonly string[],
   timeoutMs?: number,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const outcome = await run(bin, args, timeoutMs);
+  const outcome = await run(bin, args, timeoutMs, signal);
+  signal?.throwIfAborted();
   if ("failure" in outcome) throw unavailable(outcome.failure);
   return outcome.stdout;
 }
@@ -129,6 +136,15 @@ export async function cliJson(
   timeoutMs?: number,
 ): Promise<unknown> {
   return parseJson(await cli(bin, args, timeoutMs), bin, args);
+}
+
+/**
+ * Throws once the start was cancelled (`signal`) or went stale (`beforePrompt`). Called right
+ * before an agent gets its first prompt.
+ */
+export function checkStart(opts: { signal?: AbortSignal; beforePrompt?: () => void }): void {
+  opts.signal?.throwIfAborted();
+  opts.beforePrompt?.();
 }
 
 /** Parses a CLI answer; an unexpected shape is `herdr_unavailable`. `what` names the call: `hc get`. */

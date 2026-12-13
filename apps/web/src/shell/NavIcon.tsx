@@ -3,6 +3,7 @@ import styles from "./Sidebar.module.css";
 
 export type NavIconName =
   | "home"
+  | "agents"
   | "review"
   | "refine"
   | "build"
@@ -21,6 +22,12 @@ const SOLID = { fill: "currentColor", stroke: "none" } as const;
 // Drawn on a 20 unit grid from straight strokes and squares only, like the lamps and stage nodes.
 const SHAPES: Readonly<Record<NavIconName, ReactNode>> = {
   home: <path d="M3 9.5 10 3.5l7 6V17H3zM8.5 17v-4.5h3V17" />,
+  agents: (
+    <>
+      <path d="M2.5 3.5h15v13h-15zM6 8l2.5 2L6 12" />
+      <rect x="10.5" y="11" width="3.5" height="2" {...SOLID} />
+    </>
+  ),
   review: (
     <>
       <path d="M2 10 10 4l8 6-8 6z" />

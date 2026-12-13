@@ -4,6 +4,7 @@ import {
   AREAS,
   FctryError,
   TASK_GET_EVENTS,
+  agentStage,
   isInFlightStage,
   maintainInputSchema,
   passingProof,
@@ -13,6 +14,7 @@ import {
   stageOf,
 } from "@fctry/core";
 import type {
+  AgentRun,
   Area,
   AttentionRow,
   Board,
@@ -40,7 +42,7 @@ import { diffCounts } from "./diff.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** An agent stage without an event for this long and without a live herdr agent is stale. */
+/** An agent stage without an event for this long and without a live run is stale. */
 const STALE_MS = 30 * 60_000;
 /** Home's `Last 7 days` and the board summary's `merged in 7 days`. */
 const RECENT_DAYS = 7;
@@ -49,11 +51,14 @@ export function areaOf(kind: string): Area | null {
   return (AREAS as readonly string[]).includes(kind) ? (kind as Area) : null;
 }
 
-/** An agent holds an open session in the stage's role, or one lives in herdr for the task. */
+/** A stopped run does not close a task session, but no longer counts as attached. */
 function agentAttached(engine: Engine, task: Task, stage: Stage): boolean {
   return (
+    task.agent?.runId !== undefined ||
     task.agent?.herdrName !== undefined ||
-    engine.store.sessions.listOpen(task.id, stage.role ?? "worker").length > 0
+    engine.store.sessions
+      .listOpen(task.id, stage.role ?? "worker")
+      .some((session) => !engine.store.agentRuns.endedSession(session.id))
   );
 }
 
@@ -148,6 +153,7 @@ class ViewContext {
   readonly now = Date.now();
   readonly #processes = new Map<string, Process>();
   readonly #projects = new Map<string, Project>();
+  readonly #runs = new Map<string, AgentRun | null>();
   #facts: ReadonlyMap<string, TaskEventFacts> = new Map();
   readonly engine: Engine;
   readonly manifests: readonly LoadedManifest[];
@@ -189,6 +195,19 @@ class ViewContext {
     return stageOf(this.process(task), task.stage);
   }
 
+  /** A board's card and Needs you row must describe the same request, even during a refresh. */
+  run(task: Task): AgentRun | null {
+    const id = task.agent?.runId;
+    if (id === undefined) return null;
+    let run = this.#runs.get(id);
+    if (run === undefined) {
+      const row = this.engine.store.agentRuns.get(id);
+      run = row?.taskId === task.id && row.endedAt === null ? row : null;
+      this.#runs.set(id, run);
+    }
+    return run;
+  }
+
   loadFacts(tasks: readonly Task[]): void {
     this.#facts = this.engine.store.events.taskFacts(tasks.map((task) => task.id));
   }
@@ -204,6 +223,7 @@ class ViewContext {
       task.status === "active" &&
       this.stage(task)?.driver === "agent" &&
       this.now - Date.parse(this.facts(task).lastEventAt) > STALE_MS &&
+      task.agent?.runId === undefined &&
       task.agent?.herdrName === undefined
     );
   }
@@ -280,16 +300,23 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
       source: "paused",
       reason: handover?.body.summary ?? "",
       since: handover?.createdAt ?? task.updated_at,
-      action: "continue",
+      action: agentStage(process, task) === null ? "continue" : "resume",
       tab: tabOf(process, []),
     };
   }
   if (task.agent?.state === "blocked") {
+    const run = view.run(task);
+    const request = run?.permissions[0];
+    const reason = request
+      ? `Approval requested: ${request.title.trim() || "Review the agent’s request"}`
+      : run?.capabilities.terminalAttach
+        ? "The agent needs input in its terminal"
+        : "Agent is waiting for input";
     return {
       source: "blocked",
-      reason: "Agent is waiting for input",
+      reason,
       since: facts.lastEventAt,
-      action: "open",
+      action: request ? "answer" : "open",
       tab: tabOf(process, []),
     };
   }
@@ -347,6 +374,7 @@ function attentionRows(view: ViewContext, tasks: readonly Task[]): AttentionRow[
     groups[attention.source].push({
       source: attention.source,
       taskId: task.id,
+      stage: task.stage,
       projectId: project.id,
       projectName: project.name,
       area: areaOf(task.kind),
@@ -354,6 +382,9 @@ function attentionRows(view: ViewContext, tasks: readonly Task[]): AttentionRow[
       reason: attention.reason,
       since: attention.since,
       action: attention.action,
+      ...(attention.source === "blocked" && task.agent?.runId !== undefined
+        ? { runId: task.agent.runId }
+        : {}),
     });
   }
   const bySince = (a: AttentionRow, b: AttentionRow) =>
@@ -427,6 +458,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
       : null;
   const attention = attentionOf(view, task);
   const update = maintainInputSchema.safeParse(task.input);
+  const launch = agentStage(process, task);
   return {
     id: task.id,
     projectId: project.id,
@@ -434,6 +466,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
     kind: task.kind,
     process: task.process_id,
     stage: task.stage,
+    ...(launch === null ? {} : { agentRole: launch.role ?? "worker" }),
     card: stage?.card ?? "ticket",
     status: task.status,
     title: task.title,
@@ -457,6 +490,8 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             harness: task.agent.harness,
             state: task.agent.state ?? null,
             herdrName: task.agent.herdrName ?? null,
+            ...(task.agent.runId === undefined ? {} : { runId: task.agent.runId }),
+            ...(task.agent.run === undefined ? {} : { run: task.agent.run }),
           },
     stale: view.stale(task),
     agentAttached: stage?.driver === "agent" && agentAttached(engine, task, stage),
@@ -711,11 +746,21 @@ function humanNext(
   if (task.status === "needs_human") {
     return `Needs you: ${task.needs_human_reason ?? "the task needs a decision"}.`;
   }
-  if (task.status === "paused") return "Paused. Continue the task to resume.";
+  if (task.status === "paused") {
+    return agentStage(process, task) === null
+      ? "Paused. Continue the task to return to this stage."
+      : "Paused. Resume the agent to pick up the handover.";
+  }
   if (task.status === "cancelled") return "Cancelled.";
   if (stage === null) return `Stage ${task.stage} is not part of ${process.title}.`;
   if (task.status === "done" || stage.terminal === true) return `${stage.title}.`;
   if (attention?.tab === "decisions") return `Needs you: ${attention.reason}.`;
+  if (attention?.source === "blocked") return attention.reason;
+  if (task.agent?.runId !== undefined) {
+    if (task.agent.state === "idle") return "Agent idle. Send a prompt in Agents.";
+    if (task.agent.state === "unknown") return "Agent status unknown. Check the terminal.";
+    if (stage.driver === "human") return "Agent starting.";
+  }
   if (stage.driver === "human") {
     return AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`;
   }
@@ -724,10 +769,11 @@ function humanNext(
   }
   if (stage.card === "pr") return "Waiting for the pull request to merge.";
   if (stale || !agentAttached(engine, task, stage)) {
-    return "No agent attached. Start or continue the task.";
+    return "No agent attached.";
   }
   const session = engine.store.sessions.listOpen(task.id, stage.role ?? "worker").at(-1);
-  const label = session?.agentLabel ?? task.agent?.label ?? "An agent";
+  const label =
+    session?.agentLabel ?? (task.agent?.runId ? "An agent" : (task.agent?.label ?? "An agent"));
   return `${label} is working on ${stage.title}.`;
 }
 

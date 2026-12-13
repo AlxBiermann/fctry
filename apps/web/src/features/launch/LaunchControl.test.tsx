@@ -21,23 +21,20 @@ const pluginLauncher: Launcher = {
 };
 const launchers: readonly Launcher[] = [...DEFAULT_LAUNCHERS, pluginLauncher];
 
-function control(herdr: boolean, inHerdr = false, copy = vi.fn(() => Promise.resolve())) {
+function control(managed: boolean, copy = vi.fn(() => Promise.resolve())) {
   const onLaunch = vi.fn<(launcher: string) => void>();
-  const onFocus = vi.fn<() => void>();
   render(
     <LaunchControl
       taskId={task.id}
       launchers={launchers}
-      herdr={herdr}
-      inHerdr={inHerdr}
+      managed={managed}
       preferred="continue"
       resolveCopy={(launcher) => Promise.resolve(copyTarget(launcher, task))}
       copy={copy}
       onLaunch={onLaunch}
-      onFocus={onFocus}
     />,
   );
-  return { onLaunch, onFocus, copy };
+  return { onLaunch, copy };
 }
 
 afterEach(() => {
@@ -45,11 +42,10 @@ afterEach(() => {
 });
 
 describe("LaunchControl", () => {
-  it("without herdr opens the copy field with the rendered prompt and the working directory", async () => {
+  it("without a runtime opens the copy field with the rendered prompt and the working directory", async () => {
     const { onLaunch } = control(false);
-    expect(screen.queryByText("Focus in herdr")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
-    const dialog = screen.getByRole("dialog");
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    const dialog = screen.getByRole("dialog", { name: `Copy prompt for ${task.id}` });
     expect(await within(dialog).findByText(`/fctry:continue ${task.id}`)).toBeTruthy();
     expect(within(dialog).getByText(worktree)).toBeTruthy();
 
@@ -62,9 +58,9 @@ describe("LaunchControl", () => {
     expect(onLaunch).not.toHaveBeenCalled();
   });
 
-  it("with herdr lists every launcher and launches the chosen one", () => {
-    const { onLaunch, onFocus } = control(true, true);
-    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+  it("with a runtime lists every launcher and launches the chosen one", () => {
+    const { onLaunch } = control(true);
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     const menu = screen.getByRole("list", { name: `Launchers for ${task.id}` });
     expect(
       within(menu)
@@ -75,41 +71,32 @@ describe("LaunchControl", () => {
     fireEvent.click(within(menu).getByRole("button", { name: "Start with Codex" }));
     expect(onLaunch).toHaveBeenCalledWith("start-codex");
     expect(screen.queryByRole("list", { name: `Launchers for ${task.id}` })).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: "Focus in herdr" }));
-    expect(onFocus).toHaveBeenCalledOnce();
   });
 
-  it("with herdr copies a launcher's prompt instead of launching it", async () => {
+  it("with a runtime copies a launcher's prompt instead of launching it", async () => {
     const { onLaunch, copy } = control(true);
-    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt of Start with Codex" }));
     expect(await screen.findByText("Prompt of Start with Codex copied.")).toBeTruthy();
     expect(copy).toHaveBeenCalledWith(`/fctry:start ${task.id} on ${task.branch ?? ""}`);
     expect(onLaunch).not.toHaveBeenCalled();
   });
 
-  it("with herdr shows the prompt in the copy field when the clipboard refuses it", async () => {
+  it("with a runtime shows the prompt in the copy field when the clipboard refuses it", async () => {
     control(
       true,
-      false,
       vi.fn(() => Promise.reject(new Error("denied"))),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Launch agent" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt of Continue" }));
     const dialog = await screen.findByRole("dialog", { name: `Copy prompt for ${task.id}` });
     expect(await within(dialog).findByText(`/fctry:continue ${task.id}`)).toBeTruthy();
     expect(within(dialog).getByText(worktree)).toBeTruthy();
   });
 
-  it("with herdr and no agent there offers no focus", () => {
-    control(true, false);
-    expect(screen.queryByText("Focus in herdr")).toBeNull();
-  });
-
   it("closes the menu on Escape with focus back on the button, and on scroll", () => {
     control(true);
-    const toggle = screen.getByRole("button", { name: "Launch agent" });
+    const toggle = screen.getByRole("button", { name: "Start agent" });
     fireEvent.click(toggle);
     const menu = screen.getByRole("list", { name: `Launchers for ${task.id}` });
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
@@ -172,6 +159,19 @@ describe("cardAgentAction", () => {
     expect(cardAgentAction(CARD_FIXTURES.blocked, "agent")).toBe("focus");
     expect(cardAgentAction(CARD_FIXTURES.stale, "agent")).toBeNull();
     expect(cardAgentAction({ ...CARD_FIXTURES.stale, agent: claude }, "agent")).toBeNull();
+  });
+
+  it("sends a card with a live headless run to its run, also while paused", () => {
+    const pi = { ...claude, runId: "run-1" };
+    expect(cardAgentAction(makeCard({ ...working, agent: pi, agentAttached: true }), "agent")).toBe(
+      "watch",
+    );
+    expect(cardAgentAction(makeCard({ ...working, status: "paused", agent: pi }), "agent")).toBe(
+      "watch",
+    );
+    expect(
+      cardAgentAction(makeCard({ ...working, agent: { ...pi, herdrName: "fctry-b-1" } }), "agent"),
+    ).toBe("focus");
   });
 });
 

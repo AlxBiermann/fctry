@@ -18,6 +18,7 @@ export const herdrCommands = commandGroup(
   }),
   defineCommand({
     name: "herdr.launch",
+    human: true,
     description:
       "Launch an agent for a task in a new herdr workspace (a herdr-app space) with a launcher's prompt (default start); a live agent only gets the prompt.",
     input: z.strictObject({
@@ -40,7 +41,10 @@ export const herdrCommands = commandGroup(
   defineCommand({
     name: "herdr.focus",
     description: "Focus the herdr workspace (in herdr-app the terminal) of a task's agent.",
-    input: z.strictObject({ id: taskIdSchema.describe("The task id, like B-14") }),
+    input: z.strictObject({
+      id: taskIdSchema.describe("The task id, like B-14"),
+      runId: z.string().min(1).optional().describe("Show the terminal of this specific live run"),
+    }),
     output: z.strictObject({ workspace: z.string() }),
     mcp: false,
     positional: ["id"],

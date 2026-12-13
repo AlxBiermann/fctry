@@ -6,6 +6,7 @@ export {
 } from "./CopyLaunchDialog.tsx";
 export { LaunchControl, type LaunchControlProps } from "./LaunchControl.tsx";
 export { launchersFor, preferredLauncher } from "./launchers.ts";
+export { launchRuntime, startAgent, type Seen } from "./runtime.ts";
 export {
   PluginActionButtons,
   actionOutcome,

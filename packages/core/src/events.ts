@@ -163,7 +163,8 @@ export interface EventDataMap {
   "task.stage_changed": { from: string; to: string; forced: boolean };
   "task.status_changed": { from: TaskStatus; to: TaskStatus };
   "task.paused": { handoverId: string; summary: string };
-  "task.continued": { sessionId: string; handoverId: string | null };
+  /** A gate or human decision can continue without opening a session. */
+  "task.continued": { sessionId: string | null; handoverId: string | null };
   "task.needs_human": { reason: string };
   "task.resolved": { action: ResolveAction; note: string | null };
   "task.cancelled": { note: string | null };

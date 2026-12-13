@@ -1,19 +1,25 @@
-import type { Card, Launcher, StageDriver, TaskDetail } from "@fctry/core";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  agentStage,
+  type Card,
+  type Launcher,
+  type SessionRole,
+  type StageDriver,
+  type TaskDetail,
+} from "@fctry/core";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, type ReactNode } from "react";
-import { TextButton } from "../../components/index.ts";
+import { TextButton, buttonClassName, textButtonClassName } from "../../components/index.ts";
 import { useAction } from "../../lib/action.ts";
-import type { KeyPrefix } from "../../lib/events.ts";
 import { renderLauncherPrompt } from "../../lib/prompt.ts";
 import { rpc, rpcQuery } from "../../lib/rpc.ts";
+import { AppLink, runHref } from "../cards/link.tsx";
 import { usePlugins } from "../plugin-ui/index.ts";
 import type { CopyTarget, ResolveCopy } from "./CopyLaunchDialog.tsx";
 import { viaHerdr } from "./herdrError.tsx";
 import { LaunchControl } from "./LaunchControl.tsx";
 import { launchersFor, preferredLauncher } from "./launchers.ts";
 import { PluginActionButtons, usePluginActions, type PluginActions } from "./PluginActions.tsx";
-
-const REFRESH: readonly KeyPrefix[] = [["board.get"], ["dashboard.get"], ["task.get"]];
+import { LAUNCH_REFRESH, launchRuntime, startAgent, type RuntimeConfig } from "./runtime.ts";
 
 /** The prompt and working directory of a launcher for a task, for the copy field. */
 export function copyTarget(launcher: Launcher, task: TaskDetail): CopyTarget {
@@ -38,15 +44,27 @@ export function useResolveCopy(taskId: string, task?: TaskDetail): ResolveCopy {
 
 /**
  * What a board card in a stage with `driver` offers for its agent: `focus` when its agent is live
- * in herdr, `launch` when no agent is attached to an active task (none yet or its session ended),
- * and nothing while an agent works outside herdr, when the card is stale or paused (its footer
- * offers `Continue task`).
+ * in herdr, `watch` when it runs headless (its run opens on the Agents page), `launch` when no
+ * agent is attached to an active task (none yet or its session ended), and nothing while an agent
+ * works outside fctry's runtimes or the footer offers to resume it.
  */
-export function cardAgentAction(card: Card, driver: StageDriver | null): "launch" | "focus" | null {
-  if (driver !== "agent" || (card.status !== "active" && card.status !== "paused")) return null;
+export function cardAgentAction(
+  card: Card,
+  driver: StageDriver | null,
+): "launch" | "focus" | "watch" | null {
+  if (card.status !== "active" && card.status !== "paused") return null;
   if (card.agent?.herdrName != null) return "focus";
-  if (card.stale || card.status === "paused") return null;
+  if (card.agent?.runId !== undefined) return "watch";
+  if (driver !== "agent" || card.stale || card.status === "paused") return null;
   return card.agentAttached ? null : "launch";
+}
+
+/**
+ * A query a launch control waits for until it answers or first fails: a failed read leaves the
+ * control on its defaults instead of hiding it while the query retries.
+ */
+function settling(query: UseQueryResult): boolean {
+  return query.isPending && query.failureCount === 0;
 }
 
 interface TaskLaunchProps {
@@ -54,15 +72,13 @@ interface TaskLaunchProps {
   /** The loaded task on the detail page; a card reads it when the copy field opens. */
   task?: TaskDetail;
   launchers: readonly Launcher[];
-  herdr: boolean;
-  inHerdr: boolean;
+  managed: boolean;
   preferred: string;
   onLaunch: (taskId: string, launcher: string) => void;
-  onFocus: (taskId: string) => void;
   disabled: boolean;
 }
 
-function TaskLaunch({ taskId, task, onLaunch, onFocus, ...rest }: TaskLaunchProps) {
+function TaskLaunch({ taskId, task, onLaunch, ...rest }: TaskLaunchProps) {
   const resolveCopy = useResolveCopy(taskId, task);
   return (
     <LaunchControl
@@ -72,10 +88,18 @@ function TaskLaunch({ taskId, task, onLaunch, onFocus, ...rest }: TaskLaunchProp
       onLaunch={(launcher) => {
         onLaunch(taskId, launcher);
       }}
-      onFocus={() => {
-        onFocus(taskId);
-      }}
     />
+  );
+}
+
+function runLink(runId: string, projectId: string, approval: boolean, primary = false) {
+  return (
+    <AppLink
+      href={runHref(runId, projectId)}
+      className={primary ? buttonClassName : textButtonClassName}
+    >
+      {approval ? "Answer in Agents" : "Open in Agents"}
+    </AppLink>
   );
 }
 
@@ -83,7 +107,7 @@ export interface LaunchControls {
   /** The `launch` slot of a board card in a stage with `driver`. */
   card: (card: Card, driver: StageDriver | null) => ReactNode;
   /**
-   * The `launch` slot of the detail header. `agent: false` leaves out `Launch agent` where no
+   * The `launch` slot of the detail header. `agent: false` leaves out `Start agent` where no
    * agent works on the task: a human stage, a paused or stale task, a task that needs a human.
    */
   detail: (task: TaskDetail, agent?: boolean) => ReactNode;
@@ -101,71 +125,91 @@ export interface LaunchControls {
 }
 
 /**
- * Launch controls and plugin actions for the `launch` slots of a page: `Launch agent` (a menu of
- * the launchers with herdr, the copy field without), `Focus in herdr` for a task with an agent
- * there, and the task's plugin actions as text buttons.
+ * Offer a launcher or the live agent's controls, never both. Project-specific roles travel
+ * with the board cards.
  */
 export function useLaunchControls(): LaunchControls {
   const settings = useQuery(rpcQuery("settings.get", {}));
+  const projects = useQuery(rpcQuery("project.list", {}));
   const { plugins } = usePlugins();
-  const herdrAction = useAction(REFRESH);
-  const actions = usePluginActions(REFRESH);
+  const launchAction = useAction(LAUNCH_REFRESH);
+  const actions = usePluginActions(LAUNCH_REFRESH);
   const config = settings.data?.config;
-  const disabled = herdrAction.pending || actions.pending;
+  const disabled = launchAction.pending || actions.pending;
+  const ready = config !== undefined && !settling(projects);
 
   function launchControl(
-    taskId: string,
-    projectId: string,
-    inHerdr: boolean,
+    config: RuntimeConfig & { launchers: readonly Launcher[] },
+    target: { taskId: string; projectId: string; processRef: string; role: SessionRole },
     preferred: string,
     task?: TaskDetail,
   ): ReactNode {
-    if (config === undefined) return null;
+    const runtime = launchRuntime(
+      config,
+      task?.project.settings.agents ??
+        projects.data?.find((project) => project.id === target.projectId)?.settings.agents,
+      target.processRef,
+      target.role,
+    );
     return (
       <TaskLaunch
-        taskId={taskId}
+        taskId={target.taskId}
         {...(task === undefined ? {} : { task })}
-        launchers={launchersFor(config.launchers, plugins, projectId)}
-        herdr={config.herdr.enabled}
-        inHerdr={config.herdr.enabled && inHerdr}
+        launchers={launchersFor(config.launchers, plugins, target.projectId)}
+        managed={runtime !== null}
         preferred={preferred}
         onLaunch={(id, launcher) => {
-          herdrAction.run(() => viaHerdr(() => rpc("herdr.launch", { id, launcher })));
-        }}
-        onFocus={(id) => {
-          herdrAction.run(() => viaHerdr(() => rpc("herdr.focus", { id })));
+          launchAction.run(() => startAgent(id, launcher));
         }}
         disabled={disabled}
       />
     );
   }
 
+  function terminal(id: string, runId: string | undefined) {
+    return (
+      <TextButton
+        disabled={disabled}
+        onClick={() => {
+          launchAction.run(() => viaHerdr(() => rpc("herdr.focus", { id, runId })));
+        }}
+      >
+        Show terminal
+      </TextButton>
+    );
+  }
+
   function card(entry: Card, driver: StageDriver | null): ReactNode {
     const offer = cardAgentAction(entry, driver);
     const focus = offer === "focus" && config?.herdr.enabled === true;
+    // A herdr agent whose herdr is off since still has its run on the Agents page.
+    const watch = focus ? undefined : entry.agent?.runId;
     // The bump and pr templates show their plugin actions themselves.
     const actionList = entry.card === "bump" || entry.card === "pr" ? [] : entry.actions;
-    if (offer !== "launch" && !focus && actionList.length === 0) return null;
+    const launch =
+      offer === "launch" && ready
+        ? launchControl(
+            config,
+            {
+              taskId: entry.id,
+              projectId: entry.projectId,
+              processRef: entry.process,
+              role: entry.agentRole ?? "worker",
+            },
+            preferredLauncher({
+              started: entry.startedAt !== null,
+              reviewer: entry.agentRole === "reviewer",
+            }),
+          )
+        : null;
+    if (launch === null && !focus && !watch && actionList.length === 0) return null;
     return (
       <>
-        {offer === "launch"
-          ? launchControl(
-              entry.id,
-              entry.projectId,
-              false,
-              preferredLauncher({ started: entry.startedAt !== null, reviewer: false }),
-            )
-          : null}
-        {focus ? (
-          <TextButton
-            disabled={disabled}
-            onClick={() => {
-              herdrAction.run(() => viaHerdr(() => rpc("herdr.focus", { id: entry.id })));
-            }}
-          >
-            Focus in herdr
-          </TextButton>
-        ) : null}
+        {launch}
+        {focus ? terminal(entry.id, entry.agent?.runId) : null}
+        {watch === undefined
+          ? null
+          : runLink(watch, entry.projectId, entry.agent?.run?.approval === true)}
         <PluginActionButtons
           taskId={entry.id}
           actions={actionList}
@@ -178,22 +222,39 @@ export function useLaunchControls(): LaunchControls {
 
   function detail(task: TaskDetail, agent = true): ReactNode {
     const stage = task.process.stages.find((candidate) => candidate.id === task.stage);
-    const open =
-      agent && task.status !== "done" && task.status !== "cancelled" && stage?.terminal !== true;
+    const runId = task.agent?.runId;
+    const inHerdr = task.agent?.herdrName !== undefined;
+    const active = task.status === "active" && stage?.terminal !== true;
+    const open = agent && active && runId === undefined && !inHerdr;
+    const launchStage = agentStage(task.process, task);
+    const role = launchStage?.role ?? "worker";
     return (
       <>
-        {open
+        {open && ready
           ? launchControl(
-              task.id,
-              task.project_id,
-              task.agent?.herdrName !== undefined,
+              config,
+              {
+                taskId: task.id,
+                projectId: task.project_id,
+                processRef: task.process_id,
+                role,
+              },
               preferredLauncher({
                 started: task.started_at !== null,
-                reviewer: stage?.role === "reviewer",
+                reviewer: role === "reviewer",
               }),
               task,
             )
           : null}
+        {inHerdr && config?.herdr.enabled === true ? terminal(task.id, runId) : null}
+        {runId === undefined
+          ? null
+          : runLink(
+              runId,
+              task.project_id,
+              task.agent?.run?.approval === true,
+              active && launchStage !== null,
+            )}
         <PluginActionButtons
           taskId={task.id}
           actions={task.actions}
@@ -210,7 +271,7 @@ export function useLaunchControls(): LaunchControls {
     requestAction: actions.request,
     requestBoardAction: actions.requestBoard,
     pending: disabled,
-    error: herdrAction.error ?? actions.error,
+    error: launchAction.error ?? actions.error,
     status: actions.status,
     dialog: actions.dialog,
   };

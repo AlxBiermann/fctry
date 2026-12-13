@@ -79,6 +79,9 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
       text: `Paused ${ageOf(handover?.createdAt ?? task.updated_at, now)} ago by ${by}`,
     };
   }
+  if (task.status === "active" && task.attention?.source === "blocked") {
+    return { ...base, rule: "attention", fill: "neutral", edge: true, text: task.attention.reason };
+  }
   const gate = task.gate;
   if (gate !== null && gate.finishedAt === null) {
     const running =

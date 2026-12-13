@@ -15,9 +15,9 @@ export interface CopyTarget {
 export type ResolveCopy = (launcher: Launcher) => Promise<CopyTarget>;
 
 export const COPY_LAUNCH_SENTENCE =
-  "herdr is off, so fctry does not start the agent. Open your agent in the working directory and give it this prompt.";
+  "No runtime is enabled for this role. Open your agent in the working directory and give it this prompt, or choose a runtime in Settings, Agents.";
 
-/** The sentence of the copy field while herdr is on: `Copy prompt` was chosen over a launch. */
+/** The sentence of the copy field of `Copy prompt`, chosen over a launch into a runtime. */
 export const COPY_PROMPT_SENTENCE =
   "fctry starts no agent here. Open your agent in the working directory and give it this prompt.";
 
@@ -28,23 +28,23 @@ export interface CopyLaunchDialogProps {
   initial: string;
   /** Must keep its identity while the dialog is open. */
   resolve: ResolveCopy;
-  /** herdr is enabled: the dialog is the copy field of `Copy prompt`, not of a launch. */
-  herdr?: boolean;
+  /** A runtime could start the agent: this is the copy field of `Copy prompt`, not of a launch. */
+  managed?: boolean;
   onClose: () => void;
 }
 
 type Resolved = { launcher: Launcher } & ({ target: CopyTarget } | { error: string });
 
 /**
- * The copy field: launcher choice, prompt and directory. It replaces a launch without herdr, and
- * with herdr it shows a prompt `Copy prompt` could not put on the clipboard.
+ * The copy field: launcher choice, prompt and directory. It replaces a launch for a role without a
+ * runtime, and otherwise shows a prompt `Copy prompt` could not put on the clipboard.
  */
 export function CopyLaunchDialog({
   taskId,
   launchers,
   initial,
   resolve,
-  herdr = false,
+  managed = false,
   onClose,
 }: CopyLaunchDialogProps) {
   const [chosen, setChosen] = useState(initial);
@@ -71,9 +71,9 @@ export function CopyLaunchDialog({
 
   return (
     <Modal
-      title={herdr ? `Copy prompt for ${taskId}` : `Launch agent for ${taskId}`}
+      title={`Copy prompt for ${taskId}`}
       wide
-      sentence={herdr ? COPY_PROMPT_SENTENCE : COPY_LAUNCH_SENTENCE}
+      sentence={managed ? COPY_PROMPT_SENTENCE : COPY_LAUNCH_SENTENCE}
       onClose={onClose}
     >
       {launchers.length > 1 && launcher !== undefined ? (
@@ -105,8 +105,8 @@ export function CopyLaunchDialog({
         <ActionError message={shown.error} />
       ) : (
         <>
-          <CopyBlock label="Prompt" caption="prompt" text={shown.target.prompt} />
-          <CopyBlock label="Working directory" caption="cwd" text={shown.target.cwd} />
+          <CopyBlock label="Prompt" text={shown.target.prompt} />
+          <CopyBlock label="Working directory" text={shown.target.cwd} />
         </>
       )}
     </Modal>

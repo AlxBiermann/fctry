@@ -239,8 +239,7 @@
             process, a human stage, it moves the task on; see
             <a href="areas.html#advance">How a task advances</a>. It creates the worktree when the
             process wants one and the task has none, opens a session and returns the brief. In the
-            web UI, Start build (Start outside Build) gets an agent working on the task: herdr
-            launches one when it is on, else the UI shows the prompt
+            web UI, Start agent uses the runtime for the role. Without one, the UI shows the prompt
             <code>/fctry:start &lt;id&gt;</code> to give an agent by hand. When the way out of the
             first stage needs a spec (<code>spec.valid</code> or <code>spec.frozen</code>) and the
             task has no valid one, the task page offers Write spec instead, which opens the spec
@@ -428,8 +427,9 @@
           <p>
             <code>fctry task continue &lt;id&gt;</code> makes a paused task active again, opens a
             new session and returns the brief with the latest handover. The handover is marked as
-            consumed. Continue task in the web UI gets an agent working the same way as Start build,
-            with the prompt <code>/fctry:continue &lt;id&gt;</code>.
+            consumed. Resume agent in the web UI uses the prompt
+            <code>/fctry:continue &lt;id&gt;</code>. In a stage that needs no agent, such as a
+            running gate or a human review, Continue task resumes the task without starting one.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task continue B-1
 <span class="out">…</span>
@@ -477,15 +477,16 @@
             example <code>(3) Build – fctry</code>, and so does the app badge where the browser has
             one. Under Settings, Notifications, you can let the browser show a notification when a
             task starts to need you while the page is in the background:
-            <code>B-8 needs you</code> with the reason and the project. A click opens the task.
-            Tasks that appear within a second come as one notification, such as
-            <code>3 tasks need you</code>, and with several fctry tabs open only one of them
-            notifies. The browser asks for permission only when you choose Allow notifications; the
-            switch beside it turns fctry's notifications off in this browser and leaves the
-            permission as it is. These notifications need an open fctry tab. The same page has a
-            part On the desktop for the optional <a href="notify.html">desktop notifications</a> of
-            the daemon, which notify also without one: once the plugin is enabled a link to their
-            settings in Settings, Plugins, else a link to approve or enable it.
+            <code>B-8 needs you</code> with the reason and the project. A click opens the task, or
+            the waiting agent for a request such as a tool approval. Tasks that appear within a
+            second come as one notification, such as <code>3 tasks need you</code>, and with several
+            fctry tabs open only one of them notifies. The browser asks for permission only when you
+            choose Allow notifications; the switch beside it turns fctry's notifications off in this
+            browser and leaves the permission as it is. These notifications need an open fctry tab.
+            The same page has a part On the desktop for the optional
+            <a href="notify.html">desktop notifications</a> of the daemon, which notify also without
+            one: once the plugin is enabled a link to their settings in Settings, Plugins, else a
+            link to approve or enable it.
           </p>
           <h3>What escalates</h3>
           <p>
@@ -611,13 +612,13 @@
           <h2 id="stale-title">Tasks without an agent</h2>
           <p>
             A task is stale when it is active in an agent stage, nothing has happened on it for 30
-            minutes, and no herdr agent is attached to it. Its card then shows
-            <code>No agent attached</code> with Continue task, and the task page says
-            <code>No agent attached. Start or continue the task.</code> The task page says the same
-            when no session of the stage's role is open and no herdr agent is attached.
+            minutes, and no live agent run is attached to it. Its card then shows
+            <code>No agent attached</code> with Resume agent. The task page also says
+            <code>No agent attached.</code> when no session of the stage's role is open and no live
+            agent is attached.
           </p>
           <p>
-            Continue task on such a task gets a new agent working on it, and the agent runs
+            Resume agent on a stale task gets a new agent working on it, and the agent runs
             <code>task continue</code> on the active task. It gets a new session and a brief whose
             <code>next</code> sentence starts with
             <code>No handover was left. Inspect the worktree first.</code> The new agent reads the

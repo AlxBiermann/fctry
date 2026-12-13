@@ -32,6 +32,7 @@ export interface PalettePage {
 export function pagesOf(pluginViews: readonly PalettePage[]): PalettePage[] {
   return [
     { href: "/", title: "Home" },
+    { href: "/agents", title: "Agents" },
     { href: "/review", title: "Review" },
     { href: "/refine", title: "Refine" },
     { href: "/build", title: "Build" },
@@ -42,7 +43,7 @@ export function pagesOf(pluginViews: readonly PalettePage[]): PalettePage[] {
     { href: "/projects", title: "Projects" },
     ...pluginViews,
     { href: "/settings", title: "Settings" },
-    { href: "/settings/agents", title: "Agents" },
+    { href: "/settings/agents", title: "Agent settings" },
     { href: "/settings/notifications", title: "Notifications" },
     { href: "/settings/plugins", title: "Plugin settings" },
   ];

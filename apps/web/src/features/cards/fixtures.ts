@@ -85,6 +85,7 @@ export const CARD_FIXTURES = {
   }),
   paused: makeCard({
     id: "B-18",
+    agentRole: "worker",
     title: "Board columns scroll on small screens",
     process: "core/build",
     stage: "building",

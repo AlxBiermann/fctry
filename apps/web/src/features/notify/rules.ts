@@ -1,5 +1,5 @@
 import type { AttentionRow } from "@fctry/core";
-import { taskHref } from "../cards/index.ts";
+import { runHref, taskHref } from "../cards/link.tsx";
 
 /** New rows within this window after the first one make one notification. */
 export const COLLAPSE_MS = 1000;
@@ -19,6 +19,7 @@ export interface Notice {
  * A plugin kind has no area; its detail page lives under the Build route.
  */
 export function rowHref(row: AttentionRow): string {
+  if (row.runId !== undefined) return runHref(row.runId, row.projectId);
   const href = taskHref(row.area ?? "build", row.taskId);
   const tab = "tab" in row && typeof row.tab === "string" ? row.tab : null;
   return tab === null ? href : `${href}?tab=${encodeURIComponent(tab)}`;

@@ -185,6 +185,7 @@
 .count {
   flex: none;
   margin-left: auto;
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }

@@ -1103,6 +1103,20 @@ describe("expensive answers", () => {
     await f.call("task.create", { project: "demo", kind: "build", title: "Two", spec: SPEC });
     const all = await f.call<TaskSummary[]>("task.list", { project: "demo" });
     expect(all.map((row) => row.id)).toEqual(["B-1", "B-2"]);
+    expect(all[0]).toMatchObject({
+      stageDriver: "human",
+      stageTitle: "Ready",
+      agentRole: "worker",
+      agentRuntime: null,
+    });
+    await f.call("project.update", {
+      id: "demo",
+      settings: {
+        agents: { "core/build": { runtime: { worker: { kind: "pi", command: "pi --mode rpc" } } } },
+      },
+    });
+    const [launch] = await f.call<TaskSummary[]>("task.list", { project: "demo" });
+    expect(launch?.agentRuntime).toBe("pi");
     expect(all[0]).not.toHaveProperty("spec_md");
     expect(all[0]?.ticket).toEqual({ source: "manual", title: "Retry" });
     const newest = await f.call<TaskSummary[]>("task.list", { project: "demo", limit: 1 });
@@ -1254,18 +1268,18 @@ describe("read models", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 60_000 });
     try {
       expect(detail(await f.call("task.get", { id })).stale).toBe(true);
-      expect(await say()).toBe("No agent attached. Start or continue the task.");
+      expect(await say()).toBe("No agent attached.");
     } finally {
       vi.useRealTimers();
     }
     f.moveTo(id, "validating");
     expect(await say()).toBe("Waiting for the gate.");
     f.moveTo(id, "reviewing");
-    expect(await say()).toBe("No agent attached. Start or continue the task.");
+    expect(await say()).toBe("No agent attached.");
     f.moveTo(id, "pr");
     expect(await say()).toBe("Waiting for the pull request to merge.");
     await f.call("task.pause", { id, handover }, "ui");
-    expect(await say()).toBe("Paused. Continue the task to resume.");
+    expect(await say()).toBe("Paused. Resume the agent to pick up the handover.");
     // A human who pauses is named as the human, not as the agent whose session ended.
     expect(f.engine.store.handovers.latest(id)?.by).toBe("ui");
   });

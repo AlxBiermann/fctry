@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { FctryError, isHuman, stageOf } from "@fctry/core";
+import { FctryError, agentStage, isHuman, stageOf } from "@fctry/core";
 import type { AgentRef, Actor, Brief, Handover, SessionRole, Task } from "@fctry/core";
 import {
   STATUS_LABELS,
@@ -18,6 +18,33 @@ import { currentBranch, head, isDirty } from "../../git.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
 import { buildBrief } from "./brief.ts";
 import { handle } from "./handle.ts";
+
+/** A human resuming a gate or decision is not a worker picking up its handover. */
+export function continueWithoutAgent(
+  engine: Engine,
+  id: string,
+  actor: Actor,
+  pausedStage?: string,
+): boolean {
+  const { task, process } = load(engine, id);
+  if (pausedStage !== undefined && (task.status !== "paused" || task.stage !== pausedStage)) {
+    throw new FctryError("conflict", `Task ${id} is no longer paused in ${pausedStage}.`);
+  }
+  if (task.status !== "paused" || agentStage(process, task) !== null) return false;
+  const driver = stageOf(process, task.stage)?.driver;
+  if (driver !== "system" && driver !== "human") return false;
+  engine.store.transaction(() => {
+    updateTask(engine, task, { status: "active" }, actor);
+    engine.emit({
+      projectId: task.project_id,
+      taskId: task.id,
+      type: "task.continued",
+      actor,
+      data: { sessionId: null, handoverId: engine.store.handovers.latest(id)?.id ?? null },
+    });
+  });
+  return true;
+}
 
 /**
  * Opens a session of `role`, ending any open one of the same role (`replaced`); records the agent
@@ -49,7 +76,11 @@ function openSession(
   const patch: TaskPatch = {};
   if (task.started_at === null) patch.started_at = session.startedAt;
   if (agent !== undefined) {
-    patch.agent = { ...task.agent, label: agent.label, harness: agent.harness };
+    // A manually started replacement must not inherit the previous runtime's identity.
+    patch.agent =
+      task.agent?.runId !== undefined || task.agent?.herdrName !== undefined
+        ? { ...task.agent, ...agent }
+        : agent;
   }
   const after = Object.keys(patch).length === 0 ? task : engine.store.tasks.update(task.id, patch);
   return { task: after, sessionId: session.id };
@@ -108,14 +139,14 @@ export const sessionHandlers: [string, Handler][] = [
         actor,
         data: { sessionId: result.sessionId, role },
       });
-      return result;
+      return { ...result, handover: engine.store.handovers.consumeDeferred(result.task.id) };
     });
     return buildBrief(
       engine,
       { ...loaded, task: opened.task },
       role,
       opened.sessionId,
-      null,
+      opened.handover,
       false,
     );
   }),
@@ -188,12 +219,14 @@ export const sessionHandlers: [string, Handler][] = [
     const role = roleFor(loaded, input.role);
     const wasPaused = task.status === "paused";
     const result = engine.store.transaction(() => {
-      let handover: Handover | null = null;
+      let handover: Handover | null;
       let current = task;
       if (wasPaused) {
         const latest = engine.store.handovers.latest(task.id);
         handover = latest === null ? null : engine.store.handovers.consume(latest.id);
         current = updateTask(engine, current, { status: "active" }, actor);
+      } else {
+        handover = engine.store.handovers.consumeDeferred(task.id);
       }
       const opened = openSession(engine, current, role, input.agent, undefined, actor);
       engine.emit({
@@ -211,7 +244,7 @@ export const sessionHandlers: [string, Handler][] = [
       role,
       result.sessionId,
       result.handover,
-      !wasPaused,
+      !wasPaused && result.handover === null,
     );
   }),
 ];

@@ -38,6 +38,21 @@ describe("board filter", () => {
     expect(cardMatches(CARD_FIXTURES.working, "machine LAMP")).toBe(true);
     expect(cardMatches(CARD_FIXTURES.working, "lamp sidebar")).toBe(false);
     expect(cardMatches(CARD_FIXTURES.working, "claude-code")).toBe(true);
+    expect(
+      cardMatches(
+        {
+          ...CARD_FIXTURES.working,
+          agent: {
+            label: "agent",
+            harness: "node",
+            herdrName: null,
+            state: null,
+            run: { role: "worker", runtime: "acp", approval: false },
+          },
+        },
+        "Worker on ACP",
+      ),
+    ).toBe(true);
     expect(cardMatches(CARD_FIXTURES.stale, "claude")).toBe(false);
     expect(cardMatches(CARD_FIXTURES.paused, "paused")).toBe(true);
     expect(cardMatches(CARD_FIXTURES.escalated, "needs human")).toBe(true);

@@ -160,6 +160,21 @@ async function closedPort(): Promise<number> {
 }
 
 describe("generated registry commands", () => {
+  it("keeps agent messages as one argument and targets the selected run for approvals", async () => {
+    const message = 'Keep "two words" and $HOME as written';
+    await run(["agent", "prompt", "B-14", message], { person: true });
+    await run(["agent", "respond", "B-14", "request-1", "reject", "--run-id", "old"], {
+      person: true,
+    });
+    expect(calls).toEqual([
+      { name: "agent.prompt", actor: "cli", body: { id: "B-14", message } },
+      {
+        name: "agent.respond",
+        actor: "cli",
+        body: { id: "B-14", requestId: "request-1", optionId: "reject", runId: "old" },
+      },
+    ]);
+  });
   it("maps positional arguments, kebab options, JSON objects and local paths", async () => {
     const result = await run(
       [
@@ -283,6 +298,20 @@ describe("generated registry commands", () => {
     );
     expect(result).toEqual({ code: 0, stdout: "B-1\n", stderr: "" });
     expect(calls[0]?.body).toEqual({ project: "demo", kind: "build", title: "Demo", spec });
+  });
+
+  it("reports a continued gate without formatting a nonexistent agent", async () => {
+    replies.set("agent.resume", { status: 200, body: { ok: true, result: null } });
+    const result = await run(["agent", "resume", "B-14", "--paused-stage", "validating"], {
+      person: true,
+      tty: true,
+    });
+    expect(calls[0]?.body).toEqual({ id: "B-14", pausedStage: "validating" });
+    expect(result).toEqual({
+      code: 0,
+      stdout: "Task continued without an agent.\n",
+      stderr: "",
+    });
   });
 
   it("prints JSON when stdout is not a terminal and a table for arrays in text mode", async () => {

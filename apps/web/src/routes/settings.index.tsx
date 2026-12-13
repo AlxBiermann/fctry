@@ -19,7 +19,13 @@ function SettingsRoute() {
   const release = useQuery(rpcQuery("release.status", {}));
   const client = useQueryClient();
   // The herdr toggle and the launchers change the launch controls on every task.
-  const action = useAction([["settings.get"], ["board.get"], ["task.get"], ["release.status"]]);
+  const action = useAction([
+    ["settings.get"],
+    ["board.get"],
+    ["task.get"],
+    ["task.list"],
+    ["release.status"],
+  ]);
   return (
     <Loaded query={settings}>
       {(data) => (

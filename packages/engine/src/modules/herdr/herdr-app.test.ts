@@ -1,28 +1,39 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { FctryError } from "@fctry/core";
 import type { Config, Task } from "@fctry/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tasksModule } from "../tasks/index.ts";
 import { SPEC, fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
 import { appClient } from "./app.ts";
-import { herdrModule, pollAgents, runHerdrAction } from "./index.ts";
+import { agentsModule, pollAgents } from "../agents/index.ts";
+import { herdrRuntime } from "../agents/runtimes/herdr.ts";
+import { herdrModule, runHerdrAction } from "./index.ts";
 
 /**
  * A canned answer of `hc` or `herdr-app`, keyed `<bin> <first argument>`: JSON or text on stdout,
- * or an error on stderr (hc's `{error: {kind, message}}`, or raw text) with exit 1.
+ * or an error on stderr (hc's `{error: {kind, message}}`, or raw text) with exit 1. With `gate`,
+ * the answer waits until a file of that name exists in the fake's directory.
  */
-type Canned =
-  { json: unknown } | { text: string } | { error: { kind: string; message: string } | string };
+type Canned = (
+  { json: unknown } | { text: string } | { error: { kind: string; message: string } | string }
+) & { gate?: string };
 
 const FAKE = String.raw`
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 const dir = process.env.FAKE_HERDR_DIR;
 const [bin, ...args] = process.argv.slice(2);
 appendFileSync(join(dir, "calls.jsonl"), JSON.stringify([bin, ...args]) + "\n");
 const canned = JSON.parse(readFileSync(join(dir, "responses.json"), "utf8"));
 const answer = canned[bin + " " + args[0]] ?? { error: "no canned answer for " + bin + " " + args.join(" ") };
+// Another process opens the gate: poll for its file, the answer waits on it, not on time. A
+// removed fixture directory ends the wait, so a failed test leaves no process behind.
+while (answer.gate !== undefined && existsSync(dir) && !existsSync(join(dir, answer.gate))) {
+  await sleep(10);
+}
 if ("error" in answer) {
   process.stderr.write(typeof answer.error === "string" ? answer.error : JSON.stringify({ error: answer.error }));
   process.exit(1);
@@ -72,7 +83,7 @@ async function buildTask(): Promise<Task> {
 }
 
 beforeEach(async () => {
-  f = await fixture([tasksModule, herdrModule]);
+  f = await fixture([tasksModule, herdrModule, agentsModule]);
   fakeDir = join(f.root, "fake-herdr-app");
   mkdirSync(fakeDir);
   writeFileSync(join(fakeDir, "fake.mjs"), FAKE);
@@ -177,6 +188,71 @@ describe("herdr.launch with herdr-app", () => {
   });
 });
 
+describe("cancelled starts with herdr-app", () => {
+  function start(signal: AbortSignal, beforePrompt?: () => void) {
+    return {
+      name: "fctry-b1-w",
+      command: ["claude"] as const,
+      cwd: f.repo,
+      home: f.home,
+      taskId: "B-1",
+      label: "B-1 Demo",
+      prompt: "/fctry:start B-1",
+      signal,
+      ...(beforePrompt === undefined ? {} : { beforePrompt }),
+    };
+  }
+  const stale = () => {
+    throw new FctryError("conflict", "Task B-1 changed during launch.");
+  };
+
+  it("kills only the terminal it ran when stopped while hc run answers", async () => {
+    const { id } = await buildTask();
+    respond({
+      "hc get": NOT_FOUND,
+      "hc run": { json: { address: "t7" }, gate: "release" },
+      "hc kill": { json: {} },
+    });
+    const launching = f.call("herdr.launch", { id }).catch((e: unknown) => e);
+    await vi.waitFor(() => {
+      expect(calls().some((args) => args[1] === "run")).toBe(true);
+    });
+    await f.call("agent.stop", { id });
+    writeFileSync(join(fakeDir, "release"), "");
+    expect(await launching).toMatchObject({ code: "conflict" });
+    expect(calls().slice(2)).toEqual([["hc", "kill", "--json", "t7"]]);
+    expect(f.engine.store.agentRuns.latest(id)?.state).toBe("stopped");
+  });
+
+  it("runs nothing, so gives no prompt, for a cancelled or stale start", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(appClient.start(start(controller.signal))).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    await expect(appClient.start(start(new AbortController().signal, stale))).rejects.toMatchObject(
+      { code: "conflict", message: "Task B-1 changed during launch." },
+    );
+    expect(calls()).toEqual([]);
+  });
+
+  it("neither sends to nor kills a reused terminal for a cancelled or stale start", async () => {
+    const live = { workspace: "fctry-b1", pane: "t7", state: "idle" as const };
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      herdrRuntime(appClient, live).start(start(controller.signal), () => undefined),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    await expect(
+      herdrRuntime(appClient, live).start(
+        start(new AbortController().signal, stale),
+        () => undefined,
+      ),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(calls()).toEqual([]);
+  });
+});
+
 describe("poll with herdr-app", () => {
   it("maps what the program reports and clears the herdr fields once its terminal finished", async () => {
     const task = await buildTask();
@@ -206,7 +282,13 @@ describe("poll with herdr-app", () => {
 
     respond({ "hc get": terminal("finished", "done") });
     await pollAgents(f.engine, appClient);
-    expect(f.engine.store.tasks.get(task.id)?.agent).toEqual({ label: "agent", harness: "claude" });
+    const last = f.engine.store.tasks.get(task.id)?.agent;
+    expect(last).toMatchObject({ label: "agent", harness: "claude", run: { runtime: "herdr" } });
+    expect(last?.runId).toBeUndefined();
+    expect(last?.state).toBeUndefined();
+    expect(last?.herdrName).toBeUndefined();
+    expect(last?.herdrPane).toBeUndefined();
+    expect(last?.herdrWorkspace).toBeUndefined();
   });
 });
 

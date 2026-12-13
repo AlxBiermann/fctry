@@ -107,6 +107,7 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
     case "task.paused":
       return "Paused and left a handover.";
     case "task.continued":
+      if (event.data.sessionId === null) return "Continued the task without starting an agent.";
       return event.data.handoverId === null
         ? "Continued without a handover."
         : "Continued from the handover.";

@@ -33,7 +33,12 @@ function stubDaemon(): string[] {
         answer(200, {
           ok: true,
           result: {
-            config: { port: 4780, herdr: { enabled: true }, launchers: DEFAULT_LAUNCHERS },
+            config: {
+              port: 4780,
+              herdr: { enabled: true },
+              launchers: DEFAULT_LAUNCHERS,
+              agents: {},
+            },
           },
         }),
       );
@@ -68,12 +73,12 @@ describe("herdr failures", () => {
         <Harness />
       </QueryClientProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Launch agent" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start agent" }));
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect((await screen.findByRole("alert")).textContent).toBe(HERDR_UNREACHABLE);
     const detail = screen.getByText(HERDR_MESSAGE);
     expect(detail.className).toBe("t-meta");
-    expect(calls).toContain("herdr.launch");
+    expect(calls).toContain("agent.start");
   });
 
   it("keep only the sentence where one line is shown, and pass other failures through", async () => {

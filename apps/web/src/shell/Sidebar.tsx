@@ -118,7 +118,7 @@ export function Sidebar({
             <span className={styles.menuCount}>
               <span className="visually-hidden">, </span>
               {total}
-              <span className="visually-hidden">{total === 1 ? " needs you" : " need you"}</span>
+              {total === 1 ? " needs you" : " need you"}
             </span>
           ) : null}
         </button>
@@ -138,6 +138,17 @@ export function Sidebar({
                 <span className={styles.label}>Home</span>
               </NavLink>
             </li>
+            <li>
+              <NavLink
+                href={to("/agents")}
+                className={styles.link}
+                title={tip("Agents")}
+                onNavigate={close}
+              >
+                <NavIcon name="agents" />
+                <span className={styles.label}>Agents</span>
+              </NavLink>
+            </li>
           </ul>
           <ul role="list" className={styles.group}>
             {AREA_LINKS.map((link) => {
@@ -147,7 +158,11 @@ export function Sidebar({
                   <NavLink
                     href={to(link.href)}
                     className={styles.link}
-                    title={tip(link.title)}
+                    title={tip(
+                      count > 0
+                        ? `${link.title}, ${String(count)} ${count === 1 ? "needs" : "need"} you`
+                        : link.title,
+                    )}
                     onNavigate={close}
                   >
                     <NavIcon name={link.area} />
@@ -156,7 +171,7 @@ export function Sidebar({
                       <span className={styles.count}>
                         <span className="visually-hidden">, </span>
                         {count}
-                        <span className="visually-hidden">
+                        <span className={styles.label}>
                           {count === 1 ? " needs you" : " need you"}
                         </span>
                       </span>

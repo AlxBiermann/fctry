@@ -8,6 +8,7 @@ import {
   lampStateSchema,
   prStateSchema,
   semverBumpSchema,
+  sessionRoleSchema,
   stageDriverSchema,
   taskStatusSchema,
 } from "../enums.ts";
@@ -18,7 +19,7 @@ import { processSchema } from "./process.ts";
 import { projectSchema } from "./project.ts";
 import { feedbackSchema } from "./records.ts";
 import { handoverSchema, sessionSchema } from "./session.ts";
-import { prChecksSchema, taskSchema } from "./task.ts";
+import { prChecksSchema, taskAgentSchema, taskSchema } from "./task.ts";
 
 const countSchema = nonNegativeIntSchema;
 
@@ -65,14 +66,16 @@ export type AttentionSource = z.infer<typeof attentionSourceSchema>;
 export const attentionRowSchema = z.strictObject({
   source: attentionSourceSchema,
   taskId: z.string(),
+  stage: z.string(),
   projectId: z.string(),
   projectName: z.string(),
   area: areaSchema.nullable(),
   title: z.string(),
   reason: z.string(),
   since: timestampSchema,
-  /** `open` shows the button `Open`, `continue` shows `Continue task`. */
-  action: z.enum(["open", "continue"]),
+  /** Only blocked rows point to a run. Others open the task, resume its agent or continue a stage. */
+  runId: z.string().optional(),
+  action: z.enum(["open", "answer", "resume", "continue"]),
 });
 export type AttentionRow = z.infer<typeof attentionRowSchema>;
 
@@ -106,6 +109,8 @@ export const cardSchema = z.strictObject({
   kind: z.string(),
   process: z.string(),
   stage: z.string(),
+  /** The role this stage can launch, including the first human stage and project-only processes. */
+  agentRole: sessionRoleSchema.optional(),
   /** The template or plugin card of the stage. */
   card: z.string(),
   status: taskStatusSchema,
@@ -127,12 +132,14 @@ export const cardSchema = z.strictObject({
       harness: z.string(),
       state: agentStateSchema.nullable(),
       herdrName: z.string().nullable(),
+      runId: z.string().optional(),
+      run: taskAgentSchema.shape.run,
     })
     .nullable(),
-  /** Active in an agent stage, no event for 30 minutes and no live herdr agent. */
+  /** Active in an agent stage, no event for 30 minutes and no live runtime. */
   stale: z.boolean(),
   /**
-   * In an agent stage: an agent holds an open session in the stage's role or lives in herdr.
+   * In an agent stage: a live run or an independently opened session in the stage's role.
    * `agent` alone does not say so: it names the last agent, also after its session ended.
    */
   agentAttached: z.boolean(),
@@ -356,7 +363,7 @@ export const taskDetailSchema = taskSchema.extend({
   next: z.string(),
   /**
    * What happens next, for a human (never tool names or skills): the Home sentences in human
-   * stages, `<agent> is working on <stage>.` or `No agent attached. Start or continue the task.`
+   * stages, `<agent> is working on <stage>.` or `No agent attached.`
    * in agent stages, `Waiting for the pull request to merge.` in a PR stage, `Gate running.` or
    * `Waiting for the gate.` in a system stage.
    */

@@ -68,3 +68,15 @@
     grid-column: 1;
   }
 }
+
+@media (max-width: 599.98px) {
+  .reason,
+  .action {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .action {
+    margin-top: 0.25rem;
+  }
+}

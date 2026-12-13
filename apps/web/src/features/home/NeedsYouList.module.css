@@ -1,14 +1,20 @@
 .action {
   display: inline-block;
-  min-width: 8rem;
+  min-width: 9rem;
   text-align: end;
 }
 
-/* `Copy prompt` beside `Continue task`: every row's cell fits the two, so the columns stay aligned. */
+/* Leave room for `Copy prompt` beside `Resume agent`. */
 .pair {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.25rem;
   justify-content: flex-end;
   min-width: 15rem;
+}
+
+@media (max-width: 599.98px) {
+  .action {
+    min-width: 0;
+  }
 }

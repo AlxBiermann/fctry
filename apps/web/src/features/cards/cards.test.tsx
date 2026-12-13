@@ -50,13 +50,13 @@ describe("card fixtures", () => {
 });
 
 describe("card templates", () => {
-  it("ready: criteria, scope globs and Start build", () => {
+  it("ready: criteria, scope globs and Start agent", () => {
     const onAction = vi.fn<OnCardAction>();
     const { container } = show(CARD_FIXTURES.ready, { onAction });
     expect(text(container)).toContain("3 proof criteria");
     expect(text(container)).toContain("2 scope globs");
-    fireEvent.click(screen.getByRole("button", { name: "Start build" }));
-    expect(onAction).toHaveBeenCalledWith("B-21", { type: "start" });
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    expect(onAction).toHaveBeenCalledWith("B-21", { type: "start", stage: "ready" });
   });
 
   it("ready: a single criterion is singular and an escalated task offers no start", () => {
@@ -68,7 +68,28 @@ describe("card templates", () => {
     const { container } = show(card);
     expect(text(container)).toContain("1 proof criterion");
     expect(text(container)).toContain("1 scope glob");
-    expect(screen.queryByRole("button", { name: "Start build" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
+  });
+
+  it("shows a first-prompt approval instead of a duplicate start or raw command", () => {
+    const agent: NonNullable<Card["agent"]> = {
+      label: "Worker",
+      harness: "claude-agent-acp",
+      state: "blocked",
+      herdrName: null,
+      runId: "run-1",
+      run: { role: "worker", runtime: "acp", approval: true },
+    };
+    const attention = { source: "blocked", reason: "Approval requested: Run tests" } as const;
+    for (const card of [CARD_FIXTURES.ready, CARD_FIXTURES.bump]) {
+      show({ ...card, agent, attention }, { copyPrompt: true });
+      expect(screen.getByText(attention.reason)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Start agent|Copy prompt/ })).toBeNull();
+      cleanup();
+    }
+    show({ ...CARD_FIXTURES.working, agent, attention });
+    expect(screen.getByText("Worker on ACP")).toBeTruthy();
+    expect(screen.queryByText(/claude-agent-acp/)).toBeNull();
   });
 
   it("working: agent, time in stage, diff and fix round", () => {
@@ -233,8 +254,8 @@ describe("card templates", () => {
       action: "approve-merge",
       confirm: true,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
-    expect(onAction).toHaveBeenLastCalledWith("M-7", { type: "start" });
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
+    expect(onAction).toHaveBeenLastCalledWith("M-7", { type: "start", stage: "inbox" });
   });
 
   it("bump: package and versions when the title does not name them", () => {
@@ -277,14 +298,19 @@ describe("card templates", () => {
 });
 
 describe("card footers and id line", () => {
-  it("paused: age, the first 80 characters of the summary and Continue task", () => {
+  it("paused: age, the first 80 characters of the summary and Resume agent", () => {
     const onAction = vi.fn<OnCardAction>();
     const { container } = show(CARD_FIXTURES.paused, { onAction });
     const summary = CARD_FIXTURES.paused.paused?.summary ?? "";
     expect(text(container)).toContain("Paused 2 h ago");
     expect(text(container)).toContain(`${summary.slice(0, 80).trimEnd()}…`);
-    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
-    expect(onAction).toHaveBeenCalledWith("B-18", { type: "continue" });
+    fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
+    // The stage it was seen paused in travels with it: a task continued or moved since is refused.
+    expect(onAction).toHaveBeenCalledWith("B-18", {
+      type: "continue",
+      paused: true,
+      stage: "building",
+    });
   });
 
   it("a card under Needs you gets the hold bar without repeating the reason", () => {
@@ -304,15 +330,19 @@ describe("card footers and id line", () => {
     expect(screen.getByText("Agent is waiting for input")).toBeTruthy();
   });
 
-  it("stale: no agent attached and Continue task", () => {
+  it("stale: no agent attached and Resume agent", () => {
     const onAction = vi.fn<OnCardAction>();
     show(CARD_FIXTURES.stale, { onAction });
     expect(screen.getByText("No agent attached")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
-    expect(onAction).toHaveBeenCalledWith("B-20", { type: "continue" });
+    fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
+    expect(onAction).toHaveBeenCalledWith("B-20", {
+      type: "continue",
+      paused: false,
+      stage: "building",
+    });
   });
 
-  it("with herdr on, Start build and Continue task come with Copy prompt for their launcher", () => {
+  it("with herdr on, Start agent and Resume agent come with Copy prompt for their launcher", () => {
     const onAction = vi.fn<OnCardAction>();
     show(CARD_FIXTURES.ready, { onAction, copyPrompt: true });
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));

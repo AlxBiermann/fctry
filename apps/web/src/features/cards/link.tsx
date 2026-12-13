@@ -1,4 +1,10 @@
 import { createContext, use, type MouseEvent, type ReactNode } from "react";
+import { withProject } from "../../lib/project.ts";
+
+/** Include the task's project so a different sidebar filter cannot hide its run. */
+export function runHref(runId: string, projectId: string): string {
+  return withProject(`/agents?run=${encodeURIComponent(runId)}`, projectId);
+}
 
 /** Client-side navigation to an app path; the route layer provides it, plain links work without. */
 export type Navigate = (href: string) => void;

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ACTION_WAIT_MS } from "./client.ts";
 import type { HerdrClient } from "./client.ts";
 import {
+  checkStart,
   cli,
   cliJson,
   herdrAppVersion,
@@ -80,9 +81,9 @@ async function runInSpace(
 export const appClient: HerdrClient = {
   version: herdrAppVersion,
 
-  async agent(name) {
+  async agent(name, signal) {
     const args = ["get", "--json", name];
-    const outcome = await run("hc", args);
+    const outcome = await run("hc", args, undefined, signal);
     if ("failure" in outcome) {
       if (outcome.failure.kind === "not_found") return null;
       throw unavailable(outcome.failure);
@@ -96,19 +97,35 @@ export const appClient: HerdrClient = {
     };
   },
 
-  /** The prompt is the agent's first argument: a send to a booting agent can be dropped. */
+  /**
+   * The prompt is the agent's first argument: a send to a booting agent can be dropped. So the
+   * start is checked before `hc run`, and a start cancelled while it ran kills the new terminal.
+   */
   async start(opts) {
+    checkStart(opts);
     const { space, terminal } = await runInSpace(
       opts.taskId,
       opts.cwd,
       ["--name", opts.name],
       [...opts.command, opts.prompt],
     );
+    if (opts.signal?.aborted) {
+      await cli("hc", ["kill", "--json", terminal]);
+      opts.signal.throwIfAborted();
+    }
     return { workspace: space, pane: terminal, state: "unknown" };
   },
 
   async prompt(name, prompt) {
     await cli("hc", ["send", "--json", "--", name, prompt]);
+  },
+
+  async interrupt(_name, pane) {
+    await cli("hc", ["interrupt", "--json", pane]);
+  },
+
+  async stop(pane) {
+    await cli("hc", ["kill", "--json", pane]);
   },
 
   async focus(agent) {

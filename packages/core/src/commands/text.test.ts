@@ -84,6 +84,7 @@ describe("CLI text formatters", () => {
         {
           source: "needs_human",
           taskId: "B-8",
+          stage: "building",
           projectId: "aletha",
           projectName: "Aletha",
           area: "build",

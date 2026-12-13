@@ -420,10 +420,20 @@ function mergeSettings<T extends Pick<ProjectSettings, "worktrees" | "autoLaunch
 
 function AgentsDemo({ initial }: { initial: AgentsView }) {
   const [view, setView] = useState(initial);
+  const [scheduler, setScheduler] = useState(settingsFixture.config.scheduler);
   return (
     <AgentsPage
       view={view}
       nav={<SettingsNav current="agents" />}
+      herdrEnabled={settingsFixture.config.herdr.enabled}
+      scheduler={scheduler}
+      onSchedulerSave={(patch) => {
+        setScheduler((current) => ({
+          maxConcurrentAgents: patch.maxConcurrentAgents ?? current.maxConcurrentAgents,
+          maxRetries: patch.maxRetries ?? current.maxRetries,
+          autoLaunch: patch.autoLaunch ?? current.autoLaunch,
+        }));
+      }}
       onSave={async (process, entry) => {
         await pause();
         if (entry?.harness?.worker === "fail") {

@@ -1,5 +1,7 @@
 import type {
   Actor,
+  AgentLog,
+  AgentRun,
   AnyCommandDefinition,
   BriefNoteFn,
   CommandName,
@@ -42,7 +44,7 @@ export interface EngineModule {
   name: string;
   handlers: Partial<Record<CommandName, Handler>>;
   start?(engine: Engine): void | Promise<void>;
-  stop?(): void | Promise<void>;
+  stop?(engine: Engine): void | Promise<void>;
   /** Runs after the transaction that wrote `event`; errors go to the `errors` table. */
   onEvent?(event: FactoryEvent, engine: Engine): void | Promise<void>;
 }
@@ -132,6 +134,26 @@ export interface EventRepo {
   latestId(): number;
 }
 
+export interface AgentRunRepo {
+  get(id: string): AgentRun | null;
+  latest(taskId: string, role?: SessionRole): AgentRun | null;
+  list(filter?: { id?: string | undefined; project?: string | undefined }): AgentRun[];
+  open(): AgentRun[];
+  /**
+   * The conversation a resume reopens: the newest run of the role that a runtime attached to. A
+   * start that failed before attaching does not displace it.
+   */
+  conversation(taskId: string, role: SessionRole): AgentRun | null;
+  /** Whether run `id` of the task and role is its conversation or a later start that never attached. */
+  current(id: string, taskId: string, role: SessionRole): boolean;
+  insert(run: AgentRun, identity: string): AgentRun;
+  matches(id: string, identity: string): boolean;
+  endedSession(sessionId: string): boolean;
+  update(id: string, patch: Partial<AgentRun>): AgentRun;
+  log(id: string, entry: AgentLog): void;
+  logs(id: string): AgentLog[];
+}
+
 export interface SessionRepo {
   get(id: string): Session | null;
   insert(session: Omit<Session, "id" | "startedAt" | "endedAt" | "endReason">): Session;
@@ -147,6 +169,8 @@ export interface HandoverRepo {
   /** Newest first. */
   listByTask(taskId: string): Handover[];
   consume(id: string): Handover;
+  /** Pick up a handover deferred by a sessionless continuation, once per task lifecycle. */
+  consumeDeferred(taskId: string): Handover | null;
 }
 
 export interface GateRunRepo {
@@ -243,6 +267,7 @@ export interface Store {
   /** Read the rows needed by computeStats for this UTC window, including boundary events. */
   stats(period: Pick<StatsInput, "projectId" | "days" | "now">): StatsInput;
   events: EventRepo;
+  agentRuns: AgentRunRepo;
   sessions: SessionRepo;
   handovers: HandoverRepo;
   gateRuns: GateRunRepo;

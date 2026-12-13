@@ -15,6 +15,48 @@ export const DEFAULT_LAUNCHERS: readonly Launcher[] = [
 
 export const portSchema = z.int().min(1).max(65_535);
 
+/** The most agents `config.scheduler.maxConcurrentAgents` allows. */
+export const MAX_CONCURRENT_AGENTS = 50;
+/** The most retries `config.scheduler.maxRetries` allows. */
+export const MAX_AGENT_RETRIES = 5;
+
+/** `config.scheduler` until a human edits it. */
+export const SCHEDULER_DEFAULTS = {
+  maxConcurrentAgents: 5,
+  maxRetries: 0,
+  autoLaunch: false,
+} as const;
+
+const maxConcurrentAgentsSchema = z
+  .int("must be a whole number")
+  .min(1, "must be at least 1")
+  .max(MAX_CONCURRENT_AGENTS, `must be at most ${String(MAX_CONCURRENT_AGENTS)}`);
+const maxRetriesSchema = z
+  .int("must be a whole number")
+  .min(0, "must not be negative")
+  .max(MAX_AGENT_RETRIES, `must be at most ${String(MAX_AGENT_RETRIES)}`);
+
+/**
+ * `config.scheduler`, for all projects: how many agents may have an active turn at once
+ * (starting, working, waiting for a permission or pausing; idle ones take no slot), how often a
+ * failed automatic launch is retried (interrupted work is not replayed), and whether new ready
+ * tasks with a valid spec get an agent without a human starting one. The project's `autoLaunch`
+ * stage policies stay as they are.
+ */
+export const schedulerSchema = z.strictObject({
+  maxConcurrentAgents: maxConcurrentAgentsSchema.default(SCHEDULER_DEFAULTS.maxConcurrentAgents),
+  maxRetries: maxRetriesSchema.default(SCHEDULER_DEFAULTS.maxRetries),
+  autoLaunch: z.boolean().default(SCHEDULER_DEFAULTS.autoLaunch),
+});
+export type Scheduler = z.infer<typeof schedulerSchema>;
+
+export const schedulerPatchSchema = z.strictObject({
+  maxConcurrentAgents: maxConcurrentAgentsSchema.optional(),
+  maxRetries: maxRetriesSchema.optional(),
+  autoLaunch: z.boolean().optional(),
+});
+export type SchedulerPatch = z.infer<typeof schedulerPatchSchema>;
+
 /**
  * `config.projectDefaults`: what `project.add` gives a new project, its harness and settings.
  * Agent values for all projects live in `config.agents` and apply to every project at once.
@@ -43,6 +85,8 @@ export const configSchema = z.strictObject({
   projectDefaults: projectDefaultsSchema.prefault({}),
   /** Agent values for all projects; a project's `settings.agents` wins over them. */
   agents: agentsSchema.default({}),
+  /** Limits of the agents fctry runs itself, for all projects. */
+  scheduler: schedulerSchema.prefault({}),
   /** Whether the daemon asks the npm registry (at most once a day) for a newer fctry release. */
   updateCheck: z.boolean().default(true),
 });
@@ -91,6 +135,11 @@ export const settingsPatchSchema = z.strictObject({
   agents: agentsPatchSchema
     .optional()
     .describe("Agent values per process ref as a JSON object; null for a process removes them"),
+  scheduler: schedulerPatchSchema
+    .optional()
+    .describe(
+      `Agent limits as a JSON object: maxConcurrentAgents (1 to ${String(MAX_CONCURRENT_AGENTS)}), maxRetries (0 to ${String(MAX_AGENT_RETRIES)}), autoLaunch (true or false)`,
+    ),
   updateCheck: z
     .boolean()
     .optional()

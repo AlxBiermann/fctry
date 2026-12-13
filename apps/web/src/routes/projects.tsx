@@ -28,12 +28,14 @@ function ProjectsRoute() {
     const config = configs[index]?.data;
     if (config !== undefined) gateConfigs[project.id] = config;
   });
+  // A task's detail carries its project (name, harness, settings): an update changes it too.
   const action = useAction([
     ["project.list"],
     ["gate.config"],
     ["dashboard.get"],
     ["settings.get"],
     ["board.get"],
+    ["task.get"],
   ]);
   return (
     <Loaded query={projects}>

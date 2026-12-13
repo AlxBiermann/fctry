@@ -21,6 +21,7 @@ import {
   type TabItem,
 } from "../../components/index.ts";
 import { errorText, rpc } from "../../lib/rpc.ts";
+import { roleLine } from "../agents/runs.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { ActionError } from "../settings/AdminLayout.tsx";
 import { actionLabel, actionsOf, prRefOf, promptOf, type DetailAction } from "./actions.ts";
@@ -95,7 +96,7 @@ export interface TaskDetailProps {
   onSelectRun?: (runId: string) => void;
   onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
   onAnswerDecision?: (decisionId: string, answer: string) => Promise<void>;
-  /** Launch controls (herdr launchers or the copy field), placed before the header actions. */
+  /** Launch controls (runtime launchers or the copy field), placed before the header actions. */
   launch?: ReactNode;
   /** herdr is on: `Copy prompt` beside `Start` and `Continue task`, the prompt instead of a launch. */
   onCopyPrompt?: ((launcher: "start" | "continue") => void) | undefined;
@@ -281,11 +282,7 @@ function factItems(
       : { key: "branch", value: task.branch, machine: true },
     {
       key: "agent",
-      value: task.stale
-        ? "No agent attached"
-        : task.agent === null
-          ? "none"
-          : `${task.agent.label}${task.agent.harness === task.agent.label ? "" : ` on ${task.agent.harness}`}${task.agent.state === undefined ? "" : `, ${task.agent.state}`}`,
+      value: task.stale ? "No agent attached" : agentFact(task.agent),
     },
     {
       key: "started",
@@ -341,6 +338,17 @@ function triageIndex(task: TaskDetailData): number {
   return task.process.stages.findIndex(
     (stage) => stage.driver === "human" && stage.card === "findings",
   );
+}
+
+function agentFact(agent: TaskDetailData["agent"]): string {
+  if (agent === null) return "none";
+  if (agent.run && agent.runId === undefined) return `Last: ${roleLine(agent.run)}`;
+  const name = agent.run
+    ? roleLine(agent.run)
+    : agent.harness === agent.label
+      ? agent.label
+      : `${agent.label} on ${agent.harness}`;
+  return agent.state === undefined ? name : `${name}, ${agent.state}`;
 }
 
 /** The task detail page: header, verdict bar, tabs and the fact rail. */

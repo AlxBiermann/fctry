@@ -31,7 +31,37 @@ describe("HomeView", () => {
     expect(ids).toEqual(["B-14", "B-19", "F-2", "M-4", "B-18"]);
   });
 
-  it("writes the paused reason with its age and offers Continue task", () => {
+  it("links approvals directly to the run and omits the colon on an empty pause reason", () => {
+    const [paused] = DASHBOARD_FIXTURE.needsYou;
+    if (paused === undefined) throw new Error("Missing paused task");
+    const needsYou = [
+      { ...paused, action: "continue", stage: "validating", reason: "  " },
+      {
+        ...paused,
+        taskId: "B-9",
+        source: "blocked",
+        action: "answer",
+        runId: "alpha/beta",
+        projectId: "demo",
+        reason: "Approval requested: Run tests",
+      },
+    ] as const;
+    render(
+      <HomeView
+        dashboard={{ ...DASHBOARD_FIXTURE, needsYou: [...needsYou] }}
+        now={FIXTURE_NOW}
+        copyPrompt
+      />,
+    );
+    expect(screen.getByText("Paused 2 h ago")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Continue task B-18/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Copy prompt/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Answer in Agents B-9/ }).getAttribute("href")).toBe(
+      "/agents?run=alpha%2Fbeta&project=demo",
+    );
+  });
+
+  it("writes the paused reason with its age and offers Resume agent", () => {
     const onAction = vi.fn<OnCardAction>();
     render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} onAction={onAction} />);
     expect(
@@ -39,10 +69,14 @@ describe("HomeView", () => {
     ).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Continue task B-18 Board columns scroll on small screens",
+        name: "Resume agent B-18 Board columns scroll on small screens",
       }),
     );
-    expect(onAction).toHaveBeenCalledWith("B-18", { type: "continue" });
+    expect(onAction).toHaveBeenCalledWith("B-18", {
+      type: "continue",
+      paused: true,
+      stage: "building",
+    });
     const open = screen.getAllByRole("link", { name: /^Open [A-Z]-/ });
     expect(open.map((a) => a.getAttribute("href"))).toEqual([
       "/build/B-14",

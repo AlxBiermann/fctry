@@ -20,6 +20,7 @@ import {
   createReviewRepo,
   createSessionRepo,
 } from "./record-repos.ts";
+import { createAgentRunRepo } from "./agent-runs.ts";
 import { createStatsReader } from "./stats.ts";
 import { Statements } from "./table.ts";
 
@@ -101,6 +102,7 @@ export function openStore(file: string, opts: OpenStoreOptions = {}): Store {
     tasks: createTaskRepo(sql),
     stats: createStatsReader(sql),
     events: createEventRepo(sql),
+    agentRuns: createAgentRunRepo(sql),
     sessions: createSessionRepo(sql),
     handovers: createHandoverRepo(sql),
     gateRuns: createGateRunRepo(sql),

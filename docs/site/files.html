@@ -256,25 +256,37 @@
                   <td><code>projectDefaults.autoLaunch.reviewer</code></td>
                   <td data-label="Default"><code>true</code></td>
                   <td data-label="What it sets">
-                    Whether a new project launches a reviewer through herdr when a task enters a
-                    review stage.
+                    Whether a new project launches a reviewer when a task enters a review stage.
                   </td>
                 </tr>
                 <tr>
                   <td><code>projectDefaults.autoLaunch.worker</code></td>
                   <td data-label="Default"><code>false</code></td>
                   <td data-label="What it sets">
-                    Whether a new project launches a worker through herdr when a task enters an
-                    agent stage and no worker is live.
+                    Whether a new project launches a worker when a task enters an agent stage and no
+                    worker is live.
                   </td>
                 </tr>
                 <tr>
                   <td><code>agents</code></td>
                   <td data-label="Default"><code>{}</code></td>
                   <td data-label="What it sets">
-                    Per process, the harness of each role's agent and the model each agent stage
-                    asks for, for all projects. A project's own values win. See
-                    <a href="#herdr">herdr</a>.
+                    Per process, the harness and runtime of each role and the model each stage asks
+                    for. A project's own values win. Set <code>runtime.worker</code> or
+                    <code>runtime.reviewer</code> to an object with <code>kind</code> set to
+                    <code>herdr</code>, <code>acp</code> or <code>pi</code>. The last two take an
+                    optional <code>command</code> (defaults: <code>claude-agent-acp</code> and
+                    <code>pi --mode rpc</code>). See <a href="cli.html#agent">Agents</a>.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>scheduler</code></td>
+                  <td data-label="Default">5 slots, no retries, manual starts</td>
+                  <td data-label="What it sets">
+                    <code>maxConcurrentAgents</code> limits simultaneous active turns, not idle
+                    sessions. <code>maxRetries</code> limits retries of failed automatic launches.
+                    <code>autoLaunch</code> starts new Ready tasks with a valid spec. Leave it off
+                    unless you trust incoming tasks to use your tools and accounts.
                   </td>
                 </tr>
               </tbody>
@@ -464,15 +476,13 @@
             not show in the other.
           </p>
           <p>
-            With herdr enabled, Launch agent on a task offers the launchers. A launcher sends its
-            prompt to the live agent of the task's stage role, or creates the worktree if needed and
-            starts an agent there with the prompt: in a new herdr workspace, or with herdr-app in a
-            space of the task named <code>fctry-&lt;task id&gt;</code>.
-            <code>Focus in herdr</code> brings that agent to the front; herdr-app needs its window
-            open for that, while its agents keep running without one.
-            <code>Copy prompt</code> beside a launcher, and beside Start build and Continue task,
-            starts nothing and copies the prompt for the task. Without herdr, Launch agent shows the
-            prompt and the working directory to copy.
+            With herdr selected, Start agent creates the worktree if needed and starts the agent in
+            a new herdr workspace, or with herdr-app in a space named
+            <code>fctry-&lt;task id&gt;</code>. <code>Show terminal</code> brings the agent to the
+            front; herdr-app needs its window open for that, while its agents keep running without
+            one. Use Open in Agents to control an existing run. Copy prompt beside a launcher, Start
+            agent or Resume agent starts nothing. Without a runtime the UI shows the prompt and
+            working directory to copy.
           </p>
           <p>
             The agent started is the launcher's harness, else the harness of its role in the task's

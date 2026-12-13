@@ -1,0 +1,560 @@
+/* Agents: the run list beside the console of the open run; one column when the page is narrow. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(15rem, 19rem) minmax(0, 1fr);
+  gap: 2rem 2.5rem;
+  align-items: start;
+}
+
+@media (max-width: 1099.98px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.empty {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  max-width: 40rem;
+  padding: 1.5rem;
+  background: var(--surface);
+}
+
+.emptyText {
+  max-width: 62ch;
+  font-size: var(--fs-card);
+}
+
+/* The run list beside the console; on a narrow page the picker stands in for it, so no second
+   scroll area sits inside the page. */
+.roster {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  min-width: 0;
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100svh - 3rem);
+  overflow-y: auto;
+}
+
+.picker {
+  display: none;
+}
+
+@media (max-width: 1099.98px) {
+  .roster {
+    display: none;
+  }
+
+  .picker {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    padding-bottom: 1.25rem;
+    border-bottom: 2px solid var(--text);
+  }
+}
+
+/* Runs other than the open one that wait for the human, as direct ways there. */
+.pickerHold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--hold);
+}
+
+.pickerHoldTitle {
+  color: var(--hold-text);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+
+.pickerHoldRuns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pickerHoldRuns button {
+  min-height: var(--target);
+  white-space: normal;
+  text-align: left;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+
+.groupTitle {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.35rem;
+  border-bottom: 2px solid var(--text);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+
+.groupTitle[data-tone="hold"] {
+  border-bottom-color: var(--hold);
+  color: var(--hold-text);
+}
+
+.groupCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.run {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0.6rem 0.75rem 0.6rem calc(0.75rem - 3px);
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.run:hover {
+  background: var(--surface);
+}
+
+.run[aria-current="true"] {
+  border-left-color: var(--text);
+  background: var(--surface);
+}
+
+.run:focus-visible {
+  outline-offset: -3px;
+}
+
+.runHead {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  font-size: var(--fs-card);
+}
+
+.runHead > :not(.runTitle) {
+  flex: none;
+  white-space: nowrap;
+}
+
+.runTitle {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9rem;
+  padding-left: 1.2rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.runState {
+  color: var(--text);
+}
+
+/* The state square: filled while the agent works, red when it needs you or failed, open while it
+   waits, faint once it ended. Its word always stands beside it. */
+.mark {
+  flex: none;
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border: 2px solid var(--text);
+  transition:
+    background-color var(--lamp-ease),
+    border-color var(--lamp-ease);
+}
+
+.mark[data-tone="on"] {
+  background: var(--text);
+}
+
+.mark[data-tone="hold"] {
+  border-color: var(--hold);
+  background: var(--hold);
+}
+
+.mark[data-tone="off"] {
+  border-color: var(--text-faint);
+}
+
+/* The runtime does not report what the agent does. */
+.mark[data-tone="unknown"] {
+  border-style: dashed;
+}
+
+/* The console of the open run. */
+.console {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.consoleHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+.consoleTitle {
+  font-size: var(--fs-object);
+  font-weight: 700;
+  line-height: 1.25;
+  scroll-margin-top: calc(var(--topbar) + 1rem);
+  overflow-wrap: anywhere;
+}
+
+.consoleTitle:focus {
+  outline: none;
+}
+
+/* The title opens the task: a quiet underline says so without hover, which touch lacks. */
+.taskLink {
+  color: inherit;
+  text-decoration: underline 1px var(--text-faint);
+  text-underline-offset: 0.2em;
+}
+
+.taskLink:hover {
+  text-decoration: underline 2px var(--text);
+}
+
+.consoleState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.9rem;
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+.consoleState > .mark {
+  align-self: center;
+}
+
+.quiet {
+  color: var(--text-quiet);
+  font-weight: 400;
+}
+
+.runError {
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--hold);
+  color: var(--hold-text);
+  font-size: var(--fs-card);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Approvals: what the agent waits for, above its log. */
+.approvals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.approval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid var(--hold);
+  background: var(--surface);
+}
+
+.approvalLead {
+  color: var(--hold-text);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+
+.approvalTitle {
+  font-size: var(--fs-card);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+}
+
+/* Answers that may outlast the request, set apart under their warning. */
+.lasting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.lastingNote {
+  max-width: 62ch;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* In place of an empty log: the agent works in a terminal fctry does not read. */
+.terminal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 0.6rem;
+  padding: 1.25rem;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+}
+
+.terminalTitle {
+  color: #ffffff;
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+.terminalText {
+  max-width: 62ch;
+  font-size: var(--fs-card);
+}
+
+/* On the machine ground the primary button inverts. */
+.terminal button:not(:disabled) {
+  background: var(--machine-text);
+  color: var(--machine-bg);
+}
+
+.terminal button:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.terminal button:focus-visible {
+  outline-color: var(--machine-text);
+}
+
+/* The log tape on the machine ground. */
+.tape {
+  min-width: 0;
+  margin: 0;
+  background: var(--machine-bg);
+  color: var(--machine-text);
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+  line-height: 1.6;
+}
+
+.tapeBar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--machine-bar);
+}
+
+.tapeName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tapeBadge {
+  flex: none;
+  font-family: var(--sans);
+  font-size: var(--fs-meta);
+  font-stretch: 100%;
+}
+
+.tapeBody {
+  height: clamp(11rem, 100svh - 35rem, 32rem);
+  padding: 0.75rem 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tapeBody:focus-visible {
+  outline-color: var(--machine-text);
+  outline-offset: -3px;
+}
+
+.tapeNote {
+  padding: 0 1rem;
+  color: var(--text-faint);
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 5.5em 4.5em minmax(0, 1fr);
+  gap: 0 0.75rem;
+  padding: 0.1rem 1rem;
+}
+
+.lineTime,
+.lineKind {
+  color: var(--text-faint);
+}
+
+.lineText {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What was sent to the agent stands out from what it answered. */
+.line[data-kind="prompt"] {
+  margin: 0.35rem 0;
+  padding-block: 0.4rem;
+  background: var(--machine-bar);
+}
+
+.line[data-kind="prompt"] .lineText {
+  color: #ffffff;
+}
+
+.line[data-kind="tool"] .lineText,
+.line[data-kind="status"] .lineText {
+  color: var(--text-faint);
+}
+
+.line[data-kind="error"] .lineKind,
+.line[data-kind="error"] .lineText {
+  color: var(--hold);
+}
+
+/* The end of a log the agent is still writing. */
+.cursor {
+  display: block;
+  width: 0.6em;
+  height: 1.1em;
+  margin: 0.3rem 1rem 0;
+  background: var(--machine-text);
+}
+
+.tapeError {
+  padding: 0.6rem 1rem;
+  border-top: 1px solid var(--machine-bar);
+  color: var(--hold);
+  font-family: var(--sans);
+  font-size: var(--fs-card);
+  font-stretch: 100%;
+  font-weight: 700;
+  white-space: pre-line;
+}
+
+/* Narrow, the kind moves beside the time and the text takes the full row below: what was sent
+   and what failed stay told apart in words, not by colour alone. */
+@media (max-width: 599.98px) {
+  .line {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .lineText {
+    grid-column: 1 / -1;
+  }
+
+  .tapeBody {
+    height: 34svh;
+  }
+}
+
+/* Composer and controls. */
+.composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.composer .message {
+  min-height: 5.5rem;
+}
+
+.composerActions,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+.controls {
+  margin-top: -0.5rem;
+}
+
+.controls .stop {
+  color: var(--hold-text);
+}
+
+/* The confirming button of the stop dialog. The element selector outweighs the button's own. */
+button.danger:not(:disabled) {
+  background: var(--hold);
+  color: var(--on-signal);
+}
+
+button.danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--hold) 80%, var(--text));
+}
+
+button.danger[aria-disabled="true"]:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text-quiet);
+  cursor: not-allowed;
+}
+
+.note {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.status {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* Empty, the live region stays in the accessibility tree but takes no row of the grid. */
+.status:empty {
+  position: absolute;
+}
+
+.facts {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark {
+    transition: none;
+  }
+}

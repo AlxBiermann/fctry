@@ -105,6 +105,9 @@ export const projectHandlers: [string, Handler][] = [
           `Project has ${String(open)} open tasks. Cancel them first.`,
         );
       }
+      if (engine.store.agentRuns.open().some((run) => run.projectId === id)) {
+        throw new FctryError("conflict", "Project has live agent runs. Stop them in Agents first.");
+      }
       engine.store.projects.delete(id);
       engine.emit({
         projectId: id,

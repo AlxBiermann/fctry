@@ -50,6 +50,7 @@ const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
   dashboard: "Home: what needs you, what is in flight, the last days",
   board: "One area's board with its columns and cards",
   stats: "Flow statistics: throughput, lead time, review and gate rates",
+  agent: "Start, inspect and control task agents",
   herdr: "Launch and focus task agents in herdr",
   release: "The running fctry version and the newest release",
   settings: "Read and change the daemon settings",

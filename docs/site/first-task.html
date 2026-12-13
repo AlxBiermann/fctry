@@ -252,7 +252,7 @@ hello.txt greets the reader.
 <span class="out">B-1</span></code></pre>
           <p>
             <code>@spec.md</code> reads the value from the file. The task waits in Ready, where its
-            card shows the proof criteria, the scope globs and Start build.
+            card shows the proof criteria, the scope globs and Start agent.
             <a href="specs.html#format">Specs and proof criteria</a> describes the format.
           </p>
         </section>
@@ -260,9 +260,10 @@ hello.txt greets the reader.
         <section class="dsec" id="start" aria-labelledby="start-title">
           <h2 id="start-title">Start the task</h2>
           <p>
-            In the web UI, Start build gets an agent working on the task: through herdr when it is
-            enabled, else it shows the prompt and the working directory to give an agent by hand.
-            The agent then calls <code>task_start</code>. From the CLI:
+            In the web UI, Start agent uses the runtime set for the worker in Settings, Agents.
+            Without a runtime it shows the prompt and working directory to give an agent by hand. If
+            the agent needs approval, Answer in Agents takes you to the request. The agent then
+            calls <code>task_start</code>. From the CLI:
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task start B-1
 <span class="out">…</span>

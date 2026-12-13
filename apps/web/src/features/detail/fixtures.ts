@@ -853,7 +853,7 @@ function stale(): DetailFixture {
       "building",
       "active",
       "Show a retry count in the status line",
-      "No agent attached. Start or continue the task.",
+      "No agent attached.",
       { stale: true, events: newestFirst(events) },
       60 * 3,
     ),
@@ -915,7 +915,7 @@ function paused(): DetailFixture {
       "building",
       "paused",
       "Show the request id in the error banner",
-      "Continue the task to pick up the handover.",
+      "Paused. Resume the agent to pick up the handover.",
       {
         handovers: [handover],
         attention: { source: "paused", reason: handover.body.summary, tab: "activity" },

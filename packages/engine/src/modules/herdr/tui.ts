@@ -2,7 +2,15 @@ import { FctryError, agentStateSchema } from "@fctry/core";
 import { z } from "zod";
 import { ACTION_WAIT_MS, AGENT_ENV } from "./client.ts";
 import type { HerdrClient } from "./client.ts";
-import { cli, herdrVersion, parseJson, parseResult, run, unavailable } from "./connector.ts";
+import {
+  checkStart,
+  cli,
+  herdrVersion,
+  parseJson,
+  parseResult,
+  run,
+  unavailable,
+} from "./connector.ts";
 
 const successJsonSchema = z.object({ result: z.unknown() });
 
@@ -33,21 +41,26 @@ function resultOf(stdout: string, args: readonly string[]): unknown {
 }
 
 /** `execFile('herdr', args)`: the `result` of herdr's JSON on stdout; a failure is `herdr_unavailable`. */
-async function herdr(args: readonly string[], timeoutMs?: number): Promise<unknown> {
-  return resultOf(await cli("herdr", args, timeoutMs), args);
+async function herdr(
+  args: readonly string[],
+  timeoutMs?: number,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  return resultOf(await cli("herdr", args, timeoutMs, signal), args);
 }
 
 /** The `herdr` CLI, the terminal multiplexer: agents live in panes of workspaces. */
 export const tuiClient: HerdrClient = {
   version: herdrVersion,
 
-  async agent(name) {
+  async agent(name, signal) {
     const args = ["agent", "get", name];
-    const outcome = await run("herdr", args);
+    const outcome = await run("herdr", args, undefined, signal);
     if ("failure" in outcome) {
-      // herdr answers an unknown agent with an error; only a missing binary is a failure here.
-      if (outcome.failure.missing) throw unavailable(outcome.failure);
-      return null;
+      if (outcome.failure.kind === "agent_not_found" || outcome.failure.kind === "not_found") {
+        return null;
+      }
+      throw unavailable(outcome.failure);
     }
     const { agent } = parseResult(
       agentInfoSchema,
@@ -57,7 +70,12 @@ export const tuiClient: HerdrClient = {
     return { workspace: agent.workspace_id, pane: agent.pane_id, state: agent.agent_status };
   },
 
+  /**
+   * A cancelled or stale start closes the workspace it created, never another terminal of the
+   * same name; one whose `agent start` failed otherwise keeps it.
+   */
   async start(opts) {
+    opts.signal?.throwIfAborted();
     const created = parseResult(
       workspaceCreatedSchema,
       await herdr([
@@ -73,31 +91,47 @@ export const tuiClient: HerdrClient = {
       ]),
       "herdr workspace create",
     );
+    const workspace = created.workspace.workspace_id;
     const pane = created.root_pane.pane_id;
-    // `agent start` waits up to 30 s for the agent to be ready for input.
     const [kind, ...args] = opts.command;
-    const started = agentInfoSchema.safeParse(
-      await herdr([
-        "agent",
-        "start",
-        opts.name,
-        "--kind",
-        kind,
-        "--pane",
-        pane,
-        ...(args.length === 0 ? [] : ["--", ...args]),
-      ]),
-    );
+    let started = false;
+    try {
+      opts.signal?.throwIfAborted();
+      // `agent start` waits up to 30 s for the agent to be ready for input.
+      await herdr(
+        [
+          "agent",
+          "start",
+          opts.name,
+          "--kind",
+          kind,
+          "--pane",
+          pane,
+          ...(args.length === 0 ? [] : ["--", ...args]),
+        ],
+        undefined,
+        opts.signal,
+      );
+      started = true;
+      checkStart(opts);
+    } catch (error) {
+      if (started || opts.signal?.aborted) await herdr(["workspace", "close", workspace]);
+      throw error;
+    }
     await herdr(["agent", "prompt", opts.name, opts.prompt]);
-    return {
-      workspace: created.workspace.workspace_id,
-      pane,
-      state: started.success ? started.data.agent.agent_status : "unknown",
-    };
+    return { workspace, pane, state: "working" };
   },
 
   async prompt(name, prompt) {
     await herdr(["agent", "prompt", name, prompt]);
+  },
+
+  async interrupt(name) {
+    await herdr(["agent", "send-keys", name, "esc"]);
+  },
+
+  async stop(pane) {
+    await herdr(["pane", "close", pane]);
   },
 
   async focus(agent) {

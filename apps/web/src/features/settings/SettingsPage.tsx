@@ -142,7 +142,7 @@ export function SettingsPage({
 
       <AdminSection
         title="herdr"
-        note="herdr runs agents in terminals that stay alive. With it, tasks get Launch agent and Focus in herdr."
+        note="herdr runs agents in terminals that stay alive. Use Show terminal to take over a running agent."
       >
         <div className={styles.herdr}>
           <HerdrClientField
@@ -526,8 +526,7 @@ function LaunchersEditor({
       title="Launchers"
       note={
         <>
-          Prompts sent to an agent launched in herdr. Placeholders:{" "}
-          <code>{PROMPT_PLACEHOLDERS.join(" ")}</code>.
+          Prompts sent to task agents. Placeholders: <code>{PROMPT_PLACEHOLDERS.join(" ")}</code>.
         </>
       }
       actions={

@@ -2,7 +2,7 @@ import type { Launcher } from "@fctry/core";
 import type { LoadedPlugin } from "../plugin-ui/plugins.ts";
 
 /**
- * The launchers `herdr.launch` accepts for a task of `projectId`: those of `config.json`, then
+ * The launchers `agent.start` accepts for a task of `projectId`: those of `config.json`, then
  * those of the enabled plugins (built-in first) that apply to the project. An id appears once;
  * the first declaration wins, as it does in the daemon. `projectId` null keeps every plugin.
  */

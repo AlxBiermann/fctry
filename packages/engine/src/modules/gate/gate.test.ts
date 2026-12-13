@@ -171,7 +171,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await gateModule.stop?.();
+  await gateModule.stop?.(engine);
   store.close();
   rmSync(dir, { recursive: true, force: true });
 });

@@ -57,6 +57,9 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
             },
           },
         }),
+    ...(patch.scheduler === undefined
+      ? {}
+      : { scheduler: { ...current.scheduler, ...patch.scheduler } }),
     ...(patch.updateCheck === undefined ? {} : { updateCheck: patch.updateCheck }),
   });
   // The mode applies when the file is created; a file the user made keeps the mode they chose.

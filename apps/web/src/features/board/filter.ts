@@ -1,4 +1,5 @@
 import type { BoardColumn, Card } from "@fctry/core";
+import { roleLine } from "../agents/runs.ts";
 
 /** The words a card's status answers to in the filter: `active`, `paused`, `needs human` … */
 function statusWords(card: Card): string {
@@ -16,6 +17,7 @@ function haystack(card: Card): string {
     card.title,
     card.agent?.label ?? "",
     card.agent?.harness ?? "",
+    card.agent?.run ? roleLine(card.agent.run) : "",
     statusWords(card),
   ]
     .join("\n")

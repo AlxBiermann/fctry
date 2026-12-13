@@ -9,5 +9,7 @@ describe("validateAreaSearch", () => {
     });
     expect(validateAreaSearch({ process: "not a ref", q: "  " })).toEqual({});
     expect(validateAreaSearch({ q: 3 })).toEqual({});
+    expect(validateAreaSearch({ new: "1", q: "paused" })).toEqual({ new: 1, q: "paused" });
+    expect(validateAreaSearch({ new: 0 })).toEqual({});
   });
 });

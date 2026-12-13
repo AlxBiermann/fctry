@@ -31,6 +31,10 @@ export interface AgentStart {
   label: string;
   /** The agent's first message. */
   prompt: string;
+  /** Cancels the start: no prompt is sent after it aborts, and a terminal it made is removed. */
+  signal?: AbortSignal;
+  /** Throws when the start went stale; checked right before the first prompt. */
+  beforePrompt?: () => void;
 }
 
 export interface ActionRun {
@@ -54,11 +58,17 @@ export interface HerdrActionResult {
 export interface HerdrClient {
   version: () => Promise<ClientVersion>;
   /** The live agent `name`, or null when the client does not know it or it has ended. */
-  agent: (name: string) => Promise<LiveAgent | null>;
-  /** Starts an agent without focusing it and gives it its prompt. */
+  agent: (name: string, signal?: AbortSignal) => Promise<LiveAgent | null>;
+  /**
+   * Starts an agent without focusing it and gives it its prompt. A cancelled or stale start
+   * rejects and removes only the terminal it made.
+   */
   start: (opts: AgentStart) => Promise<LiveAgent>;
   /** Sends a prompt to the live agent `name`. */
   prompt: (name: string, prompt: string) => Promise<void>;
+  /** Target the recorded pane, never the task's whole workspace. */
+  interrupt: (name: string, pane: string) => Promise<void>;
+  stop: (pane: string) => Promise<void>;
   /** Shows a task's agent; its workspace, or null when the agent holds nothing to focus. */
   focus: (agent: TaskAgent) => Promise<string | null>;
   /** Runs a plugin action in a terminal of its own and waits up to {@link ACTION_WAIT_MS}. */

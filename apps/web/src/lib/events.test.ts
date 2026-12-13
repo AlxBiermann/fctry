@@ -137,6 +137,21 @@ describe("applyEvent", () => {
     expect(stale(client, ["review.get", { id: "B-3" }])).toBe(false);
   });
 
+  it("refreshes every run list and only the open log of the event's task on agent changes", () => {
+    const client = clientWith([
+      [["agent.list", { project: "aletha" }], []],
+      [["agent.list", {}], []],
+      [["agent.inspect", { id: "B-3", runId: "run-1" }], {}],
+      [["agent.inspect", { id: "B-4", runId: "run-2" }], {}],
+    ]);
+    applyEvent(client, event("agent.state_changed", { name: "B-3", from: "working", to: "idle" }));
+
+    expect(stale(client, ["agent.list", { project: "aletha" }])).toBe(true);
+    expect(stale(client, ["agent.list", {}])).toBe(true);
+    expect(stale(client, ["agent.inspect", { id: "B-3", runId: "run-1" }])).toBe(true);
+    expect(stale(client, ["agent.inspect", { id: "B-4", runId: "run-2" }])).toBe(false);
+  });
+
   it("patches the lamps of the running gate in place on gate.check_finished", () => {
     const live = run("g1", [check("lint", "run"), check("test", "wait"), check("proofs", "wait")]);
     const earlier = run("g0", [check("lint", "pass")]);

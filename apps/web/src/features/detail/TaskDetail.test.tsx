@@ -208,22 +208,44 @@ describe("TaskDetail", () => {
     expect(
       screen.getByText("No gate has run. The gate starts when the task moves to Validating."),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Start build" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     expect(props.onAction).toHaveBeenCalledWith("start", null);
     cleanup();
     renderFixture("ready", { tab: "proofs" });
     expect(screen.getAllByText(/^No proof yet\./)).toHaveLength(4);
   });
 
+  it("shows what the agent needs before the first prompt instead of Start or Copy", () => {
+    const { task } = fixtureProps("ready", {});
+    const reason = "Approval requested: Read project settings";
+    renderFixture("ready", {
+      onCopyPrompt: vi.fn(),
+      task: {
+        ...task,
+        agent: {
+          label: "Worker",
+          harness: "claude-agent-acp",
+          state: "blocked",
+          runId: "run-1",
+          run: { runtime: "acp", role: "worker", approval: true },
+        },
+        attention: { source: "blocked", reason, tab: "activity" },
+      },
+    });
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(screen.getByText("Worker on ACP, blocked")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Start agent|Copy prompt/ })).toBeNull();
+  });
+
   it("offers to continue a stale task and says no agent is attached", () => {
     const props = renderFixture("stale");
     expect(screen.getByText("No agent attached")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pause task" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
     expect(props.onAction).toHaveBeenCalledWith("continue", null);
   });
 
-  it("offers Copy prompt beside Start build and Continue task only, and only when the page copies", () => {
+  it("offers Copy prompt beside Start agent and Resume agent only when the page copies", () => {
     const onCopyPrompt = vi.fn();
     renderFixture("ready", { onCopyPrompt });
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
@@ -379,9 +401,9 @@ describe("TaskDetail actions", () => {
     expect(props.onAction).toHaveBeenCalledWith("reopen", null);
   });
 
-  it("offers Write spec instead of Start build when the start needs a spec, and opens the editor", () => {
+  it("offers Write spec instead of Start agent when the start needs a spec, and opens the editor", () => {
     const props = renderFixture("ready-no-spec", { tab: "spec", onSaveSpec: vi.fn() });
-    expect(screen.queryByRole("button", { name: "Start build" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
     fireEvent.click(within(header()).getByRole("button", { name: "Write spec" }));
     expect(props.onTabChange).toHaveBeenCalledWith("spec");
     const editor = screen.getByRole("textbox", { name: "Spec" });
@@ -401,8 +423,8 @@ describe("TaskDetail actions", () => {
 
   it("starts the inbox of a fix, which needs no spec, with Start", () => {
     const props = renderFixture("fix-inbox");
-    expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Start"]);
-    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Start agent"]);
+    fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     expect(props.onAction).toHaveBeenCalledWith("start", null);
   });
 

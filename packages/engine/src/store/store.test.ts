@@ -1,6 +1,6 @@
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FctryError, PLUGIN_ENABLE_COUNTER_KEY, pluginApprovedShaKey } from "@fctry/core";
@@ -112,6 +112,52 @@ describe("migrations", () => {
       },
     ]);
     db.close();
+  });
+
+  it("keeps the previous conversation behind a failed start when upgrading from v4", () => {
+    const prior = join(dir, "prior");
+    mkdirSync(prior);
+    for (const migration of listMigrations(MIGRATIONS_DIR).slice(0, 4)) {
+      copyFileSync(migration.file, join(prior, basename(migration.file)));
+    }
+    const old = join(dir, "v4.db");
+    store.close();
+    store = openStore(old, { migrationsDir: prior });
+    addProject();
+    store.tasks.insert(newTask());
+    store.close();
+    const db = new DatabaseSync(old);
+    const insert = db.prepare(`INSERT INTO agent_runs
+      (id, task_id, project_id, title, role, runtime, harness, cwd, identity, state,
+       started_at, last_seen_at, ended_at, permissions_json, capabilities_json)
+      VALUES (?, 'B-1', 'aletha', 'Retry', 'worker', 'pi', 'pi', '/repo', 'pi', 'failed',
+              ?, ?, ?, '[]', ?)`);
+    const at = "2026-01-01T12:00:00.000Z";
+    const capabilities = {
+      resume: false,
+      steering: false,
+      followUp: false,
+      approvals: false,
+      terminalAttach: false,
+      interrupt: false,
+      stop: true,
+    };
+    for (const streaming of [true, false]) {
+      insert.run(
+        streaming ? "session" : "attempt",
+        at,
+        at,
+        at,
+        JSON.stringify({ ...capabilities, streaming }),
+      );
+    }
+    db.close();
+    store = openStore(old);
+    expect(store.agentRuns.get("attempt")?.attachedAt).toBeNull();
+    expect(store.agentRuns.conversation("B-1", "worker")).toMatchObject({
+      id: "session",
+      attachedAt: at,
+    });
   });
 
   it("opens with WAL and foreign keys on", () => {

@@ -399,7 +399,7 @@ function ProjectRow({
               />
               <h4 className={styles.subhead}>Settings</h4>
               <p className="t-meta">
-                The harness and the two launch settings take effect while herdr is enabled.
+                Set a runtime for each role in Agent settings. The harness below starts in herdr.
               </p>
               <div className={styles.fields}>
                 <HarnessField

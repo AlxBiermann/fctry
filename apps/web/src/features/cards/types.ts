@@ -3,14 +3,16 @@ import type { ComponentType, ReactNode } from "react";
 
 /**
  * What a text button on a card or a `Needs you` row asks for. `start` is `Start build` and
- * `Start`; `copy-prompt` is `Copy prompt` beside `Start` or `Continue task`: the launcher's
- * prompt instead of a launch; `plugin` is a plugin action (`Approve and merge`), which asks for
- * confirmation first when `confirm` is set.
+ * `Start` of a card in `stage`; `continue` is `Continue task` of a task the human saw paused or
+ * not, in `stage`, so a task that changed since is not launched;
+ * `copy-prompt` is `Copy prompt` beside `Start` or `Continue task`: the launcher's prompt instead
+ * of a launch; `plugin` is a plugin action (`Approve and merge`), which asks for confirmation
+ * first when `confirm` is set.
  */
 export type CardAction =
-  | { type: "start" }
+  | { type: "start"; stage: string }
   | { type: "review-spec" }
-  | { type: "continue" }
+  | { type: "continue"; paused: boolean; stage: string }
   | { type: "copy-prompt"; launcher: "start" | "continue" }
   | { type: "plugin"; plugin: string; action: string; confirm: boolean };
 

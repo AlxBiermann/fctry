@@ -2,17 +2,19 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FctryError } from "@fctry/core";
 import type { Task } from "@fctry/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settled } from "../../engine.ts";
+import { agentsModule, pollAgents } from "../agents/index.ts";
+import { herdrRuntime } from "../agents/runtimes/herdr.ts";
 import { tasksModule } from "../tasks/index.ts";
 import { SPEC, fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
 import { HERDR_DISABLED, HERDR_NOT_FOUND } from "./connector.ts";
-import { herdrModule, pollAgents, runHerdrAction } from "./index.ts";
+import { herdrModule, runHerdrAction } from "./index.ts";
 import { tuiClient } from "./tui.ts";
 
 /** A canned herdr answer: `result` printed as `{id, result}` on stdout, or `error` on stderr with exit 1. */
-type Canned = { result: unknown } | { error: { code: string; message: string } };
+type Canned = { result: unknown } | { error: { code: string; message: string } } | { hang: true };
 
 const FAKE = String.raw`
 import { appendFileSync, readFileSync } from "node:fs";
@@ -26,6 +28,7 @@ if (answer === undefined) {
   process.stderr.write(JSON.stringify({ id: "cli", error: { code: "unknown", message: "no canned answer for " + args.join(" ") } }));
   process.exit(1);
 }
+if ("hang" in answer) await new Promise(() => process.stdin.resume());
 if ("error" in answer) {
   process.stderr.write(JSON.stringify({ id: "cli", error: answer.error }));
   process.exit(1);
@@ -90,7 +93,7 @@ function agentEvents(taskId: string) {
 }
 
 beforeEach(async () => {
-  f = await fixture([tasksModule, herdrModule]);
+  f = await fixture([tasksModule, herdrModule, agentsModule]);
   fakeDir = join(f.root, "fake-herdr");
   mkdirSync(fakeDir);
   writeFileSync(join(fakeDir, "fake.mjs"), FAKE);
@@ -112,6 +115,63 @@ afterEach(async () => {
 });
 
 describe("herdr.launch", () => {
+  it("serves other tasks while recovering a slow terminal and cancels recovery on shutdown", async () => {
+    respond({ "agent get fctry-b1-w": { hang: true } });
+    const recovering = await fixture([
+      tasksModule,
+      herdrModule,
+      {
+        name: "prior-terminal",
+        handlers: {},
+        async start(engine) {
+          writeFileSync(
+            join(engine.home, "config.json"),
+            JSON.stringify({ herdr: { enabled: true } }),
+          );
+          await engine.invoke("project.add", { path: f.repo }, "cli");
+          await engine.invoke(
+            "task.create",
+            {
+              project: "demo",
+              kind: "build",
+              title: "Before restart",
+              spec: SPEC,
+            },
+            "cli",
+          );
+          engine.store.tasks.update("B-1", {
+            agent: {
+              label: "Existing",
+              harness: "claude",
+              herdrName: "fctry-b1-w",
+              herdrPane: "p9",
+              state: "idle",
+            },
+          });
+        },
+      },
+      agentsModule,
+    ]);
+    try {
+      await vi.waitFor(() => {
+        expect(calls()).toContainEqual(["agent", "get", "fctry-b1-w"]);
+      });
+      expect(
+        await recovering.call("task.create", {
+          project: "demo",
+          kind: "build",
+          title: "During recovery",
+          spec: SPEC,
+        }),
+      ).toMatchObject({ id: "B-2" });
+      expect(recovering.engine.store.agentRuns.latest("B-1")?.externalSessionId).toBe("p9");
+    } finally {
+      const start = Date.now();
+      await recovering.cleanup();
+      expect(Date.now() - start).toBeLessThan(2000);
+    }
+  });
+
   it("creates a workspace, starts the agent and prompts it, then records the herdr fields", async () => {
     const task = await buildTask();
     respond({
@@ -168,9 +228,9 @@ describe("herdr.launch", () => {
       herdrName: "fctry-b1-w",
       herdrWorkspace: "w1",
       herdrPane: "p1",
-      state: "idle",
+      state: "working",
     });
-    expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: null, to: "idle" }]);
+    expect(agentEvents(task.id)).toEqual([{ name: "fctry-b1-w", from: null, to: "working" }]);
   });
 
   it("starts the project's harness with its arguments and records its program", async () => {
@@ -239,6 +299,68 @@ describe("herdr.launch", () => {
     expect(result).toMatchObject({ workspace: "w9", pane: "p9", reused: true });
   });
 
+  it("holds the only slot after prompting an idle terminal, including on reuse", async () => {
+    const { id } = await buildTask();
+    await f.call("task.create", { project: "demo", kind: "build", title: "Next", spec: SPEC });
+    await f.call("settings.set", { scheduler: { maxConcurrentAgents: 1 } });
+    respond({
+      "agent get": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": { result: {} },
+    });
+    for (const launcher of ["start", "continue"]) {
+      await f.call("herdr.launch", { id, launcher });
+      await expect(f.call("agent.start", { id: "B-2" })).rejects.toMatchObject({
+        code: "conflict",
+        message: expect.stringContaining("slots") as unknown,
+      });
+      await pollAgents(f.engine, tuiClient);
+      expect(f.engine.store.agentRuns.latest(id)?.state).toBe("idle");
+    }
+    await f.call("agent.start", { id: "B-2" });
+    expect(f.engine.store.agentRuns.latest("B-2")?.state).toBe("working");
+  });
+
+  it("holds the only slot through a direct prompt until an idle poll after it", async () => {
+    const { id } = await buildTask();
+    await f.call("task.create", { project: "demo", kind: "build", title: "Next", spec: SPEC });
+    await f.call("settings.set", { scheduler: { maxConcurrentAgents: 1 } });
+    respond({
+      "agent get": agentInfo("fctry-b1-w", "idle"),
+      "agent prompt": { result: {} },
+    });
+    await f.call("agent.start", { id });
+    await pollAgents(f.engine, tuiClient);
+    expect(f.engine.store.agentRuns.latest(id)?.state).toBe("idle");
+
+    const original = tuiClient.agent;
+    const barrier = Promise.withResolvers<undefined>();
+    const agent = vi.spyOn(tuiClient, "agent").mockImplementationOnce(async (name, signal) => {
+      await barrier.promise;
+      return original(name, signal);
+    });
+    try {
+      const prompting = f.call("agent.prompt", { id, message: "next" });
+      // The prompt's pane check is in flight; an idle observation arrives meanwhile.
+      await vi.waitFor(() => {
+        expect(agent).toHaveBeenCalledTimes(1);
+      });
+      await pollAgents(f.engine, tuiClient);
+      const blocked = { code: "conflict", message: expect.stringContaining("slots") as unknown };
+      await expect(f.call("agent.start", { id: "B-2" })).rejects.toMatchObject(blocked);
+      barrier.resolve(undefined);
+      await prompting;
+      expect(calls()).toContainEqual(["agent", "prompt", "fctry-b1-w", "next"]);
+      // The idle seen before the prompt landed does not release its turn.
+      await expect(f.call("agent.start", { id: "B-2" })).rejects.toMatchObject(blocked);
+      await pollAgents(f.engine, tuiClient);
+      await f.call("agent.start", { id: "B-2" });
+      expect(f.engine.store.agentRuns.latest("B-2")?.state).toBe("working");
+    } finally {
+      barrier.resolve(undefined);
+      agent.mockRestore();
+    }
+  });
+
   it("maps herdr's error JSON to herdr_unavailable with herdr's message", async () => {
     const task = await buildTask();
     const down: Canned = { error: { code: "server_not_running", message: "no herdr server" } };
@@ -286,6 +408,127 @@ describe("herdr.launch", () => {
   });
 });
 
+describe("managed terminals", () => {
+  it("interrupts and closes only the original pane, without pausing the task", async () => {
+    const { id } = await buildTask();
+    respond({
+      "agent get": agentInfo("fctry-b1-w", "working"),
+      "agent prompt": agentInfo("fctry-b1-w", "working"),
+      "agent send-keys": { result: {} },
+      "pane close": { result: {} },
+    });
+    const run = await f.call<{ id: string }>("agent.start", { id });
+    const target = { id, runId: run.id };
+    await f.call("agent.interrupt", target);
+    expect(calls()).toContainEqual(["agent", "send-keys", "fctry-b1-w", "esc"]);
+    await f.call("agent.stop", target);
+    expect(calls()).toContainEqual(["pane", "close", "p9"]);
+    expect(f.engine.store.tasks.get(id)?.status).toBe("active");
+    expect(f.engine.store.handovers.latest(id)).toBeNull();
+  });
+
+  it("keeps a disconnected run, but never stops a different terminal with the same name", async () => {
+    const { id } = await buildTask();
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
+    await f.call("agent.start", { id });
+    respond({ "agent get": { error: { code: "server_not_running", message: "offline" } } });
+    await pollAgents(f.engine, tuiClient);
+    expect(f.engine.store.tasks.get(id)?.agent?.state).toBe("unknown");
+    respond({
+      "agent get": {
+        result: { agent: { workspace_id: "w2", pane_id: "p2", agent_status: "idle" } },
+      },
+    });
+    await expect(f.call("agent.stop", { id })).rejects.toMatchObject({ code: "conflict" });
+    await pollAgents(f.engine, tuiClient);
+    expect(calls().some((args) => args[0] === "pane")).toBe(false);
+    expect(await f.call("agent.list", { id })).toMatchObject([{ state: "failed" }]);
+  });
+});
+
+describe("cancelled starts", () => {
+  function start(signal: AbortSignal, beforePrompt?: () => void) {
+    return {
+      name: "fctry-b1-w",
+      command: ["claude"] as const,
+      cwd: f.repo,
+      home: f.home,
+      taskId: "B-1",
+      label: "B-1 Demo",
+      prompt: "/fctry:start B-1",
+      signal,
+      ...(beforePrompt === undefined ? {} : { beforePrompt }),
+    };
+  }
+  const stale = () => {
+    throw new FctryError("conflict", "Task B-1 changed during launch.");
+  };
+
+  it("closes the workspace it created and prompts nothing when stopped while the agent boots", async () => {
+    const { id } = await buildTask();
+    respond({
+      "agent get": NOT_FOUND,
+      "workspace create": CREATED,
+      "agent start": { hang: true },
+      "workspace close": { result: {} },
+    });
+    const launching = f.call("herdr.launch", { id }).catch((e: unknown) => e);
+    await vi.waitFor(() => {
+      expect(calls().some((args) => args[1] === "start")).toBe(true);
+    });
+    await f.call("agent.stop", { id });
+    expect(await launching).toMatchObject({ code: "conflict" });
+    expect(calls().slice(2)).toEqual([
+      ["agent", "start", "fctry-b1-w", "--kind", "claude", "--pane", "p1"],
+      ["workspace", "close", "w1"],
+    ]);
+    expect(f.engine.store.agentRuns.latest(id)?.state).toBe("stopped");
+  });
+
+  it("closes its own workspace without prompting when the start went stale during boot", async () => {
+    respond({
+      "workspace create": CREATED,
+      "agent start": agentInfo("fctry-b1-w", "idle"),
+      "workspace close": { result: {} },
+    });
+    const error = await tuiClient
+      .start(start(new AbortController().signal, stale))
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "conflict", message: "Task B-1 changed during launch." });
+    expect(calls().map((args) => args.slice(0, 2))).toEqual([
+      ["workspace", "create"],
+      ["agent", "start"],
+      ["workspace", "close"],
+    ]);
+    expect(calls().at(-1)).toEqual(["workspace", "close", "w1"]);
+  });
+
+  it("creates nothing for a start cancelled before it began", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    await expect(tuiClient.start(start(controller.signal))).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(calls()).toEqual([]);
+  });
+
+  it("neither prompts nor closes a reused terminal for a cancelled or stale start", async () => {
+    const live = { workspace: "w9", pane: "p9", state: "idle" as const };
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      herdrRuntime(tuiClient, live).start(start(controller.signal), () => undefined),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    await expect(
+      herdrRuntime(tuiClient, live).start(
+        start(new AbortController().signal, stale),
+        () => undefined,
+      ),
+    ).rejects.toMatchObject({ code: "conflict" });
+    expect(calls()).toEqual([]);
+  });
+});
+
 describe("herdr.focus and herdr.status", () => {
   it("focuses the workspace of the task's agent", async () => {
     const task = await buildTask();
@@ -311,8 +554,8 @@ describe("poll", () => {
         label: "agent",
         harness: "claude",
         herdrName: "fctry-b1-w",
-        herdrWorkspace: "w1",
-        herdrPane: "p1",
+        herdrWorkspace: "w9",
+        herdrPane: "p9",
         state: "idle",
       },
     });
@@ -327,7 +570,13 @@ describe("poll", () => {
 
     respond({ "agent get": NOT_FOUND });
     await pollAgents(f.engine, tuiClient);
-    expect(f.engine.store.tasks.get(task.id)?.agent).toEqual({ label: "agent", harness: "claude" });
+    const last = f.engine.store.tasks.get(task.id)?.agent;
+    expect(last).toMatchObject({ label: "agent", harness: "claude", run: { runtime: "herdr" } });
+    expect(last?.runId).toBeUndefined();
+    expect(last?.state).toBeUndefined();
+    expect(last?.herdrName).toBeUndefined();
+    expect(last?.herdrPane).toBeUndefined();
+    expect(last?.herdrWorkspace).toBeUndefined();
     expect(agentEvents(task.id).at(-1)).toEqual({ name: "fctry-b1-w", from: "blocked", to: null });
   });
 });
@@ -347,6 +596,9 @@ describe("auto-launch", () => {
     });
     f.moveTo(task.id, "reviewing");
     await settled(f.engine);
+    await vi.waitFor(() => {
+      expect(f.engine.store.agentRuns.latest(task.id, "reviewer")?.state).toBe("working");
+    });
     const worktree = join(`${f.repo}-worktrees`, "B-1");
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-r"],
@@ -372,6 +624,9 @@ describe("auto-launch", () => {
     });
     f.moveTo(task.id, "building");
     await settled(f.engine);
+    await vi.waitFor(() => {
+      expect(f.engine.store.agentRuns.latest(task.id, "worker")?.state).toBe("working");
+    });
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-w"],
       ["agent", "prompt", "fctry-b1-w", "/fctry:continue B-1"],
@@ -398,7 +653,9 @@ describe("auto-launch", () => {
     respond({ "agent get": NOT_FOUND, "workspace create": CREATED });
     f.moveTo(task.id, "building");
     await settled(f.engine);
-    expect(calls()).toEqual([["agent", "get", "fctry-b1-w"]]);
+    await vi.waitFor(() => {
+      expect(calls()).toEqual([["agent", "get", "fctry-b1-w"]]);
+    });
   });
 });
 

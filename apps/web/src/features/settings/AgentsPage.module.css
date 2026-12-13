@@ -9,17 +9,190 @@
   font-size: var(--fs-card);
 }
 
-/* Each process opens on a strong rule: the processes are the objects of this page. */
+/* A part the unsaved bar jumps to clears the topbar above and the bar itself below. */
+.anchor :is(input, select, button),
+.process :is(input, select, button) {
+  scroll-margin: calc(var(--topbar) + 1rem) 0 6rem;
+}
+
+/* The processes are the objects of this page: one strong rule opens the list, a thin one closes
+   each process. Folded, a process is its summary line: which runtime each role gets. */
+.processes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--text);
+  list-style: none;
+}
+
 .process {
   min-width: 0;
-  padding-top: 1.25rem;
-  border-top: 2px solid var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.process[data-open] {
+  border-bottom: 2px solid var(--text);
+}
+
+.processHead {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem 2rem;
+  padding: 1rem 0;
+}
+
+.processName {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.processTitle {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.processRef {
+  color: var(--text-quiet);
+  overflow-wrap: anywhere;
+}
+
+/* Role, then where it runs and what that starts: the role names stay in one column. */
+.summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 1rem;
+}
+
+.summaryRow dt {
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+}
+
+.summaryRow dd {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.summaryLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  min-width: 0;
+}
+
+.summaryRuntime {
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+.summaryDetail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.processActions {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+}
+
+/* Edited and not saved: a filled square, the mark of the page's own work, never a signal colour. */
+.unsaved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.unsaved::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--text);
+  content: "";
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  min-width: 0;
+  padding: 0.5rem 0 2rem;
+}
+
+.body[hidden] {
+  display: none;
 }
 
 .roles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 23rem));
-  gap: 1rem 2rem;
+  gap: 1.5rem 2rem;
+}
+
+/* Where a role runs and what that starts belong together: one column on a thin rule. */
+.role {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1rem;
+  min-width: 0;
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+}
+
+/* A default or inherited value shown in an empty machine field reads as the command it is. */
+.example::placeholder {
+  font-family: var(--mono);
+  font-stretch: 80%;
+}
+
+/* A harness the chosen runtime does not start: kept, said so, and removable. */
+.kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+.kept .mono {
+  overflow-wrap: anywhere;
+}
+
+/* The limits are two small counts side by side; they wrap under each other when narrow. */
+.limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+}
+
+.limits > * {
+  flex: 0 1 16rem;
+}
+
+.limits .count {
+  max-width: 7rem;
+  font-variant-numeric: tabular-nums;
 }
 
 /* The stages of a process in their order, on one rail: a filled square where an agent works, a
@@ -127,17 +300,37 @@
   margin-top: 0.25rem;
 }
 
+/* One grid for the heads and every row: each row is a subgrid, a box of its own that keeps the
+   columns. The model column is the widest, so a model id like gpt-5.5-mini shows whole. */
 .grid {
   display: grid;
-  grid-template-columns: minmax(6rem, 9rem) minmax(8rem, 16rem) minmax(6rem, 9rem) auto;
+  grid-template-columns: minmax(6rem, 10rem) minmax(10rem, 18rem) minmax(6rem, 9rem) auto;
   align-items: center;
   gap: 0.5rem 0.75rem;
   justify-self: stretch;
-  max-width: 48rem;
+  max-width: 52rem;
 }
 
 .row {
-  display: contents;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+/* The column heads name the cells on a wide grid; narrow, each cell names itself. */
+.cellLabel {
+  display: none;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
 }
 
 .colHead {
@@ -145,38 +338,120 @@
   font-size: var(--fs-meta);
 }
 
-.inherited > span {
-  min-width: 0;
+/* The rows set for all projects follow the project's own, after a rule. */
+.row:not(.inherited) + .inherited {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--surface-2);
+}
+
+.inherited .value {
   color: var(--text-quiet);
   overflow-wrap: anywhere;
 }
 
-.inheritedAction {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 1rem;
+.from {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
 }
 
 .saveRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+}
+
+/* Edited parts stay in sight: the bar holds to the bottom of the window until they are saved
+   or discarded. It appears at the end of the page, so it never pushes the fields being edited. */
+.pending {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
+  gap: 0.5rem 1.5rem;
+  padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 2px solid var(--text);
+  background: var(--bg);
+}
+
+.pendingText {
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+.pendingActions {
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem 1.5rem;
 }
 
-/* Narrow: harness, model and effort stay side by side under their headings; the action of a row
-   takes the line below it. */
+/* Narrow: the roles of a process go under its name and Edit; a model row stacks harness and
+   effort side by side over the whole model, each with its own label, and its action below. */
 @media (max-width: 39.98rem) {
-  .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .processHead {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .colHead:empty {
+  .summary {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .summaryRow {
+    grid-template-columns: 4.75rem minmax(0, 1fr);
+    gap: 0 0.75rem;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .colHead {
     display: none;
   }
 
-  .row > :last-child {
-    grid-column: 1 / -1;
+  .row {
+    grid-template-areas:
+      "harness effort"
+      "model model"
+      "action action";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--surface-2);
+  }
+
+  .row:first-of-type {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .row:not(.inherited) + .inherited {
+    padding-top: 0.75rem;
+  }
+
+  .cellLabel {
+    display: block;
+  }
+
+  .cellHarness {
+    grid-area: harness;
+  }
+
+  .cellModel {
+    grid-area: model;
+  }
+
+  .cellEffort {
+    grid-area: effort;
+  }
+
+  .cellAction {
+    grid-area: action;
+    justify-self: start;
   }
 }

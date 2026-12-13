@@ -13,17 +13,19 @@ export const DASHBOARD_FIXTURE: Dashboard = {
     {
       source: "paused",
       taskId: "B-18",
+      stage: "building",
       projectId: "aletha",
       projectName: "aletha",
       area: "build",
       title: "Board columns scroll on small screens",
       reason: "The column layout is done; the Merged rows are next.",
       since: ago(120),
-      action: "continue",
+      action: "resume",
     },
     {
       source: "awaiting_human",
       taskId: "F-2",
+      stage: "spec",
       projectId: "aletha",
       projectName: "aletha",
       area: "refine",
@@ -35,6 +37,7 @@ export const DASHBOARD_FIXTURE: Dashboard = {
     {
       source: "needs_human",
       taskId: "B-14",
+      stage: "reviewing",
       projectId: "aletha",
       projectName: "aletha",
       area: "build",
@@ -46,6 +49,7 @@ export const DASHBOARD_FIXTURE: Dashboard = {
     {
       source: "blocked",
       taskId: "B-19",
+      stage: "building",
       projectId: "fctry",
       projectName: "fctry",
       area: "build",
@@ -57,6 +61,7 @@ export const DASHBOARD_FIXTURE: Dashboard = {
     {
       source: "awaiting_human",
       taskId: "M-4",
+      stage: "pr",
       projectId: "fctry",
       projectName: "fctry",
       area: "maintain",

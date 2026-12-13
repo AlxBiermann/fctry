@@ -27,12 +27,12 @@ const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "task.stage_changed": ["diff.files", "stats.get", "task.list"],
   "task.status_changed": ["project.list", "stats.get", "task.list"],
   "task.needs_human": ["stats.get"],
-  "task.paused": ["stats.get"],
-  "task.continued": ["stats.get"],
+  "task.paused": ["stats.get", "agent.list", "agent.inspect"],
+  "task.continued": ["stats.get", "agent.list", "agent.inspect"],
   "task.created": ["project.list", "task.list"],
   "task.cancelled": ["project.list", "stats.get", "task.list"],
   "task.reopened": ["project.list", "stats.get", "task.list"],
-  "task.updated": ["task.list", "diff.files", "diff.file"],
+  "task.updated": ["task.list", "diff.files", "diff.file", "agent.list"],
   "spec.updated": ["spec.get", "proof.list"],
   "spec.frozen": ["spec.get", "proof.list"],
   "spec.criteria_changed": ["spec.get", "proof.list"],
@@ -44,6 +44,10 @@ const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "proof.recorded": ["proof.list"],
   "review.submitted": ["review.get", "stats.get"],
   "finding.resolved": ["review.get"],
+  // A run's state, approvals and sessions; the Agents page reads a working run's log on a timer.
+  "agent.state_changed": ["agent.list", "agent.inspect", "task.list"],
+  "session.started": ["agent.list", "agent.inspect"],
+  "session.ended": ["agent.list", "agent.inspect"],
 };
 
 /** Commands whose input is not the task id; their keys are invalidated whole. */
@@ -51,6 +55,7 @@ const UNSCOPED: Partial<Record<CommandName, true>> = {
   "stats.get": true,
   "project.list": true,
   "task.list": true,
+  "agent.list": true,
 };
 
 /**

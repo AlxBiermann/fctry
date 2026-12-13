@@ -27,9 +27,11 @@ function Home() {
         {(data) => (
           <HomeView
             dashboard={data}
-            copyPrompt={agent.herdr}
+            copyPrompt={agent.managed}
             onAction={(taskId, card) => {
-              if (card.type === "continue") agent.launch(taskId, "continue");
+              if (card.type === "continue") {
+                agent.launch(taskId, "continue", { paused: card.paused, stage: card.stage });
+              }
               if (card.type === "copy-prompt") agent.copy(taskId, card.launcher);
             }}
           />

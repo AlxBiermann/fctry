@@ -5,6 +5,7 @@ export * from "./events.ts";
 export * from "./command-line.ts";
 export * from "./schemas/common.ts";
 export * from "./schemas/agents.ts";
+export * from "./schemas/agent-run.ts";
 export * from "./schemas/project.ts";
 export * from "./schemas/task.ts";
 export * from "./schemas/spec.ts";

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { SESSION_ROLES, sessionRoleSchema, stageDriverSchema, type SessionRole } from "../enums.ts";
 import { pluginRefSchema, projectIdSchema, slugSchema } from "../ids.ts";
+import { agentRuntimeIdSchema, type AgentRuntimeId } from "./agent-run.ts";
 import { harnessSchema, nonBlankSchema } from "./common.ts";
 
 /** The program of a harness, which keys a model hint: `claude`, `codex`. */
@@ -20,12 +21,32 @@ export type ModelHint = z.infer<typeof modelHintSchema>;
 export const stageHintsSchema = z.record(harnessProgramSchema, modelHintSchema);
 export type StageHints = z.infer<typeof stageHintsSchema>;
 
+/** The command a headless runtime starts when its choice names none. */
+export const DEFAULT_RUNTIME_COMMANDS = {
+  acp: "claude-agent-acp",
+  pi: "pi --mode rpc",
+} as const satisfies Record<Exclude<AgentRuntimeId, "herdr">, string>;
+
 /**
- * The agents of one process: the harness fctry starts each role's agent with, and the model
- * hints of its stages, which reach the agent in its brief.
+ * Where a role's agent runs: in herdr, which starts the role's harness in a terminal, or headless
+ * as an ACP agent or Pi in RPC mode, started with `command` (quoted as in a shell) or the
+ * runtime's default command.
+ */
+export const runtimeChoiceSchema = z
+  .strictObject({ kind: agentRuntimeIdSchema, command: harnessSchema.optional() })
+  .refine((choice) => choice.kind !== "herdr" || choice.command === undefined, {
+    error: "herdr starts the role's harness; give the command as the harness",
+    path: ["command"],
+  });
+export type RuntimeChoice = z.infer<typeof runtimeChoiceSchema>;
+
+/**
+ * The agents of one process: the harness fctry starts each role's agent with, where it runs, and
+ * the model hints of its stages, which reach the agent in its brief.
  */
 export const processAgentsSchema = z.strictObject({
   harness: z.partialRecord(sessionRoleSchema, harnessSchema).optional(),
+  runtime: z.partialRecord(sessionRoleSchema, runtimeChoiceSchema).optional(),
   stages: z.record(slugSchema, stageHintsSchema).optional(),
 });
 export type ProcessAgents = z.infer<typeof processAgentsSchema>;
@@ -38,19 +59,28 @@ export type Agents = z.infer<typeof agentsSchema>;
 export const agentsPatchSchema = z.record(pluginRefSchema, processAgentsSchema.nullable());
 export type AgentsPatch = z.infer<typeof agentsPatchSchema>;
 
-/** The entry without empty maps; null when nothing is left. */
-function compact(entry: ProcessAgents): ProcessAgents | null {
-  const harness = Object.fromEntries(
+/** The set roles of a role map. */
+function byRole<T>(
+  map: Partial<Record<SessionRole, T>> | undefined,
+): Partial<Record<SessionRole, T>> {
+  return Object.fromEntries(
     SESSION_ROLES.flatMap((role) => {
-      const value = entry.harness?.[role];
+      const value = map?.[role];
       return value === undefined ? [] : [[role, value]];
     }),
   );
+}
+
+/** The entry without empty maps; null when nothing is left. */
+function compact(entry: ProcessAgents): ProcessAgents | null {
+  const harness = byRole(entry.harness);
+  const runtime = byRole(entry.runtime);
   const stages = Object.fromEntries(
     Object.entries(entry.stages ?? {}).filter(([, hints]) => Object.keys(hints).length > 0),
   );
   const result: ProcessAgents = {};
   if (Object.keys(harness).length > 0) result.harness = harness;
+  if (Object.keys(runtime).length > 0) result.runtime = runtime;
   if (Object.keys(stages).length > 0) result.stages = stages;
   return Object.keys(result).length === 0 ? null : result;
 }
@@ -66,9 +96,13 @@ export function applyAgentsPatch(current: Agents, patch: AgentsPatch): Agents {
   return Object.fromEntries(next);
 }
 
-/** What applies to a process: the project's values over those for all projects. */
+/**
+ * What applies to a process: the project's values over those for all projects. A role's runtime
+ * choice is taken whole from one scope; a role without one runs by {@link runtimeFor}'s default.
+ */
 export interface ResolvedAgents {
   harness: Partial<Record<SessionRole, string>>;
+  runtime: Partial<Record<SessionRole, RuntimeChoice>>;
   stages: Record<string, StageHints>;
 }
 
@@ -83,7 +117,34 @@ export function resolveAgents(
   for (const [stage, hints] of Object.entries(own.stages ?? {})) {
     stages[stage] = { ...stages[stage], ...hints };
   }
-  return { harness: { ...base.harness, ...own.harness }, stages };
+  return {
+    harness: { ...base.harness, ...own.harness },
+    runtime: { ...base.runtime, ...own.runtime },
+    stages,
+  };
+}
+
+/**
+ * Where a role's agent runs: its resolved choice, else herdr while herdr is enabled; null when
+ * nothing runs it (no choice, or herdr chosen while it is disabled) and the launch prompt is
+ * copied for a human to paste.
+ */
+export function runtimeFor(
+  resolved: ResolvedAgents,
+  role: SessionRole,
+  herdrEnabled: boolean,
+): RuntimeChoice | null {
+  const choice: RuntimeChoice = resolved.runtime[role] ?? { kind: "herdr" };
+  return choice.kind === "herdr" && !herdrEnabled ? null : choice;
+}
+
+/**
+ * The command line a headless runtime starts: the choice's command, else the runtime's default.
+ * null for herdr, which starts the role's harness.
+ */
+export function runtimeCommand(choice: RuntimeChoice): string | null {
+  if (choice.kind === "herdr") return null;
+  return choice.command ?? DEFAULT_RUNTIME_COMMANDS[choice.kind];
 }
 
 /** `settings.agents`: the processes of a scope with the agent values for it. */

@@ -263,7 +263,7 @@ export async function createEngine(opts: CreateEngineOptions): Promise<Engine> {
       closed = true;
       for (const module of [...opts.modules].reverse()) {
         try {
-          await module.stop?.();
+          await module.stop?.(engine);
         } catch (error) {
           console.error(`fctry: stopping ${module.name} failed`, error);
         }

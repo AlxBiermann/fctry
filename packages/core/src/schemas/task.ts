@@ -4,9 +4,12 @@ import {
   ciStateSchema,
   prStateSchema,
   semverBumpSchema,
+  sessionRoleSchema,
+  stageDriverSchema,
   taskStatusSchema,
 } from "../enums.ts";
 import { kindSchema, pluginRefSchema, projectIdSchema, slugSchema, taskIdSchema } from "../ids.ts";
+import { agentRuntimeIdSchema } from "./agent-run.ts";
 import {
   jsonObjectSchema,
   nonBlankSchema,
@@ -116,6 +119,16 @@ export type TaskPr = z.infer<typeof taskPrSchema>;
 export const taskAgentSchema = z.strictObject({
   label: z.string(),
   harness: z.string(),
+  /** The live runtime run, distinct from the task session. */
+  runId: z.string().optional(),
+  /** Presentation of the current or last managed agent. Only runId indicates a live run. */
+  run: z
+    .strictObject({
+      runtime: agentRuntimeIdSchema,
+      role: sessionRoleSchema,
+      approval: z.boolean(),
+    })
+    .optional(),
   herdrName: z.string().optional(),
   herdrWorkspace: z.string().optional(),
   herdrPane: z.string().optional(),
@@ -165,6 +178,12 @@ export type Task = z.infer<typeof taskSchema>;
 /** A row of `task.list`: the task without its spec Markdown and without the ticket's body. */
 export const taskSummarySchema = taskSchema.omit({ spec_md: true, ticket: true }).extend({
   ticket: ticketSchema.omit({ body: true }).nullable(),
+  /** Effective process, including project patches. A first human stage can launch its next role. */
+  stageDriver: stageDriverSchema.nullable().optional(),
+  stageTitle: z.string().optional(),
+  agentRole: sessionRoleSchema.nullable().optional(),
+  /** Runtime selected for the next launch of this role, not the last run. Null means manual. */
+  agentRuntime: agentRuntimeIdSchema.nullable().optional(),
 });
 export type TaskSummary = z.infer<typeof taskSummarySchema>;
 

@@ -12,11 +12,25 @@ export interface ModalProps {
   /** The primary button(s); `Close` follows them. */
   buttons?: ReactNode;
   wide?: boolean;
+  /**
+   * A confirmation of something that cannot be undone: the dismiss button reads `Cancel` and takes
+   * the focus when the dialog opens, so `Enter` or `Space` right away dismisses instead of confirming.
+   */
+  cancelFirst?: boolean;
   children: ReactNode;
 }
 
 /** A modal dialog with a title, one sentence and its content. `Esc` and `Close` dismiss it. */
-export function Modal({ title, sentence, onSubmit, onClose, buttons, wide, children }: ModalProps) {
+export function Modal({
+  title,
+  sentence,
+  onSubmit,
+  onClose,
+  buttons,
+  wide,
+  cancelFirst = false,
+  children,
+}: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const sentenceId = useId();
@@ -25,7 +39,9 @@ export function Modal({ title, sentence, onSubmit, onClose, buttons, wide, child
     const dialog = ref.current;
     if (dialog === null || dialog.open) return;
     dialog.showModal();
-  }, []);
+    // `showModal` focuses the first control, which may be the confirming button.
+    if (cancelFirst) dialog.querySelector<HTMLButtonElement>("[data-dismiss]")?.focus();
+  }, [cancelFirst]);
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -51,11 +67,12 @@ export function Modal({ title, sentence, onSubmit, onClose, buttons, wide, child
         <div className={styles.buttons}>
           {buttons}
           <TextButton
+            data-dismiss=""
             onClick={() => {
               ref.current?.close();
             }}
           >
-            Close
+            {cancelFirst ? "Cancel" : "Close"}
           </TextButton>
         </div>
       </form>

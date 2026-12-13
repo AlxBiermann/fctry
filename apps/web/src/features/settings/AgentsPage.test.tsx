@@ -2,7 +2,7 @@ import { agentsViewSchema, type ProcessAgents } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentsPage, type AgentsPageProps } from "./AgentsPage.tsx";
-import { agentsFixture, agentsProjectFixture } from "./fixtures.ts";
+import { agentsFixture, agentsProjectFixture, settingsFixture } from "./fixtures.ts";
 
 afterEach(cleanup);
 
@@ -14,6 +14,25 @@ function stages(process: string) {
   return within(screen.getByRole("list", { name: `Stages of ${process}` }));
 }
 
+/** Unfolds a process to its editor, as `Edit` in its summary does. */
+function edit(process: string) {
+  fireEvent.click(screen.getByRole("button", { name: `Edit ${process}` }));
+}
+
+/** The summary of one role of a process: where its agent runs and what that starts. */
+function summaryOf(process: string, role: "Worker" | "Reviewer") {
+  const region = within(screen.getByRole("region", { name: process }));
+  const dd = region.getByText(role, { selector: "dt" }).nextElementSibling;
+  if (!(dd instanceof HTMLElement)) throw new Error(`no summary of ${role} in ${process}`);
+  return within(dd);
+}
+
+/** The hint a field's control is described by. */
+function hintOf(control: HTMLElement): string | null | undefined {
+  const id = control.getAttribute("aria-describedby");
+  return id === null ? null : document.getElementById(id)?.textContent;
+}
+
 describe("AgentsPage", () => {
   it("the fixtures parse with the core schema", () => {
     agentsViewSchema.parse(agentsFixture);
@@ -23,12 +42,14 @@ describe("AgentsPage", () => {
   it("saves the role harnesses and stage models of one process as its new entry", async () => {
     const onSave = vi.fn();
     const { rerender } = renderPage({ onSave });
+    edit("Build");
     const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save Build" });
     expect(save.disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText("Reviewer harness"), {
-      target: { value: "" },
-    });
+    // The reviewer runs as an ACP agent, which starts no harness: its harness is kept and named,
+    // with a way to clear it.
+    expect(screen.queryByLabelText("Reviewer harness")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear Reviewer harness" }));
     fireEvent.click(stages("Build").getByRole("button", { name: "Ask for a model in Building" }));
     fireEvent.change(screen.getByLabelText("Harness of Building, model 1"), {
       target: { value: " codex " },
@@ -42,6 +63,8 @@ describe("AgentsPage", () => {
 
     expect(onSave).toHaveBeenCalledWith("core/build", {
       harness: { worker: "claude --model sonnet" },
+      // Untouched, the reviewer's runtime goes along with the other changes.
+      runtime: { reviewer: { kind: "acp", command: 'claude-agent-acp --label "review desk"' } },
       stages: {
         building: { codex: { effort: "high" } },
         pr: { claude: { model: "haiku", effort: "low" } },
@@ -60,6 +83,7 @@ describe("AgentsPage", () => {
 
   it("follows a value changed elsewhere while not edited, and keeps an edited draft", () => {
     const { rerender } = renderPage();
+    edit("Build");
     const worker = () => {
       const [build] = screen.getAllByLabelText<HTMLInputElement>("Worker harness");
       if (build === undefined) throw new Error("no Worker harness");
@@ -90,6 +114,7 @@ describe("AgentsPage", () => {
   it("refuses a model without a harness or a value, and a harness with an open quote", () => {
     const onSave = vi.fn();
     renderPage({ onSave });
+    edit("Build");
     fireEvent.click(screen.getByRole("button", { name: "Ask for a model in Building" }));
     fireEvent.change(screen.getByLabelText("Model of Building, model 1"), {
       target: { value: "opus" },
@@ -119,20 +144,30 @@ describe("AgentsPage", () => {
     const onSave = vi.fn();
     renderPage({ view: agentsProjectFixture, onSave });
     expect(screen.getByText(/Agents of aletha/)).toBeTruthy();
-    const [worker, reviewer] = screen.getAllByLabelText<HTMLInputElement>(/harness$/);
-    expect(worker?.value).toBe("");
-    expect(reviewer?.value).toBe("codex -m gpt-5.5");
-    expect(screen.getAllByText("claude --model sonnet")).toHaveLength(1);
+    edit("Build");
+    const build = within(screen.getByRole("region", { name: "Build" }));
+    // The worker runs in Pi and the reviewer as the ACP agent of all projects: neither starts a
+    // harness, so neither shows the field; the reviewer's own harness is kept for herdr.
+    expect(build.queryByLabelText("Worker harness")).toBeNull();
+    expect(build.queryByLabelText("Reviewer harness")).toBeNull();
+    expect(build.getByText("codex -m gpt-5.5").parentElement?.textContent).toBe(
+      "The reviewer harness codex -m gpt-5.5 stays saved for when herdr runs this role.",
+    );
 
-    // codex is the project's own; claude still comes from all projects.
+    // codex is the project's own; claude still comes from all projects, named in its own row.
     const pr = stages("Build");
     expect(pr.getByLabelText<HTMLInputElement>("Model of PR, model 1").value).toBe("gpt-5.5-mini");
-    fireEvent.click(pr.getByRole("button", { name: "Override claude for PR" }));
+    const fromAll = within(pr.getByRole("group", { name: "claude in PR, from all projects" }));
+    expect(fromAll.getByText("haiku")).toBeTruthy();
+    expect(fromAll.getByText("From all projects")).toBeTruthy();
+    fireEvent.click(fromAll.getByRole("button", { name: "Override claude for PR" }));
+    expect(pr.queryByRole("group", { name: "claude in PR, from all projects" })).toBeNull();
     expect(pr.queryByRole("button", { name: "Override claude for PR" })).toBeNull();
     fireEvent.change(pr.getByLabelText("Model of PR, model 2"), { target: { value: "sonnet" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
     expect(onSave).toHaveBeenCalledWith("core/build", {
       harness: { reviewer: "codex -m gpt-5.5" },
+      runtime: { worker: { kind: "pi" } },
       stages: {
         pr: { codex: { model: "gpt-5.5-mini" }, claude: { model: "sonnet", effort: "low" } },
       },
@@ -142,7 +177,11 @@ describe("AgentsPage", () => {
   it("removes a process's entry when every field is emptied, and shows a refusal", async () => {
     const onSave = vi.fn(() => Promise.reject(new Error("invalid_input: nope")));
     renderPage({ onSave });
-    for (const field of screen.getAllByLabelText(/^(Worker|Reviewer) harness$/).slice(0, 2)) {
+    edit("Build");
+    const build = within(screen.getByRole("region", { name: "Build" }));
+    fireEvent.change(build.getByLabelText("Reviewer runs in"), { target: { value: "" } });
+    // Without its ACP agent the reviewer copies the prompt, so its harness field shows again.
+    for (const field of build.getAllByLabelText(/^(Worker|Reviewer) harness$/)) {
       fireEvent.change(field, { target: { value: "" } });
     }
     fireEvent.click(screen.getByRole("button", { name: "Remove PR, model 1" }));
@@ -152,5 +191,318 @@ describe("AgentsPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe("invalid_input: nope");
     });
+  });
+});
+
+describe("AgentsPage runtimes", () => {
+  function build() {
+    return within(screen.getByRole("region", { name: "Build" }));
+  }
+
+  it("runs a role headless with a quoted command and refuses an open quote", () => {
+    const onSave = vi.fn();
+    renderPage({ onSave });
+    edit("Build");
+    const runsIn = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect(runsIn.value).toBe("");
+    expect(within(runsIn).getByRole("option", { name: "Default: copy the prompt" })).toBeTruthy();
+    expect(build().getByText(/While herdr is off, Start agent shows the prompt/)).toBeTruthy();
+
+    fireEvent.change(runsIn, { target: { value: "pi" } });
+    expect(build().queryByLabelText("Worker harness")).toBeNull();
+    const command = build().getByLabelText<HTMLInputElement>("Worker command");
+    // Empty, the field shows the default and its hint says the default runs.
+    expect(command.placeholder).toBe("pi --mode rpc");
+    expect(hintOf(command)).toBe(
+      "Empty runs the default command, pi --mode rpc. Quote arguments as in a shell.",
+    );
+    fireEvent.change(command, { target: { value: 'pi --mode rpc --provider "my llm' } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Worker command: must be a program and its arguments; close every quote.",
+    );
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(command, { target: { value: ' pi --mode rpc --provider "my llm" ' } });
+    expect(hintOf(command)).toBe(
+      "Runs instead of the default pi --mode rpc. Quote arguments as in a shell.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith(
+      "core/build",
+      expect.objectContaining({
+        // The hidden harnesses go along: herdr starts them when a role runs there again.
+        harness: { worker: "claude --model sonnet", reviewer: "claude --model opus --effort high" },
+        runtime: {
+          worker: { kind: "pi", command: 'pi --mode rpc --provider "my llm"' },
+          reviewer: { kind: "acp", command: 'claude-agent-acp --label "review desk"' },
+        },
+      }),
+    );
+  });
+
+  it("keeps the harness and the command a runtime does not use while switching", () => {
+    const onSave = vi.fn();
+    renderPage({ onSave, herdrEnabled: true });
+    edit("Build");
+    const runsIn = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    fireEvent.change(build().getByLabelText("Worker harness"), { target: { value: "omp" } });
+
+    fireEvent.change(runsIn, { target: { value: "acp" } });
+    fireEvent.change(build().getByLabelText("Worker command"), {
+      target: { value: "codex-acp --profile work" },
+    });
+    expect(summaryOf("Build", "Worker").getByText("codex-acp --profile work")).toBeTruthy();
+
+    fireEvent.change(runsIn, { target: { value: "herdr" } });
+    expect(build().getByLabelText<HTMLInputElement>("Worker harness").value).toBe("omp");
+    expect(summaryOf("Build", "Worker").getByText("omp")).toBeTruthy();
+
+    fireEvent.change(runsIn, { target: { value: "acp" } });
+    expect(build().getByLabelText<HTMLInputElement>("Worker command").value).toBe(
+      "codex-acp --profile work",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith(
+      "core/build",
+      expect.objectContaining({
+        harness: { worker: "omp", reviewer: "claude --model opus --effort high" },
+        runtime: {
+          worker: { kind: "acp", command: "codex-acp --profile work" },
+          reviewer: { kind: "acp", command: 'claude-agent-acp --label "review desk"' },
+        },
+      }),
+    );
+  });
+
+  it("keeps herdr as a choice while it is off and explains the manual start", () => {
+    const onSave = vi.fn();
+    renderPage({ onSave });
+    edit("Build");
+    const runsIn = build().getByLabelText<HTMLSelectElement>("Reviewer runs in");
+    expect(build().getByLabelText<HTMLInputElement>("Reviewer command").value).toBe(
+      'claude-agent-acp --label "review desk"',
+    );
+    expect(
+      within(runsIn).getByRole("option", { name: "herdr terminal (off, copies the prompt)" }),
+    ).toBeTruthy();
+    fireEvent.change(runsIn, { target: { value: "herdr" } });
+    expect(build().queryByLabelText("Reviewer command")).toBeNull();
+    expect(build().getByLabelText<HTMLInputElement>("Reviewer harness").value).toBe(
+      "claude --model opus --effort high",
+    );
+    expect(build().getByText(/herdr is off in General/)).toBeTruthy();
+    expect(summaryOf("Build", "Reviewer").getByText("herdr is off")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
+    // The ACP command is not saved with herdr, which starts the harness.
+    expect(onSave).toHaveBeenCalledWith(
+      "core/build",
+      expect.objectContaining({ runtime: { reviewer: { kind: "herdr" } } }),
+    );
+
+    cleanup();
+    renderPage({ herdrEnabled: true });
+    edit("Build");
+    const worker = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect(within(worker).getByRole("option", { name: "Default: herdr terminal" })).toBeTruthy();
+    expect(within(worker).getByRole("option", { name: "herdr terminal" })).toBeTruthy();
+  });
+
+  it("shows a project the runtime of all projects and resets its own to it", () => {
+    const onSave = vi.fn();
+    renderPage({ view: agentsProjectFixture, onSave });
+    edit("Build");
+    const reviewer = build().getByLabelText<HTMLSelectElement>("Reviewer runs in");
+    expect(reviewer.value).toBe("");
+    expect(
+      within(reviewer).getByRole("option", { name: "As for all projects: ACP agent, headless" }),
+    ).toBeTruthy();
+    expect(hintOf(reviewer)).toBe(
+      'Inherits claude-agent-acp --label "review desk" from all projects.',
+    );
+    expect(build().queryByLabelText("Reviewer command")).toBeNull();
+
+    const worker = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect(worker.value).toBe("pi");
+    expect(build().getByLabelText<HTMLInputElement>("Worker command").placeholder).toBe(
+      "pi --mode rpc",
+    );
+    fireEvent.change(worker, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith("core/build", {
+      harness: { reviewer: "codex -m gpt-5.5" },
+      stages: { pr: { codex: { model: "gpt-5.5-mini" } } },
+    });
+  });
+});
+
+describe("AgentsPage overview", () => {
+  it("summarizes where each role runs while folded, and unfolds a process to edit it", () => {
+    renderPage();
+    // Folded: the summary shows, the editor does not.
+    expect(screen.queryByRole("button", { name: "Save Build" })).toBeNull();
+    expect(summaryOf("Build", "Worker").getByText("Copy the prompt")).toBeTruthy();
+    expect(summaryOf("Build", "Worker").getByText("default")).toBeTruthy();
+    expect(summaryOf("Build", "Reviewer").getByText("ACP agent")).toBeTruthy();
+    expect(
+      summaryOf("Build", "Reviewer").getByText('claude-agent-acp --label "review desk"'),
+    ).toBeTruthy();
+    // A configured command is not called the default one.
+    expect(summaryOf("Build", "Reviewer").queryByText("default command")).toBeNull();
+    expect(summaryOf("Refine", "Worker").getByText("Copy the prompt")).toBeTruthy();
+
+    const toggle = screen.getByRole("button", { name: "Edit Build" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.textContent).toBe("Close");
+    expect(screen.getByRole("button", { name: "Save Build" })).toBeTruthy();
+    // Refine stays folded.
+    expect(screen.queryByRole("button", { name: "Save Refine" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close Build" }));
+    expect(screen.queryByRole("button", { name: "Save Build" })).toBeNull();
+  });
+
+  it("names a project's inherited and default runtimes and the harness herdr starts", () => {
+    renderPage({ view: agentsProjectFixture, herdrEnabled: true });
+    const worker = summaryOf("Build", "Worker");
+    expect(worker.getByText("Pi in RPC mode")).toBeTruthy();
+    expect(worker.getByText("pi --mode rpc")).toBeTruthy();
+    expect(worker.getByText("default command")).toBeTruthy();
+    const reviewer = summaryOf("Build", "Reviewer");
+    expect(reviewer.getByText("ACP agent")).toBeTruthy();
+    expect(reviewer.getByText("from all projects")).toBeTruthy();
+    // Refine sets nothing: herdr starts the project's harness.
+    const refine = summaryOf("Refine", "Worker");
+    expect(refine.getByText("herdr terminal")).toBeTruthy();
+    expect(refine.getByText("default")).toBeTruthy();
+    expect(refine.getByText("claude")).toBeTruthy();
+    expect(refine.getByText("project’s harness")).toBeTruthy();
+  });
+
+  it("keeps a folded draft and jumps back to it from the unsaved bar", () => {
+    renderPage({ scheduler: settingsFixture.config.scheduler, onSchedulerSave: () => undefined });
+    expect(screen.queryByRole("complementary", { name: "Unsaved changes" })).toBeNull();
+    edit("Build");
+    const build = within(screen.getByRole("region", { name: "Build" }));
+    fireEvent.change(build.getByLabelText("Worker harness"), {
+      target: { value: "omp" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close Build" }));
+    expect(build.getByText("Unsaved changes")).toBeTruthy();
+    const bar = () => within(screen.getByRole("complementary", { name: "Unsaved changes" }));
+    expect(bar().getByText("Unsaved changes in Build.")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Agents at once"), { target: { value: "8" } });
+    expect(bar().getByText("Unsaved changes in Limits and Build.")).toBeTruthy();
+    fireEvent.click(bar().getByRole("button", { name: "Go to Limits" }));
+    expect(document.activeElement).toBe(screen.getByLabelText("Agents at once"));
+
+    fireEvent.click(bar().getByRole("button", { name: "Go to Build" }));
+    const toggle = screen.getByRole("button", { name: "Close Build" });
+    expect(document.activeElement).toBe(toggle);
+    expect(build.getByLabelText<HTMLInputElement>("Worker harness").value).toBe("omp");
+
+    fireEvent.click(build.getByRole("button", { name: "Discard changes" }));
+    expect(bar().getByText("Unsaved changes in Limits.")).toBeTruthy();
+    const limits = within(screen.getByRole("region", { name: "Limits" }));
+    fireEvent.click(limits.getByRole("button", { name: "Discard changes" }));
+    expect(screen.queryByRole("complementary", { name: "Unsaved changes" })).toBeNull();
+  });
+
+  it("offers no editor for a process no agent works", () => {
+    renderPage({
+      view: {
+        ...agentsFixture,
+        processes: [
+          {
+            ref: "acme/intake",
+            title: "Intake",
+            kind: "intake",
+            stages: [
+              { id: "inbox", title: "Inbox", driver: "human", role: null, skill: null },
+              { id: "done", title: "Done", driver: null, role: null, skill: null },
+            ],
+          },
+        ],
+      },
+    });
+    const intake = within(screen.getByRole("region", { name: "Intake" }));
+    expect(intake.getByText("No agent works in this process.")).toBeTruthy();
+    expect(intake.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("AgentsPage limits", () => {
+  it("refuses limits out of bounds and saves the whole scheduler", async () => {
+    const onSchedulerSave = vi.fn();
+    const { rerender } = renderPage({
+      scheduler: settingsFixture.config.scheduler,
+      onSchedulerSave,
+    });
+    const atOnce = screen.getByLabelText<HTMLInputElement>("Agents at once");
+    const retries = screen.getByLabelText<HTMLInputElement>("Retries after a failure");
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save limits" });
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Restore defaults" })).toBeNull();
+
+    fireEvent.change(atOnce, { target: { value: "51" } });
+    fireEvent.change(retries, { target: { value: "" } });
+    fireEvent.click(save);
+    expect(screen.getByText("must be at most 50.")).toBeTruthy();
+    expect(screen.getByText("must be a whole number.")).toBeTruthy();
+    expect(atOnce.getAttribute("aria-invalid")).toBe("true");
+    expect(onSchedulerSave).not.toHaveBeenCalled();
+
+    fireEvent.change(atOnce, { target: { value: "8" } });
+    fireEvent.change(retries, { target: { value: "6" } });
+    fireEvent.click(save);
+    expect(screen.getByText("must be at most 5.")).toBeTruthy();
+
+    fireEvent.change(retries, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Start agents for new ready tasks" }));
+    fireEvent.click(save);
+    expect(onSchedulerSave).toHaveBeenCalledWith({
+      maxConcurrentAgents: 8,
+      maxRetries: 2,
+      autoLaunch: true,
+    });
+    const saved = { maxConcurrentAgents: 8, maxRetries: 2, autoLaunch: true };
+    rerender(
+      <AgentsPage
+        view={agentsFixture}
+        onSave={() => undefined}
+        scheduler={saved}
+        onSchedulerSave={onSchedulerSave}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("Saved.")).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }));
+    expect(atOnce.value).toBe("5");
+    expect(retries.value).toBe("0");
+    fireEvent.click(save);
+    expect(onSchedulerSave).toHaveBeenLastCalledWith({
+      maxConcurrentAgents: 5,
+      maxRetries: 0,
+      autoLaunch: false,
+    });
+  });
+
+  it("shows a project the limits of all projects without editing them", () => {
+    renderPage({
+      view: agentsProjectFixture,
+      scheduler: { maxConcurrentAgents: 1, maxRetries: 3, autoLaunch: true },
+      onSchedulerSave: () => undefined,
+    });
+    expect(
+      screen.getByText(
+        "One agent works at a time. A failed automatic start is retried up to 3 times. New ready tasks get an agent on their own.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Agents at once")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save limits" })).toBeNull();
   });
 });

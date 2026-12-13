@@ -26,6 +26,16 @@ export function forwardTransition(process: Process, stageId: string): Transition
   );
 }
 
+/** An initial human stage hands off via its first forward transition, not the next row. */
+export function agentStage(process: Process, task: { stage: string }): Stage | null {
+  const stage = stageOf(process, task.stage);
+  if (stage?.driver === "agent") return stage;
+  if (stage?.driver !== "human" || process.stages[0]?.id !== task.stage) return null;
+  const next = forwardTransition(process, task.stage);
+  const target = next === null ? null : stageOf(process, next.to);
+  return target?.driver === "agent" ? target : null;
+}
+
 /** The first transition from `stageId` to an earlier stage; null when there is none. */
 export function backTransition(process: Process, stageId: string): Transition | null {
   const from = stageIndex(process, stageId);

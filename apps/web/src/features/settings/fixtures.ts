@@ -25,6 +25,7 @@ export const settingsFixture: SettingsView = {
       autoLaunch: { reviewer: true, worker: false },
     },
     agents: {},
+    scheduler: { maxConcurrentAgents: 5, maxRetries: 0, autoLaunch: false },
     updateCheck: true,
   },
   home: "/Users/you/.fctry",
@@ -48,6 +49,7 @@ export const noHerdrSettingsFixture: SettingsView = {
       autoLaunch: { reviewer: true, worker: false },
     },
     agents: {},
+    scheduler: { maxConcurrentAgents: 2, maxRetries: 1, autoLaunch: true },
     updateCheck: true,
   },
   herdr: { available: false, version: null },
@@ -102,7 +104,7 @@ const PROCESSES: AgentsView["processes"] = [
   },
 ];
 
-/** Agents for all projects: a strong reviewer, a cheap model for shipping. */
+/** Agents for all projects: a strong reviewer working headless, a cheap model for shipping. */
 export const agentsFixture: AgentsView = {
   project: null,
   processes: PROCESSES,
@@ -112,19 +114,21 @@ export const agentsFixture: AgentsView = {
         worker: "claude --model sonnet",
         reviewer: "claude --model opus --effort high",
       },
+      runtime: { reviewer: { kind: "acp", command: 'claude-agent-acp --label "review desk"' } },
       stages: { pr: { claude: { model: "haiku", effort: "low" }, codex: { effort: "low" } } },
     },
   },
   overrides: null,
 };
 
-/** One project's agents: its own reviewer and a codex model for shipping. */
+/** One project's agents: its own reviewer, a worker in Pi and a codex model for shipping. */
 export const agentsProjectFixture: AgentsView = {
   ...agentsFixture,
   project: { id: "aletha", name: "aletha", harness: "claude" },
   overrides: {
     "core/build": {
       harness: { reviewer: "codex -m gpt-5.5" },
+      runtime: { worker: { kind: "pi" } },
       stages: { pr: { codex: { model: "gpt-5.5-mini" } } },
     },
   },

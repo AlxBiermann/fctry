@@ -152,13 +152,12 @@ function Detail({ task, area, action }: DetailProps) {
     [navigate],
   );
 
-  // `Launch agent` belongs to a task an agent works on. A human stage's own action, `Continue task`
-  // of a paused or stale task, and the resolutions of a task that needs a human stand in for it.
+  // First stages and paused or stale tasks have their own start or resume action.
   const offerAgent = task.status === "active" && stage?.driver === "agent" && !task.stale;
 
   function onAction(detailAction: DetailAction, note: string | null): Promise<void> | undefined {
     if (detailAction === "start" || detailAction === "continue") {
-      agent.launch(id, detailAction);
+      agent.launch(id, detailAction, { paused: task.status === "paused", stage: task.stage });
       return undefined;
     }
     const work = async () => {
@@ -216,7 +215,7 @@ function Detail({ task, area, action }: DetailProps) {
         tabRenderers={tabRenderers}
         mergeHint={!plugins.some((plugin) => plugin.id === "github")}
         onCopyPrompt={
-          agent.herdr
+          agent.managedFor(task)
             ? (launcher) => {
                 agent.copy(id, launcher);
               }

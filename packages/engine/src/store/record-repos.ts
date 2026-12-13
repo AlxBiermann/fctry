@@ -98,6 +98,17 @@ export function createHandoverRepo(sql: Statements): HandoverRepo {
     latest: (taskId) => table.one(`${newestFirst} LIMIT 1`, { taskId }),
     listByTask: (taskId) => table.all(newestFirst, { taskId }),
     consume: (id) => table.update(id, { consumedAt: now() }),
+    consumeDeferred: (taskId) =>
+      // Look up just the last continuation. A reopen supersedes it and has no handover id.
+      table.one(
+        `UPDATE handovers SET consumed_at = :ts
+         WHERE task_id = :taskId AND consumed_at IS NULL AND id = (
+           SELECT json_extract(data_json, '$.handoverId') FROM events
+           WHERE task_id = :taskId AND type IN ('task.continued', 'task.reopened')
+           ORDER BY id DESC LIMIT 1
+         ) RETURNING *`,
+        { taskId, ts: now() },
+      ),
   };
 }
 

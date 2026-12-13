@@ -1,8 +1,21 @@
-import { FctryError, INPUT_SCHEMAS, TASK_EVENTS_PAGE, isHuman, zodIssueLines } from "@fctry/core";
+import {
+  FctryError,
+  INPUT_SCHEMAS,
+  TASK_EVENTS_PAGE,
+  agentStage,
+  isHuman,
+  resolveAgents,
+  runtimeFor,
+  stageOf,
+  zodIssueLines,
+} from "@fctry/core";
 import type {
   Actor,
+  Config,
   FactoryEvent,
+  Process,
   Project,
+  ResolvedAgents,
   Task,
   TaskInput,
   TaskSummary,
@@ -21,6 +34,7 @@ import {
   updateFields,
 } from "../../flow.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
+import { readConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 import { taskDetail } from "./views.ts";
 
@@ -90,13 +104,44 @@ function createOne(
 }
 
 /** A task as `task.list` returns it: no spec Markdown, no ticket body. */
-function summaryOf(task: Task): TaskSummary {
-  const { ticket, ...row }: Omit<Task, "spec_md"> & { spec_md?: string | null } = task;
-  delete row.spec_md;
-  if (ticket === null) return { ...row, ticket: null };
-  const head: Omit<Ticket, "body"> & { body?: string } = { ...ticket };
-  delete head.body;
-  return { ...row, ticket: head };
+function summaries(engine: Engine, tasks: Task[], config: Config): TaskSummary[] {
+  const processes = new Map<string, { process: Process; agents: ResolvedAgents } | null>();
+  return tasks.map((task) => {
+    const key = `${task.project_id}\0${task.process_id}`;
+    let entry = processes.get(key);
+    if (entry === undefined) {
+      try {
+        const process = engine.processes.effective(task.project_id, task.process_id);
+        const project = getProject(engine, task.project_id);
+        entry = {
+          process,
+          agents: resolveAgents(config.agents, project.settings.agents, task.process_id),
+        };
+      } catch (error) {
+        // Keep tasks of disabled plugins visible, but do not offer to launch them.
+        if (!(error instanceof FctryError && error.code === "not_found")) throw error;
+        entry = null;
+      }
+      processes.set(key, entry);
+    }
+    const current = entry && stageOf(entry.process, task.stage);
+    const stage = entry && agentStage(entry.process, task);
+    const agentRole = stage && (stage.role ?? "worker");
+    const { ticket, ...row }: Omit<Task, "spec_md"> & { spec_md?: string | null } = task;
+    delete row.spec_md;
+    const head: (Omit<Ticket, "body"> & { body?: string }) | null = ticket && { ...ticket };
+    if (head) delete head.body;
+    return Object.assign(row, {
+      ticket: head,
+      stageDriver: current?.driver ?? null,
+      stageTitle: current?.title,
+      agentRole,
+      agentRuntime:
+        entry &&
+        agentRole &&
+        (runtimeFor(entry.agents, agentRole, config.herdr.enabled)?.kind ?? null),
+    });
+  });
 }
 
 /** Waits for events of a task after `since`; an empty list at the timeout. */
@@ -135,18 +180,21 @@ export const taskHandlers: [string, Handler][] = [
       );
     }),
   ),
-  handle("task.list", (input, { engine }) =>
-    engine.store.tasks
-      .list({
+  handle("task.list", async (input, { engine }) => {
+    const config = await readConfig(engine.home);
+    return summaries(
+      engine,
+      engine.store.tasks.list({
         ...(input.project === undefined ? {} : { projectId: input.project }),
         ...(input.kind === undefined ? {} : { kind: input.kind }),
         ...(input.process === undefined ? {} : { processId: input.process }),
         ...(input.stage === undefined ? {} : { stage: input.stage }),
         ...(input.status === undefined ? {} : { status: input.status }),
         ...(input.limit === undefined ? {} : { limit: input.limit }),
-      })
-      .map(summaryOf),
-  ),
+      }),
+      config,
+    );
+  }),
   handle("task.get", ({ id }, { engine }) => taskDetail(engine, id)),
   handle("task.events", ({ id, before, limit }, { engine }) => {
     load(engine, id);

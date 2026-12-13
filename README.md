@@ -129,6 +129,41 @@ Over stdio, which starts the daemon when needed and needs a `fctry` command on y
 }
 ```
 
+## Start and control agents
+
+In **Settings → Agents**, choose a runtime for a process and role. A project can override the
+defaults. Pick **ACP** for `claude-agent-acp` or another ACP v1 command, **Pi** for
+`pi --mode rpc`, or **herdr** for the configured terminal harness. Install and authenticate the
+chosen program first. Keep it and `fctry` on the daemon's PATH. ACP gets the fctry MCP server;
+an agent without MCP uses the CLI. Without a runtime, task launchers still offer a prompt to copy.
+
+Open **Agents** to start a task, read its live output, answer permission requests and send
+instructions. You can also use the CLI:
+
+```sh
+fctry agent start B-14
+fctry agent list
+fctry agent inspect B-14
+fctry agent prompt B-14 "Add a regression test"
+fctry agent pause B-14
+# After the agent has saved its handover:
+fctry agent resume B-14
+```
+
+With Pi or ACP, `fctry agent follow-up B-14 "Run the integration tests"` queues work for
+after the current turn. Pi also supports `steer` to redirect a turn in progress. ACP follow-ups
+stay in memory and are discarded on interruption, error, refusal or a change of owner.
+
+`interrupt` cancels a turn; `stop` ends a run. Neither saves a handover or advances the task.
+`pause` asks the agent to save one first. If the task paused during a gate, `resume` continues
+the gate without starting an agent. The harness keeps its own conversation; the task,
+gates and review stay in fctry. The daemon stores recent prompts and output locally, so don't
+put secrets in prompts.
+
+Starting new Ready tasks automatically is **off by default**. Enable it only for trusted work:
+the agents use your local tools and accounts. Project settings separately control dispatch on
+review and on return to a worker.
+
 ## GitHub connector
 
 The plugin `github` ships with fctry and is optional. With a personal access token it reads the

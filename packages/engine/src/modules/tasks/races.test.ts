@@ -1,9 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FctryError } from "@fctry/core";
+import { FctryError, NO_HANDOVER_NEXT, boardSchema } from "@fctry/core";
 import type { Brief, GateView, Review, Task } from "@fctry/core";
 import { escalate } from "../../flow.ts";
+import { agentsModule } from "../agents/index.ts";
 import { gateModule } from "../gate/index.ts";
 import { tasksModule } from "./index.ts";
 import { SPEC, fixture, gitIn } from "./test-helpers.ts";
@@ -12,7 +13,7 @@ import type { Fixture } from "./test-helpers.ts";
 let f: Fixture;
 
 beforeEach(async () => {
-  f = await fixture([tasksModule, gateModule]);
+  f = await fixture([tasksModule, gateModule, agentsModule]);
 });
 
 afterEach(async () => {
@@ -142,32 +143,143 @@ describe("a move and a human's change at the same time", () => {
   });
 });
 
-describe("a gate that finishes while its task is paused", () => {
-  it("leaves the task paused in its stage and applies the run once the task continues", async () => {
-    mkdirSync(join(f.repo, ".fctry"), { recursive: true });
-    writeFileSync(
-      join(f.repo, ".fctry", "gate.json"),
-      JSON.stringify({ schema: 1, checks: [{ id: "slow", run: "sleep 1" }] }),
-    );
-    gitIn(f.repo, "add", ".");
-    gitIn(f.repo, "commit", "-q", "-m", "gate");
-    const id = await buildTask();
-    const brief = await f.call<Brief>("task.start", { id }, "agent");
-    const worktree = brief.task.worktree?.path ?? "";
-    writeFileSync(join(worktree, "ok.txt"), "ok\n");
-    gitIn(worktree, "add", ".");
-    gitIn(worktree, "commit", "-q", "-m", "ok");
-
-    await f.call("task.advance", { id }, "agent");
-    expect(task(id).stage).toBe("validating");
+describe("continuing without a runtime", () => {
+  it.each([
+    { kind: "refine", stage: "spec" },
+    { kind: "review", stage: "triage" },
+  ])("returns $stage to the human without opening an agent session", async ({ kind, stage }) => {
+    await f.call("project.add", { path: f.repo });
+    const pr = {
+      number: 7,
+      title: "Cache",
+      author: "ann",
+      url: "https://example.test/pr/7",
+      headRef: "main",
+      baseRef: "main",
+    };
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind,
+      title: "Decision",
+      ...(kind === "review" ? { input: { pr } } : {}),
+    });
+    f.moveTo(id, stage);
     await f.call("task.pause", { id, handover }, "ui");
-    const finished = await f.call<GateView>("gate.get", { id, wait: true }, "agent");
-    expect(finished.run?.green).toBe(true);
-    expect(task(id)).toMatchObject({ status: "paused", stage: "validating", red_rounds: 0 });
-
-    await f.call("task.continue", { id }, "agent");
-    expect(task(id)).toMatchObject({ status: "active", stage: "reviewing" });
-    // The finished run was applied, not run again.
-    expect(f.engine.store.gateRuns.listByTask(id)).toHaveLength(1);
+    await expect(
+      f.call("agent.resume", { id, pausedStage: "validating" }, "ui"),
+    ).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(task(id).status).toBe("paused");
+    expect(await f.call("agent.resume", { id, pausedStage: stage }, "ui")).toBeNull();
+    expect(task(id)).toMatchObject({ stage, status: "active" });
+    expect(f.engine.store.sessions.listByTask(id)).toEqual([]);
+    expect(f.engine.store.agentRuns.list({ id })).toEqual([]);
+    expect(f.engine.store.handovers.latest(id)?.consumedAt).toBeNull();
   });
+
+  it("does not give a reopened task the cancelled run's deferred handover", async () => {
+    await f.call("project.add", { path: f.repo });
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "Discard this plan",
+    });
+    f.moveTo(id, "spec");
+    await f.call("task.pause", { id, handover }, "ui");
+    await f.call("agent.resume", { id, pausedStage: "spec" });
+    await f.call("task.cancel", { id, note: "Different plan" });
+    await f.call("task.reopen", { id });
+    expect((await f.call<Brief>("task.start", { id }, "agent")).handover).toBeNull();
+    expect(f.engine.store.handovers.latest(id)?.consumedAt).toBeNull();
+  });
+
+  it.each(["task.start", "task.continue"])(
+    "keeps a red gate's handover for the first real worker via %s",
+    async (command) => {
+      mkdirSync(join(f.repo, ".fctry"), { recursive: true });
+      writeFileSync(
+        join(f.repo, ".fctry", "gate.json"),
+        JSON.stringify({ schema: 1, checks: [{ id: "lint", run: "exit 1" }] }),
+      );
+      const id = await buildTask();
+      await f.call("task.start", { id }, "agent");
+      // No running gate: continuing the system stage must start one.
+      f.engine.store.tasks.update(id, { stage: "validating" });
+      await f.call("task.pause", { id, handover }, "ui");
+      const action = { id, pausedStage: "validating" };
+      expect(await f.call("agent.resume", action, "ui")).toBeNull();
+      const finished = await f.call<GateView>("gate.get", { id, wait: true }, "agent");
+      expect(finished.run?.green).toBe(false);
+      expect(task(id)).toMatchObject({ status: "active", stage: "building" });
+      expect(f.engine.store.sessions.listOpen(id)).toEqual([]);
+      expect(f.engine.store.handovers.latest(id)?.consumedAt).toBeNull();
+      const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+      expect(
+        board.columns.flatMap((column) => column.cards).find((card) => card.id === id)
+          ?.agentAttached,
+      ).toBe(false);
+      const worker = await f.call<Brief>(command, { id }, "agent");
+      expect(worker.handover?.body).toEqual(handover);
+      expect(worker.next).not.toContain(NO_HANDOVER_NEXT);
+      expect(f.engine.store.handovers.latest(id)?.consumedAt).not.toBeNull();
+      await expect(f.call("agent.resume", action, "ui")).rejects.toMatchObject({
+        code: "conflict",
+      });
+      expect(f.engine.store.sessions.get(worker.sessionId)?.endedAt).toBeNull();
+      expect((await f.call<Brief>("task.continue", { id }, "agent")).handover).toBeNull();
+    },
+  );
+});
+
+describe("a gate that finishes while its task is paused", () => {
+  it.each(["task.continue", "agent.resume"])(
+    "applies the completed gate exactly once on %s",
+    async (command) => {
+      mkdirSync(join(f.repo, ".fctry"), { recursive: true });
+      writeFileSync(
+        join(f.repo, ".fctry", "gate.json"),
+        JSON.stringify({ schema: 1, checks: [{ id: "slow", run: "sleep 1" }] }),
+      );
+      gitIn(f.repo, "add", ".");
+      gitIn(f.repo, "commit", "-q", "-m", "gate");
+      const id = await buildTask();
+      const brief = await f.call<Brief>("task.start", { id }, "agent");
+      const worktree = brief.task.worktree?.path ?? "";
+      writeFileSync(join(worktree, "ok.txt"), "ok\n");
+      gitIn(worktree, "add", ".");
+      gitIn(worktree, "commit", "-q", "-m", "ok");
+
+      await f.call("task.advance", { id }, "agent");
+      expect(task(id).stage).toBe("validating");
+      await f.call("task.pause", { id, handover }, "ui");
+      const finished = await f.call<GateView>("gate.get", { id, wait: true }, "agent");
+      expect(finished.run?.green).toBe(true);
+      expect(task(id)).toMatchObject({ status: "paused", stage: "validating", red_rounds: 0 });
+
+      expect(await f.call("task.list", {})).toMatchObject([
+        { id, status: "paused", stageDriver: "system", agentRole: null },
+      ]);
+      if (command === "agent.resume") expect(await f.call(command, { id })).toBeNull();
+      else await f.call(command, { id }, "agent");
+      expect(task(id)).toMatchObject({ status: "active", stage: "reviewing" });
+      expect(await f.call("task.list", {})).toMatchObject([
+        { id, stageDriver: "agent", agentRole: "reviewer" },
+      ]);
+      expect(f.engine.store.agentRuns.list({ id })).toEqual([]);
+      if (command === "agent.resume") {
+        expect(f.engine.store.sessions.listOpen(id)).toEqual([]);
+        const review = await f.call<Brief>("task.start", { id }, "agent");
+        await expect(
+          f.call("agent.resume", { id, pausedStage: "validating" }, "ui"),
+        ).rejects.toMatchObject({
+          code: "conflict",
+        });
+        expect(f.engine.store.sessions.get(review.sessionId)?.endedAt).toBeNull();
+        expect(f.engine.store.agentRuns.list({ id })).toEqual([]);
+      }
+      // The finished run was applied, not run again.
+      expect(f.engine.store.gateRuns.listByTask(id)).toHaveLength(1);
+    },
+  );
 });

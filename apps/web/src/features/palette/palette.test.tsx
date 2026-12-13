@@ -26,6 +26,7 @@ describe("palette items", () => {
   it("lists every page, then every task newest first, done and cancelled ones too", () => {
     expect(ITEMS.map((item) => item.id ?? item.label)).toEqual([
       "Home",
+      "Agents",
       "Review",
       "Refine",
       "Build",
@@ -36,7 +37,7 @@ describe("palette items", () => {
       "Projects",
       "Knowledge",
       "Settings",
-      "Agents",
+      "Agent settings",
       "Notifications",
       "Plugin settings",
       "D-3",

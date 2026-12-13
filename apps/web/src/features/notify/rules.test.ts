@@ -15,6 +15,7 @@ function row(taskId: string, overrides: Partial<AttentionRow> = {}): AttentionRo
   return {
     source: "needs_human",
     taskId,
+    stage: "building",
     projectId: "aletha",
     projectName: "aletha",
     area: "build",
@@ -36,6 +37,11 @@ describe("noticeFor", () => {
       tag: "B-14",
       href: "/build/B-14",
     });
+  });
+
+  it("takes an approval notification straight to its run, including the project", () => {
+    const notice = noticeFor([row("B-14", { source: "blocked", action: "answer", runId: "r/9" })]);
+    expect(notice?.href).toBe("/agents?run=r%2F9&project=aletha");
   });
 
   it("collapses several tasks into one notification that opens Home", () => {

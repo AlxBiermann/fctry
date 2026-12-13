@@ -110,10 +110,9 @@
           <h3>What happens</h3>
           <p>
             A build task waits in Ready with its title, its ticket and its spec. A human drives this
-            stage: the task stays until you start it. Start build in the web UI gets an agent
-            working on it, through herdr when herdr is on, else as a prompt (<code
-              >/fctry:start &lt;id&gt;</code
-            >) to give an agent by hand. The agent starts the task over MCP, the same command as
+            stage: the task stays until you start it. Start agent in the web UI uses the worker's
+            runtime. Without a runtime, it shows a prompt (<code>/fctry:start &lt;id&gt;</code>) to
+            give an agent by hand. The agent starts the task over MCP, the same command as
             <code>fctry task start &lt;id&gt;</code>, which freezes the proof criteria of a valid
             spec, creates the task's worktree on a new branch, moves the task to Building and
             returns the brief.

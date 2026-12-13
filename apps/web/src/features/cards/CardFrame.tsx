@@ -12,7 +12,7 @@ type CardFrameProps = Omit<CardViewProps, "stage"> & { children?: ReactNode };
  * The anatomy every card shares: id line (project right-aligned for `All projects`), the title
  * linking to the detail page, the template's lines, the launch slot, and the state footers. A
  * card under `Needs you` gets the hold bar; its reason is not repeated on the card, the board's
- * `Needs you` list states it. A paused or stale card offers `Continue task` in its footer.
+ * `Needs you` list states it. A blocked card keeps the request next to its agent controls.
  */
 export function CardFrame({
   card,
@@ -25,27 +25,44 @@ export function CardFrame({
   children,
 }: CardFrameProps) {
   const footers: ReactNode[] = [];
+  const resume = card.agentRole !== undefined || card.stale;
   const continueTask = (
     <span className={styles.footerActions}>
-      {copyPrompt === true ? (
+      {resume && copyPrompt === true ? (
         <CopyPrompt taskId={card.id} launcher="continue" onAction={onAction} />
       ) : null}
-      <TextButton onClick={() => onAction?.(card.id, { type: "continue" })}>
-        Continue task
+      <TextButton
+        onClick={() =>
+          onAction?.(card.id, {
+            type: "continue",
+            paused: card.status === "paused",
+            stage: card.stage,
+          })
+        }
+      >
+        {resume ? "Resume agent" : "Continue task"}
       </TextButton>
     </span>
   );
-  if (card.paused !== null) {
+  if (card.paused !== null || card.status === "paused") {
     footers.push(
       <p key="paused" className={styles.footerRow}>
-        <span>Paused {ageOf(card.paused.at, now)} ago</span>
+        <span>{card.paused === null ? "Paused" : `Paused ${ageOf(card.paused.at, now)} ago`}</span>
         {card.status === "paused" ? continueTask : null}
       </p>,
-      <p key="summary">{truncate(card.paused.summary, 80)}</p>,
     );
+    if (card.paused?.summary.trim()) {
+      footers.push(<p key="summary">{truncate(card.paused.summary, 80)}</p>);
+    }
   }
   if (card.agent?.state === "blocked") {
-    footers.push(<p key="blocked">Agent is waiting for input</p>);
+    footers.push(
+      <p key="blocked">
+        {card.attention?.source === "blocked"
+          ? card.attention.reason
+          : "Agent is waiting for input"}
+      </p>,
+    );
   }
   if (card.stale) {
     footers.push(

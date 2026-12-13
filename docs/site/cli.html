@@ -89,6 +89,7 @@
           <li><a href="#skill">Skills</a></li>
           <li><a href="#correction">Corrections and errors</a></li>
           <li><a href="#views">Views</a></li>
+          <li><a href="#agent">Agents</a></li>
           <li><a href="#herdr">herdr</a></li>
           <li><a href="#settings">Settings</a></li>
         </ol>
@@ -1249,6 +1250,34 @@ A person takes it by running the same command in their own terminal, or on the t
           </div>
         </section>
 
+        <section class="dsec" id="agent" aria-labelledby="agent-title">
+          <h2 id="agent-title">Agents</h2>
+          <p>
+            Human controls for the runtime chosen in Settings, Agents. Start with
+            <code>fctry agent start B-14</code>. The process picks the role. Use
+            <code>--launcher</code> for a particular launcher. <code>fctry agent list</code> lists
+            live and recent runs; add <code>--project</code> or <code>--id</code> to narrow it down.
+            <code>fctry agent inspect B-14</code> shows the latest output and pending permissions.
+            Use <code>--run-id</code> to address a specific run instead of the current role.
+          </p>
+          <pre class="term-block"><code>fctry agent prompt B-14 "Check the empty case"
+fctry agent steer B-14 "Keep the public API"
+fctry agent follow-up B-14 "Run the integration tests"
+fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-id&gt;</code></pre>
+          <p>
+            Prompt an idle agent. Pi and ACP accept follow-ups for after the current turn. Pi also
+            accepts steering during a turn. Use the exact request, option and run ids from inspect
+            to answer a permission request. <code>fctry agent interrupt B-14</code> interrupts the
+            current turn; <code>fctry agent stop B-14</code> ends the run without pausing the task.
+            <code>fctry agent pause B-14</code> requests a handover first.
+            <code>fctry agent resume B-14</code> loads the previous conversation when supported,
+            otherwise it starts a new one with the task's continuation instructions. If the task
+            paused in a gate or a human decision, resume continues the task without launching an
+            agent or consuming its handover. Add <code>--paused-stage validating</code> to require
+            that the task is still paused in that stage.
+          </p>
+        </section>
+
         <section class="dsec" id="herdr" aria-labelledby="herdr-title">
           <h2 id="herdr-title">herdr</h2>
           <p>
@@ -1281,7 +1310,7 @@ A person takes it by running the same command in their own terminal, or on the t
                     launcher's prompt (default start); a live agent only gets the prompt.
                   </td>
                   <td data-label="For agents">no</td>
-                  <td data-label="Humans only">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
                   <td><code>fctry herdr focus &lt;id&gt;</code></td>

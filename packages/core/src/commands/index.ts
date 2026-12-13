@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { AnyCommandDefinition } from "./define.ts";
+import { agentCommands } from "./agents.ts";
 import { diffCommands } from "./diff.ts";
 import { feedbackCommands } from "./feedback.ts";
 import { gateCommands } from "./gate.ts";
@@ -39,6 +40,7 @@ export const definitions = {
   ...skillCommands,
   ...improveCommands,
   ...viewCommands,
+  ...agentCommands,
   ...herdrCommands,
   ...settingsCommands,
   ...releaseCommands,

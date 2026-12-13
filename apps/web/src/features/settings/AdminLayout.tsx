@@ -143,8 +143,8 @@ export interface CopyBlockProps {
   label: string;
   /** One quiet sentence about it. */
   note?: ReactNode;
-  /** The command or file the snippet is, for the machine panel's caption bar. */
-  caption: string;
+  /** The command or file when it differs from the label. */
+  caption?: string;
   text: string;
   copy?: CopyText;
 }
@@ -180,7 +180,7 @@ export function CopyBlock({ label, note, caption, text, copy = clipboardCopy }: 
           </TextButton>
         </div>
       </div>
-      <MachinePanel caption={caption} pre>
+      <MachinePanel caption={caption ?? label} hideCaption={caption === undefined} pre>
         {text}
       </MachinePanel>
     </div>

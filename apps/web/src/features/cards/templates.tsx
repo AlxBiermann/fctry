@@ -1,6 +1,7 @@
 import { SEVERITIES, type Card, type CiState, type LampState } from "@fctry/core";
 import type { ReactNode } from "react";
 import { Lamp, LampBoard, TextButton, cx } from "../../components/index.ts";
+import { roleLine } from "../agents/runs.ts";
 import { CardFrame } from "./CardFrame.tsx";
 import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, counted, truncate } from "./format.ts";
@@ -93,7 +94,7 @@ function PrHealth({ id, pr }: { id: string; pr: NonNullable<Card["pr"]> }) {
   );
 }
 
-/** Ready (`ready`): proof criteria, scope globs, `Start build`. */
+/** Ready (`ready`): proof criteria, scope globs, `Start agent`. */
 export function ReadyCard(props: CardViewProps) {
   const { card, onAction, copyPrompt } = props;
   return (
@@ -106,10 +107,10 @@ export function ReadyCard(props: CardViewProps) {
           <Line quiet>{counted(card.spec.scopeGlobs, "scope glob", "scope globs")}</Line>
         </>
       )}
-      {card.status === "active" ? (
+      {card.status === "active" && card.agent?.runId === undefined ? (
         <Actions>
-          <TextButton onClick={() => onAction?.(card.id, { type: "start" })}>
-            Start build
+          <TextButton onClick={() => onAction?.(card.id, { type: "start", stage: card.stage })}>
+            Start agent
           </TextButton>
           {copyPrompt === true ? (
             <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />
@@ -127,9 +128,11 @@ export function WorkingCard(props: CardViewProps) {
     <CardFrame {...props}>
       {card.agent === null ? null : (
         <Line quiet>
-          {card.agent.label === card.agent.harness
-            ? card.agent.label
-            : `${card.agent.label}, ${card.agent.harness}`}
+          {card.agent.run
+            ? roleLine(card.agent.run)
+            : card.agent.label === card.agent.harness
+              ? card.agent.label
+              : `${card.agent.label}, ${card.agent.harness}`}
         </Line>
       )}
       <Line quiet>
@@ -296,7 +299,9 @@ export function GrillCard(props: CardViewProps) {
         <span>{counted(decisions.terms, "term", "terms")}</span>
         <span>{counted(decisions.adrs, "ADR", "ADRs")}</span>
       </p>
-      {card.agent === null ? null : <Line quiet>{card.agent.label}</Line>}
+      {card.agent === null ? null : (
+        <Line quiet>{card.agent.run ? roleLine(card.agent.run) : card.agent.label}</Line>
+      )}
     </CardFrame>
   );
 }
@@ -327,7 +332,7 @@ export function SpecCard(props: CardViewProps) {
 export function BumpCard(props: CardViewProps) {
   const { card, onAction } = props;
   const update = card.update;
-  const canStart = card.status === "active";
+  const canStart = card.status === "active" && card.agent?.runId === undefined;
   return (
     <CardFrame {...props}>
       {update === null ? null : (
@@ -356,7 +361,9 @@ export function BumpCard(props: CardViewProps) {
       {canStart || card.actions.length > 0 ? (
         <Actions>
           {canStart ? (
-            <TextButton onClick={() => onAction?.(card.id, { type: "start" })}>Start</TextButton>
+            <TextButton onClick={() => onAction?.(card.id, { type: "start", stage: card.stage })}>
+              Start agent
+            </TextButton>
           ) : null}
           {canStart && props.copyPrompt === true ? (
             <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />

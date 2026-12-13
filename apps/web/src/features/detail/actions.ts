@@ -1,4 +1,5 @@
 import {
+  agentStage,
   backTransition,
   forwardTransition,
   parseSpec,
@@ -102,14 +103,13 @@ export function noteKind(task: TaskDetail): "feedback" | "note" {
 export function actionLabel(action: DetailAction, task: TaskDetail): string {
   switch (action) {
     case "start":
-      // `Start build` belongs to the Ready column of a build; any other first stage says `Start`.
-      return task.process.stages[0]?.card === "ready" ? "Start build" : "Start";
+      return "Start agent";
     case "write-spec":
       return "Write spec";
     case "pause":
       return "Pause task";
     case "continue":
-      return "Continue task";
+      return agentStage(task.process, task) === null ? "Continue task" : "Resume agent";
     case "approve-spec":
       return "Approve spec";
     case "send-back":
@@ -255,6 +255,13 @@ export function actionsOf(task: TaskDetail, context: ActionContext = {}): Detail
   const stage = stageOf(task.process, task.stage);
   if (stage === null || stage.terminal === true) return CLOSED;
   const withNote: DetailAction[] = ["note", "cancel"];
+  // The link to the live run is primary, even while the agent is starting in Ready.
+  if (
+    (task.agent?.runId !== undefined && agentStage(task.process, task) !== null) ||
+    (task.agent?.run !== undefined && !task.stale && stage.driver === "agent")
+  ) {
+    return { ...base, others: stage.driver === "agent" ? [...withNote, "pause"] : withNote };
+  }
   if (stage.driver !== "human") {
     if (stage.driver === "agent") {
       return { ...base, primary: task.stale ? "continue" : "pause", others: withNote };

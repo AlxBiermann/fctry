@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentStage,
   backTransition,
   firstAgentStageAtOrBefore,
   forwardTransition,
@@ -79,6 +80,16 @@ describe("process helpers", () => {
     ]);
     expect(backTransition(BUILD, "ready")).toBeNull();
     expect(forwardTransition(BUILD, "merged")).toBeNull();
+  });
+
+  it("launches the actual forward target, never a skipped stage or a gate", () => {
+    const process = {
+      ...BUILD,
+      transitions: [{ from: "ready", to: "reviewing", guards: [] }, ...BUILD.transitions],
+    };
+    expect(agentStage(process, { stage: "ready" })?.role).toBe("reviewer");
+    expect(agentStage(process, { stage: "validating" })).toBeNull();
+    expect(agentStage({ ...process, transitions: [] }, { stage: "ready" })).toBeNull();
   });
 
   it("finds the earliest agent stage at or before a stage", () => {

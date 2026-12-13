@@ -1,7 +1,7 @@
 import { pluginRefSchema, type Area } from "@fctry/core";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Button, TextButton } from "../components/index.ts";
 import { AreaBoard } from "../features/board/index.ts";
 import { taskHref, type CardAction } from "../features/cards/index.ts";
@@ -21,6 +21,8 @@ export interface AreaSearch {
   process?: string;
   /** The board's filter text. */
   q?: string;
+  /** Open the same creation dialog from an empty Agents page or the board. */
+  new?: 1;
 }
 
 export function validateAreaSearch(search: Record<string, unknown>): AreaSearch {
@@ -29,6 +31,7 @@ export function validateAreaSearch(search: Record<string, unknown>): AreaSearch 
   return {
     ...(process.success ? { process: process.data } : {}),
     ...(q === undefined ? {} : { q }),
+    ...(search.new === 1 || search.new === "1" ? { new: 1 } : {}),
   };
 }
 
@@ -54,7 +57,7 @@ export interface AreaPageProps {
  */
 export function AreaPage({ area, project, process }: AreaPageProps) {
   const navigate = useNavigate();
-  const { q } = useSearch({ strict: false });
+  const { q, new: creating } = useSearch({ strict: false });
   const board = useQuery(
     rpcQuery("board.get", {
       area,
@@ -76,7 +79,19 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
   const agent = useLaunch();
   const controls = useLaunchControls();
   const { plugins } = usePlugins();
-  const [creating, setCreating] = useState(false);
+
+  function setCreating(open: boolean) {
+    void navigate({
+      to: ".",
+      replace: true,
+      search: (prev) => {
+        const next = { ...prev };
+        if (open) next.new = 1;
+        else delete next.new;
+        return next;
+      },
+    });
+  }
 
   // Plugins hear that the board was opened (the GitHub connector syncs when it has not lately).
   // A signal is best effort: the board works the same when it does not arrive.
@@ -93,10 +108,10 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
   function onAction(taskId: string, card: CardAction) {
     switch (card.type) {
       case "start":
-        agent.launch(taskId, "start");
+        agent.launch(taskId, "start", { paused: false, stage: card.stage });
         return;
       case "continue":
-        agent.launch(taskId, "continue");
+        agent.launch(taskId, "continue", { paused: card.paused, stage: card.stage });
         return;
       case "copy-prompt":
         agent.copy(taskId, card.launcher);
@@ -129,7 +144,7 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
           <AreaBoard
             board={data}
             onAction={onAction}
-            copyPrompt={agent.herdr}
+            copyPrompt={agent.managed}
             renderers={cardRenderersWith(plugins)}
             launch={(card) =>
               controls.card(
