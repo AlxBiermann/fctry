@@ -59,6 +59,18 @@ describe("useRememberedProject", () => {
     expect(restore).not.toHaveBeenCalled();
   });
 
+  it("keeps All projects when navigating back from one project's board", () => {
+    const restore = vi.fn();
+    const known = ["aletha"];
+    const all = <Remember project={undefined} known={known} restore={restore} />;
+    const view = render(all);
+    view.rerender(<Remember project="aletha" known={known} restore={restore} />);
+    expect(readStoredProject()).toBe("aletha");
+    view.rerender(all);
+    expect(readStoredProject()).toBeNull();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
   it("restores the stored project on a page opened without one, once the projects are known", () => {
     storeProject("aletha");
     const restore = vi.fn();

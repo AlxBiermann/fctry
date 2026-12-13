@@ -4,7 +4,7 @@ import { defineCommand, definitions } from "./index.ts";
 
 // The Command registry table of docs/spec.md; `*` marks a command that is not an MCP tool.
 const SPEC_TABLE = `
-project.list project.add project.get project.update* project.remove*
+project.list project.browse* project.add project.get project.update* project.remove*
 task.create task.import task.list task.get task.events task.start task.advance task.pause task.continue task.wait task.update task.note task.resolve* task.cancel* task.reopen*
 spec.get spec.set spec.freeze decision.add decision.ask decision.answer* decision.list
 gate.run gate.get gate.config

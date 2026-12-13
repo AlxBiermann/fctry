@@ -3,6 +3,7 @@ import { Input } from "../../components/index.ts";
 
 export interface BoardFilterProps {
   value: string;
+  placeholder?: string;
   onChange: (value: string) => void;
 }
 
@@ -16,7 +17,7 @@ function typing(target: EventTarget | null): boolean {
  * The filter field of a board: narrows the cards by id, title, agent and status as you type.
  * `/` anywhere on the page focuses it; Escape in it clears it.
  */
-export function BoardFilter({ value, onChange }: BoardFilterProps) {
+export function BoardFilter({ value, onChange, placeholder }: BoardFilterProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
 
@@ -44,7 +45,7 @@ export function BoardFilter({ value, onChange }: BoardFilterProps) {
         id={id}
         type="search"
         value={value}
-        placeholder="Filter by id, title, agent or status"
+        placeholder={placeholder ?? "Filter by id, title, agent or status"}
         aria-keyshortcuts="/"
         autoComplete="off"
         onChange={(event) => {

@@ -77,6 +77,7 @@
         <ol>
           <li><a href="#on">Turn it on</a></li>
           <li><a href="#intake">What comes in</a></li>
+          <li><a href="#readiness">What counts as mergeable</a></li>
           <li><a href="#token">The token</a></li>
           <li><a href="#merge">Approve and merge</a></li>
           <li><a href="#sync">Syncing</a></li>
@@ -155,8 +156,9 @@
           </div>
           <p>
             A pull request comes in once: a task you cancel is not created again while its pull
-            request is open. Every sync updates the open Maintain tasks: one lamp per CI step with
-            the failing and pending steps named, <code>Merge conflicts</code>, and
+            request is open. Every sync updates open Maintain tasks, including manually imported
+            updates with a GitHub pull request URL. Cards show one lamp per CI step with the failing
+            and pending steps named, <code>Merge conflicts</code>, and
             <code>Stale: 3 commits behind its base</code> when the base moved on. The task page
             lists every CI step with its state and a link to its run, and shows the description of
             the pull request with its release notes and commits. When a Dependabot pull request is
@@ -164,6 +166,23 @@
             task whose pull request was merged or closed gets a note. The pull request an agent
             reported for a Build or Fix task is followed the same way while it is open, so the task
             moves to Merged when it is merged on GitHub.
+          </p>
+        </section>
+
+        <section class="dsec" id="readiness" aria-labelledby="readiness-title">
+          <h2 id="readiness-title">What counts as mergeable</h2>
+          <p>
+            On <a href="areas.html#maintain">Maintain</a>, <strong>Mergeable only</strong> shows
+            active updates in Inbox or Mergeable with a current branch, passing CI and a positive
+            merge report. The pull request must be open, out of draft, free of conflicts and not
+            behind its base. Pending, failed or unknown checks, open questions and unresolved
+            feedback keep an update out. A green local gate alone is not enough.
+          </p>
+          <p>
+            The filter uses the last reported state. If you have older tasks without a merge report,
+            or the branch just changed, run <strong>Sync with GitHub</strong>. Turn the filter off
+            to see updates that still need work. The filter neither enables write access nor
+            approves a pull request.
           </p>
         </section>
 
@@ -197,10 +216,11 @@
             Mergeable offer Approve and merge via API: after a confirmation the connector approves
             the pull request and merges it with the chosen method (squash, merge commit or rebase),
             and the task moves to Merged. Only a human can switch it on and run it. It is refused,
-            with the reason, while the pull request has merge conflicts or its CI is failing or
-            still running. The token then needs write access: the repository permissions Pull
-            requests and Contents for a fine-grained token, the <code>repo</code> scope for a
-            classic one.
+            with the reason, while the pull request has merge conflicts or its checks are failing,
+            still running or could not all be read. A repository with no checks can still be merged
+            manually, but never appears under <strong>Mergeable only</strong>. The token then needs
+            write access: the repository permissions Pull requests and Contents for a fine-grained
+            token, the <code>repo</code> scope for a classic one.
           </p>
         </section>
 

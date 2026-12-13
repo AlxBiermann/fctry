@@ -26,8 +26,8 @@ const NOT_CONNECTED =
 /** Opening one of these boards syncs when the last sync is older than `BOARD_SYNC_AFTER_MS`. */
 const SYNCED_BOARDS = new Set(["core/review", "core/maintain", "core/build", "core/fix"]);
 const BOARD_SYNC_AFTER_MS = 5 * 60_000;
-/** Processes whose tasks' own pull requests (`pr.set` by their agent) the sync follows. */
-const FOLLOWED = new Set(["core/build", "core/fix"]);
+/** Tasks with their own pull request, including updates brought in outside the connector. */
+const FOLLOWED = new Set(["core/maintain", "core/build", "core/fix"]);
 
 /** Dependabot's branch segment for an ecosystem, where fctry names it differently. */
 const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" });
@@ -67,7 +67,12 @@ const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" 
 /** Check run conclusions that make CI `failing`. */
 const FAILED = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure"]);
 /** CI states from the one that decides the sum to the one that does not. */
-const WORST_FIRST = ["failing", "pending", "passing"];
+const WORST_FIRST = ["failing", "pending", "unknown", "passing"];
+/**
+ * `mergeable_state` values without a known block. `behind`, `blocked`, `dirty`, `draft`,
+ * `unstable`, `unknown` and any other value keep a pull request from counting as mergeable.
+ */
+const UNBLOCKED = new Set(["clean", "has_hooks"]);
 
 /** A request GitHub refused or that never reached it; `status` is 0 without an answer. */
 class GitHubError extends Error {
@@ -163,10 +168,43 @@ async function getAll(token, path) {
   for (let next = /** @type {string | null} */ (path); next !== null;) {
     const response = await request(token, next);
     items.push(...(await response.json()));
-    const link = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("link") ?? "")?.[1];
-    next = link?.startsWith(`${API}/`) === true ? link.slice(API.length) : null;
+    next = nextPage(response);
   }
   return items;
+}
+
+/**
+ * The API path of the page after `response`, from `Link: rel="next"` inside the API only.
+ * @param {Response} response
+ */
+function nextPage(response) {
+  const link = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("link") ?? "")?.[1];
+  return link?.startsWith(`${API}/`) === true ? link.slice(API.length) : null;
+}
+
+/**
+ * Every item under `key` of a paginated answer like `{ total_count, check_runs }`, and whether
+ * they are all: false when GitHub counts more than its pages held or gives no count.
+ * @param {string} token
+ * @param {string} path
+ * @param {string} key
+ * @returns {Promise<{ items: any[], complete: boolean }>}
+ */
+async function getAllOf(token, path, key) {
+  const items = [];
+  /** @type {unknown} */
+  let total;
+  for (let next = /** @type {string | null} */ (path); next !== null;) {
+    const response = await request(token, next);
+    const body = await response.json();
+    if (!Array.isArray(body?.[key])) {
+      throw new GitHubError(`GitHub answered without ${key} for ${path.split("?")[0]}.`, 0);
+    }
+    items.push(...body[key]);
+    total ??= body.total_count;
+    next = nextPage(response);
+  }
+  return { items, complete: typeof total === "number" && items.length >= total };
 }
 
 /**
@@ -224,6 +262,9 @@ async function getPull(token, base, number) {
   if (pull.number !== number) {
     throw new GitHubError(`GitHub returned a different pull request for ${path}.`, 0);
   }
+  if (pull.state !== "open" && pull.state !== "closed") {
+    throw new GitHubError(`GitHub did not report the state of ${path}.`, 0);
+  }
   return pull;
 }
 
@@ -274,20 +315,23 @@ function parseUpdate(title, headRef) {
 
 /**
  * What a Maintain task shows of an open pull request (`pull` as `GET /pulls/<number>` answers):
- * its CI steps with the page of each run, their sum, whether it has merge conflicts, and how
- * many commits its base is ahead (above 0 it is stale).
+ * its CI steps with the page of each run, their sum, whether it has merge conflicts, how many
+ * commits its base is ahead (above 0 it is stale) and whether it is mergeable. A fact GitHub
+ * has not worked out yet is left out (`pr.set` keeps the last one); `mergeable` is true only
+ * when every fact is known and GitHub reports it open, not a draft and mergeable without a
+ * known block. With steps that were not all read, CI is not `passing` but `unknown`.
  * @param {string} token
  * @param {string} base
  * @param {any} pull
+ * @returns {Promise<{ complete: boolean, facts: { ci: string, checks: { name: string, state: string, url?: string }[], conflicts?: boolean, behind?: number, mergeable: boolean } }>}
  */
 async function healthOf(token, base, pull) {
-  /** @param {string} path */
-  const get = async (path) => (await request(token, path)).json();
   const sha = pull.head.sha;
-  const runs = await get(`${base}/commits/${sha}/check-runs?per_page=100`);
-  const combined = await get(`${base}/commits/${sha}/status?per_page=100`);
+  const commit = `${base}/commits/${sha}`;
+  const runs = await getAllOf(token, `${commit}/check-runs?per_page=100`, "check_runs");
+  const statuses = await getAllOf(token, `${commit}/status?per_page=100`, "statuses");
   const baseRef = pull.base.ref.split("/").map(encodeURIComponent).join("/");
-  const compared = await get(`${base}/compare/${baseRef}...${sha}`);
+  const compared = await (await request(token, `${base}/compare/${baseRef}...${sha}`)).json();
   // Two steps may share a name (a job that ran again): the worse state stands for both.
   /** @type {Map<string, { name: string, state: string, url?: string }>} */
   const steps = new Map();
@@ -304,19 +348,22 @@ async function healthOf(token, base, pull) {
     const linked = typeof url === "string" && url !== "";
     steps.set(name, linked ? { name, state, url } : { name, state });
   };
-  for (const check of runs.check_runs) {
-    if (check.conclusion === "skipped") continue;
+  for (const check of runs.items) {
+    // Neutral and skipped jobs do not block a PR, but neither proves a green CI run.
+    if (check.conclusion === "skipped" || check.conclusion === "neutral") continue;
     add(
       check.name,
       check.status !== "completed"
         ? "pending"
         : FAILED.has(check.conclusion)
           ? "failing"
-          : "passing",
+          : check.conclusion === "success"
+            ? "passing"
+            : "unknown",
       check.html_url,
     );
   }
-  for (const status of combined.statuses) {
+  for (const status of statuses.items) {
     add(
       status.context,
       status.state === "success" ? "passing" : status.state === "pending" ? "pending" : "failing",
@@ -324,12 +371,32 @@ async function healthOf(token, base, pull) {
     );
   }
   const checks = [...steps.values()];
+  const complete = runs.complete && statuses.complete;
+  const sum = WORST_FIRST.find((state) => checks.some((check) => check.state === state));
+  // A step that was not read may be failing.
+  const ci = sum === undefined || (sum === "passing" && !complete) ? "unknown" : sum;
+  // `mergeable` is null while GitHub still works it out; the next sync has the answer.
+  const conflicts = typeof pull.mergeable === "boolean" ? !pull.mergeable : undefined;
+  const behind =
+    Number.isSafeInteger(compared?.behind_by) && compared.behind_by >= 0
+      ? /** @type {number} */ (compared.behind_by)
+      : undefined;
+  const mergeable =
+    complete &&
+    behind !== undefined &&
+    pull.state === "open" &&
+    pull.draft === false &&
+    pull.mergeable === true &&
+    UNBLOCKED.has(pull.mergeable_state);
   return {
-    ci: WORST_FIRST.find((state) => checks.some((check) => check.state === state)) ?? "unknown",
-    checks,
-    // `mergeable` is null while GitHub still works it out; the next sync has the answer.
-    conflicts: pull.mergeable === false,
-    behind: compared.behind_by,
+    complete,
+    facts: {
+      ci,
+      checks,
+      ...(conflicts === undefined ? {} : { conflicts }),
+      ...(behind === undefined ? {} : { behind }),
+      mergeable,
+    },
   };
 }
 
@@ -414,6 +481,14 @@ export default function register(fctry) {
   const settings = () =>
     /** @type {GitHubSettings} */ (/** @type {unknown} */ (fctry.settings.get()));
   const token = () => fctry.secrets.get("token");
+  // Task reads run independently of the scheduled job. A disconnect invalidates even a
+  // request using the same token as a later reconnect.
+  let connection = 0;
+  /** @param {number} started */
+  function requireCurrent(started) {
+    if (started !== connection)
+      throw new GitHubError("The GitHub connection changed. Sync again.", 0);
+  }
   const lastSync = () => /** @type {Sync | undefined} */ (fctry.kv.get("lastSync"));
   /**
    * @param {string} projectId
@@ -458,45 +533,106 @@ export default function register(fctry) {
 
   /**
    * Reports what GitHub says of a task's pull request (`pull` as `getPull` answers it): merged
-   * or closed, else open with its CI steps, merge conflicts and staleness. Calls `pr.set` only
-   * when that differs from `known`, the last report. Answers one sentence for a person and
-   * whether it reported a change.
+   * or closed, else open with its CI steps, merge conflicts, staleness and whether it is
+   * mergeable. Calls `pr.set` only when that differs from `known`, the last report. Answers one
+   * sentence for a person and whether it reported a change.
    * @param {string} token
    * @param {string} base
    * @param {string} taskId
    * @param {Task["pr"]} known
    * @param {any} pull
+   * @param {number} [started]
    * @returns {Promise<{ line: string, changed: boolean }>}
    */
-  async function report(token, base, taskId, known, pull) {
+  async function report(token, base, taskId, known, pull, started = connection) {
+    requireCurrent(started);
     const name = `#${String(pull.number)}`;
     if (pull.state !== "open") {
       const state = pull.merged === true ? "merged" : "closed";
       const changed = known?.state !== state;
       if (changed) {
-        await fctry.call("pr.set", { id: taskId, number: pull.number, url: pull.html_url, state });
+        await fctry.call("pr.set", {
+          id: taskId,
+          number: pull.number,
+          url: pull.html_url,
+          state,
+          ifPr: known,
+        });
       }
       return { line: `${name} was ${state} on GitHub.`, changed };
     }
-    const health = await healthOf(token, base, pull);
-    const { ci, checks, conflicts, behind } = known ?? {};
-    const reported = JSON.stringify({ ci, checks, conflicts, behind });
-    const changed = known?.state !== "open" || reported !== JSON.stringify(health);
+    const { facts: health } = await healthOf(token, base, pull);
+    requireCurrent(started);
+    // A fact GitHub has not worked out (left out of `health`) keeps its last value in fctry.
+    const reported = /** @type {Record<string, unknown>} */ (known ?? {});
+    const changed =
+      known?.state !== "open" ||
+      Object.entries(health).some(
+        ([key, value]) => JSON.stringify(reported[key]) !== JSON.stringify(value),
+      );
     if (changed) {
       await fctry.call("pr.set", {
         id: taskId,
         number: pull.number,
         url: pull.html_url,
         state: "open",
+        ifPr: known,
         ...health,
       });
     }
+    const behind = health.behind ?? 0;
     const facts = [
       `checks ${health.ci}`,
-      ...(health.conflicts ? ["merge conflicts"] : []),
-      ...(health.behind > 0 ? [`${String(health.behind)} commits behind ${pull.base.ref}`] : []),
+      ...(pull.draft === true ? ["draft"] : []),
+      ...(health.conflicts === true
+        ? ["merge conflicts"]
+        : health.conflicts === undefined
+          ? ["merge conflicts not known yet"]
+          : []),
+      ...(behind > 0 ? [`${String(behind)} commits behind ${pull.base.ref}`] : []),
+      ...(pull.mergeable_state === "blocked" ? ["merging blocked on GitHub"] : []),
     ];
     return { line: `${name} is open: ${facts.join(", ")}.`, changed };
+  }
+
+  /**
+   * Takes `mergeable` back from the open pull requests of `tasks` that GitHub could not be read
+   * for now: a `true` must not outlast the facts it stood on. Writes only for a task that still
+   * claims it, so a failure that lasts writes once.
+   * @param {Task[]} tasks
+   */
+  async function withdraw(tasks) {
+    for (const task of tasks) {
+      const pr = task.pr;
+      if (pr?.state !== "open" || pr.mergeable !== true) continue;
+      if (task.status === "done" || task.status === "cancelled") continue;
+      await fctry.call("pr.set", {
+        id: task.id,
+        number: pr.number,
+        url: pr.url,
+        state: "open",
+        ifPr: pr,
+        mergeable: false,
+      });
+    }
+  }
+
+  /**
+   * `withdraw` for the Maintain, Build and Fix tasks of each project.
+   * @param {string[]} projectIds
+   */
+  async function withdrawProjects(projectIds) {
+    for (const project of projectIds) {
+      const listed = /** @type {Task[]} */ (await fctry.call("task.list", { project }));
+      await withdraw(
+        listed.filter(
+          (task) =>
+            FOLLOWED.has(task.process_id) &&
+            task.pr !== null &&
+            pullBase(task.pr.url, task.pr.number) !== null,
+        ),
+      );
+    }
   }
 
   /**
@@ -507,7 +643,7 @@ export default function register(fctry) {
    * once the pull request is reported as merged or closed, its entry ends.
    * A GitHub failure for one pull request is kept as an error line and the others go on.
    * @param {string} token
-   * @param {string} base
+   * @param {string | undefined} base
    * @param {Project} project
    * @param {Set<number>} open
    * @returns {Promise<{ updated: number, errors: string[] }>}
@@ -522,14 +658,17 @@ export default function register(fctry) {
      */
     const follow = async (task, tracked) => {
       const target = await taskPull(task, project, base);
+      // A manual update can name another host. Do not query GitHub or change its facts.
+      if (tracked === undefined && task.process_id === "core/maintain" && target === null) return;
       if (target === null || (tracked !== undefined && tracked.number !== target.number)) {
         errors.push(`${task.id}: Invalid or conflicting GitHub pull request number or URL.`);
+        await withdraw([task]);
         return;
       }
       const { base: repoBase, number } = target;
       const review = tracked?.kind === "review";
       // The project's open list says nothing about a same-numbered pull in another repository.
-      if (review && repoBase.toLowerCase() === base.toLowerCase() && open.has(number)) return;
+      if (review && repoBase.toLowerCase() === base?.toLowerCase() && open.has(number)) return;
       try {
         const pull = await getPull(token, repoBase, number);
         if (review) {
@@ -547,6 +686,7 @@ export default function register(fctry) {
       } catch (error) {
         if (!(error instanceof GitHubError) || error.status === 401) throw error;
         errors.push(`${task.id}: ${error.message}`);
+        await withdraw([task]);
       }
     };
     const prefix = prKey(project.id, "");
@@ -564,13 +704,17 @@ export default function register(fctry) {
       const number = Number(key.slice(prefix.length));
       const task = tasks.get(taskId);
       if (task === undefined || !isLive(task)) {
-        if (task === undefined || !open.has(number)) fctry.kv.delete(key);
+        if (task === undefined || (base !== undefined && !open.has(number))) fctry.kv.delete(key);
         continue;
       }
+      tasks.delete(taskId);
       await follow(task, { key, number, kind });
     }
-    for (const task of listed) {
-      if (!FOLLOWED.has(task.process_id) || !isLive(task) || task.pr?.state !== "open") continue;
+    for (const task of tasks.values()) {
+      if (!FOLLOWED.has(task.process_id) || !isLive(task)) continue;
+      // A manually imported update can have just input.pr until its first successful read.
+      if (task.pr === null ? task.process_id !== "core/maintain" : task.pr.state !== "open")
+        continue;
       await follow(task);
     }
     return { updated, errors };
@@ -583,12 +727,13 @@ export default function register(fctry) {
    * @param {string} taskId
    */
   async function refreshTask(taskId) {
+    const started = connection;
     /** @param {string} message */
     const refused = (message) => ({ ok: false, message });
     const saved = token();
     if (saved === undefined) return refused(NOT_CONNECTED);
     const task = /** @type {TaskDetail} */ (await fctry.call("task.get", { id: taskId }));
-    if (task.process_id !== "core/maintain" && !FOLLOWED.has(task.process_id)) {
+    if (!FOLLOWED.has(task.process_id)) {
       return refused(`${taskId} is not a Maintain, Build or Fix task.`);
     }
     if (task.status === "done" || task.status === "cancelled") {
@@ -596,6 +741,7 @@ export default function register(fctry) {
     }
     const target = await taskPull(task, task.project);
     if (target === null) {
+      await withdraw([task]);
       return refused(`${taskId} has no pull request in a github.com repository.`);
     }
     const { base, number } = target;
@@ -606,9 +752,11 @@ export default function register(fctry) {
         task.id,
         task.pr,
         await getPull(saved, base, number),
+        started,
       );
       return { ok: true, lines: [line] };
     } catch (error) {
+      if (connection === started) await withdraw([task]);
       if (!(error instanceof GitHubError)) throw error;
       return refused(error.message);
     }
@@ -621,43 +769,66 @@ export default function register(fctry) {
    * @param {string} taskId
    */
   async function merge(taskId) {
+    const started = connection;
     /** @param {string} message */
     const refused = (message) => ({ ok: false, message });
     const saved = token();
     if (saved === undefined) return refused(NOT_CONNECTED);
     const task = /** @type {TaskDetail} */ (await fctry.call("task.get", { id: taskId }));
     if (task.process_id !== "core/maintain") return refused(`${taskId} is not a Maintain task.`);
+    /** @param {string} message */
+    const blocked = async (message) => {
+      if (connection === started) await withdraw([task]);
+      return refused(message);
+    };
     const target = await taskPull(task, task.project);
     if (target === null) {
-      return refused(`${taskId} has no pull request in a github.com repository.`);
+      return blocked(`${taskId} has no pull request in a github.com repository.`);
     }
     const { base, number } = target;
     const name = `#${String(number)}`;
     const path = `${base}/pulls/${String(number)}`;
     try {
       const pull = await getPull(saved, base, number);
-      if (pull.merged === true) return { ok: true, lines: [`${name} is already merged.`] };
-      if (pull.state !== "open") return refused(`${name} is closed on GitHub.`);
-      if (pull.draft === true) return refused(`${name} is a draft.`);
-      if (pull.mergeable === null) {
-        return refused(
+      requireCurrent(started);
+      if (pull.state !== "open") {
+        await report(saved, base, task.id, task.pr, pull, started);
+        if (pull.merged === true) return { ok: true, lines: [`${name} is already merged.`] };
+        return refused(`${name} is closed on GitHub.`);
+      }
+      if (pull.draft === true) return blocked(`${name} is a draft.`);
+      if (typeof pull.mergeable !== "boolean") {
+        return blocked(
           `GitHub is still working out whether ${name} can be merged. Try again in a moment.`,
         );
       }
-      if (pull.mergeable === false) {
-        return refused(`${name} has merge conflicts with ${pull.base.ref}. Rebase it first.`);
+      if (!pull.mergeable) {
+        return blocked(`${name} has merge conflicts with ${pull.base.ref}. Rebase it first.`);
       }
-      const health = await healthOf(saved, base, pull);
+      const { facts: health, complete } = await healthOf(saved, base, pull);
+      requireCurrent(started);
       if (health.ci === "failing" || health.ci === "pending") {
         const steps = health.checks
           .filter((check) => check.state === health.ci)
           .map((check) => check.name)
           .join(", ");
+        await fctry.call("pr.set", {
+          id: taskId,
+          number,
+          url: pull.html_url,
+          state: "open",
+          ifPr: task.pr,
+          ...health,
+        });
         return refused(
           health.ci === "failing"
             ? `CI of ${name} is failing: ${steps}.`
             : `CI of ${name} is still running: ${steps}. Merge when it has finished.`,
         );
+      }
+      // A repository without CI is distinct from checks we could not read or interpret.
+      if (!complete || (health.ci === "unknown" && health.checks.length > 0)) {
+        return blocked(`CI of ${name} could not be verified. Sync again before merging.`);
       }
       // Both name the commit that was checked: a push in between refuses the merge.
       const sha = pull.head.sha;
@@ -666,14 +837,24 @@ export default function register(fctry) {
         method: "POST",
         body: { event: "APPROVE", commit_id: sha },
       });
+      requireCurrent(started);
       const merged = await (
         await request(saved, `${path}/merge`, {
           method: "PUT",
           body: { merge_method: method, sha },
         })
       ).json();
+      if (merged.merged !== true) return blocked(`GitHub did not confirm the merge of ${name}.`);
+      await fctry.call("pr.set", {
+        id: taskId,
+        number,
+        url: pull.html_url,
+        state: "merged",
+        ifPr: task.pr,
+      });
       return { ok: true, lines: [`Approved ${name} and merged it (${method}) as ${merged.sha}.`] };
     } catch (error) {
+      if (connection === started) await withdraw([task]);
       if (!(error instanceof GitHubError)) throw error;
       return refused(error.message);
     }
@@ -714,10 +895,11 @@ export default function register(fctry) {
       updated: 0,
       error: null,
     };
-    if (repo === null) return outcome;
-    const base = `/repos/${repo.owner}/${repo.name}`;
+    const base = repo === null ? undefined : `/repos/${repo.owner}/${repo.name}`;
     try {
-      const pulls = await getAll(token, `${base}/pulls?state=open&per_page=100`);
+      // A missing or changed origin does not invalidate an explicit github.com PR URL.
+      const pulls =
+        base === undefined ? [] : await getAll(token, `${base}/pulls?state=open&per_page=100`);
       /** @type {{ pull: any, kind: "maintain" | "review" }[]} */
       const fresh = [];
       for (const pull of pulls) {
@@ -725,7 +907,7 @@ export default function register(fctry) {
         const kind = kindOf(pull, login);
         if (kind !== null) fresh.push({ pull, kind });
       }
-      if (fresh.length > 0) {
+      if (repo !== null && fresh.length > 0) {
         const created = /** @type {{ id: string, existed: boolean }[]} */ (
           await fctry.call("task.import", {
             project: project.id,
@@ -751,6 +933,7 @@ export default function register(fctry) {
     } catch (error) {
       if (!(error instanceof GitHubError) || error.status === 401) throw error;
       outcome.error = error.message;
+      await withdrawProjects([project.id]);
     }
     return outcome;
   }
@@ -766,7 +949,10 @@ export default function register(fctry) {
    * @returns {Promise<Sync>}
    */
   function syncProjects(saved, projects) {
-    const next = syncing.then(() => readProjects(saved, projects));
+    const next = syncing.then(() => {
+      if (saved !== token()) throw new GitHubError("The GitHub connection changed. Sync again.", 0);
+      return readProjects(saved, projects);
+    });
     syncing = next.then(
       () => undefined,
       () => undefined,
@@ -788,6 +974,12 @@ export default function register(fctry) {
         result.projects.push(await syncProject(saved, login, project));
       }
     } catch (error) {
+      // A malformed response can also abort the sync. Revoke stale evidence before propagating it.
+      await withdrawProjects(
+        projects
+          .map((project) => project.id)
+          .filter((id) => !result.projects.some((entry) => entry.project === id)),
+      );
       if (!(error instanceof GitHubError)) throw error;
       result.error = error.message;
     }
@@ -943,6 +1135,7 @@ export default function register(fctry) {
         if (!(error instanceof GitHubError)) throw error;
         return { ...(await status()), error: error.message };
       }
+      connection += 1;
       fctry.secrets.set("token", candidate);
       fctry.kv.set("login", user.login);
       schedule();
@@ -951,13 +1144,19 @@ export default function register(fctry) {
   });
   fctry.commands.register({
     name: "github.disconnect",
-    description: "Delete the saved GitHub token. Tasks already brought in stay.",
+    description:
+      "Delete the saved GitHub token. Tasks already brought in stay; their pull requests no longer count as mergeable.",
     input: z.strictObject({}),
     human: true,
-    handler() {
+    async handler() {
+      connection += 1;
       fctry.secrets.delete("token");
       fctry.kv.delete("login");
       schedule();
+      // Nothing keeps the pull requests current any more; a sync in flight finishes first.
+      await syncing;
+      const projects = /** @type {Project[]} */ (await fctry.call("project.list", {}));
+      await withdrawProjects(projects.map((project) => project.id));
       return status();
     },
   });

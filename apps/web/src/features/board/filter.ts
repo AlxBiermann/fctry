@@ -10,11 +10,17 @@ function statusWords(card: Card): string {
   return words.join(" ");
 }
 
-/** The text a card is filtered on: id, title, agent label and harness, status words. */
+/**
+ * The text a card is filtered on: id, title, the package and ecosystem of a dependency update,
+ * agent label and harness, status words.
+ */
 function haystack(card: Card): string {
   return [
     card.id,
     card.title,
+    ...(card.process === "core/maintain"
+      ? [card.projectId, card.projectName, card.update?.package, card.update?.ecosystem]
+      : []),
     card.agent?.label ?? "",
     card.agent?.harness ?? "",
     card.agent?.run ? roleLine(card.agent.run) : "",
@@ -26,7 +32,7 @@ function haystack(card: Card): string {
 
 /**
  * The card matches the filter: every word of `query` occurs, ignoring case, in its id, title,
- * agent or status. An empty query matches every card.
+ * updated package or its ecosystem, agent or status. An empty query matches every card.
  */
 export function cardMatches(card: Card, query: string): boolean {
   const terms = query

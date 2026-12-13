@@ -101,6 +101,12 @@ export const prFactsSchema = {
   conflicts: z.boolean().optional(),
   /** Commits its base is ahead of it: above 0 the pull request is stale. */
   behind: nonNegativeIntSchema.optional(),
+  /**
+   * The code host reported it open, not a draft and mergeable without a known block, with
+   * complete CI steps, conflicts and staleness. It holds only for the facts it was reported
+   * with: a report that brings new CI steps, conflicts or staleness without it drops it.
+   */
+  mergeable: z.boolean().optional(),
 };
 
 /** The pull request a task reports through `pr.set` (`tasks.pr_json`). */

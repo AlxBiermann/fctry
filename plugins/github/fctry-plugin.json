@@ -104,10 +104,7 @@
       },
       "run": "github.merge",
       "via": "command",
-      "confirm": true,
-      "onSuccess": {
-        "prState": "merged"
-      }
+      "confirm": true
     }
   ],
   "server": "server.mjs",

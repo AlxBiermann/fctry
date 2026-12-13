@@ -62,6 +62,7 @@ const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
  */
 const LOCAL_PATH_KEYS: Readonly<Record<string, readonly string[]>> = {
   "project.add": ["path"],
+  "project.browse": ["path"],
   "plugin.add": ["path"],
   "plugin.validate": ["path"],
   "proof.attach": ["path"],

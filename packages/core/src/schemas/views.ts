@@ -83,6 +83,8 @@ export type AttentionRow = z.infer<typeof attentionRowSchema>;
 export const cardAttentionSchema = z.strictObject({
   source: attentionSourceSchema,
   reason: z.string(),
+  /** The normal human merge step, not a pending question or another hold. */
+  mergePrompt: z.literal(true).optional(),
 });
 export type CardAttention = z.infer<typeof cardAttentionSchema>;
 
@@ -188,6 +190,12 @@ export const cardSchema = z.strictObject({
       conflicts: z.boolean(),
       /** Commits the base is ahead; above 0 the pull request is stale. */
       behind: countSchema,
+      /**
+       * True only for an open pull request reported mergeable together with explicit conflicts
+       * (none), behind and ci; anything missing or older reads as false. `ci` and `behind` still
+       * say whether CI passes and whether it is up to date.
+       */
+      mergeable: z.boolean().optional(),
     })
     .nullable(),
   /** Unresolved feedback (`2 comments to address`). */
@@ -198,6 +206,8 @@ export const cardSchema = z.strictObject({
   /** The dependency update of a `core/maintain` task. */
   update: z
     .strictObject({
+      /** Dependabot's package ecosystem (`npm`, `github_actions`); may be empty. */
+      ecosystem: z.string().optional(),
       package: z.string(),
       from: z.string(),
       to: z.string(),

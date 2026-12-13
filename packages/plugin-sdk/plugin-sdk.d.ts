@@ -135,6 +135,12 @@ declare module "@fctry/plugin-sdk" {
     checks?: { name: string; state: CiState; url?: string | undefined }[] | undefined;
     conflicts?: boolean | undefined;
     behind?: number | undefined;
+    /**
+     * Open, not a draft and mergeable without a known block, with complete CI steps, conflicts
+     * and staleness. A `pr.set` with new `ci`, `checks`, `conflicts` or `behind` but without
+     * `mergeable` drops it.
+     */
+    mergeable?: boolean | undefined;
   }
 
   export interface Task {

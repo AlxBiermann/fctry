@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export const PROJECT_STORAGE_KEY = "fctry.project";
 
@@ -40,17 +40,20 @@ export function withProject(href: string, project: string | null | undefined): s
  * Keeps the project filter across navigations and reloads. The search param is the source of
  * truth: a page that names a project stores it; a page opened without one gets the stored project
  * back through `restore` once `known`, the project ids, has loaded. A stored project that no
- * longer exists is forgotten instead. Choosing `All projects` must call `storeProject(null)` first.
- * Pass a stable `known` and `restore`; the check runs again whenever one of them changes.
+ * longer exists is forgotten instead. Returning from a project to an unscoped history entry
+ * is an explicit choice of `All projects`, not an initial page load.
  */
 export function useRememberedProject(
   project: string | undefined,
   known: readonly string[] | undefined,
   restore: (project: string) => void,
 ): void {
+  const previous = useRef(project);
   useEffect(() => {
-    if (project !== undefined) {
-      storeProject(project);
+    const wasScoped = previous.current !== undefined;
+    previous.current = project;
+    if (project !== undefined || wasScoped) {
+      storeProject(project ?? null);
       return;
     }
     const stored = readStoredProject();

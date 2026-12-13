@@ -72,6 +72,12 @@ class FakeGitHub {
   >();
   /** Open pull requests with merge conflicts. */
   conflicted = new Set<number>();
+  /** Open pull requests whose `mergeable` GitHub has not worked out yet (null). */
+  undecided = new Set<number>();
+  /** `mergeable_state` by pull request number, where it is not `clean` or `dirty`. */
+  mergeStates = new Map<number, string>();
+  /** Head shas whose check runs GitHub counts one more of than its pages hold. */
+  truncated = new Set<string>();
   /** Commits the base is ahead, by head sha. */
   behind = new Map<string, number>();
   /** False while the token cannot read the repository. */
@@ -84,6 +90,18 @@ class FakeGitHub {
   hold: Promise<void> | null = null;
   /** How many times the list of open pull requests was asked for. */
   listed = 0;
+  /** Lets the test change the task or disconnect while a single pull is being read. */
+  private onPull?: () => Promise<void>;
+  pauseNextPull() {
+    const started = Promise.withResolvers<undefined>();
+    const gate = Promise.withResolvers<undefined>();
+    this.onPull = () => {
+      delete this.onPull;
+      started.resolve(undefined);
+      return gate.promise;
+    };
+    return { started: started.promise, release: gate.resolve };
+  }
   /** Every request that was not a GET: method, path and JSON body. */
   writes: [string, string, unknown][] = [];
 
@@ -100,6 +118,9 @@ class FakeGitHub {
       if (this.hold !== null) {
         return this.hold.then(() => this.answer(url, headers.get("authorization")));
       }
+    }
+    if (this.onPull && url.pathname.startsWith(`${REPO}/pulls/`)) {
+      return this.onPull().then(() => this.answer(url, headers.get("authorization")));
     }
     return Promise.resolve(this.answer(url, headers.get("authorization")));
   };
@@ -142,11 +163,28 @@ class FakeGitHub {
         return Response.json({ message: "Bad Gateway" }, { status: 502 });
       }
       const open = this.open.find((candidate) => candidate.number === number);
-      return Response.json(
-        open === undefined
-          ? { ...pull(number, {}), state: "closed", merged: this.gone.get(number) === true }
-          : { ...open, state: "open", merged: false, mergeable: !this.conflicted.has(number) },
-      );
+      if (open === undefined) {
+        return Response.json({
+          ...pull(number, {}),
+          state: "closed",
+          merged: this.gone.get(number) === true,
+        });
+      }
+      const conflicted = this.conflicted.has(number);
+      const undecided = this.undecided.has(number);
+      return Response.json({
+        ...open,
+        state: "open",
+        merged: false,
+        mergeable: undecided ? null : !conflicted,
+        mergeable_state: undecided
+          ? "unknown"
+          : conflicted
+            ? "dirty"
+            : open.draft
+              ? "draft"
+              : (this.mergeStates.get(number) ?? "clean"),
+      });
     }
     const compare = /^\/repos\/acme\/demo\/compare\/main\.\.\.(\w+)$/.exec(url.pathname);
     if (compare !== null) {
@@ -154,10 +192,21 @@ class FakeGitHub {
     }
     const commit = /^\/repos\/acme\/demo\/commits\/(\w+)\/(check-runs|status)$/.exec(url.pathname);
     if (commit !== null) {
+      if (commit[2] === "status") {
+        return Response.json({ state: "pending", total_count: 0, statuses: [] });
+      }
+      // Two check runs per page, like the open pull requests.
+      const sha = commit[1] ?? "";
+      const runs = this.checks.get(sha) ?? [];
+      const page = Number(url.searchParams.get("page") ?? "1");
+      const next = new URL(url);
+      next.searchParams.set("page", String(page + 1));
       return Response.json(
-        commit[2] === "status"
-          ? { state: "pending", statuses: [] }
-          : { check_runs: this.checks.get(commit[1] ?? "") ?? [] },
+        {
+          total_count: runs.length + (this.truncated.has(sha) ? 1 : 0),
+          check_runs: runs.slice((page - 1) * 2, page * 2),
+        },
+        { headers: page * 2 < runs.length ? { link: `<${next.href}>; rel="next"` } : {} },
       );
     }
     return Response.json({ message: "Not Found" }, { status: 404 });
@@ -207,6 +256,18 @@ afterEach(async () => {
   await f.cleanup();
   vi.unstubAllGlobals();
 });
+
+async function greenUpdate() {
+  await f.call("plugin.approve", { id: "github" }, "ui");
+  await f.call("github.connect", { token: TOKEN }, "ui");
+  const pull = dependabot(4, "Bump zod from 4.0.5 to 4.1.0", "dependabot/npm_and_yarn/zod");
+  github.open = [pull];
+  github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "success" }]);
+  await sync();
+  const task = await taskOf(4);
+  expect(task.pr).toMatchObject({ state: "open", mergeable: true, ci: "passing" });
+  return { id: task.id, pull };
+}
 
 describe("the github plugin", () => {
   it("ships beside the core plugin, valid and waiting for a human's approval", async () => {
@@ -456,6 +517,288 @@ describe("the github plugin", () => {
     await expect(f.engine.invoke("github.merge", { id }, "ui")).rejects.toMatchObject({
       code: "not_found",
     });
+  });
+
+  it("marks only an open, clean, fully read pull request mergeable on its card, and takes it back when it cannot be read", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    const bump = (number: number, name: string, ecosystem = "npm_and_yarn") =>
+      dependabot(
+        number,
+        `Bump ${name} from 1.0.0 to 1.1.0`,
+        `dependabot/${ecosystem}/${name}-1.1.0`,
+      );
+    github.open = [
+      bump(4, "zod"),
+      { ...bump(5, "zod"), draft: true },
+      bump(6, "vitest"),
+      bump(7, "actions/checkout", "github_actions"),
+      bump(8, "eslint"),
+      bump(10, "prettier"),
+      bump(11, "vite"),
+      bump(12, "react"),
+      bump(13, "tsx"),
+    ];
+    for (const number of [4, 5, 6, 7, 8, 10, 11, 12]) {
+      github.checks.set(`sha${String(number)}`, [
+        { name: "lint", status: "completed", conclusion: "success" },
+        { name: "test", status: "completed", conclusion: "neutral" },
+        { name: "docs", status: "completed", conclusion: "skipped" },
+      ]);
+    }
+    github.undecided.add(6);
+    github.conflicted.add(8);
+    github.behind.set("sha10", 2);
+    github.mergeStates.set(10, "behind");
+    github.mergeStates.set(11, "blocked");
+    // GitHub counts a check run of #12 that its pages do not hold.
+    github.truncated.add("sha12");
+    // Neutral and skipped checks by themselves must not turn CI green.
+    github.checks.set("sha5", [
+      { name: "lint", status: "completed", conclusion: "neutral" },
+      { name: "docs", status: "completed", conclusion: "skipped" },
+    ]);
+    // A conclusion fctry does not know is no pass.
+    github.checks.set("sha13", [{ name: "test", status: "completed", conclusion: "stale" }]);
+    await sync();
+
+    const card = async (number: number) => {
+      const { id } = await taskOf(number);
+      const board = await f.call<Board>("board.get", { area: "maintain", project: "demo" });
+      const found = board.columns.flatMap((column) => column.cards).find((c) => c.id === id);
+      if (found === undefined) throw new Error(`no card for #${String(number)}`);
+      return found;
+    };
+    const mergeable = async () => {
+      const marked = [];
+      for (const number of [4, 5, 6, 7, 8, 10, 11, 12, 13]) {
+        if ((await card(number)).pr?.mergeable === true) marked.push(number);
+      }
+      return marked;
+    };
+    const reports = () =>
+      f.engine.store.events.since(0, 10_000).filter((event) => event.type === "pr.updated").length;
+
+    expect(await card(4)).toMatchObject({
+      pr: {
+        state: "open",
+        ci: "passing",
+        checks: [{ name: "lint", state: "passing" }],
+        conflicts: false,
+        behind: 0,
+        mergeable: true,
+      },
+      update: { ecosystem: "npm", package: "zod", from: "1.0.0", to: "1.1.0", semver: "minor" },
+    });
+    expect(await card(7)).toMatchObject({
+      pr: { ci: "passing", conflicts: false, behind: 0, mergeable: true },
+      update: { ecosystem: "github_actions", package: "actions/checkout" },
+    });
+    // Draft, undecided, conflicting, behind under branch protection, blocked, partly read.
+    expect(await mergeable()).toEqual([4, 7, 13]);
+    expect((await card(5)).pr).toMatchObject({
+      ci: "unknown",
+      checks: [],
+      conflicts: false,
+      behind: 0,
+    });
+    // Undecided is not reported as free of conflicts, though the card's default reads false.
+    expect((await taskOf(6)).pr).not.toHaveProperty("conflicts");
+    expect((await card(8)).pr).toMatchObject({ conflicts: true });
+    expect((await card(10)).pr).toMatchObject({ ci: "passing", conflicts: false, behind: 2 });
+    expect((await card(11)).pr).toMatchObject({ ci: "passing", conflicts: false, behind: 0 });
+    expect((await card(12)).pr).toMatchObject({ ci: "unknown", conflicts: false, behind: 0 });
+    // Mergeable on GitHub, but CI is not passing: `ci` says so on its own.
+    expect((await card(13)).pr).toMatchObject({
+      ci: "unknown",
+      checks: [{ name: "test", state: "unknown" }],
+    });
+
+    // Nothing changed on GitHub: nothing is reported again.
+    const reported = reports();
+    await sync();
+    expect(reports()).toBe(reported);
+
+    // GitHub works out #6.
+    github.undecided.delete(6);
+    await sync();
+    expect((await card(6)).pr).toMatchObject({ conflicts: false, mergeable: true });
+
+    // #4 cannot be read for now: its claim goes once, its other facts stay.
+    github.failing.add(4);
+    expect((await sync()).projects[0]?.error).toContain("/pulls/4: Bad Gateway");
+    expect((await card(4)).pr).toMatchObject({
+      ci: "passing",
+      conflicts: false,
+      behind: 0,
+      mergeable: false,
+    });
+    const afterFailure = reports();
+    await sync();
+    expect(reports()).toBe(afterFailure);
+    github.failing.clear();
+    await sync();
+    expect((await card(4)).pr?.mergeable).toBe(true);
+
+    // The repository cannot be read: no pull request of the project keeps its claim.
+    github.readable = false;
+    expect((await sync()).projects[0]?.error).toContain("404");
+    expect(await mergeable()).toEqual([]);
+    github.readable = true;
+    await sync();
+    expect(await mergeable()).toEqual([4, 6, 7, 13]);
+
+    // Without a token nothing keeps them current.
+    await f.call("github.disconnect", {}, "ui");
+    expect(await mergeable()).toEqual([]);
+    expect(github.writes).toEqual([]);
+  });
+
+  it("withdraws a green report even when an HTTP 200 response cannot be decoded", async () => {
+    const { id } = await greenUpdate();
+    github.broken = true;
+    expect((await sync()).error).toMatch(/JSON/);
+    expect(f.engine.store.tasks.get(id)?.pr).toMatchObject({ state: "open", mergeable: false });
+    github.broken = false;
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(true);
+  });
+
+  it("does not reopen a PR when a slow refresh fails after it closed", async () => {
+    const { id, pull } = await greenUpdate();
+    const { started, release } = github.pauseNextPull();
+    const pending = f.engine.invoke("github.refresh", { id }, "agent");
+    await started;
+    try {
+      await f.engine.invoke(
+        "pr.set",
+        { id, number: 4, url: pull.html_url, state: "closed" },
+        "agent",
+      );
+      github.failing.add(4);
+    } finally {
+      release(undefined);
+    }
+    await expect(pending).resolves.toMatchObject({ ok: false });
+    expect(f.engine.store.tasks.get(id)?.pr?.state).toBe("closed");
+  });
+
+  it("keeps a late answer from the previous connection off the board, even with the same token", async () => {
+    const { id } = await greenUpdate();
+    github.conflicted.add(4);
+    await sync();
+    github.conflicted.clear();
+    const { started, release } = github.pauseNextPull();
+    const pending = f.engine.invoke("github.refresh", { id }, "agent");
+    await started;
+    try {
+      await f.engine.invoke("github.disconnect", {}, "ui");
+      await f.engine.invoke("github.connect", { token: TOKEN }, "ui");
+    } finally {
+      release(undefined);
+    }
+    await expect(pending).resolves.toMatchObject({ ok: false });
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(false);
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(true);
+  });
+
+  it("requires a fresh report after reopening an update cancelled before disconnect", async () => {
+    const { id } = await greenUpdate();
+    await f.call("task.cancel", { id }, "ui");
+    await f.call("github.disconnect", {}, "ui");
+    await f.call("task.reopen", { id }, "ui");
+    expect(f.engine.store.tasks.get(id)).toMatchObject({
+      status: "active",
+      pr: { number: 4, mergeable: false },
+    });
+  });
+
+  it("refreshes manually imported updates from their PR URL, also without a GitHub origin", async () => {
+    await f.call("plugin.approve", { id: "github" }, "ui");
+    await f.call("github.connect", { token: TOKEN }, "ui");
+    const renovation = pull(8, { user: { login: "renovate[bot]" } });
+    github.open = [renovation];
+    github.checks.set("sha8", [{ name: "test", status: "completed", conclusion: "success" }]);
+    const { id } = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "maintain",
+      title: "Update zod to 4.1.0",
+      input: {
+        pr: {
+          number: 8,
+          url: renovation.html_url,
+          headRef: "renovate/zod-4",
+          author: "renovate[bot]",
+        },
+        update: { ecosystem: "npm", package: "zod", from: "4.0.5", to: "4.1.0", semver: "minor" },
+      },
+    });
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr).toMatchObject({ ci: "passing", mergeable: true });
+    github.behind.set("sha8", 3);
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr?.behind).toBe(3);
+    gitIn(f.repo, "remote", "remove", "origin");
+    github.checks.set("sha8", [{ name: "test", status: "completed", conclusion: "failure" }]);
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr?.ci).toBe("failing");
+    github.open = [];
+    await sync();
+    expect(f.engine.store.tasks.get(id)?.pr?.state).toBe("closed");
+  });
+
+  it("takes a rejected merge out of the green set and never approves unread checks", async () => {
+    const { id, pull } = await greenUpdate();
+    await f.call("plugin.configure", { id: "github", values: { merge: true } }, "ui");
+    const refuse = async () => {
+      expect(await f.call("github.merge", { id }, "ui")).toMatchObject({ ok: false });
+      expect(github.writes).toEqual([]);
+    };
+    const reset = async () => {
+      await sync();
+      expect(f.engine.store.tasks.get(id)?.pr).toMatchObject({ ci: "passing", mergeable: true });
+    };
+    github.truncated.add("sha4");
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(false);
+    github.truncated.clear();
+    await reset();
+    pull.draft = true;
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(false);
+    pull.draft = false;
+    await reset();
+    github.conflicted.add(4);
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(false);
+    github.conflicted.clear();
+    await reset();
+    github.failing.add(4);
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.mergeable).toBe(false);
+    github.failing.clear();
+    await reset();
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "failure" }]);
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.ci).toBe("failing");
+    github.checks.set("sha4", [{ name: "test", status: "completed", conclusion: "success" }]);
+    await reset();
+    github.open = [];
+    await refuse();
+    expect(f.engine.store.tasks.get(id)?.pr?.state).toBe("closed");
+  });
+
+  it("distinguishes no configured checks from an incomplete result for an explicit human merge", async () => {
+    const { id } = await greenUpdate();
+    await f.call("plugin.configure", { id: "github", values: { merge: true } }, "ui");
+    github.checks.clear();
+    github.truncated.add("sha4");
+    expect(await f.call("github.merge", { id }, "ui")).toMatchObject({ ok: false });
+    expect(github.writes).toEqual([]);
+    github.truncated.clear();
+    expect(await f.call("github.merge", { id }, "ui")).toMatchObject({ ok: true });
+    expect(f.engine.store.tasks.get(id)).toMatchObject({ status: "done", pr: { state: "merged" } });
   });
 
   it("reads a task's pull request on request and when its page opens, and syncs from the board", async () => {

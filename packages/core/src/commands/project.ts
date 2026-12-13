@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { projectIdSchema } from "../ids.ts";
-import { harnessSchema, nonBlankSchema } from "../schemas/common.ts";
+import { commandTextSchema, harnessSchema, nonBlankSchema } from "../schemas/common.ts";
 import {
   projectSchema,
   projectSettingsPatchSchema,
@@ -19,6 +19,18 @@ export const projectCommands = commandGroup(
     input: z.strictObject({}),
     output: z.array(projectSummarySchema),
     mcp: true,
+  }),
+  defineCommand({
+    name: "project.browse",
+    description: "List the immediate subfolders of a local folder without adding a project.",
+    input: z.strictObject({
+      path: commandTextSchema.optional().describe("Folder to open; defaults to your home folder"),
+      hidden: z.boolean().optional().describe("Include folders whose names start with a dot"),
+    }),
+    output: z.strictObject({ path: z.string(), folders: z.array(z.string()) }),
+    positional: ["path"],
+    mcp: false,
+    human: true,
   }),
   defineCommand({
     name: "project.add",

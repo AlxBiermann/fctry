@@ -313,9 +313,10 @@ Dry run: nothing was written or run.</span></code></pre>
           <p>
             A value that starts with <code>@</code> is read from that file, relative to the current
             directory: <code>--spec @spec.md</code>. Paths on your machine are made absolute before
-            they reach the daemon: the path of <code>project add</code>, <code>plugin add</code>,
-            <code>plugin validate</code> and <code>proof attach</code>, and the
-            <code>--cwd</code> of <code>task start</code> and <code>task pause</code>.
+            they reach the daemon: the path of <code>project add</code>,
+            <code>project browse</code>, <code>plugin add</code>, <code>plugin validate</code> and
+            <code>proof attach</code>, and the <code>--cwd</code> of <code>task start</code> and
+            <code>task pause</code>.
           </p>
           <h3>JSON input</h3>
           <p>
@@ -454,6 +455,15 @@ A person takes it by running the same command in their own terminal, or on the t
                   <td data-label="What it does">List the projects with their task counts.</td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry project browse [path]</code></td>
+                  <td data-label="What it does">
+                    List the immediate subfolders of a directory, starting in your home folder if
+                    you omit the path. Pass <code>--hidden</code> to include dot folders.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
                   <td><code>fctry project add &lt;path&gt;</code></td>
@@ -892,8 +902,11 @@ A person takes it by running the same command in their own terminal, or on the t
                 <tr>
                   <td><code>fctry pr set &lt;id&gt;</code></td>
                   <td data-label="What it does">
-                    Report a task's pull request: number, url, state and optionally CI state and
-                    open comment count. State merged finishes the task when its process allows.
+                    Report a task's pull request: number, URL, state and optionally CI, checks,
+                    conflicts, commits behind, mergeability and open comment count. Use
+                    <code>--json</code> to report <code>"conflicts": false</code>. A new health
+                    report must reconfirm <code>mergeable</code> with complete CI and branch facts.
+                    State merged finishes the task when its process allows.
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>

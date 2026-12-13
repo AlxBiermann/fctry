@@ -782,6 +782,8 @@ export function reopenTask(engine: Engine, id: string, actor: Actor): Task {
         last_red_hash: null,
         needs_human_reason: null,
         finished_at: null,
+        // Cancelled tasks were not being refreshed. Only a new report can restore readiness.
+        ...(task.pr?.mergeable === true ? { pr: { ...task.pr, mergeable: false } } : {}),
       },
       actor,
     );

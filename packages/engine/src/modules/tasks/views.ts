@@ -342,6 +342,7 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
     return {
       source: "awaiting_human",
       reason: AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`,
+      ...(stage.card === "pr" ? { mergePrompt: true } : {}),
       since: facts.enteredStageAt,
       action: "open",
       tab: tabOf(process, AWAITING_TABS[stage.card] ?? ["ticket"]),
@@ -539,11 +540,13 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             checks: task.pr.checks ?? [],
             conflicts: task.pr.conflicts ?? false,
             behind: task.pr.behind ?? 0,
+            mergeable: task.pr.mergeable === true,
           },
     openFeedback: engine.store.feedback.listByTask(task.id, { open: true }).length,
     decisions,
     update: update.success
       ? {
+          ecosystem: update.data.update.ecosystem,
           package: update.data.update.package,
           from: update.data.update.from,
           to: update.data.update.to,
@@ -560,7 +563,14 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
           }
         : null,
     actions: availableActions(view.manifests, task, "card", view.herdrEnabled, engine.commands),
-    attention: attention === null ? null : { source: attention.source, reason: attention.reason },
+    attention:
+      attention === null
+        ? null
+        : {
+            source: attention.source,
+            reason: attention.reason,
+            ...(attention.mergePrompt ? { mergePrompt: true } : {}),
+          },
   };
 }
 

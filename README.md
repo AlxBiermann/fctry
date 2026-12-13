@@ -173,6 +173,10 @@ card shows the CI steps, merge conflicts and how far it is behind its base. It s
 minutes and reads only, unless you switch on Approve and merge: then a Maintain card can approve
 and merge its pull request.
 
+On Maintain, group by dependency to compare the same package across projects. **Mergeable only**
+shows open, up-to-date pull requests with passing checks and a positive merge report, including
+ones still in Inbox. Turn it off to find updates that need an agent.
+
 ```sh
 fctry plugin approve github   # or Approve and enable on the Plugins page
 ```

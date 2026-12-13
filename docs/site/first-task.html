@@ -112,9 +112,11 @@
             <li>
               Add the repository with <code>fctry project add &lt;path&gt;</code>. The project id
               defaults to the directory name as a slug, and the default branch to the repository's.
-              In the web UI, Add project on the Projects page does the same with the repository's
-              absolute path; a project's options there rename it, change its default branch or
-              remove it from fctry, which leaves the repository as it is.
+              In the web UI, open <strong>Projects → Add project</strong>. Type the absolute path or
+              choose <strong>Browse</strong>, open the repository's main checkout and select
+              <strong>Use this folder</strong>. This fills in the path without uploading files.
+              Choose <strong>Add project</strong> to register it. The project's options let you
+              rename it, change its default branch or remove it without changing the repository.
             </li>
           </ol>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open

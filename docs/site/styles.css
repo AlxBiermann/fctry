@@ -405,8 +405,13 @@ h1 span {
   cursor: pointer;
 }
 
+.desk input,
+.desk .primary,
 .desk .link {
   min-height: 2.75rem;
+}
+
+.desk .link {
   text-decoration-line: underline;
 }
 
@@ -550,6 +555,10 @@ h1 span {
   background: var(--mist);
 }
 
+.desk__action:has(input:not([hidden])) {
+  align-items: flex-end;
+}
+
 .desk__panel[data-state="approval"] .desk__action {
   border-left: 4px solid var(--hold);
 }
@@ -583,7 +592,7 @@ h1 span {
 .desk input {
   width: 100%;
   margin-top: 0.5rem;
-  padding: 0.65rem;
+  padding: 0.5rem 0.65rem;
   border: 1px solid var(--quiet);
   border-radius: 0;
   color: var(--ink);
@@ -592,7 +601,6 @@ h1 span {
 }
 
 .desk .primary {
-  min-height: 2.75rem;
   padding: 0.625rem 1rem;
   background: var(--ink);
   color: var(--paper);

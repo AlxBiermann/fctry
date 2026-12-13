@@ -1,0 +1,99 @@
+.groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+/* The package is the head of its group, over the same 2px rule as a column head. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--text);
+}
+
+.title {
+  min-width: 0;
+  font-size: var(--fs-card);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.package {
+  font-family: var(--mono);
+  font-size: var(--fs-object);
+  font-stretch: 80%;
+  font-variant-ligatures: none;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  min-width: 0;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.facts > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The updates of a dependency side by side, as wide as a board column, wrapping. */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem 0.75rem;
+  align-items: start;
+}
+
+.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.9em;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stage {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.verdict {
+  min-width: 0;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* Ready to merge; last, so it wins over the quiet colour of the line it marks. */
+.go {
+  color: var(--go-text);
+  font-weight: 700;
+}

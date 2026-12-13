@@ -30,6 +30,7 @@ import {
 } from "../settings/AdminLayout.tsx";
 import { Modal } from "../../lib/Modal.tsx";
 import { pathProblem, withoutPathPrefix } from "../../lib/paths.ts";
+import { ProjectFolderDialog } from "./ProjectFolderDialog.tsx";
 import styles from "./ProjectsPage.module.css";
 
 /** The example gate file shown for a repository without one. */
@@ -199,6 +200,7 @@ function AddProjectForm({
   onCancel: (() => void) | undefined;
 }) {
   const [path, setPath] = useState("");
+  const [browsing, setBrowsing] = useState(false);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [failure, setFailure] = useState<string | null>(null);
@@ -230,61 +232,88 @@ function AddProjectForm({
   }
 
   return (
-    <form
-      className={styles.form}
-      aria-labelledby={titleId}
-      noValidate
-      onSubmit={(event) => {
-        void submit(event);
-      }}
-    >
-      <h2 id={titleId} className="t-object">
-        Add project
-      </h2>
-      <div className={styles.formFields}>
-        <Field
-          label="Path"
-          hint="The absolute path of the main checkout of a git repository."
-          {...(problem === undefined ? {} : { error: problem })}
-        >
-          {(control) => (
-            <Input
-              {...control}
-              machine
-              autoFocus={focus}
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="/Users/you/Develop/repo"
-              value={path}
-              onChange={(event) => {
-                setPath(event.currentTarget.value);
-              }}
-            />
-          )}
-        </Field>
-        <Field label="Name" hint="Optional. The directory name is used when empty.">
-          {(control) => (
-            <Input
-              {...control}
-              autoComplete="off"
-              value={name}
-              onChange={(event) => {
-                setName(event.currentTarget.value);
-              }}
-            />
-          )}
-        </Field>
-      </div>
-      <ActionError message={failure} />
-      <div className={styles.formActions}>
-        <Button type="submit" disabled={busy}>
+    <>
+      <form
+        className={styles.form}
+        aria-labelledby={titleId}
+        noValidate
+        onSubmit={(event) => {
+          void submit(event);
+        }}
+      >
+        <h2 id={titleId} className="t-object">
           Add project
-        </Button>
-        {onCancel === undefined ? null : (
-          <TextButton onClick={onCancel}>Discard changes</TextButton>
-        )}
-      </div>
-    </form>
+        </h2>
+        <div className={styles.formFields}>
+          <Field
+            label="Path"
+            hint="Choose the main checkout of a git repository or enter its absolute path."
+            {...(problem === undefined ? {} : { error: problem })}
+          >
+            {(control) => (
+              <div className={styles.pathInput}>
+                <Input
+                  {...control}
+                  machine
+                  autoFocus={focus}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="/Users/you/Develop/repo"
+                  value={path}
+                  onChange={(event) => {
+                    setPath(event.currentTarget.value);
+                  }}
+                />
+                <TextButton
+                  aria-haspopup="dialog"
+                  disabled={busy}
+                  onClick={() => {
+                    setBrowsing(true);
+                  }}
+                >
+                  Browse
+                </TextButton>
+              </div>
+            )}
+          </Field>
+          <Field label="Name" hint="Optional. The directory name is used when empty.">
+            {(control) => (
+              <Input
+                {...control}
+                autoComplete="off"
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                }}
+              />
+            )}
+          </Field>
+        </div>
+        <ActionError message={failure} />
+        <div className={styles.formActions}>
+          <Button type="submit" disabled={busy}>
+            Add project
+          </Button>
+          {onCancel === undefined ? null : (
+            <TextButton onClick={onCancel}>Discard changes</TextButton>
+          )}
+        </div>
+      </form>
+      {browsing ? (
+        <ProjectFolderDialog
+          initialPath={path.trim()}
+          onClose={() => {
+            setBrowsing(false);
+          }}
+          onChoose={(folder) => {
+            setPath(folder);
+            setProblem(undefined);
+            setFailure(null);
+            setBrowsing(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

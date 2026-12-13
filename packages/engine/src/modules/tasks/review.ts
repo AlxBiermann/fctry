@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { FctryError, formatFindingId, stageOf } from "@fctry/core";
 import type { Finding, ReviewView, TaskPr } from "@fctry/core";
 import {
@@ -194,6 +195,14 @@ export const reviewHandlers: [string, Handler][] = [
   handle("pr.set", async (input, { engine, actor }) => {
     const updated = engine.store.transaction(() => {
       const { task } = load(engine, input.id);
+      // A host lookup may finish after a replacement, closure or newer health report.
+      if (
+        input.ifPr !== undefined &&
+        (task.status === "done" ||
+          task.status === "cancelled" ||
+          !isDeepStrictEqual(task.pr, input.ifPr))
+      )
+        return null;
       // A fact the caller leaves out keeps the value reported for the same pull request.
       const kept = task.pr?.number === input.number ? task.pr : undefined;
       const pr: TaskPr = { number: input.number, url: input.url, state: input.state };
@@ -207,6 +216,28 @@ export const reviewHandlers: [string, Handler][] = [
       if (conflicts !== undefined) pr.conflicts = conflicts;
       const behind = input.behind ?? kept?.behind;
       if (behind !== undefined) pr.behind = behind;
+      // A positive claim must come with its own complete snapshot. Retained display values
+      // can be from a different head, even for the same pull request.
+      if (input.state === "open") {
+        if (input.mergeable !== undefined) {
+          pr.mergeable =
+            input.mergeable &&
+            input.ci !== undefined &&
+            input.checks !== undefined &&
+            input.conflicts === false &&
+            input.behind !== undefined;
+        } else if (
+          kept?.state === "open" &&
+          kept.url === input.url &&
+          kept.mergeable !== undefined &&
+          input.ci === undefined &&
+          input.checks === undefined &&
+          input.conflicts === undefined &&
+          input.behind === undefined
+        ) {
+          pr.mergeable = kept.mergeable;
+        }
+      }
       const after = engine.store.tasks.update(task.id, { pr });
       engine.emit({
         projectId: task.project_id,
@@ -222,6 +253,7 @@ export const reviewHandlers: [string, Handler][] = [
       });
       return after;
     });
+    if (updated === null) return load(engine, input.id).task;
     if (input.state !== "merged") return updated;
     await afterMerged(engine, input.id, actor);
     return load(engine, input.id).task;

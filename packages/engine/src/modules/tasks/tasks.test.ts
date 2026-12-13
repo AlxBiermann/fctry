@@ -92,6 +92,36 @@ async function reviewerSession(id: string): Promise<string> {
 }
 
 describe("projects", () => {
+  it("only lets humans browse immediate folders, including links to folders but not files", async () => {
+    const path = join(f.root, "My projects");
+    mkdirSync(join(path, "zebra", "nested"), { recursive: true });
+    mkdirSync(join(path, ".hidden"));
+    writeFileSync(join(path, "notes"), "private");
+    symlinkSync(f.repo, join(path, "app"));
+    symlinkSync(join(path, "notes"), join(path, "file link"));
+    symlinkSync(join(path, "missing"), join(path, "broken"));
+
+    await rejects(f.call("project.browse", { path }, "agent"), "forbidden_actor");
+    await rejects(f.call("project.browse", { path }, "plugin:demo"), "forbidden_actor");
+    expect(await f.call("project.browse", { path }, "ui")).toEqual({
+      path,
+      folders: ["app", "zebra"],
+    });
+    const visible = await f.call<{ folders: string[] }>("project.browse", { path, hidden: true });
+    expect(visible.folders).toEqual(expect.arrayContaining([".hidden", "app", "zebra"]));
+    expect(await f.call("project.browse", { path: join(path, "app") })).toEqual({
+      path: join(path, "app"),
+      folders: [],
+    });
+    expect(await f.call("project.list", {})).toEqual([]);
+  });
+
+  it("refuses relative paths, missing folders and files when browsing", async () => {
+    for (const path of [".", join(f.root, "missing"), join(f.repo, "README.md")]) {
+      await rejects(f.call("project.browse", { path }, "ui"), "invalid_input");
+    }
+  });
+
   it("adds a repository with a slug id and its branch, and refuses a second add", async () => {
     const project = await addProject();
     expect(project).toMatchObject({
@@ -1504,5 +1534,160 @@ describe("read models", () => {
     await f.call("task.note", { id, text: "hello" });
     const result = (await waiting) as { events: { type: string }[] };
     expect(result.events.map((event) => event.type)).toEqual(["task.note"]);
+  });
+});
+
+describe("pr.set and the Maintain card", () => {
+  const url = "https://github.com/acme/demo/pull/4";
+  const clean = {
+    ci: "passing",
+    checks: [{ name: "test", state: "passing" }],
+    conflicts: false,
+    behind: 0,
+    mergeable: true,
+  };
+
+  async function maintainTask(): Promise<string> {
+    await addProject();
+    const created = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "maintain",
+      title: "Bump zod from 4.0.5 to 4.1.0",
+      input: {
+        pr: { number: 4, url, headRef: "dependabot/npm_and_yarn/zod", author: "dependabot[bot]" },
+        update: { ecosystem: "npm", package: "zod", from: "4.0.5", to: "4.1.0", semver: "minor" },
+      },
+    });
+    return created.id;
+  }
+
+  async function card(id: string) {
+    const board = boardSchema.parse(await f.call("board.get", { area: "maintain" }));
+    const found = board.columns.flatMap((column) => column.cards).find((one) => one.id === id);
+    if (found === undefined) throw new Error(`no card ${id}`);
+    return found;
+  }
+
+  const report = (id: string, facts: Record<string, unknown>) =>
+    f.call<Task>("pr.set", { id, number: 4, url, state: "open", ...facts }, "agent");
+
+  it("distinguishes a human merge prompt from a question at the same stage", async () => {
+    const id = await maintainTask();
+    await report(id, clean);
+    f.moveTo(id, "ready");
+    expect((await card(id)).attention?.mergePrompt).toBe(true);
+    await f.call("decision.ask", { id, question: "Can we drop Node 20?" }, "agent");
+    expect((await card(id)).attention).toEqual({
+      source: "awaiting_human",
+      reason: "1 question waits for your answer",
+    });
+  });
+
+  it("does not apply a delayed report to a replaced PR or advance on a superseded merge", async () => {
+    const id = await maintainTask();
+    const previous = (await report(id, clean)).pr;
+    const current = await report(id, {
+      number: 7,
+      url: "https://github.com/acme/demo/pull/7",
+      ...clean,
+    });
+    await report(id, { ifPr: previous, mergeable: false });
+    await report(id, { ifPr: previous, state: "merged" });
+    expect(task(id)).toMatchObject({ stage: "inbox", status: "active", pr: current.pr });
+    await report(id, { ifPr: null, ...clean });
+    expect(task(id).pr).toEqual(current.pr);
+  });
+
+  it("shows the update's ecosystem and mergeable only with every fact reported", async () => {
+    const id = await maintainTask();
+    expect((await card(id)).update).toEqual({
+      ecosystem: "npm",
+      package: "zod",
+      from: "4.0.5",
+      to: "4.1.0",
+      semver: "minor",
+    });
+    expect((await card(id)).pr).toBeNull();
+
+    // Mergeable without conflicts and behind reported is no evidence, whatever the card shows.
+    await report(id, { ci: "passing", mergeable: true });
+    expect((await card(id)).pr).toMatchObject({ conflicts: false, behind: 0, mergeable: false });
+    await report(id, clean);
+    expect((await card(id)).pr).toMatchObject({ ci: "passing", mergeable: true });
+
+    // Neither a flag by itself nor a partial update can reuse the previous green snapshot.
+    for (const partial of [
+      { mergeable: true },
+      { mergeable: true, ci: "passing", conflicts: false, behind: 0 },
+      { mergeable: true, ci: "passing", checks: clean.checks, behind: 0 },
+      { mergeable: true, ci: "passing", checks: clean.checks, conflicts: false },
+      { mergeable: true, checks: clean.checks, conflicts: false, behind: 0 },
+    ]) {
+      await report(id, clean);
+      await report(id, partial);
+      expect((await card(id)).pr).toMatchObject({ ci: "passing", mergeable: false });
+    }
+
+    // A pull request recorded before mergeable existed never counts.
+    f.engine.store.tasks.update(id, {
+      pr: { number: 4, url, state: "open", ci: "passing", checks: [], conflicts: false, behind: 0 },
+    });
+    expect((await card(id)).pr).toMatchObject({
+      ci: "passing",
+      conflicts: false,
+      mergeable: false,
+    });
+  });
+
+  it("keeps mergeable only while a report brings no new facts for the same open pull request", async () => {
+    const id = await maintainTask();
+    await report(id, clean);
+
+    // A report of the state alone (or of comments) keeps every fact.
+    await report(id, { comments: 2 });
+    expect(task(id).pr).toMatchObject({ ...clean, comments: 2 });
+    expect((await card(id)).pr?.mergeable).toBe(true);
+
+    // New CI without mergeable drops it, and keeps the other facts.
+    await report(id, { ci: "pending" });
+    expect(task(id).pr).toMatchObject({ ci: "pending", conflicts: false, behind: 0 });
+    expect(task(id).pr).not.toHaveProperty("mergeable");
+    expect((await card(id)).pr?.mergeable).toBe(false);
+
+    for (const facts of [{ checks: [] }, { conflicts: false }, { behind: 0 }]) {
+      await report(id, clean);
+      await report(id, facts);
+      expect((await card(id)).pr?.mergeable).toBe(false);
+    }
+
+    // Another URL for the same number is another claim.
+    await report(id, clean);
+    await f.call("pr.set", { id, number: 4, url: `${url}/`, state: "open" }, "agent");
+    expect((await card(id)).pr?.mergeable).toBe(false);
+
+    // Closed and reopened: the old claim is gone.
+    await report(id, clean);
+    await f.call("pr.set", { id, number: 4, url, state: "closed" }, "agent");
+    expect((await card(id)).pr?.mergeable).toBe(false);
+    await report(id, {});
+    expect((await card(id)).pr?.mergeable).toBe(false);
+
+    // Conflicts never count, whatever was claimed.
+    await report(id, { ...clean, conflicts: true });
+    expect((await card(id)).pr).toMatchObject({ conflicts: true, mergeable: false });
+
+    // Another pull request starts from nothing.
+    await report(id, clean);
+    await f.call(
+      "pr.set",
+      { id, number: 5, url: "https://github.com/acme/demo/pull/5", state: "open" },
+      "agent",
+    );
+    expect(task(id).pr).toEqual({
+      number: 5,
+      url: "https://github.com/acme/demo/pull/5",
+      state: "open",
+    });
+    expect((await card(id)).pr?.mergeable).toBe(false);
   });
 });

@@ -6,8 +6,16 @@ import { NeedsYouList } from "../home/index.ts";
 import { BoardColumn } from "./BoardColumn.tsx";
 import { BoardFilter } from "./BoardFilter.tsx";
 import { CancelledTasks } from "./CancelledTasks.tsx";
+import { DependencyGroups } from "./DependencyGroups.tsx";
 import { emptyColumnText } from "./emptyText.ts";
 import { filterColumns } from "./filter.ts";
+import { MaintainControls, MERGEABLE_RULE } from "./MaintainControls.tsx";
+import {
+  MAINTAIN_PROCESS,
+  groupByDependency,
+  mergeableColumns,
+  type BoardGrouping,
+} from "./maintain.ts";
 import { ProcessControl } from "./ProcessControl.tsx";
 import { useFlip } from "./useFlip.ts";
 import styles from "./AreaBoard.module.css";
@@ -21,6 +29,18 @@ const AREA_TITLES: Readonly<Record<Area, string>> = {
 
 /** What an empty column says while the filter hides its cards. */
 export const FILTERED_EMPTY = "No card here matches the filter.";
+
+/** What the count says while `Mergeable only` is on, for `matches` updates and the search `query`. */
+function mergeableText(matches: number, query: string): string {
+  if (query === "") {
+    return matches === 0
+      ? "No update is mergeable right now."
+      : `${counted(matches, "update is", "updates are")} mergeable: ${MERGEABLE_RULE}.`;
+  }
+  return matches === 0
+    ? `No mergeable update matches "${query}".`
+    : `${counted(matches, "mergeable update matches", "mergeable updates match")} the filter.`;
+}
 
 export interface AreaBoardProps {
   /** The `board.get` read model. */
@@ -43,6 +63,14 @@ export interface AreaBoardProps {
   filter?: string;
   /** The filter text changed; the page keeps it in the URL. */
   onFilterChange?: (filter: string) => void;
+  /** Maintain: show only mergeable updates when set in the URL. */
+  mergeableOnly?: boolean;
+  /** `Mergeable only` was switched; the page keeps it in the URL. */
+  onMergeableOnlyChange?: (on: boolean) => void;
+  /** Maintain: group by stage or dependency when set in the URL. */
+  grouping?: BoardGrouping;
+  /** `Group by` changed; the page keeps it in the URL. */
+  onGroupingChange?: (grouping: BoardGrouping) => void;
   /** Cancelled tasks of the shown process, listed under `Cancelled (n)` below the board. */
   cancelled?: { tasks: readonly TaskSummary[]; limit: number };
 }
@@ -52,7 +80,9 @@ export interface AreaBoardProps {
  * has several, the filter, and one column per stage of the effective process under a sticky strip
  * of column heads. While columns lie outside the sideways scrolling board, its edge fades and a
  * text button names how many. Cards cannot be dragged; a card that changes column slides to its
- * new place.
+ * new place. The Maintain process adds `Mergeable only`, which narrows the board, `Needs you`
+ * and the cancelled list to updates that can be merged as they are, and `Group by` dependency,
+ * which lays the open updates out by ecosystem and package across projects and stages.
  */
 export function AreaBoard({
   board,
@@ -65,6 +95,10 @@ export function AreaBoard({
   launch,
   filter: initialFilter = "",
   onFilterChange,
+  mergeableOnly: urlMergeable,
+  onMergeableOnlyChange,
+  grouping: urlGrouping,
+  onGroupingChange,
   cancelled,
 }: AreaBoardProps) {
   const columnsRef = useRef<HTMLDivElement>(null);
@@ -74,15 +108,37 @@ export function AreaBoard({
   const clock = useNow();
   const now = nowProp ?? clock;
   const [filter, setFilter] = useState(initialFilter);
+  const [localMergeable, setMergeableOnly] = useState(false);
+  const [localGrouping, setGrouping] = useState<BoardGrouping>("stage");
+  const mergeableOnly = urlMergeable ?? localMergeable;
+  const grouping = urlGrouping ?? localGrouping;
 
+  const maintain = board.process === MAINTAIN_PROCESS;
+  const onlyMergeable = maintain && mergeableOnly;
+  const byDependency = maintain && grouping === "dependency";
   const showProject = board.projectId === null;
   const terminal = board.columns.find((column) => column.stage.terminal);
   const finishedWord = terminal === undefined ? "finished" : terminal.stage.title.toLowerCase();
   const { summary } = board;
   const stages = board.columns.map((column) => column.stage);
-  const columns = filterColumns(board.columns, filter);
+  const searched = filterColumns(board.columns, filter);
+  const columns = onlyMergeable ? mergeableColumns(searched) : searched;
   const filtering = columns !== board.columns;
-  const matches = columns.reduce((sum, column) => sum + column.cards.length, 0);
+  // Grouped by dependency, the open updates show; merged ones stay in their column.
+  const grouped = byDependency
+    ? columns.flatMap((column) => (column.stage.terminal ? [] : column.cards))
+    : null;
+  const matches =
+    grouped?.length ?? columns.reduce((count, column) => count + column.cards.length, 0);
+  const query = filter.trim();
+  const mergeableIds = onlyMergeable
+    ? new Set(columns.flatMap((column) => column.cards.map((card) => card.id)))
+    : null;
+  const needsYou =
+    mergeableIds === null
+      ? board.needsYou
+      : board.needsYou.filter((row) => mergeableIds.has(row.taskId));
+  const hiddenNeedsYou = board.needsYou.length - needsYou.length;
   const template = board.columns
     .map((column) =>
       column.stage.terminal
@@ -121,9 +177,18 @@ export function AreaBoard({
         <h2 id="board-needs-you" className="t-object">
           Needs you
         </h2>
-        {board.needsYou.length === 0 ? <p className="t-meta">Nothing needs you.</p> : null}
+        {needsYou.length === 0 ? (
+          <p className="t-meta">
+            {hiddenNeedsYou === 0 ? "Nothing needs you." : "No mergeable update needs you."}
+          </p>
+        ) : null}
+        {hiddenNeedsYou === 0 ? null : (
+          <p className="t-meta">
+            {counted(hiddenNeedsYou, "task is", "tasks are")} hidden by Mergeable only.
+          </p>
+        )}
         <NeedsYouList
-          rows={board.needsYou}
+          rows={needsYou}
           showProject={showProject}
           now={now}
           onAction={onAction}
@@ -143,19 +208,36 @@ export function AreaBoard({
         <div className={styles.toolbar}>
           <BoardFilter
             value={filter}
+            {...(maintain ? { placeholder: "Filter by package, project or status" } : {})}
             onChange={(value) => {
               setFilter(value);
               onFilterChange?.(value);
             }}
           />
+          {maintain ? (
+            <MaintainControls
+              mergeableOnly={mergeableOnly}
+              onMergeableOnlyChange={(on) => {
+                if (urlMergeable === undefined) setMergeableOnly(on);
+                onMergeableOnlyChange?.(on);
+              }}
+              grouping={grouping}
+              onGroupingChange={(value) => {
+                if (urlGrouping === undefined) setGrouping(value);
+                onGroupingChange?.(value);
+              }}
+            />
+          ) : null}
           {filtering ? (
             <p className={styles.matches} role="status">
-              {matches === 0
-                ? `No card matches "${filter.trim()}".`
-                : `${counted(matches, "card matches", "cards match")} the filter.`}
+              {onlyMergeable
+                ? mergeableText(matches, query)
+                : matches === 0
+                  ? `No card matches "${query}".`
+                  : `${counted(matches, "card matches", "cards match")} the filter.`}
             </p>
           ) : null}
-          {edges.before === 0 && edges.after === 0 ? null : (
+          {byDependency || (edges.before === 0 && edges.after === 0) ? null : (
             <p className={styles.more}>
               {edges.before === 0 ? null : (
                 <TextButton
@@ -179,56 +261,77 @@ export function AreaBoard({
           )}
         </div>
 
-        <div
-          className={styles.scroller}
-          data-more-before={edges.before > 0 ? "" : undefined}
-          data-more-after={edges.after > 0 ? "" : undefined}
-        >
+        {grouped !== null ? (
+          <DependencyGroups
+            groups={groupByDependency(grouped)}
+            stages={stages}
+            empty={
+              onlyMergeable && query === ""
+                ? "No open update is mergeable right now. Turn off Mergeable only to see all."
+                : filtering
+                  ? "No open update matches the filter."
+                  : "No open update. Add one with New task or bring dependency updates in with /fctry:intake."
+            }
+            area={board.area}
+            showProject={showProject}
+            now={now}
+            renderers={renderers}
+            onAction={onAction}
+            copyPrompt={copyPrompt}
+            launch={launch}
+          />
+        ) : (
           <div
-            ref={headsRef}
-            className={cx(styles.track, styles.heads)}
-            style={{ gridTemplateColumns: template }}
-            aria-hidden="true"
+            className={styles.scroller}
+            data-more-before={edges.before > 0 ? "" : undefined}
+            data-more-after={edges.after > 0 ? "" : undefined}
           >
-            {columns.map((column) => (
-              <p key={column.stage.id} className={styles.head}>
-                <span>{column.stage.title}</span>
-                <span className={styles.count}>{column.cards.length}</span>
-              </p>
-            ))}
+            <div
+              ref={headsRef}
+              className={cx(styles.track, styles.heads)}
+              style={{ gridTemplateColumns: template }}
+              aria-hidden="true"
+            >
+              {columns.map((column) => (
+                <p key={column.stage.id} className={styles.head}>
+                  <span>{column.stage.title}</span>
+                  <span className={styles.count}>{column.cards.length}</span>
+                </p>
+              ))}
+            </div>
+            <div
+              ref={columnsRef}
+              className={cx(styles.track, styles.columns)}
+              style={{ gridTemplateColumns: template }}
+              aria-label={`${AREA_TITLES[board.area]} stages`}
+              role="region"
+              tabIndex={0}
+              onScroll={(event) => {
+                if (headsRef.current !== null) {
+                  headsRef.current.scrollLeft = event.currentTarget.scrollLeft;
+                }
+              }}
+            >
+              {columns.map((column, index) => (
+                <BoardColumn
+                  key={column.stage.id}
+                  column={column}
+                  empty={filtering ? FILTERED_EMPTY : emptyColumnText(board.process, stages, index)}
+                  area={board.area}
+                  showProject={showProject}
+                  now={now}
+                  renderers={renderers}
+                  onAction={onAction}
+                  copyPrompt={copyPrompt}
+                  launch={launch}
+                />
+              ))}
+            </div>
           </div>
-          <div
-            ref={columnsRef}
-            className={cx(styles.track, styles.columns)}
-            style={{ gridTemplateColumns: template }}
-            aria-label={`${AREA_TITLES[board.area]} stages`}
-            role="region"
-            tabIndex={0}
-            onScroll={(event) => {
-              if (headsRef.current !== null) {
-                headsRef.current.scrollLeft = event.currentTarget.scrollLeft;
-              }
-            }}
-          >
-            {columns.map((column, index) => (
-              <BoardColumn
-                key={column.stage.id}
-                column={column}
-                empty={filtering ? FILTERED_EMPTY : emptyColumnText(board.process, stages, index)}
-                area={board.area}
-                showProject={showProject}
-                now={now}
-                renderers={renderers}
-                onAction={onAction}
-                copyPrompt={copyPrompt}
-                launch={launch}
-              />
-            ))}
-          </div>
-        </div>
+        )}
       </div>
 
-      {cancelled === undefined ? null : (
+      {cancelled === undefined || onlyMergeable ? null : (
         <CancelledTasks
           tasks={cancelled.tasks}
           area={board.area}

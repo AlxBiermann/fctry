@@ -12,4 +12,13 @@ describe("validateAreaSearch", () => {
     expect(validateAreaSearch({ new: "1", q: "paused" })).toEqual({ new: 1, q: "paused" });
     expect(validateAreaSearch({ new: 0 })).toEqual({});
   });
+
+  it("keeps Mergeable only and Group by dependency, drops other values", () => {
+    expect(validateAreaSearch({ mergeable: "1", group: "dependency" })).toEqual({
+      mergeable: 1,
+      group: "dependency",
+    });
+    expect(validateAreaSearch({ mergeable: 1, group: "stage" })).toEqual({ mergeable: 1 });
+    expect(validateAreaSearch({ mergeable: "true", group: "project" })).toEqual({});
+  });
 });

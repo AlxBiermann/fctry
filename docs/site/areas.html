@@ -623,6 +623,19 @@
             once you merged it, takes Mark as merged; with the GitHub connector enabled, its action
             merges from the page.
           </p>
+          <p>
+            To find updates you can merge without first starting an agent, turn on
+            <strong>Mergeable only</strong>. It checks the latest pull request report, not just the
+            column. An Inbox update can pass; an update in Mergeable can drop out if its branch
+            falls behind. See <a href="github.html#readiness">What counts as mergeable</a>.
+          </p>
+          <p>
+            To compare one dependency across repositories, choose <strong>All projects</strong> and
+            group by dependency. Compare the versions, size of the upgrade and checks for each
+            project. Packages from different ecosystems stay separate. Combine grouping with the
+            text filter or <strong>Mergeable only</strong>. Start an agent or approve a pull request
+            individually; grouping never merges updates together.
+          </p>
           <ol class="flow" aria-label="The stages of Maintain in order">
             <li><span>Inbox</span></li>
             <li><span>Working</span></li>

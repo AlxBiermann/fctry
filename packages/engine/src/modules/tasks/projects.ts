@@ -1,5 +1,6 @@
-import { realpath, stat } from "node:fs/promises";
-import { basename, resolve } from "node:path";
+import { readdir, realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   FctryError,
   OPEN_TASK_STATUSES,
@@ -22,6 +23,39 @@ function summary(engine: Engine, project: Project): ProjectSummary {
   return { ...project, taskCounts: counts };
 }
 
+/** Only list the current level. Git validation and registration belong to project.add. */
+async function browseFolders(path = homedir(), hidden = false) {
+  if (!isAbsolute(path)) throw new FctryError("invalid_input", "Choose an absolute folder path.");
+  const folder = resolve(path);
+  const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+    if (!(error instanceof Error && "code" in error)) throw error;
+    switch (error.code) {
+      case "EACCES":
+      case "EPERM":
+        throw new FctryError("invalid_input", "You don’t have permission to read this folder.");
+      case "ENOENT":
+      case "ENOTDIR":
+      case "ELOOP":
+      case "ENAMETOOLONG":
+        throw new FctryError("invalid_input", "This path does not lead to an available folder.");
+      default:
+        throw error;
+    }
+  });
+  const folders: string[] = [];
+  for (const entry of entries) {
+    if (!hidden && entry.name.startsWith(".")) continue;
+    if (entry.isSymbolicLink()) {
+      // A broken or inaccessible link should not hide its siblings.
+      const target = await stat(join(folder, entry.name)).catch(() => null);
+      if (!target?.isDirectory()) continue;
+    } else if (!entry.isDirectory()) continue;
+    folders.push(entry.name);
+  }
+  folders.sort((a, b) => a.localeCompare(b));
+  return { path: folder, folders };
+}
+
 async function repositoryRoot(path: string): Promise<string> {
   const absolute = resolve(path);
   const info = await stat(absolute).catch(() => null);
@@ -39,6 +73,7 @@ export const projectHandlers: [string, Handler][] = [
   handle("project.list", (_input, { engine }) =>
     engine.store.projects.list().map((project) => summary(engine, project)),
   ),
+  handle("project.browse", ({ path, hidden }) => browseFolders(path, hidden)),
   handle("project.get", ({ id }, { engine }) => summary(engine, getProject(engine, id))),
   handle("project.add", async (input, { engine, actor }) => {
     const repoPath = await repositoryRoot(input.path);

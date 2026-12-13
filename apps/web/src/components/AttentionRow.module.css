@@ -73,10 +73,10 @@
   .reason,
   .action {
     grid-column: 1 / -1;
-    justify-self: start;
   }
 
   .action {
+    justify-self: start;
     margin-top: 0.25rem;
   }
 }

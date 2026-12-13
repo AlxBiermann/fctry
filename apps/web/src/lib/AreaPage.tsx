@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Button, TextButton } from "../components/index.ts";
-import { AreaBoard } from "../features/board/index.ts";
+import { AreaBoard, maintainSearchOf, type MaintainSearch } from "../features/board/index.ts";
 import { taskHref, type CardAction } from "../features/cards/index.ts";
 import { LaunchError, useLaunch, useLaunchControls } from "../features/launch/index.ts";
 import { usePlugins } from "../features/plugin-ui/index.ts";
@@ -15,8 +15,11 @@ import { rpc, rpcQuery } from "./rpc.ts";
 /** At most this many cancelled tasks are listed under a board, the most recent ones. */
 const CANCELLED_LIMIT = 50;
 
-/** Search params of an area board besides the root's `project`. */
-export interface AreaSearch {
+/**
+ * Search params of an area board besides the root's `project`; the Maintain board adds
+ * `mergeable=1` (`Mergeable only`) and `group=dependency` (`Group by` dependency).
+ */
+export interface AreaSearch extends MaintainSearch {
   /** The selected process of an area with several (`core/improve` under Maintain). */
   process?: string;
   /** The board's filter text. */
@@ -32,6 +35,7 @@ export function validateAreaSearch(search: Record<string, unknown>): AreaSearch 
     ...(process.success ? { process: process.data } : {}),
     ...(q === undefined ? {} : { q }),
     ...(search.new === 1 || search.new === "1" ? { new: 1 } : {}),
+    ...maintainSearchOf(search),
   };
 }
 
@@ -52,12 +56,13 @@ export interface AreaPageProps {
 /**
  * An area board read from `board.get`: `New task` as its primary action, `Start` and
  * `Continue task` launching an agent, plugin actions run after confirmation. The filter lives in
- * the `q` search param, so it survives a reload and can be linked; the cancelled tasks of the
- * shown process are listed below the board.
+ * the `q` search param, `Mergeable only` and `Group by` of Maintain in `mergeable` and `group`,
+ * so they survive a reload and can be linked; the cancelled tasks of the shown process are listed
+ * below the board.
  */
 export function AreaPage({ area, project, process }: AreaPageProps) {
   const navigate = useNavigate();
-  const { q, new: creating } = useSearch({ strict: false });
+  const { q, new: creating, mergeable, group } = useSearch({ strict: false });
   const board = useQuery(
     rpcQuery("board.get", {
       area,
@@ -142,6 +147,7 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
       {(data) => (
         <>
           <AreaBoard
+            key={`${data.process}:${data.projectId ?? ""}`}
             board={data}
             onAction={onAction}
             copyPrompt={agent.managed}
@@ -161,6 +167,32 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
                 to: ".",
                 replace: true,
                 search: (prev) => withFilter(prev, value),
+              });
+            }}
+            mergeableOnly={mergeable === 1}
+            onMergeableOnlyChange={(on) => {
+              void navigate({
+                to: ".",
+                replace: true,
+                search: (prev) => {
+                  const next = { ...prev };
+                  if (on) next.mergeable = 1;
+                  else delete next.mergeable;
+                  return next;
+                },
+              });
+            }}
+            grouping={group ?? "stage"}
+            onGroupingChange={(grouping) => {
+              void navigate({
+                to: ".",
+                replace: true,
+                search: (prev) => {
+                  const next = { ...prev };
+                  if (grouping === "dependency") next.group = grouping;
+                  else delete next.group;
+                  return next;
+                },
               });
             }}
             {...(cancelled.data === undefined
