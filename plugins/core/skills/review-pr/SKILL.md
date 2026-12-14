@@ -31,6 +31,6 @@ Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `
 - `approve`: no `blocker` or `major` finding; `minor` and `nit` findings may come along.
 - `changes-requested`: at least one finding, at least one of them `blocker` or `major`.
 
-Then call `task_advance` with `id`: the task moves to `triage` (guard `review.submitted`), where the human chooses which findings to post. Nothing moves it for you. Report the verdict and the finding counts per severity; your stage is finished.
+The daemon moves the task to `triage` after submission. Do not call `task_advance`: the human chooses which findings to post. Report the verdict and the finding counts per severity, then end your turn. Do not wait for triage.
 
 Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.

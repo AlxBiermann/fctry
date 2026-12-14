@@ -356,6 +356,25 @@ export class Execution {
         this.flush();
         this.#state(event.state);
         break;
+      case "model": {
+        const model = event.model?.trim();
+        const effort = event.effort?.trim();
+        if ((model && model !== this.run.model) || (effort && effort !== this.run.effort)) {
+          // The state may not change, so nothing else tells the Agents page to read the run again.
+          this.engine.store.transaction(() => {
+            this.update({ ...(model && { model }), ...(effort && { effort }) });
+            const { projectId, taskId, id, model: current, effort: level } = this.run;
+            this.engine.emit({
+              projectId,
+              taskId,
+              type: "agent.model_changed",
+              actor: "system",
+              data: { name: this.name, runId: id, model: current, effort: level },
+            });
+          });
+        }
+        break;
+      }
       case "permission":
         this.update({
           ...(this.startupResponder && {

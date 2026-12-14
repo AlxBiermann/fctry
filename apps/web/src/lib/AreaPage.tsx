@@ -2,7 +2,7 @@ import { pluginRefSchema, type Area } from "@fctry/core";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Button, TextButton } from "../components/index.ts";
+import { ActionMenu, Button } from "../components/index.ts";
 import { AreaBoard, maintainSearchOf, type MaintainSearch } from "../features/board/index.ts";
 import { taskHref, type CardAction } from "../features/cards/index.ts";
 import { LaunchError, useLaunch, useLaunchControls } from "../features/launch/index.ts";
@@ -206,17 +206,6 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
                     {agent.status ?? controls.status}
                   </span>
                 )}
-                {data.actions.map((action) => (
-                  <TextButton
-                    key={`${action.plugin}/${action.id}`}
-                    disabled={controls.pending}
-                    onClick={() => {
-                      controls.requestBoardAction(data.projectId, action);
-                    }}
-                  >
-                    {action.title}
-                  </TextButton>
-                ))}
                 <Button
                   onClick={() => {
                     setCreating(true);
@@ -224,6 +213,21 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
                 >
                   New task
                 </Button>
+                {data.actions.length > 0 ? (
+                  <ActionMenu label="More board actions" disabled={controls.pending}>
+                    {data.actions.map((action) => (
+                      <button
+                        type="button"
+                        key={`${action.plugin}/${action.id}`}
+                        onClick={() => {
+                          controls.requestBoardAction(data.projectId, action);
+                        }}
+                      >
+                        {action.title}
+                      </button>
+                    ))}
+                  </ActionMenu>
+                ) : null}
               </>
             }
           />

@@ -255,12 +255,6 @@ export function useLaunchControls(): LaunchControls {
               task.agent?.run?.approval === true,
               active && launchStage !== null,
             )}
-        <PluginActionButtons
-          taskId={task.id}
-          actions={task.actions}
-          onRequest={actions.request}
-          disabled={disabled}
-        />
       </>
     );
   }

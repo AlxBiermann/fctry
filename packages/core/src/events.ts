@@ -43,6 +43,7 @@ export const EVENT_TYPES = [
   "gate.check_finished",
   "gate.finished",
   "proof.recorded",
+  "proof.removed",
   "review.submitted",
   "finding.resolved",
   "feedback.added",
@@ -50,6 +51,7 @@ export const EVENT_TYPES = [
   "session.started",
   "session.ended",
   "agent.state_changed",
+  "agent.model_changed",
   "plugin.loaded",
   "plugin.error",
   "plugin.event",
@@ -203,6 +205,14 @@ export interface EventDataMap {
     kind: ProofKind;
     passed: boolean;
   };
+  /** A human removed a proof (`proof.remove`, or with its criterion); its files are gone. */
+  "proof.removed": {
+    proofId: string;
+    criterionId: string | null;
+    kind: ProofKind;
+    passed: boolean;
+    reason: string | null;
+  };
   "review.submitted": { reviewId: string; round: number; verdict: Verdict; sessionId: string };
   "finding.resolved": { findingId: string; resolution: string };
   "feedback.added": { feedbackIds: string[] };
@@ -210,6 +220,13 @@ export interface EventDataMap {
   "session.started": { sessionId: string; role: SessionRole; agentLabel: string | null };
   "session.ended": { sessionId: string; reason: SessionEndReason };
   "agent.state_changed": { name: string; from: AgentState | null; to: AgentState | null };
+  /** A live run's agent reported another model or effort; `null` when it never reported one. */
+  "agent.model_changed": {
+    name: string;
+    runId: string;
+    model: string | null;
+    effort: string | null;
+  };
   "plugin.loaded": { pluginId: string; version: string };
   "plugin.error": { pluginId: string; message: string };
   /**

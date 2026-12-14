@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, lstatSync, unlinkSync } from "node:fs";
 import { copyFile, stat, writeFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import {
   FctryError,
   PROOF_EXTENSIONS,
@@ -12,6 +12,7 @@ import {
   type Task,
   type VisualProofKind,
 } from "@fctry/core";
+import { recordError } from "../../engine.ts";
 import { ensurePrivateDir, requirePrivateFile } from "../../private-files.ts";
 import type { Actor, Engine } from "../../types.ts";
 import { outputLines, runShell, type ShellOptions } from "./exec.ts";
@@ -50,6 +51,149 @@ function recordProof(
     });
     return row;
   });
+}
+
+// Standalone proof writes have no gate run. Keep removals out until both the file and row exist.
+const writing = new WeakMap<Engine, Map<string, number>>();
+
+export async function writingProof<T>(
+  engine: Engine,
+  id: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  let tasks = writing.get(engine);
+  if (!tasks) {
+    tasks = new Map();
+    writing.set(engine, tasks);
+  }
+  tasks.set(id, (tasks.get(id) ?? 0) + 1);
+  try {
+    return await write();
+  } finally {
+    const count = tasks.get(id) ?? 0;
+    if (count === 1) tasks.delete(id);
+    else tasks.set(id, count - 1);
+  }
+}
+
+/**
+ * Proofs and criteria change only on an open task, and not while a gate run reads them. A done or
+ * cancelled task keeps the record it finished with.
+ */
+export function requireProofsEditable(engine: Engine, task: Task): void {
+  if (task.status === "done" || task.status === "cancelled") {
+    throw new FctryError(
+      "conflict",
+      `${task.id} is ${task.status}. Its proofs and proof criteria stay as they are.`,
+    );
+  }
+  if (writing.get(engine)?.has(task.id)) {
+    throw new FctryError(
+      "conflict",
+      `A proof of ${task.id} is being recorded. Wait for it to finish, then try again.`,
+    );
+  }
+  if (engine.store.gateRuns.running(task.id) !== null) {
+    throw new FctryError(
+      "conflict",
+      `A gate run of ${task.id} is going. Wait for it to finish, then try again.`,
+    );
+  }
+}
+
+/**
+ * Deletes the rows of proofs a human removes, each with a `proof.removed` event. Inside a
+ * transaction; once it committed, `removeProofFiles` deletes their files.
+ */
+export function deleteProofs(
+  engine: Engine,
+  task: Task,
+  proofs: readonly Proof[],
+  actor: Actor,
+  reason: string | null,
+): void {
+  for (const proof of proofs) {
+    engine.store.proofs.delete(proof.id);
+    engine.emit({
+      projectId: task.project_id,
+      taskId: task.id,
+      type: "proof.removed",
+      actor,
+      data: {
+        proofId: proof.id,
+        criterionId: proof.criterionId,
+        kind: proof.kind,
+        passed: proof.passed,
+        reason,
+      },
+    });
+  }
+}
+
+const UID = process.getuid?.();
+
+/** Whether `info` belongs to this user; Windows has no owner ids to compare. */
+function ownedByUs(info: { uid: number }): boolean {
+  return UID === undefined || info.uid === UID;
+}
+
+/**
+ * Deletes one file fctry wrote for a proof of `taskId`: `transcripts/<taskId>/<name>` or
+ * `artifacts/<taskId>/<name>` in the home. The root may be a symlink, the user's choice of
+ * location that writes go through too. The task directory must be a real directory and the file
+ * a regular file of this user with one link; anything else (a linked task directory, a link, a
+ * hard link that may be a file elsewhere, a path of another shape) is refused, so nothing outside
+ * the proof directories is deleted. A file that is gone already is fine.
+ */
+function removeProofFile(engine: Engine, taskId: string, path: string): void {
+  const name = basename(path);
+  if (!["transcripts", "artifacts"].some((root) => path === join(root, taskId, name))) {
+    throw new Error(`${path} is not a proof file of ${taskId}`);
+  }
+  const dir = join(engine.home, dirname(path));
+  const dirInfo = lstatSync(dir, { throwIfNoEntry: false });
+  if (dirInfo === undefined) return;
+  if (!dirInfo.isDirectory() || !ownedByUs(dirInfo)) {
+    throw new Error(`${dir} is not a private fctry directory`);
+  }
+  const file = join(dir, name);
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  if (info === undefined) return;
+  if (!info.isFile() || info.nlink !== 1 || !ownedByUs(info)) {
+    throw new Error(`${file} is not a private fctry file`);
+  }
+  unlinkSync(file);
+}
+
+/**
+ * Deletes the transcripts and attachments of removed proofs that no remaining proof of the task
+ * names: the same file attached twice is one artifact. Runs after the removal committed, so it
+ * never fails it: a file it may not or cannot delete stays and is reported to `errors`.
+ * Synchronous, so no attachment of the same content can record its row between the check and the
+ * deletion.
+ */
+export function removeProofFiles(engine: Engine, task: Task, removed: readonly Proof[]): void {
+  const kept = new Set(
+    engine.store.proofs
+      .listByTask(task.id)
+      .flatMap((proof) => [proof.transcriptPath, proof.artifactPath]),
+  );
+  for (const proof of removed) {
+    for (const path of [proof.transcriptPath, proof.artifactPath]) {
+      if (path === null || kept.has(path)) continue;
+      try {
+        removeProofFile(engine, task.id, path);
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        recordError(
+          engine,
+          "daemon",
+          new Error(`Proof ${proof.id} was removed, but its file stays: ${why}`, { cause: error }),
+          { projectId: task.project_id, taskId: task.id },
+        );
+      }
+    }
+  }
 }
 
 export interface CommandProofResult {

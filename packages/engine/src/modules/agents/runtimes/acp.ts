@@ -54,6 +54,17 @@ const initializeSchema = z.object({
     .optional(),
 });
 const newSessionSchema = z.object({ sessionId: z.string().min(1) });
+const configOptions = z.array(
+  z.object({
+    id: z.string(),
+    category: z.string().nullish(),
+    currentValue: z.unknown(),
+  }),
+);
+const sessionConfig = z.object({
+  models: z.object({ currentModelId: z.string() }).optional().catch(undefined),
+  configOptions: configOptions.optional().catch(undefined),
+});
 const promptResultSchema = z.object({
   stopReason: z.enum(["end_turn", "cancelled", "max_tokens", "max_turn_requests", "refusal"]),
 });
@@ -67,6 +78,7 @@ const permissionSchema = z.object({
 const updateSchema = z.object({
   sessionId: z.string(),
   update: z.discriminatedUnion("sessionUpdate", [
+    z.object({ sessionUpdate: z.literal("config_option_update"), configOptions }),
     z.object({
       sessionUpdate: z.literal("agent_message_chunk"),
       content: z.object({ type: z.string(), text: z.string().optional() }),
@@ -103,6 +115,8 @@ class RpcError extends Error {
 }
 
 interface Pending {
+  /** On session setup, null for a new id or the id being reopened. */
+  opening?: string | null;
   resolve: (result: unknown) => void;
   reject: (error: Error) => void;
 }
@@ -187,8 +201,22 @@ class AcpConnection {
     this.#pending.delete(message.id);
     // Close the wire turn synchronously, including for late frames in this same stdout chunk.
     if (message.id === this.#turnId) this.#turnId = null;
-    if ("error" in message) pending.reject(new RpcError(message.error.code, message.error.message));
-    else pending.resolve(message.result);
+    if ("error" in message) {
+      pending.reject(new RpcError(message.error.code, message.error.message));
+      return;
+    }
+    // Establish the session on the wire, before any config updates in the same stdout chunk.
+    if (pending.opening !== undefined) {
+      const sessionId =
+        pending.opening ?? newSessionSchema.safeParse(message.result).data?.sessionId;
+      if (!sessionId) {
+        pending.reject(new Error(`${this.name} answered session/new without a session id`));
+        return;
+      }
+      this.sessionId = sessionId;
+      this.#config(message.result);
+    }
+    pending.resolve(message.result);
   }
 
   malformed(): void {
@@ -200,10 +228,17 @@ class AcpConnection {
   }
 
   /** Sends a request; `sent` settles once it is written, `result` with the agent's answer. */
-  call(method: string, params: unknown): { sent: Promise<void>; result: Promise<unknown> } {
+  call(
+    method: string,
+    params: unknown,
+    opening?: string | null,
+  ): { sent: Promise<void>; result: Promise<unknown> } {
     const id = ++this.#nextId;
     const answer = Promise.withResolvers<unknown>();
-    this.#pending.set(id, answer);
+    this.#pending.set(
+      id,
+      opening === undefined ? answer : { resolve: answer.resolve, reject: answer.reject, opening },
+    );
     if (method === "session/prompt") this.#turnId = id;
     const sent = this.child.send({ jsonrpc: "2.0", id, method, params });
     sent.catch((error: unknown) => {
@@ -215,9 +250,9 @@ class AcpConnection {
   }
 
   /** A handshake request, bounded by {@link REQUEST_MS}. */
-  ask(method: string, params: unknown): Promise<unknown> {
+  ask(method: string, params: unknown, opening?: string | null): Promise<unknown> {
     return deadline(
-      this.call(method, params).result,
+      this.call(method, params, opening).result,
       REQUEST_MS,
       `${this.name} did not answer ${method} within ${String(REQUEST_MS / 1000)} s`,
     );
@@ -260,12 +295,14 @@ class AcpConnection {
     if (input.sessionId !== undefined) {
       if (canResume || canLoad) {
         try {
-          if (canResume) {
-            await this.ask("session/resume", { ...session, sessionId: input.sessionId });
-          } else {
-            await this.ask("session/load", { ...session, sessionId: input.sessionId });
-          }
-          this.sessionId = input.sessionId;
+          await this.ask(
+            canResume ? "session/resume" : "session/load",
+            {
+              ...session,
+              sessionId: input.sessionId,
+            },
+            input.sessionId,
+          );
           return;
         } catch (error) {
           if (!(error instanceof RpcError)) throw error;
@@ -278,18 +315,29 @@ class AcpConnection {
       }
     }
 
-    let created: unknown;
     try {
-      created = await this.ask("session/new", session);
+      await this.ask("session/new", session, null);
     } catch (error) {
       if (error instanceof RpcError && error.code === AUTH_REQUIRED) {
         throw new Error(`${this.name} needs you to log in first: ${error.message}`);
       }
       throw error;
     }
-    const parsed = newSessionSchema.safeParse(created);
-    if (!parsed.success) throw new Error(`${this.name} answered session/new without a session id`);
-    this.sessionId = parsed.data.sessionId;
+  }
+
+  #config(result: unknown) {
+    const parsed = sessionConfig.safeParse(result);
+    if (!parsed.success) return;
+    let model = parsed.data.models?.currentModelId;
+    let effort: string | undefined;
+    for (const { id, category, currentValue } of parsed.data.configOptions ?? []) {
+      if (typeof currentValue !== "string") continue;
+      if (category === "model" || id === "model") model = currentValue;
+      if (category === "thought_level" || id === "effort" || id === "reasoning_effort") {
+        effort = currentValue;
+      }
+    }
+    if (model || effort) this.out.emit({ type: "model", model, effort });
   }
 
   markStarted(): void {
@@ -508,12 +556,16 @@ class AcpConnection {
   }
 
   #update(params: unknown): void {
-    // Also ignores replayed history during session/load.
-    if (this.#turnId === null) return;
     const parsed = updateSchema.safeParse(params);
     // Thoughts, plans, commands and modes are not logged; nor is anything for another session.
     if (!parsed.success || parsed.data.sessionId !== this.sessionId) return;
     const update = parsed.data.update;
+    if (update.sessionUpdate === "config_option_update") {
+      this.#config(update);
+      return;
+    }
+    // Ignore replayed history during session/load and late turn frames.
+    if (this.#turnId === null) return;
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
         if (update.content.type === "text" && update.content.text !== undefined) {

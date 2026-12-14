@@ -75,6 +75,25 @@ describe("AgentsPage", () => {
     expect(current.textContent).toContain("B-14");
   });
 
+  it("prefers reported values and distinguishes unconfirmed settings from unknown values", () => {
+    const run = runFixture({
+      id: "r1",
+      taskId: "B-14",
+      launch: { stage: "building", model: "default-model", effort: "high" },
+      model: "actual-model",
+    });
+    const { props, rerender } = renderPage({ runs: [run], selected: run });
+    const current = screen.getByRole("button", { current: true });
+    expect(current.textContent).toContain("actual-model");
+    expect(current.textContent).not.toContain("default-model");
+    const console = screen.getByRole("region", { name: /B-14/ });
+    expect(console.textContent).toContain("Model actual-model");
+    expect(console.textContent).toContain("Effort high (configured)");
+    const old = runById("run-9");
+    rerender(<AgentsPage {...props} runs={[old]} selected={old} />);
+    expect(screen.getAllByText("Not reported")).toHaveLength(2);
+  });
+
   it("answers an approval with the exact option and shows the daemon's refusal", async () => {
     const onCommand = vi.fn(() =>
       Promise.reject(new Error("The request perm-1 is no longer pending.")),
@@ -326,6 +345,8 @@ describe("AgentsPage", () => {
       .fn<AgentsPageProps["onCommand"]>()
       .mockRejectedValueOnce(new Error("herdr is not reachable."));
     renderPage({ selected: runById("run-2"), onCommand });
+    expect(screen.queryByRole("button", { name: "Stop agent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More agent actions" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop agent" }));
     expect(onCommand).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog", { name: "Stop the agent of F-2?" });
@@ -339,6 +360,8 @@ describe("AgentsPage", () => {
     const stop = Promise.withResolvers<undefined>();
     const onCommand = vi.fn<AgentsPageProps["onCommand"]>(() => stop.promise);
     renderPage({ selected: runById("run-2"), onCommand });
+    expect(screen.queryByRole("button", { name: "Stop agent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More agent actions" }));
     fireEvent.click(screen.getByRole("button", { name: "Stop agent" }));
     const dialog = screen.getByRole("dialog", { name: "Stop the agent of F-2?" });
     const cancel = within(dialog).getByRole("button", { name: "Cancel" });
@@ -650,7 +673,7 @@ describe("AgentsPage", () => {
     expect(onStart).toHaveBeenCalledWith(triage);
   });
 
-  it("gives an old role's live run stop, interrupt and answers, but no prompt or pause", () => {
+  it("gives an old role's live run stop, interrupt and answers, but no prompt or pause", async () => {
     const worker = runFixture({
       id: "run-50",
       taskId: "B-50",
@@ -679,8 +702,10 @@ describe("AgentsPage", () => {
       onCommand,
     });
     expect(screen.getByRole("button", { name: "Interrupt turn" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More agent actions" }));
     expect(screen.getByRole("button", { name: "Stop agent" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pause with handover" })).toBeNull();
+    fireEvent.pointerDown(document.body);
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
     expect(onCommand).toHaveBeenCalledWith(worker, {
       kind: "respond",
@@ -691,6 +716,11 @@ describe("AgentsPage", () => {
     const idle = { ...worker, state: "idle" as const, permissions: [] };
     rerender(<AgentsPage {...props} runs={[idle]} selected={idle} />);
     expect(screen.queryByRole("textbox", { name: "Message to the agent" })).toBeNull();
+    const menu = screen.getByRole("button", { name: "More agent actions" });
+    await waitFor(() => {
+      expect(menu).toHaveProperty("disabled", false);
+    });
+    fireEvent.click(menu);
     expect(screen.queryByRole("button", { name: "Pause with handover" })).toBeNull();
     expect(screen.getByRole("button", { name: "Stop agent" })).toBeTruthy();
     expect(screen.getByText(/no longer belongs to the worker/)).toBeTruthy();
@@ -714,6 +744,7 @@ describe("AgentsPage", () => {
     });
     rerender(<AgentsPage {...props} tasks={[paused]} tasksError={null} />);
     expect(screen.queryByRole("textbox", { name: "Message to the agent" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More agent actions" }));
     expect(screen.queryByRole("button", { name: "Pause with handover" })).toBeNull();
     expect(screen.getByRole("button", { name: "Stop agent" })).toBeTruthy();
   });

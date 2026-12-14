@@ -1,6 +1,6 @@
 import type { Launcher } from "@fctry/core";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { TextButton, textButtonClassName } from "../../components/index.ts";
+import { useState } from "react";
+import { ActionMenu, TextButton } from "../../components/index.ts";
 import type { CopyText } from "../settings/AdminLayout.tsx";
 import { CopyLaunchDialog, type ResolveCopy } from "./CopyLaunchDialog.tsx";
 import styles from "./LaunchControl.module.css";
@@ -28,54 +28,9 @@ export interface LaunchControlProps {
 export function LaunchControl(props: LaunchControlProps) {
   const { taskId, launchers, managed, disabled = false } = props;
   const copy = props.copy ?? ((text: string) => navigator.clipboard.writeText(text));
-  const [open, setOpen] = useState(false);
   /** The launcher the copy field is open with; null while it is closed. */
   const [copying, setCopying] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
-  const menuId = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-
-  // The menu is fixed to the viewport so the board's scrolling column strip cannot clip it: below
-  // its button, or above when the viewport has no room below.
-  useLayoutEffect(() => {
-    const button = toggle.current;
-    const menu = list.current;
-    if (!open || button === null || menu === null) return;
-    const rect = button.getBoundingClientRect();
-    const viewport = document.documentElement;
-    const above =
-      rect.bottom + menu.offsetHeight > viewport.clientHeight && rect.top > menu.offsetHeight;
-    menu.style.setProperty("--menu-left", `${String(rect.left)}px`);
-    menu.style.setProperty("--menu-right", `${String(viewport.clientWidth - rect.right)}px`);
-    if (above) {
-      menu.style.bottom = `calc(${String(viewport.clientHeight - rect.top)}px + 0.25rem)`;
-    } else {
-      menu.style.top = `calc(${String(rect.bottom)}px + 0.25rem)`;
-    }
-  }, [open]);
-
-  // A click outside closes the menu; so does any scroll or resize, which would detach it.
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && root.current?.contains(event.target) === true) return;
-      setOpen(false);
-    }
-    function close() {
-      setOpen(false);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-
   const dialog =
     copying === null ? null : (
       <CopyLaunchDialog
@@ -107,7 +62,7 @@ export function LaunchControl(props: LaunchControlProps) {
   }
 
   // A prompt that cannot be rendered or copied opens the copy field, which shows why or the text.
-  function copyPrompt(launcher: Launcher) {
+  function copyPrompt(launcher: Launcher, close: () => void) {
     props
       .resolveCopy(launcher)
       .then((target) => copy(target.prompt))
@@ -116,7 +71,7 @@ export function LaunchControl(props: LaunchControlProps) {
           setCopied(`Prompt of ${launcher.title} copied.`);
         },
         () => {
-          setOpen(false);
+          close();
           setCopying(launcher.id);
         },
       );
@@ -124,45 +79,23 @@ export function LaunchControl(props: LaunchControlProps) {
 
   return (
     <>
-      <div
-        ref={root}
-        className={styles.menu}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || !open) return;
-          event.preventDefault();
-          setOpen(false);
-          toggle.current?.focus();
+      <ActionMenu
+        trigger="Start agent"
+        label={`Launchers for ${taskId}`}
+        disabled={disabled}
+        onOpen={() => {
+          setCopied("");
         }}
       >
-        <button
-          type="button"
-          ref={toggle}
-          className={textButtonClassName}
-          disabled={disabled}
-          aria-expanded={open}
-          aria-controls={menuId}
-          onClick={() => {
-            setCopied("");
-            setOpen(!open);
-          }}
-        >
-          Start agent
-        </button>
-        {open ? (
-          <ul
-            id={menuId}
-            ref={list}
-            role="list"
-            className={styles.list}
-            aria-label={`Launchers for ${taskId}`}
-          >
+        {(close) => (
+          <ul role="list" className={styles.list} aria-label={`Launchers for ${taskId}`}>
             {launchers.map((launcher) => (
               <li key={launcher.id} className={styles.row}>
                 <button
                   type="button"
                   className={styles.item}
                   onClick={() => {
-                    setOpen(false);
+                    close();
                     props.onLaunch(launcher.id);
                   }}
                 >
@@ -173,7 +106,7 @@ export function LaunchControl(props: LaunchControlProps) {
                   className={styles.copy}
                   aria-label={`Copy prompt of ${launcher.title}`}
                   onClick={() => {
-                    copyPrompt(launcher);
+                    copyPrompt(launcher, close);
                   }}
                 >
                   Copy prompt
@@ -184,8 +117,8 @@ export function LaunchControl(props: LaunchControlProps) {
               {copied}
             </li>
           </ul>
-        ) : null}
-      </div>
+        )}
+      </ActionMenu>
       {dialog}
     </>
   );

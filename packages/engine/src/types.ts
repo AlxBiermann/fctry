@@ -129,6 +129,11 @@ export interface EventRepo {
   stageEntryId(taskId: string): number;
   /** The latest gate started after the current stage entry or override. */
   gateStartedHere(taskId: string, runId: string): boolean;
+  /**
+   * What changed after gate run `runId` started that it did not judge: a passing proof removed
+   * (`proofs`), the frozen proof criteria changed (`criteria`). Both false for an unknown run.
+   */
+  changedSinceGate(taskId: string, runId: string): { proofs: boolean; criteria: boolean };
   /** At most `limit` of a task's events with an id below `before` (all without it), newest first. */
   pageByTask(taskId: string, limit: number, before?: number): FactoryEvent[];
   /** How many events a task has. */
@@ -191,6 +196,7 @@ export interface GateRunRepo {
 export interface ProofRepo {
   get(id: string): Proof | null;
   insert(proof: Omit<Proof, "id" | "createdAt"> & { id?: string }): Proof;
+  delete(id: string): void;
   /** Newest first. */
   listByTask(taskId: string): Proof[];
 }

@@ -23,6 +23,7 @@ export interface RuntimeStart {
 export type RuntimeEvent =
   | { type: "log"; kind: "message" | "tool" | "error" | "status"; text: string }
   | { type: "state"; state: "working" | "idle" | "blocked" }
+  | { type: "model"; model?: string | undefined; effort?: string | undefined }
   | { type: "permission"; permission: AgentPermission }
   | { type: "resolved"; requestId: string }
   | { type: "exit"; error: string | null };

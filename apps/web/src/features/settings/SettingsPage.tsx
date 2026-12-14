@@ -8,7 +8,7 @@ import {
   type SettingsView,
 } from "@fctry/core";
 import { useId, useState, type ReactNode } from "react";
-import { Field, Input, Kv, Select, TextButton } from "../../components/index.ts";
+import { ActionMenu, Field, Input, Kv, Select, TextButton } from "../../components/index.ts";
 import {
   ActionError,
   AdminPage,
@@ -553,14 +553,17 @@ function LaunchersEditor({
           >
             Add launcher
           </TextButton>
-          <TextButton
-            onClick={() => {
-              setDrafts(toDrafts(DEFAULT_LAUNCHERS, nextKey));
-              setNextKey(nextKey + DEFAULT_LAUNCHERS.length);
-            }}
-          >
-            Restore defaults
-          </TextButton>
+          <ActionMenu label="More launcher actions" disabled={busy}>
+            <button
+              type="button"
+              onClick={() => {
+                setDrafts(toDrafts(DEFAULT_LAUNCHERS, nextKey));
+                setNextKey(nextKey + DEFAULT_LAUNCHERS.length);
+              }}
+            >
+              Restore defaults
+            </button>
+          </ActionMenu>
         </>
       }
     >

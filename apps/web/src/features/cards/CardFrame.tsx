@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Card as CardBase, TextButton } from "../../components/index.ts";
+import { cardActivity, roleLine, roleName } from "../agents/runs.ts";
 import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, truncate } from "./format.ts";
 import { AppLink, taskHref } from "./link.tsx";
@@ -25,6 +26,8 @@ export function CardFrame({
   children,
 }: CardFrameProps) {
   const footers: ReactNode[] = [];
+  const activity = cardActivity(card);
+  const agent = card.agent;
   const resume = card.agentRole !== undefined || card.stale;
   const continueTask = (
     <span className={styles.footerActions}>
@@ -81,8 +84,24 @@ export function CardFrame({
       attention={card.attention !== null}
       footer={footers.length === 0 ? undefined : footers}
     >
-      {children === undefined && launch === undefined ? undefined : (
+      {children === undefined && launch === undefined && !activity ? undefined : (
         <>
+          {activity ? (
+            <p className={styles.activity}>
+              <strong className={activity === "Working" ? styles.working : undefined}>
+                {activity}
+              </strong>
+              <span>
+                {agent?.run
+                  ? roleLine(agent.run)
+                  : !agent
+                    ? roleName(card.agentRole ?? "worker")
+                    : agent.label === agent.harness
+                      ? agent.label
+                      : `${agent.label}, ${agent.harness}`}
+              </span>
+            </p>
+          ) : null}
           {children}
           {launch === undefined ? null : <div className={styles.launch}>{launch}</div>}
         </>

@@ -1,7 +1,6 @@
 import { SEVERITIES, type Card, type CiState, type LampState } from "@fctry/core";
 import type { ReactNode } from "react";
 import { Lamp, LampBoard, TextButton, cx } from "../../components/index.ts";
-import { roleLine } from "../agents/runs.ts";
 import { CardFrame } from "./CardFrame.tsx";
 import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, counted, truncate } from "./format.ts";
@@ -126,15 +125,6 @@ export function WorkingCard(props: CardViewProps) {
   const { card, stage, now } = props;
   return (
     <CardFrame {...props}>
-      {card.agent === null ? null : (
-        <Line quiet>
-          {card.agent.run
-            ? roleLine(card.agent.run)
-            : card.agent.label === card.agent.harness
-              ? card.agent.label
-              : `${card.agent.label}, ${card.agent.harness}`}
-        </Line>
-      )}
       <Line quiet>
         {ageOf(card.enteredStageAt, now)} in {stage.title}
       </Line>
@@ -300,9 +290,6 @@ export function GrillCard(props: CardViewProps) {
         <span>{counted(decisions.terms, "term", "terms")}</span>
         <span>{counted(decisions.adrs, "ADR", "ADRs")}</span>
       </p>
-      {card.agent === null ? null : (
-        <Line quiet>{card.agent.run ? roleLine(card.agent.run) : card.agent.label}</Line>
-      )}
     </CardFrame>
   );
 }

@@ -182,6 +182,24 @@
   color: var(--text);
 }
 
+.modelInfo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-card);
+  overflow-wrap: anywhere;
+}
+
+.modelInfo strong {
+  color: var(--text);
+}
+
+.runMeta .modelInfo {
+  flex-basis: 100%;
+  font-size: inherit;
+}
+
 /* The state square: filled while the agent works, red when it needs you or failed, open while it
    waits, faint once it ended. Its word always stands beside it. */
 .mark {
@@ -221,7 +239,16 @@
   min-width: 0;
 }
 
+.consoleTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem 1rem;
+}
+
 .consoleHead {
+  flex: 1 1 16rem;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
@@ -510,11 +537,8 @@
 }
 
 .controls {
-  margin-top: -0.5rem;
-}
-
-.controls .stop {
-  color: var(--hold-text);
+  gap: 0.5rem 0.75rem;
+  margin-left: auto;
 }
 
 /* The confirming button of the stop dialog. The element selector outweighs the button's own. */

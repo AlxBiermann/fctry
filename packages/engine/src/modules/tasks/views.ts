@@ -800,6 +800,11 @@ function humanNext(
     return "No agent attached.";
   }
   const session = engine.store.sessions.listOpen(task.id, stage.role ?? "worker").at(-1);
+  // A run can stop before it takes over a pre-existing, anonymous session.
+  // Its saved launcher label no longer identifies a working agent.
+  if (!session?.agentLabel && task.agent?.run && !task.agent.runId) {
+    return `A session is open in ${stage.title}.`;
+  }
   const label =
     session?.agentLabel ?? (task.agent?.runId ? "An agent" : (task.agent?.label ?? "An agent"));
   return `${label} is working on ${stage.title}.`;

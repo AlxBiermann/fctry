@@ -42,7 +42,11 @@ const responseSchema = z.object({
   error: z.string().optional(),
 });
 const typedSchema = z.object({ type: z.string() });
-const stateSchema = z.object({ sessionFile: z.string().min(1).optional() });
+const stateSchema = z.object({
+  sessionFile: z.string().min(1).optional(),
+  model: z.object({ id: z.string() }).optional().catch(undefined),
+  thinkingLevel: z.string().optional().catch(undefined),
+});
 const dispositionSchema = z.object({ disposition: z.string() }).optional();
 const switchedSchema = z.object({ cancelled: z.boolean() }).optional();
 const queueSchema = z
@@ -56,6 +60,7 @@ const messageUpdateSchema = z.object({
 const messageEndSchema = z.object({
   message: z.object({
     role: z.string(),
+    model: z.string().optional().catch(undefined),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
   }),
@@ -231,6 +236,13 @@ class PiConnection {
     const state = stateSchema.safeParse(await this.call({ type: "get_state" }));
     const file = state.success ? (state.data.sessionFile ?? null) : null;
     this.sessionId = file;
+    if (state.success && (state.data.model || state.data.thinkingLevel)) {
+      this.out.emit({
+        type: "model",
+        model: state.data.model?.id,
+        effort: state.data.thinkingLevel,
+      });
+    }
     this.capabilities = { ...this.capabilities, resume: file !== null };
   }
 
@@ -397,7 +409,8 @@ class PiConnection {
         this.#stream.flush();
         const end = messageEndSchema.safeParse(value);
         if (end.success && end.data.message.role === "assistant") {
-          const { stopReason, errorMessage } = end.data.message;
+          const { stopReason, errorMessage, model } = end.data.message;
+          if (model) this.out.emit({ type: "model", model });
           if (stopReason === "error") this.#error(errorMessage ?? "The model request failed");
         }
         return;

@@ -705,6 +705,15 @@ A person takes it by running the same command in their own terminal, or on the t
                   <td data-label="Humans only">no</td>
                 </tr>
                 <tr>
+                  <td><code>fctry spec remove-criterion &lt;id&gt; &lt;criterion&gt;</code></td>
+                  <td data-label="What it does">
+                    Remove a criterion and its proofs. For frozen criteria, give
+                    <code>--reason</code>. At least one criterion must remain.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
                   <td><code>fctry spec freeze &lt;id&gt;</code></td>
                   <td data-label="What it does">
                     Freeze a task's proof criteria (sha256 of the Proof criteria section).
@@ -842,6 +851,14 @@ A person takes it by running the same command in their own terminal, or on the t
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof remove &lt;id&gt; &lt;proof&gt;</code></td>
+                  <td data-label="What it does">
+                    Remove a proof by id without removing its criterion.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
                   <td><code>fctry proof list &lt;id&gt;</code></td>

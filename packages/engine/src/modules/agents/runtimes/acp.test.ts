@@ -19,6 +19,16 @@ const idle = (h: Harness, count = 1) =>
   h.waitFor(`idle #${String(count)}`, () => h.states().filter((s) => s === "idle").length >= count);
 
 describe("acpRuntime", () => {
+  it("applies configuration frames following the session response in the same write", async () => {
+    const h = acp("immediate-config");
+    await h.start();
+    await idle(h);
+    expect(h.events.filter((event) => event.type === "model").map((event) => event.model)).toEqual([
+      "initial",
+      "selected",
+    ]);
+  });
+
   it("opens a session with the fctry MCP server and streams public text by line", async () => {
     const h = acp();
     const handle = await h.start();

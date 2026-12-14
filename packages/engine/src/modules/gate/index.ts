@@ -13,12 +13,20 @@ import {
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { settleGate } from "../../flow.ts";
+import { settleGate, staleGreenReason } from "../../flow.ts";
 import * as git from "../../git.ts";
 import type { Engine, EngineModule } from "../../types.ts";
 import { loadGateConfig } from "./config.ts";
 import { gateEnv } from "./exec.ts";
-import { attachProof, frozenCriteria, runCommandProof } from "./proofs.ts";
+import {
+  attachProof,
+  deleteProofs,
+  frozenCriteria,
+  removeProofFiles,
+  requireProofsEditable,
+  runCommandProof,
+  writingProof,
+} from "./proofs.ts";
 import { GateRuntime, liveWorktree, requireProject, requireTask } from "./runner.ts";
 
 /** One runtime per engine, so tests and HMR reloads never share runs. */
@@ -44,6 +52,36 @@ function isSystemStage(engine: Engine, task: Task): boolean {
 function currentChangeKey(engine: Engine, task: Task): Promise<string | null> {
   const baseRef = task.base_ref ?? requireProject(engine, task.project_id).defaultBranch;
   return git.changeKey(liveWorktree(task), baseRef);
+}
+
+/**
+ * A green run of the current visit that a removed proof or a criteria change made stale settles
+ * nothing (see `settleGate`): a task in a system stage gets a fresh run. `finishedRunId` is the run
+ * whose `gate.finished` this is; only that run may still be draining from the runtime.
+ */
+async function rerunStale(engine: Engine, task: Task, finishedRunId: string | null): Promise<void> {
+  if (!isSystemStage(engine, task)) return;
+  const runtime = runtimeOf(engine);
+  const live = runtime.running(task.id);
+  if (live !== undefined) {
+    // A run started later judges the change itself.
+    const liveRunId = await live.started.catch(() => null);
+    if (finishedRunId === null || liveRunId !== finishedRunId) return;
+    await live.done;
+  }
+  const current = engine.store.tasks.get(task.id);
+  if (current?.status !== "active" || current.automation_held || current.stage !== task.stage) {
+    return;
+  }
+  const latest = engine.store.gateRuns.latest(task.id);
+  if (
+    latest === null ||
+    !engine.store.events.gateStartedHere(task.id, latest.id) ||
+    staleGreenReason(engine, task.id, latest) === null ||
+    runtime.running(task.id) !== undefined
+  )
+    return;
+  runtime.startDetached(current);
 }
 
 async function gateConfig(engine: Engine, id: string): Promise<GateConfigView> {
@@ -125,42 +163,65 @@ export const gateModule: EngineModule = {
       return gateConfig(engine, id);
     },
 
-    "proof.run": async (input, { engine, actor }) => {
+    "proof.run": (input, { engine, actor }) => {
       const { id, criterion: criterionId } = input as CommandParsedInput<"proof.run">;
-      const task = requireTask(engine, id);
-      const project = requireProject(engine, task.project_id);
-      const criterion = frozenCriteria(task).find((c) => c.id === criterionId);
-      if (criterion?.kind !== "command") {
-        throw new FctryError(
-          "invalid_input",
-          `criterion: ${criterionId} is not a command criterion of the frozen spec`,
+      return writingProof(engine, id, async () => {
+        const task = requireTask(engine, id);
+        const project = requireProject(engine, task.project_id);
+        const criterion = frozenCriteria(task).find((c) => c.id === criterionId);
+        if (criterion?.kind !== "command") {
+          throw new FctryError(
+            "invalid_input",
+            `criterion: ${criterionId} is not a command criterion of the frozen spec`,
+          );
+        }
+        const config = await loadGateConfig(project);
+        const budgetSeconds = config.config?.budgetSeconds ?? DEFAULT_GATE_BUDGET_SECONDS;
+        const result = await runCommandProof(
+          engine,
+          task,
+          criterion,
+          await currentChangeKey(engine, task),
+          actor,
+          {
+            cwd: liveWorktree(task) ?? project.repoPath,
+            env: gateEnv(task.id),
+            deadline: Date.now() + budgetSeconds * 1000,
+            children: runtimeOf(engine).children,
+          },
         );
-      }
-      const config = await loadGateConfig(project);
-      const budgetSeconds = config.config?.budgetSeconds ?? DEFAULT_GATE_BUDGET_SECONDS;
-      const result = await runCommandProof(
-        engine,
-        task,
-        criterion,
-        await currentChangeKey(engine, task),
-        actor,
-        {
-          cwd: liveWorktree(task) ?? project.repoPath,
-          env: gateEnv(task.id),
-          deadline: Date.now() + budgetSeconds * 1000,
-          children: runtimeOf(engine).children,
-        },
-      );
-      return result.proof;
+        return result.proof;
+      });
     },
 
-    "proof.attach": async (input, { engine, actor }) => {
+    "proof.attach": (input, { engine, actor }) => {
       const { id, path, ...rest } = input as CommandParsedInput<"proof.attach">;
-      const task = requireTask(engine, id);
-      // A relative path names a file in the task's worktree, else in the repository.
-      const base = liveWorktree(task) ?? requireProject(engine, task.project_id).repoPath;
-      const changeKey = await currentChangeKey(engine, task);
-      return attachProof(engine, task, { ...rest, path: resolve(base, path) }, changeKey, actor);
+      return writingProof(engine, id, async () => {
+        const task = requireTask(engine, id);
+        // A relative path names a file in the task's worktree, else in the repository.
+        const base = liveWorktree(task) ?? requireProject(engine, task.project_id).repoPath;
+        const changeKey = await currentChangeKey(engine, task);
+        return attachProof(engine, task, { ...rest, path: resolve(base, path) }, changeKey, actor);
+      });
+    },
+
+    "proof.remove": (input, { engine, actor }) => {
+      const { id, proof: proofId, reason } = input as CommandParsedInput<"proof.remove">;
+      const { task, removed } = engine.store.transaction(() => {
+        const task = requireTask(engine, id);
+        requireProofsEditable(engine, task);
+        const proof = engine.store.proofs.get(proofId);
+        if (proof?.taskId !== task.id) {
+          throw new FctryError(
+            "not_found",
+            `Proof ${proofId} of ${task.id} not found. It may be removed already; reload the proofs.`,
+          );
+        }
+        deleteProofs(engine, task, [proof], actor, reason ?? null);
+        return { task, removed: proof };
+      });
+      removeProofFiles(engine, task, [removed]);
+      return removed;
     },
 
     "proof.list": async (input, { engine }): Promise<ProofList> => {
@@ -202,6 +263,14 @@ export const gateModule: EngineModule = {
       runtimeOf(engine).startDetached(task);
       return;
     }
+    if (
+      event.type === "gate.finished" ||
+      event.type === "proof.removed" ||
+      event.type === "spec.criteria_changed"
+    ) {
+      await rerunStale(engine, task, event.type === "gate.finished" ? event.data.runId : null);
+      return;
+    }
     const resumes =
       (event.type === "task.continued" && !event.data.override) ||
       event.type === "task.reopened" ||
@@ -210,13 +279,15 @@ export const gateModule: EngineModule = {
     const runtime = runtimeOf(engine);
     const entryId = engine.store.events.stageEntryId(task.id);
     if (entryId > event.id || runtime.running(task.id)?.entryId === entryId) return;
-    // Only settle a gate that ran during this visit and finished while the task was paused.
+    // Only settle a gate that ran during this visit and finished while the task was paused, and
+    // that still holds: a proof removed or criteria changed since need a fresh run.
     const latest = engine.store.gateRuns.latest(task.id);
     if (
       event.type === "task.continued" &&
       latest?.green != null &&
       latest.changeKey !== null &&
       engine.store.events.gateStartedHere(task.id, latest.id) &&
+      staleGreenReason(engine, task.id, latest) === null &&
       latest.changeKey === (await currentChangeKey(engine, task))
     ) {
       await settleGate(engine, task.id, latest.id);

@@ -211,6 +211,19 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
           {event.data.passed ? ", passed." : ", failed."}
         </>
       );
+    case "proof.removed":
+      return (
+        <>
+          Removed a {event.data.kind} proof
+          {event.data.criterionId === null ? null : (
+            <>
+              {" "}
+              of <Code>{event.data.criterionId}</Code>
+            </>
+          )}
+          {event.data.reason === null ? "." : `: ${event.data.reason}`}
+        </>
+      );
     case "review.submitted":
       return (
         <>
@@ -242,6 +255,14 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
       return (
         <>
           Agent <Code>{event.data.name}</Code> is {event.data.to ?? "gone"}.
+        </>
+      );
+    case "agent.model_changed":
+      return (
+        <>
+          Agent <Code>{event.data.name}</Code> uses{" "}
+          {event.data.model === null ? "its default model" : <Code>{event.data.model}</Code>}
+          {event.data.effort === null ? "." : `, effort ${event.data.effort}.`}
         </>
       );
     case "plugin.loaded":

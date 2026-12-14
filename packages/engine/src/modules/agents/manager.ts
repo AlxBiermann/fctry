@@ -153,6 +153,7 @@ export class AgentManager {
     harness: string,
     cwd: string,
     identity: string,
+    launch: AgentRun["launch"] = null,
   ) {
     const ts = now();
     const run = this.engine.store.agentRuns.insert(
@@ -164,6 +165,9 @@ export class AgentManager {
         role,
         runtime,
         harness,
+        launch,
+        model: null,
+        effort: null,
         cwd,
         startedAt: ts,
         attachedAt: null,
@@ -259,7 +263,7 @@ export class AgentManager {
       config.launchers.find((l) => l.id === launcherId) ??
       (await launchersFor(engine, config, project.id)).find((l) => l.id === launcherId);
     if (!launcher) throw new FctryError("not_found", `Launcher ${launcherId} not found`);
-    const { command, identity, harness } = plan.commandFor(launcher);
+    const { command, identity, harness, launch } = plan.commandFor(launcher);
     let active = this.current(id, role);
     if (active && active.run.runtime !== runtime) {
       throw new FctryError(
@@ -359,7 +363,15 @@ export class AgentManager {
         ? previous.externalSessionId
         : null;
     this.#reservations.delete(id);
-    const execution = this.#create(task, role, runtime, harness, cwd, identity);
+    const execution = this.#create(
+      task,
+      role,
+      runtime,
+      harness,
+      cwd,
+      identity,
+      terminal ? null : launch,
+    );
     if (runtime !== "herdr") execution.update({}, true);
     try {
       const handle = await provider.start(

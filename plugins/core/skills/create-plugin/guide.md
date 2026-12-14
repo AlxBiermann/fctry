@@ -715,6 +715,7 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 | `gate.check_finished`   | `runId`, `check` (`id`, `status`, `lines`, `fix`, `reason`, `durationMs`)      |
 | `gate.finished`         | `runId`, `green`, `failed`                                                     |
 | `proof.recorded`        | `proofId`, `criterionId`, `kind`, `passed`                                     |
+| `proof.removed`         | `proofId`, `criterionId`, `kind`, `passed`, `reason`                           |
 | `review.submitted`      | `reviewId`, `round`, `verdict`, `sessionId`                                    |
 | `finding.resolved`      | `findingId`, `resolution`                                                      |
 | `feedback.added`        | `feedbackIds`                                                                  |
@@ -722,6 +723,7 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 | `session.started`       | `sessionId`, `role`, `agentLabel`                                              |
 | `session.ended`         | `sessionId`, `reason`                                                          |
 | `agent.state_changed`   | `name`, `from`, `to`                                                           |
+| `agent.model_changed`   | `name`, `runId`, `model`, `effort`                                             |
 | `plugin.loaded`         | `pluginId`, `version`                                                          |
 | `plugin.error`          | `pluginId`, `message`                                                          |
 | `plugin.event`          | `pluginId`, `name` (`<pluginId>.<name>`), `data`, `depth` (8.5)                |

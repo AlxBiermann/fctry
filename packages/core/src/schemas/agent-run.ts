@@ -35,6 +35,17 @@ export const agentRunSchema = z.strictObject({
   role: sessionRoleSchema,
   runtime: agentRuntimeIdSchema,
   harness: z.string(),
+  /** Launch settings, not evidence that the provider applied them. Unknown for adopted terminals. */
+  launch: z
+    .strictObject({
+      stage: nonBlankSchema,
+      model: nonBlankSchema.optional(),
+      effort: nonBlankSchema.optional(),
+    })
+    .nullable(),
+  /** Last values reported by the runtime itself. */
+  model: nonBlankSchema.nullable(),
+  effort: nonBlankSchema.nullable(),
   cwd: z.string(),
   factorySessionId: z.string().nullable(),
   externalSessionId: z.string().nullable(),

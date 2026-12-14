@@ -13,6 +13,7 @@ import {
   type SyntheticEvent,
 } from "react";
 import {
+  ActionMenu,
   Button,
   Field,
   Kv,
@@ -258,6 +259,30 @@ function StateMark({ run }: { run: AgentRun }) {
   return <span className={styles.mark} data-tone={tone} aria-hidden="true" />;
 }
 
+/** A stage hint or CLI flag is a request, never a runtime observation. */
+function ModelInfo({ run, compact = false }: { run: AgentRun; compact?: boolean }) {
+  const model = run.model ?? run.launch?.model;
+  const effort = run.effort ?? run.launch?.effort;
+  if (compact && !model && !effort) return null;
+  return (
+    <span className={styles.modelInfo}>
+      {!compact || model ? (
+        <span>
+          {compact ? null : "Model "}
+          <strong>{model ?? "Not reported"}</strong>
+          {model && !run.model ? " (configured)" : null}
+        </span>
+      ) : null}
+      {!compact || effort ? (
+        <span>
+          Effort <strong>{effort ?? "Not reported"}</strong>
+          {effort && !run.effort ? " (configured)" : null}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** The run list beside the console on a wide screen. */
 function RunList({
   runs,
@@ -300,6 +325,7 @@ function RunList({
                   <span className={styles.runMeta}>
                     <span className={styles.runState}>{stateWord(run)}</span>
                     <span>{roleLine(run)}</span>
+                    <ModelInfo run={run} compact />
                     <span>
                       {run.endedAt === null
                         ? `started ${ageOf(run.startedAt, now)} ago`
@@ -539,85 +565,93 @@ function RunConsole({
 
   return (
     <section className={styles.console} aria-labelledby={headingId}>
-      <header className={styles.consoleHead}>
-        <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.consoleTitle}>
-          <AppLink href={taskHref(area, run.taskId)} className={styles.taskLink}>
-            <span className="mono">{run.taskId}</span> {run.title}
-          </AppLink>
-        </h2>
-        <p className={styles.consoleState}>
-          <StateMark run={run} />
-          <span>{stateWord(run)}</span>
-          <span className={styles.quiet}>{roleLine(run)}</span>
-        </p>
-      </header>
+      <header className={styles.consoleTop}>
+        <div className={styles.consoleHead}>
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.consoleTitle}>
+            <AppLink href={taskHref(area, run.taskId)} className={styles.taskLink}>
+              <span className="mono">{run.taskId}</span> {run.title}
+            </AppLink>
+          </h2>
+          <p className={styles.consoleState}>
+            <StateMark run={run} />
+            <span>{stateWord(run)}</span>
+            <span className={styles.quiet}>{roleLine(run)}</span>
+            {task ? (
+              <span className={styles.quiet}>Task: {task.stageTitle ?? task.stage}</span>
+            ) : null}
+          </p>
+          <ModelInfo run={run} />
+        </div>
 
+        {hasActions ? (
+          <div className={styles.controls} role="group" aria-label="Run controls">
+            {controls.interrupt ? (
+              <TextButton
+                disabled={busy}
+                onClick={() => void execute({ kind: "interrupt" }, "controls")}
+              >
+                Interrupt turn
+              </TextButton>
+            ) : null}
+            {focusInControls ? (
+              <TextButton disabled={busy} onClick={showTerminal}>
+                Show terminal
+              </TextButton>
+            ) : null}
+            {controls.resume ? (
+              <TextButton
+                disabled={busy}
+                onClick={() =>
+                  void execute(
+                    task?.status === "paused"
+                      ? { kind: "resume", pausedStage: task.stage }
+                      : { kind: "resume" },
+                    "controls",
+                  )
+                }
+              >
+                Resume agent
+              </TextButton>
+            ) : null}
+            {controls.continue && task !== undefined ? (
+              <TextButton
+                disabled={busy}
+                onClick={() =>
+                  void execute({ kind: "continue", pausedStage: task.stage }, "controls")
+                }
+              >
+                Continue task
+              </TextButton>
+            ) : null}
+            {controls.pause || controls.stop ? (
+              <ActionMenu label="More agent actions" disabled={busy}>
+                {controls.pause ? (
+                  <button type="button" onClick={() => void execute({ kind: "pause" }, "controls")}>
+                    Pause with handover
+                  </button>
+                ) : null}
+                {controls.stop ? (
+                  <button
+                    type="button"
+                    data-danger
+                    onClick={() => {
+                      setFeedback(null);
+                      setStopping(true);
+                    }}
+                  >
+                    Stop agent
+                  </button>
+                ) : null}
+              </ActionMenu>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
       {run.error === null ? null : (
         <p className={styles.runError} role="alert">
           {run.error}
         </p>
       )}
-
-      {hasActions ? (
-        <div className={styles.controls} role="group" aria-label="Run controls">
-          {controls.interrupt ? (
-            <TextButton
-              disabled={busy}
-              onClick={() => void execute({ kind: "interrupt" }, "controls")}
-            >
-              Interrupt turn
-            </TextButton>
-          ) : null}
-          {controls.pause ? (
-            <TextButton disabled={busy} onClick={() => void execute({ kind: "pause" }, "controls")}>
-              Pause with handover
-            </TextButton>
-          ) : null}
-          {focusInControls ? (
-            <TextButton disabled={busy} onClick={showTerminal}>
-              Show terminal
-            </TextButton>
-          ) : null}
-          {controls.resume ? (
-            <TextButton
-              disabled={busy}
-              onClick={() =>
-                void execute(
-                  task?.status === "paused"
-                    ? { kind: "resume", pausedStage: task.stage }
-                    : { kind: "resume" },
-                  "controls",
-                )
-              }
-            >
-              Resume agent
-            </TextButton>
-          ) : null}
-          {controls.continue && task !== undefined ? (
-            <TextButton
-              disabled={busy}
-              onClick={() =>
-                void execute({ kind: "continue", pausedStage: task.stage }, "controls")
-              }
-            >
-              Continue task
-            </TextButton>
-          ) : null}
-          {controls.stop ? (
-            <TextButton
-              className={styles.stop}
-              disabled={busy}
-              onClick={() => {
-                setFeedback(null);
-                setStopping(true);
-              }}
-            >
-              Stop agent
-            </TextButton>
-          ) : null}
-        </div>
-      ) : null}
-
       <p className={styles.status} role="status">
         {consoleStatus}
       </p>
@@ -1096,11 +1130,18 @@ function Composer({
 
 function Facts({ run }: { run: AgentRun }) {
   const items: { key: string; value: ReactNode; machine?: boolean }[] = [
+    { key: "project", value: run.projectId, machine: true },
+    ...(run.launch ? [{ key: "launch stage", value: run.launch.stage }] : []),
     { key: "harness", value: run.harness, machine: true },
     { key: "directory", value: run.cwd, machine: true },
     { key: "started", value: dateTime(run.startedAt) },
   ];
-  if (run.endedAt !== null) items.push({ key: "ended", value: dateTime(run.endedAt) });
+  if (run.attachedAt !== null) items.push({ key: "attached", value: dateTime(run.attachedAt) });
+  items.push(
+    run.endedAt === null
+      ? { key: "last seen", value: dateTime(run.lastSeenAt) }
+      : { key: "ended", value: dateTime(run.endedAt) },
+  );
   if (run.externalSessionId !== null) {
     items.push({ key: "runtime session", value: run.externalSessionId, machine: true });
   }

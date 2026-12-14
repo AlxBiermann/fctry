@@ -2,6 +2,8 @@ import type { Area, Board, Card, TaskSummary } from "@fctry/core";
 import { useRef, useState, type ReactNode } from "react";
 import { TextButton, cx, useScrollEdges } from "../../components/index.ts";
 import { counted, useNow, type CardRenderer, type OnCardAction } from "../cards/index.ts";
+import { cardActivity } from "../agents/runs.ts";
+import { AppLink, runHref, taskHref } from "../cards/link.tsx";
 import { NeedsYouList } from "../home/index.ts";
 import { BoardColumn } from "./BoardColumn.tsx";
 import { BoardFilter } from "./BoardFilter.tsx";
@@ -124,6 +126,23 @@ export function AreaBoard({
   const searched = filterColumns(board.columns, filter);
   const columns = onlyMergeable ? mergeableColumns(searched) : searched;
   const filtering = columns !== board.columns;
+  const working: ReactNode[] = [];
+  for (const { stage, cards } of columns) {
+    if (stage.terminal) continue;
+    for (const card of cards) {
+      if (cardActivity(card) !== "Working") continue;
+      const run = card.agent?.runId;
+      working.push(
+        <AppLink
+          key={card.id}
+          href={run ? runHref(run, card.projectId) : taskHref(board.area, card.id)}
+          title={`${card.projectName}: ${card.title}`}
+        >
+          <span className="mono">{card.id}</span> {stage.title}
+        </AppLink>,
+      );
+    }
+  }
   // Grouped by dependency, the open updates show; merged ones stay in their column.
   const grouped = byDependency
     ? columns.flatMap((column) => (column.stage.terminal ? [] : column.cards))
@@ -171,6 +190,12 @@ export function AreaBoard({
             {summary.finishedLast7Days} {finishedWord} in 7 days
           </span>
         </p>
+        {working.length > 0 ? (
+          <nav className={styles.working} aria-label="Working now">
+            <strong>Working now</strong>
+            {working}
+          </nav>
+        ) : null}
       </header>
 
       <section className={styles.region} aria-labelledby="board-needs-you">

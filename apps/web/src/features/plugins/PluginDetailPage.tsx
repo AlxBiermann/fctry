@@ -1,6 +1,6 @@
 import { type PluginDetail, type PluginManifest, type ProcessPatch } from "@fctry/core";
 import { useState, type ReactNode } from "react";
-import { Button, Kv, Table, TextButton } from "../../components/index.ts";
+import { ActionMenu, Button, Kv, Table } from "../../components/index.ts";
 import { Modal } from "../../lib/Modal.tsx";
 import {
   ActionError,
@@ -173,6 +173,7 @@ export function PluginDetailPage({
   const [busy, setBusy] = useState<PluginAction | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const { primary, secondary } = pluginActions(plugin);
+  const [removing, setRemoving] = useState(false);
   const manifest = plugin.manifest;
   const waiting = awaitsApproval(plugin);
 
@@ -197,16 +198,42 @@ export function PluginDetailPage({
       title={plugin.name}
       summary={plugin.description ?? undefined}
       actions={
-        primary === null ? undefined : (
-          <Button
-            disabled={busy !== null}
-            onClick={() => {
-              run(primary);
-            }}
-          >
-            {pluginActionLabel(primary, plugin)}
-          </Button>
-        )
+        <>
+          {primary === null ? null : (
+            <Button
+              disabled={busy !== null}
+              onClick={() => {
+                run(primary);
+              }}
+            >
+              {pluginActionLabel(primary, plugin)}
+            </Button>
+          )}
+          <ActionMenu label="More plugin actions" disabled={busy !== null}>
+            {secondary.map((action) => (
+              <button
+                type="button"
+                key={action}
+                onClick={() => {
+                  run(action);
+                }}
+              >
+                {pluginActionLabel(action, plugin)}
+              </button>
+            ))}
+            {plugin.scope === "builtin" ? null : (
+              <button
+                type="button"
+                data-danger
+                onClick={() => {
+                  setRemoving(true);
+                }}
+              >
+                Remove plugin
+              </button>
+            )}
+          </ActionMenu>
+        </>
       }
     >
       <div className={styles.top}>
@@ -252,24 +279,16 @@ export function PluginDetailPage({
               : []),
           ]}
         />
-        {secondary.length === 0 && plugin.scope === "builtin" ? null : (
-          <div className={styles.actions}>
-            {secondary.map((action) => (
-              <TextButton
-                key={action}
-                disabled={busy !== null}
-                onClick={() => {
-                  run(action);
-                }}
-              >
-                {pluginActionLabel(action, plugin)}
-              </TextButton>
-            ))}
-            {plugin.scope === "builtin" ? null : (
-              <RemovePlugin name={plugin.name} path={plugin.path} onRemove={onRemove} />
-            )}
-          </div>
-        )}
+        {removing && plugin.scope !== "builtin" ? (
+          <RemovePlugin
+            name={plugin.name}
+            path={plugin.path}
+            onRemove={onRemove}
+            onClose={() => {
+              setRemoving(false);
+            }}
+          />
+        ) : null}
         <ActionError message={failure} />
       </div>
 
@@ -494,12 +513,13 @@ function RemovePlugin({
   name,
   path,
   onRemove,
+  onClose,
 }: {
   name: string;
   path: string;
   onRemove: () => void | Promise<void>;
+  onClose: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -516,37 +536,23 @@ function RemovePlugin({
   }
 
   return (
-    <>
-      <TextButton
-        onClick={() => {
-          setFailure(null);
-          setConfirming(true);
-        }}
-      >
-        Remove plugin
-      </TextButton>
-      {confirming ? (
-        <Modal
-          title={`Remove ${name}?`}
-          sentence={
-            <>
-              fctry unregisters the plugin and deletes its stored data, settings and secrets. The
-              directory <span className="mono">{path}</span> stays on disk.
-            </>
-          }
-          onSubmit={remove}
-          onClose={() => {
-            setConfirming(false);
-          }}
-          buttons={
-            <Button type="submit" disabled={busy}>
-              Remove plugin
-            </Button>
-          }
-        >
-          <ActionError message={failure} />
-        </Modal>
-      ) : null}
-    </>
+    <Modal
+      title={`Remove ${name}?`}
+      sentence={
+        <>
+          fctry unregisters the plugin and deletes its stored data, settings and secrets. The
+          directory <span className="mono">{path}</span> stays on disk.
+        </>
+      }
+      onSubmit={remove}
+      onClose={onClose}
+      buttons={
+        <Button type="submit" disabled={busy}>
+          Remove plugin
+        </Button>
+      }
+    >
+      <ActionError message={failure} />
+    </Modal>
   );
 }

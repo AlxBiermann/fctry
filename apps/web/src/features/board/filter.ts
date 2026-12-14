@@ -1,11 +1,13 @@
 import type { BoardColumn, Card } from "@fctry/core";
-import { roleLine } from "../agents/runs.ts";
+import { cardActivity, roleLine } from "../agents/runs.ts";
 
 /** The words a card's status answers to in the filter: `active`, `paused`, `needs human` … */
 function statusWords(card: Card): string {
   const words = [card.status.replace("_", " ")];
   if (card.attention !== null) words.push("needs you");
-  if (card.agent?.state === "blocked") words.push("blocked");
+  const activity = cardActivity(card);
+  if (activity) words.push(activity);
+  if (card.agent?.run?.approval) words.push("blocked");
   if (card.stale) words.push("stale");
   return words.join(" ");
 }

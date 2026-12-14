@@ -43,10 +43,13 @@ const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "gate.started": ["gate.get", "diff.files", "diff.file"],
   "gate.finished": ["gate.get", "proof.list", "stats.get"],
   "proof.recorded": ["proof.list"],
+  "proof.removed": ["proof.list"],
   "review.submitted": ["review.get", "stats.get"],
   "finding.resolved": ["review.get"],
   // A run's state, approvals and sessions; the Agents page reads a working run's log on a timer.
   "agent.state_changed": ["agent.list", "agent.inspect", "task.list"],
+  // An idle run can switch model or effort without a state change.
+  "agent.model_changed": ["agent.list", "agent.inspect"],
   "session.started": ["agent.list", "agent.inspect"],
   "session.ended": ["agent.list", "agent.inspect"],
 };

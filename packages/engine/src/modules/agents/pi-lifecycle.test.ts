@@ -52,6 +52,24 @@ function received(): Record<string, unknown>[] {
 }
 
 describe("Pi lifecycle", () => {
+  it("keeps Pi's actual model and thinking level separate from the requested launch settings", async () => {
+    await pi("model");
+    await f.call("project.update", {
+      id: "demo",
+      settings: {
+        agents: {
+          "core/build": { stages: { building: { pi: { model: "other", effort: "high" } } } },
+        },
+      },
+    });
+    await f.call("agent.start", { id });
+    expect((await waitFor("idle")).run).toMatchObject({
+      launch: { stage: "building", model: "other", effort: "high" },
+      model: "gpt-5.5",
+      effort: "medium",
+    });
+  });
+
   it("answers a dialog the first prompt waits on, and attaches only once Pi answered the prompt", async () => {
     await pi("ask-first");
     const starting = f.call<AgentRun>("agent.start", { id });

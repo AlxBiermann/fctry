@@ -273,6 +273,22 @@ export function createEventRepo(sql: Statements): EventRepo {
         .get(taskId);
       return row?.run === runId;
     },
+    changedSinceGate(taskId, runId) {
+      const row = sql
+        .get(
+          `SELECT
+             COALESCE(MAX(type = 'proof.removed' AND json_extract(data_json, '$.passed')
+               AND json_extract(data_json, '$.criterionId') IS NOT NULL), 0)
+               AS proofs,
+             COALESCE(MAX(type = 'spec.criteria_changed'), 0) AS criteria
+           FROM events
+           WHERE task_id = :taskId AND type IN ('proof.removed', 'spec.criteria_changed')
+             AND id > (SELECT id FROM events WHERE task_id = :taskId AND type = 'gate.started'
+               AND json_extract(data_json, '$.runId') = :runId)`,
+        )
+        .get({ taskId, runId });
+      return { proofs: Number(row?.proofs) === 1, criteria: Number(row?.criteria) === 1 };
+    },
     taskFacts(ids) {
       const facts = new Map<string, TaskEventFacts>();
       if (ids.length === 0) return facts;

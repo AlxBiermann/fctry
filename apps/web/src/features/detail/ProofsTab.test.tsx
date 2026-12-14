@@ -1,8 +1,8 @@
 import type { Proof, ProofList } from "@fctry/core";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { criterionStatuses } from "./proofs.ts";
-import { ProofsTab } from "./ProofsTab.tsx";
+import { LAST_CRITERION, ProofsTab, type RemoveCriterion, type RemoveProof } from "./ProofsTab.tsx";
 import type { FileAccess } from "./types.ts";
 
 const KEY = "key-now";
@@ -90,6 +90,167 @@ describe("criterionStatuses", () => {
       commandProof: stale,
     });
     expect(criterionStatuses(list([proof("now")], null))[0]?.state).toBe("wait");
+  });
+});
+
+describe("ProofsTab removals", () => {
+  const files = access(() => Promise.resolve(""));
+  const shot = proof("s", {
+    criterionId: "P2",
+    kind: "screenshot",
+    transcriptPath: null,
+    artifactPath: "artifacts/B-1/s.png",
+  });
+
+  it("offers no removal without the handlers, as on a done task", () => {
+    render(<ProofsTab taskId="B-1" proofs={list([proof("p"), shot])} files={files} />);
+    expect(screen.queryByRole("button", { name: /More actions|Remove/ })).toBeNull();
+    expect(screen.queryByText(LAST_CRITERION)).toBeNull();
+  });
+
+  it("removes one proof after the human confirms, with the optional reason", async () => {
+    const onRemoveProof = vi.fn<RemoveProof>(() => Promise.resolve());
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={list([proof("p"), shot])}
+        files={files}
+        onRemoveProof={onRemoveProof}
+        onRemoveCriterion={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Remove/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for P2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove proof" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove proof" });
+    expect(dialog.textContent).toContain("which passes at the current change");
+    fireEvent.change(within(dialog).getByLabelText("Why it is removed (optional)"), {
+      target: { value: "  wrong page  " },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove proof" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(onRemoveProof).toHaveBeenCalledWith(shot, "wrong page");
+  });
+
+  it("keeps the dialog with the daemon's refusal of a stale removal", async () => {
+    const onRemoveProof = vi.fn<RemoveProof>(() =>
+      Promise.reject(new Error("Proof p of B-1 not found.")),
+    );
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={list([proof("p")])}
+        files={files}
+        onRemoveProof={onRemoveProof}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More actions for P1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove proof" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove proof" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove proof" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("not found");
+    expect(onRemoveProof).toHaveBeenCalledWith(expect.objectContaining({ id: "p" }), null);
+  });
+
+  it("removes a criterion only with a reason, naming every proof that goes with it", async () => {
+    const onRemoveCriterion = vi.fn<RemoveCriterion>(() => Promise.resolve());
+    // A failed earlier attempt is not shown, but goes with P1 too.
+    const older = proof("old", { passed: false, exitCode: 1, changeKey: "earlier" });
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={list([proof("p"), older, shot])}
+        files={files}
+        onRemoveCriterion={onRemoveCriterion}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More actions for P1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove criterion" }));
+    const dialog = screen.getByRole("dialog", { name: "Remove criterion" });
+    expect(dialog.textContent).toContain("and its 2 proofs");
+    const confirm = within(dialog).getByRole("button", { name: "Remove criterion" });
+    fireEvent.click(confirm);
+    expect(within(dialog).getByText(/Why it cannot be proven is required/)).toBeTruthy();
+    expect(onRemoveCriterion).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Why it cannot be proven"), {
+      target: { value: "needs hardware" },
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(onRemoveCriterion).toHaveBeenCalledWith(list([]).criteria[0], "needs hardware", [
+        "p",
+        "old",
+      ]);
+    });
+  });
+
+  it("can remove a proof even after its criterion disappeared from the spec", async () => {
+    const onRemoveProof = vi.fn<RemoveProof>(() => Promise.resolve());
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={{ ...list([shot]), criteria: [] }}
+        files={files}
+        onRemoveProof={onRemoveProof}
+      />,
+    );
+    fireEvent.click(screen.getByText(/Other proofs and attempts/));
+    fireEvent.click(
+      screen.getByRole("button", { name: /More actions for the screenshot proof of P2/ }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove proof" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove proof" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(onRemoveProof).toHaveBeenCalledWith(shot, null);
+  });
+
+  it("distinguishes attachments of the same criterion and removes only the chosen one", async () => {
+    const second = { ...shot, id: "s2", caption: "After retry" };
+    const onRemoveProof = vi.fn<RemoveProof>(() => Promise.resolve());
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={list([shot, second])}
+        files={files}
+        onRemoveProof={onRemoveProof}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /More actions for the screenshot proof of P2: After retry/,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove proof" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove proof" }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(onRemoveProof).toHaveBeenCalledWith(second, null);
+  });
+
+  it("explains instead of offering to remove the only criterion", () => {
+    const only = { ...list([proof("p")]), criteria: list([]).criteria.slice(0, 1) };
+    render(
+      <ProofsTab
+        taskId="B-1"
+        proofs={only}
+        files={files}
+        onRemoveProof={vi.fn()}
+        onRemoveCriterion={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More actions for P1" }));
+    expect(screen.queryByRole("button", { name: /Remove criterion/ })).toBeNull();
+    expect(screen.getByText(LAST_CRITERION)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove proof" })).toBeTruthy();
   });
 });
 

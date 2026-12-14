@@ -3,6 +3,7 @@ import {
   CORE_PLUGIN_ID,
   DEFAULT_PRIORITY,
   FctryError,
+  PROOFS_CHECK_ID,
   backTransition,
   firstAgentStageAtOrBefore,
   formatTaskId,
@@ -22,6 +23,7 @@ import type {
   Actor,
   CommandParsedInput,
   FactoryEvent,
+  GateRun,
   GuardContext,
   Process,
   Project,
@@ -410,15 +412,77 @@ export async function guardContext(
   };
 }
 
+/**
+ * Why the green gate run `gate` no longer vouches for the task: a passing proof was removed or the
+ * frozen proof criteria changed after it started. Null while it holds, and for a run not green.
+ * The run itself stays as it was recorded.
+ */
+export function staleGreenReason(
+  engine: Engine,
+  taskId: string,
+  gate: GateRun | null,
+): string | null {
+  if (gate?.green !== true) return null;
+  const changed = engine.store.events.changedSinceGate(taskId, gate.id);
+  if (!changed.proofs && !changed.criteria) return null;
+  const what = changed.criteria
+    ? changed.proofs
+      ? "Passing proofs were removed and the proof criteria changed"
+      : "The proof criteria changed"
+    : "A passing proof was removed";
+  return `${what} after the green gate run ${gate.id}. Run the gate again: fctry gate run ${taskId}.`;
+}
+
+/**
+ * Require fresh validation at the gate and when accepting the review that follows it.
+ * A standalone review and unrelated transitions in custom processes need no gate.
+ */
+function reliesOnGate(process: Process, transition: Transition): boolean {
+  if (transition.guards.includes("gate.green")) return true;
+  return (
+    transition.guards.includes("review.approved") &&
+    process.transitions.some(
+      (entry) => entry.to === transition.from && entry.guards.includes("gate.green"),
+    )
+  );
+}
+
+/**
+ * The refusal of a move that needs a gate the task no longer has: the latest green run went stale,
+ * or a later run after validation is red or still going. `gate.green` reports those itself. Null
+ * when the move does not rely on the gate, or when no gate ever ran (a human moved it past one).
+ */
+function freshGateRefusal(
+  engine: Engine,
+  process: Process,
+  transition: Transition,
+  taskId: string,
+  gate: GateRun | null,
+): string | null {
+  if (gate === null || !reliesOnGate(process, transition)) return null;
+  if (!transition.guards.includes("gate.green")) {
+    if (gate.green === null) return `The gate run ${gate.id} is still going; wait for it.`;
+    if (!gate.green) {
+      const failed = gate.checks
+        .filter((check) => check.status === "fail")
+        .map((check) => check.id);
+      return `The gate run ${gate.id} is red: ${failed.join(", ")}. Send the task back, or fix it and run the gate again: fctry gate run ${taskId}.`;
+    }
+  }
+  return staleGreenReason(engine, taskId, gate);
+}
+
 export function evaluate(
   engine: Engine,
   loaded: Loaded,
   transition: Transition,
   actor: Actor,
 ): Promise<{ ok: boolean; reasons: string[] }> {
-  return guardContext(engine, loaded, transition, actor).then((ctx) =>
-    engine.guards.evaluate(transition.guards, ctx),
-  );
+  return guardContext(engine, loaded, transition, actor).then(async (ctx) => {
+    const result = await engine.guards.evaluate(transition.guards, ctx);
+    const refusal = freshGateRefusal(engine, loaded.process, transition, ctx.task.id, ctx.gate);
+    return refusal === null ? result : { ok: false, reasons: [...result.reasons, refusal] };
+  });
 }
 
 /** When the task entered its current stage and the id of the event that says so. */
@@ -803,6 +867,13 @@ async function refuseUnchangedAfterRed(engine: Engine, loaded: Loaded): Promise<
   if (latest?.green !== false || latest.changeKey === null) return;
   if (latest.changeKey !== (await currentChangeKey(task, project))) return;
   const failed = latest.checks.filter((check) => check.status === "fail").map((check) => check.id);
+  // Proofs failing alone are judged against the criteria: changed criteria are a change to judge.
+  if (
+    failed.length > 0 &&
+    failed.every((id) => id === PROOFS_CHECK_ID) &&
+    engine.store.events.changedSinceGate(task.id, latest.id).criteria
+  )
+    return;
   throw new FctryError(
     "guard_failed",
     "Nothing changed since the red gate run; fix the failed checks first",
@@ -1195,7 +1266,7 @@ export async function afterReview(
   const back = backTransition(process, task.stage);
   if (verdict === "approve" || back === null) {
     const forward = forwardTransition(process, task.stage);
-    if (forward !== null) await tryTransition(engine, loaded, forward, actor);
+    if (forward !== null) await moveApproved(engine, loaded, forward, actor);
     return;
   }
   const decision = nextAfterReview(reviewCycle(engine, task).changes, process.limits);
@@ -1232,7 +1303,36 @@ export async function afterFindingResolved(
     return;
   if (engine.store.reviews.latest(task.id)?.verdict !== "approve") return;
   const forward = forwardTransition(process, task.stage);
-  if (forward !== null) await tryTransition(engine, loaded, forward, actor);
+  if (forward !== null) await moveApproved(engine, loaded, forward, actor);
+}
+
+/**
+ * Moves a reviewed task on once its guards hold. A move refused for want of a fresh gate goes to a
+ * human with the way out: nothing else picks the approval up again. Run history stays as it is.
+ */
+async function moveApproved(
+  engine: Engine,
+  loaded: Loaded,
+  forward: Transition,
+  actor: Actor,
+): Promise<void> {
+  if ((await tryTransition(engine, loaded, forward, actor)) !== null) return;
+  const { task, process } = loaded;
+  const refusal = freshGateRefusal(
+    engine,
+    process,
+    forward,
+    task.id,
+    engine.store.gateRuns.latest(task.id),
+  );
+  if (refusal === null) return;
+  engine.store.transaction(() => {
+    // A pause, cancel or move that landed meanwhile wins over the escalation.
+    const current = load(engine, task.id).task;
+    if (current.status === "active" && !current.automation_held && current.stage === task.stage) {
+      escalate(engine, current, refusal, actor);
+    }
+  });
 }
 
 /** After `feedback.add`: a task in its pull request stage goes back to the agent with fresh rounds. */
@@ -1289,7 +1389,9 @@ export async function settleGate(engine: Engine, taskId: string, runId: string):
   if (
     latest?.id !== runId ||
     latest.green === null ||
-    !engine.store.events.gateStartedHere(taskId, runId)
+    !engine.store.events.gateStartedHere(taskId, runId) ||
+    // The gate module runs the stage again for a green run that went stale.
+    staleGreenReason(engine, taskId, latest) !== null
   )
     return;
   const loaded = load(engine, task.id);
@@ -1324,6 +1426,8 @@ export async function settleGate(engine: Engine, taskId: string, runId: string):
     after = engine.store.transaction(() => {
       if (!engine.store.events.gateStartedHere(taskId, runId)) return null;
       if (decision.action === "advance") {
+        // A proof removed or the criteria changed while the guards ran.
+        if (staleGreenReason(engine, taskId, latest) !== null) return null;
         return forward === null ? null : commitTransition(engine, loaded, forward, "system");
       }
       let moved: Task;

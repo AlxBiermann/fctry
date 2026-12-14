@@ -25,7 +25,9 @@
 
 .actions {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem 0.75rem;
   align-items: center;
 }
 
@@ -40,6 +42,25 @@
 
 .summary > span {
   min-width: 0;
+}
+
+.working {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  align-items: baseline;
+  font-size: var(--fs-card);
+}
+
+.working strong {
+  padding: 0.1rem 0.35rem;
+  background: var(--text);
+  color: var(--bg);
+}
+
+.working a {
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
 }
 
 .region {
@@ -160,6 +181,8 @@
 }
 
 .columns {
+  /* Keep the visually hidden column headings inside this scrollport, not the page. */
+  position: relative;
   align-items: start;
   overflow-x: auto;
   padding-bottom: 0.75rem;

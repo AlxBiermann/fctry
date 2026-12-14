@@ -256,6 +256,10 @@ describe("herdr.launch", () => {
       "opus 4",
     ]);
     expect(f.engine.store.tasks.get(task.id)?.agent?.harness).toBe("claude");
+    expect(f.engine.store.agentRuns.latest(task.id)).toMatchObject({
+      launch: { model: "opus 4", stage: "building" },
+      model: null,
+    });
   });
 
   it("starts the harness of the stage's role in the process when the launcher names none", async () => {

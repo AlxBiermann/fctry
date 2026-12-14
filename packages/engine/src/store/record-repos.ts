@@ -189,6 +189,9 @@ export function createProofRepo(sql: Statements): ProofRepo {
   return {
     get: (id) => table.get(id),
     insert: (proof) => table.insert({ ...proof, id: proof.id ?? randomUUID(), createdAt: now() }),
+    delete(id) {
+      sql.get("DELETE FROM proofs WHERE id = ?").run(id);
+    },
     listByTask: (taskId) =>
       table.all(
         "SELECT * FROM proofs WHERE task_id = :taskId ORDER BY created_at DESC, rowid DESC",

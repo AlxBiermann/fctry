@@ -4,6 +4,7 @@ import {
   type AgentRunState,
   type AgentRuntimeId,
   type Area,
+  type Card,
   type SessionRole,
   type TaskSummary,
 } from "@fctry/core";
@@ -17,6 +18,25 @@ const STREAMING: Partial<Record<AgentRunState, true>> = {
   working: true,
   pausing: true,
 };
+
+/** An external task session proves attachment, not that a turn is running. */
+export function cardActivity(card: Card) {
+  if (card.status !== "active" || card.stale) return null;
+  switch (card.agent?.state) {
+    case "working":
+      return "Working";
+    case "blocked":
+      return card.agent.run?.approval ? "Waiting for approval" : "Blocked";
+    case "idle":
+      return "Idle";
+    case "unknown":
+      return "State unknown";
+    case "done":
+      return null;
+    default:
+      return card.agentAttached ? "Attached" : null;
+  }
+}
 
 /** The runtime still runs: no end time and not in a state that ends it. */
 export function isLive(run: AgentRun): boolean {

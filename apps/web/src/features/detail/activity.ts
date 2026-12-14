@@ -2,12 +2,13 @@ import type { EventType, FactoryEvent } from "@fctry/core";
 
 /**
  * Session bookkeeping: true, but said again by the events around it (a session that ended because
- * it was replaced, the agent state it went through, a status change the pause or the hand-off to
- * a human already names). Hidden unless the reader asks for it.
+ * it was replaced, the agent state it went through or the model it reported, a status change the
+ * pause or the hand-off to a human already names). Hidden unless the reader asks for it.
  */
 const BOOKKEEPING: Partial<Record<EventType, true>> = {
   "session.ended": true,
   "agent.state_changed": true,
+  "agent.model_changed": true,
   "task.status_changed": true,
   "plugin.loaded": true,
 };

@@ -1,0 +1,76 @@
+.root {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.dots {
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-quiet);
+  font-size: 1rem;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.dots:is(:hover, [aria-expanded="true"]):enabled {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.dots:disabled {
+  cursor: not-allowed;
+}
+
+.panel {
+  position: fixed;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: max-content;
+  min-width: min(12rem, 100vw - 1rem);
+  max-width: calc(100vw - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.25rem 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-card);
+  font-weight: 400;
+  text-align: left;
+}
+
+.panel > button {
+  min-height: var(--target);
+  padding: 0.5rem 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.panel > button:enabled:hover {
+  background: var(--surface-2);
+}
+
+.panel > button:focus-visible {
+  outline-offset: -3px;
+}
+
+.panel > button:disabled {
+  color: var(--text-quiet);
+  cursor: not-allowed;
+}
+
+.panel > button[data-danger]:enabled {
+  color: var(--hold-text);
+}

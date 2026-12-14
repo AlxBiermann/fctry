@@ -143,6 +143,46 @@ describe("board fixtures", () => {
 });
 
 describe("AreaBoard", () => {
+  it("links only working agents in the filtered columns, including reviewers", () => {
+    const board = {
+      ...BUILD_BOARD_FIXTURE,
+      columns: BUILD_BOARD_FIXTURE.columns.map((column) =>
+        column.stage.id !== "reviewing"
+          ? column
+          : {
+              ...column,
+              cards: [
+                {
+                  ...CARD_FIXTURES.findings,
+                  agent: {
+                    label: "Review",
+                    harness: "pi",
+                    runId: "run-12",
+                    run: { runtime: "pi", role: "reviewer", approval: false },
+                    state: "working",
+                    herdrName: null,
+                  } as const,
+                },
+              ],
+            },
+      ),
+    };
+    render(<AreaBoard board={board} now={FIXTURE_NOW} />);
+    const nav = screen.getByRole("navigation", { name: "Working now" });
+    expect(
+      within(nav)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/build/B-17", "/agents?run=run-12&project=aletha"]);
+    expect(within(column("Reviewing")).getByText("Reviewer on Pi")).toBeTruthy();
+    fireEvent.change(filterField(), { target: { value: "working reviewer" } });
+    expect(within(nav).getAllByRole("link")).toHaveLength(1);
+    expect(idsIn("Reviewing")).toEqual(["B-12"]);
+    fireEvent.change(filterField(), { target: { value: "blocked" } });
+    expect(screen.queryByRole("navigation", { name: "Working now" })).toBeNull();
+    expect(idsIn("Building")).toEqual(["B-19"]);
+  });
+
   it("renders title, summary, Needs you and one labelled column per stage", () => {
     render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Build");

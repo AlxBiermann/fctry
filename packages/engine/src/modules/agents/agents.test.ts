@@ -64,6 +64,35 @@ async function idle() {
 }
 
 describe("agent control", () => {
+  it("keeps the launched stage and only this ACP session's reported model and effort", async () => {
+    const run = await idle();
+    expect(run).toMatchObject({ launch: { stage: "building" }, model: "sonnet", effort: null });
+    await f.call("agent.prompt", { id, message: "change-model" });
+    await waitFor("idle");
+    await f.call("agent.stop", { id });
+    const history = await f.call("agent.list", { id });
+    expect(history).toMatchObject([{ id: run.id, model: "opus", effort: "high" }]);
+    expect(JSON.stringify(history)).not.toContain("unrelated-option-value");
+  });
+
+  it("announces a model switch of an idle run once, without its launch command", async () => {
+    const run = await idle();
+    const active = managerOf(f.engine).current(id, "worker");
+    if (active === undefined) throw new Error("no live run");
+    const changes = () =>
+      f.engine.store.events.list({ taskId: id, types: ["agent.model_changed"] });
+    const before = changes().length;
+    active.receive({ type: "model", model: " haiku ", effort: "low" });
+    active.receive({ type: "model", model: "haiku", effort: "low" });
+    expect(
+      changes()
+        .slice(before)
+        .map((e) => e.data),
+    ).toEqual([{ name: active.name, runId: run.id, model: "haiku", effort: "low" }]);
+    expect((await inspect()).run).toMatchObject({ state: "idle", model: "haiku", effort: "low" });
+    expect(JSON.stringify(changes())).not.toContain("fake-acp");
+  });
+
   it("reserves once across competing starts, streams replies and does not advance on idle", async () => {
     await create();
     const starts = await Promise.allSettled([
@@ -114,6 +143,17 @@ describe("agent control", () => {
     expect(f.engine.store.sessions.get(brief.sessionId)?.endedAt).toBeNull();
     await f.call("task.start", { id, agent: { label: "Local", harness: "claude" } }, "agent");
     expect(f.engine.store.tasks.get(id)?.agent?.run).toBeUndefined();
+  });
+
+  it("does not attribute an earlier anonymous session to a stopped launcher", async () => {
+    await create();
+    await f.call("task.start", { id }, "agent");
+    await f.call("agent.start", { id });
+    await waitFor("idle");
+    await f.call("agent.stop", { id });
+    await expect(f.call("task.get", { id })).resolves.toMatchObject({
+      humanNext: "A session is open in Building.",
+    });
   });
 
   it("scopes permission responses to a live run and denies agent callers", async () => {
@@ -426,6 +466,115 @@ describe("automatic dispatch", () => {
     await expect(f.call("agent.prompt", { id, message: "go" })).rejects.toMatchObject({
       code: "conflict",
     });
+  });
+
+  it("keeps a reviewer paused when a manual move leaves review with a handover", async () => {
+    await create();
+    await f.call("task.start", { id }, "agent");
+    f.moveTo(id, "reviewing");
+    await settled(f.engine);
+    const reviewer = (await waitFor("idle")).run;
+    expect(reviewer.role).toBe("reviewer");
+    await f.call("task.override", {
+      id,
+      stage: "building",
+      status: "paused",
+      handover: "Wait for QA",
+    });
+    expect((await inspect(id, reviewer.id)).run.state).toBe("paused");
+    expect(f.engine.store.handovers.latest(id)?.body.summary).toBe("Wait for QA");
+  });
+
+  it("ends a Pi reviewer when a standalone PR reaches human triage", async () => {
+    const file = join(import.meta.dirname, "runtimes/fixtures/fake-pi.mjs");
+    const command = `"${process.execPath}" "${file}" model "${trace}"`;
+    await f.call("settings.set", {
+      agents: { "core/review": { runtime: { reviewer: { kind: "pi", command } } } },
+    });
+    const pr = {
+      number: 7,
+      url: "https://example.com/pull/7",
+      title: "Add cache",
+      author: "ann",
+      headRef: "main",
+      baseRef: "main",
+    };
+    const task = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      kind: "review",
+      title: pr.title,
+      input: { pr },
+    });
+    await f.call("agent.start", { id: task.id });
+    await waitFor("idle", task.id);
+    const brief = await f.call<Brief>("task.start", { id: task.id, role: "reviewer" }, "agent");
+    await f.call(
+      "review.submit",
+      { id: task.id, sessionId: brief.sessionId, verdict: "approve", findings: [] },
+      "agent",
+    );
+    expect(f.engine.store.tasks.get(task.id)?.stage).toBe("triage");
+    expect((await inspect(task.id)).run.state).toBe("stopped");
+  });
+
+  it("ends a reviewer after changes requested only once its last turn is over", async () => {
+    const worker = await idle();
+    await f.call("task.start", { id }, "agent");
+    f.moveTo(id, "reviewing");
+    await settled(f.engine);
+    const reviewer = (await waitFor("idle")).run;
+    expect(reviewer.role).toBe("reviewer");
+    const brief = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+    // review_submit arrives from inside the reviewer's turn, which goes on with task_get.
+    await f.call("agent.prompt", { id, message: "wait" });
+    const finding = { severity: "blocker", file: "src/a.ts", line: 1, summary: "Broken." };
+    const submit = { id, sessionId: brief.sessionId, verdict: "changes-requested" };
+    await f.call("review.submit", { ...submit, findings: [finding] }, "agent");
+    expect(f.engine.store.tasks.get(id)?.stage).toBe("building");
+    expect((await inspect(id, reviewer.id)).run.state).toBe("working");
+    expect(f.engine.store.tasks.get(id)?.agent?.runId).toBeUndefined();
+    await f.call("agent.interrupt", { id, runId: reviewer.id });
+    await vi.waitFor(
+      async () => {
+        expect((await inspect(id, reviewer.id)).run.state).toBe("stopped");
+      },
+      { interval: 10, timeout: 5000 },
+    );
+    expect(managerOf(f.engine).current(id, "reviewer")).toBeUndefined();
+    await vi.waitFor(() => {
+      expect(f.engine.store.tasks.get(id)?.agent?.runId).toBe(worker.id);
+    });
+    expect((await waitFor("idle")).run.id).toBe(worker.id);
+    // The next round's reviewer is a new run, kept while an approve leaves the task in review.
+    f.moveTo(id, "reviewing");
+    await settled(f.engine);
+    const next = (await waitFor("idle")).run;
+    expect(next.id).not.toBe(reviewer.id);
+    const second = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+    await f.call(
+      "review.submit",
+      { id, sessionId: second.sessionId, verdict: "approve", findings: [] },
+      "agent",
+    );
+    expect(f.engine.store.tasks.get(id)?.stage).toBe("reviewing");
+    expect((await inspect(id, next.id)).run.state).toBe("idle");
+  });
+
+  it("ends a reviewer that went idle before an approve moved the task on", async () => {
+    await idle();
+    await f.call("task.start", { id }, "agent");
+    f.moveTo(id, "reviewing");
+    await settled(f.engine);
+    const reviewer = (await waitFor("idle")).run;
+    const brief = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+    await f.call(
+      "review.submit",
+      { id, sessionId: brief.sessionId, verdict: "approve", findings: [] },
+      "agent",
+    );
+    expect(f.engine.store.tasks.get(id)?.stage).toBe("pr");
+    expect((await inspect(id, reviewer.id)).run.state).toBe("stopped");
+    expect(managerOf(f.engine).current(id, "reviewer")).toBeUndefined();
   });
 
   it("bounds retries of failed launches", async () => {

@@ -152,6 +152,22 @@ describe("applyEvent", () => {
     expect(stale(client, ["agent.inspect", { id: "B-4", runId: "run-2" }])).toBe(false);
   });
 
+  it("refreshes the run lists and the task's open runs when an idle agent switches model", () => {
+    const client = clientWith([
+      [["agent.list", {}], []],
+      [["agent.inspect", { id: "B-3", runId: "run-1" }], {}],
+      [["agent.inspect", { id: "B-4", runId: "run-2" }], {}],
+    ]);
+    applyEvent(
+      client,
+      event("agent.model_changed", { name: "B-3", runId: "run-1", model: "opus", effort: null }),
+    );
+
+    expect(stale(client, ["agent.list", {}])).toBe(true);
+    expect(stale(client, ["agent.inspect", { id: "B-3", runId: "run-1" }])).toBe(true);
+    expect(stale(client, ["agent.inspect", { id: "B-4", runId: "run-2" }])).toBe(false);
+  });
+
   it("patches the lamps of the running gate in place on gate.check_finished", () => {
     const live = run("g1", [check("lint", "run"), check("test", "wait"), check("proofs", "wait")]);
     const earlier = run("g0", [check("lint", "pass")]);

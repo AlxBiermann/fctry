@@ -1,20 +1,6 @@
-.menu {
-  display: inline-flex;
-}
-
-/* A surface step above the page, separated by one rule; no shadow. Fixed to the viewport (the
-   component sets top or bottom and the button's edges) so a scrolling board does not clip it. */
 .list {
-  position: fixed;
-  right: var(--menu-right);
-  z-index: 10;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-width: 12rem;
+  padding: 0;
   margin: 0;
-  padding: 0.25rem 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
   list-style: none;
 }
 
@@ -83,11 +69,4 @@
 
 .status:empty {
   display: none;
-}
-
-@media (max-width: 899.98px) {
-  .list {
-    right: auto;
-    left: var(--menu-left);
-  }
 }

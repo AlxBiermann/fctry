@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { decisionKindSchema } from "../enums.ts";
-import { taskIdSchema } from "../ids.ts";
+import { criterionIdSchema, taskIdSchema } from "../ids.ts";
 import { nonBlankSchema } from "../schemas/common.ts";
 import { decisionSchema } from "../schemas/records.ts";
 import { specViewSchema } from "../schemas/spec.ts";
@@ -39,6 +39,32 @@ export const specCommands = commandGroup(
     output: specViewSchema,
     mcp: true,
     positional: ["id"],
+  }),
+  defineCommand({
+    name: "spec.remove-criterion",
+    description:
+      "Remove one proof criterion that cannot be proven, with its proofs; the other criteria keep their ids. Frozen criteria are frozen again without it and need the reason. The last criterion cannot be removed: replace it in the spec instead.",
+    input: z.strictObject({
+      id: taskId,
+      criterion: criterionIdSchema.describe("The criterion's id, like P2."),
+      proofIds: z
+        .array(nonBlankSchema)
+        .optional()
+        .describe("Only remove if these are still exactly the proofs of the criterion."),
+      reason: nonBlankSchema
+        .optional()
+        .describe("Why the criterion cannot be proven; required when the criteria are frozen."),
+      baseHash: z
+        .string()
+        .optional()
+        .describe(
+          "The hash of the spec the removal was chosen on (spec.get); a different current spec is refused with conflict.",
+        ),
+    }),
+    output: specViewSchema,
+    mcp: false,
+    human: true,
+    positional: ["id", "criterion"],
   }),
   defineCommand({
     name: "spec.freeze",

@@ -19,13 +19,19 @@ function toLf(text: string): string {
   return text.replace(/\r\n?/g, "\n");
 }
 
+/** The name of a `## ` section heading; null for any other line (`###` included). */
+function headingName(line: string): string | null {
+  if (line.startsWith("###")) return null;
+  return /^##\s+(.*?)\s*#*\s*$/.exec(line)?.[1] ?? null;
+}
+
 /** The `## ` sections of `markdown` in file order; text before the first one is ignored. */
 function splitSections(markdown: string): Section[] {
   const sections: { name: string; lines: string[] }[] = [];
   for (const line of toLf(markdown).split("\n")) {
-    const heading = /^##\s+(.*?)\s*#*\s*$/.exec(line);
-    if (heading !== null && !line.startsWith("###")) {
-      sections.push({ name: heading[1] ?? "", lines: [] });
+    const name = headingName(line);
+    if (name !== null) {
+      sections.push({ name, lines: [] });
     } else {
       sections.at(-1)?.lines.push(line);
     }
@@ -60,6 +66,28 @@ function parseCriterion(line: string): ProofCriterion | null {
     expectExit: Number(exit),
     expectOutput: output ?? null,
   };
+}
+
+/**
+ * `markdown` without the line of criterion `id` in its `## Proof criteria` section. Every other
+ * line, its ending included, stays as it was, so the other criteria keep their ids. Null when the
+ * section has no criterion `id`.
+ */
+export function withoutCriterion(markdown: string, id: string): string | null {
+  // Each line keeps its own ending (LF, CRLF or a lone CR), so joining them gives the text back.
+  const lines = markdown.match(/[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g) ?? [];
+  let inCriteria = false;
+  for (const [index, raw] of lines.entries()) {
+    const line = raw.replace(/\r?\n$|\r$/, "");
+    const name = headingName(line);
+    if (name !== null) {
+      inCriteria = name === "Proof criteria";
+    } else if (inCriteria && parseCriterion(line.trim())?.id === id) {
+      lines.splice(index, 1);
+      return lines.join("");
+    }
+  }
+  return null;
 }
 
 /** The criteria of a criteria section, and a problem per line that is no criterion. */

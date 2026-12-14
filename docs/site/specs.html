@@ -292,6 +292,12 @@ frozenAt    2026-12-09T21:17:12.740Z</span></code></pre>
             the editor asks <code>Why the proof criteria change</code>.
           </p>
           <p>
+            If a criterion cannot be met, open its three-dot menu in <strong>Proofs</strong>, choose
+            <strong>Remove criterion</strong> and give a reason for changing frozen criteria. This
+            also removes its proofs, but keeps the other criterion ids. A spec needs at least one
+            criterion. To change the last one, use <strong>Edit spec</strong> instead.
+          </p>
+          <p>
             <code>fctry spec get</code> returns the spec's <code>hash</code>. Passed back as
             <code>--base-hash</code>, <code>fctry spec set</code> refuses the edit with
             <code>The spec changed since it was loaded. Reload it and apply your edit again.</code>
@@ -377,6 +383,18 @@ changeKey       e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
             proof at the current change key. <code>fctry proof list</code> shows the frozen
             criteria, the proofs and the current change key.
           </p>
+          <p>
+            To discard a wrong attachment or command result without changing the criterion, choose
+            <strong>Remove proof</strong> from the same menu. When a criterion has several
+            attachments, each has its own menu. Only a human can remove proofs or criteria, and only
+            on an open task while no gate or proof is running. If the proofs change while you are
+            confirming, check them again before removing the criterion.
+          </p>
+          <p>
+            Changing frozen criteria or removing a passing proof of a criterion means the gate must
+            pass again. The earlier run stays in the history. If the task is already in review,
+            approval alone cannot move it to the pull request stage without a fresh green gate.
+          </p>
           <div class="table-wrap">
             <table class="dtable">
               <thead>
@@ -398,6 +416,12 @@ changeKey       e5063e8fe06120fc4df8a1d3062f33c03023104fbab1d20dc5d84e9f9975580a
                   <td data-label="What it does">
                     Attach a screenshot (png, jpg, jpeg, webp, gif) or video (mp4, webm, mov) of at
                     most 200 MB as proof, optionally for a criterion.
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>fctry proof remove</code></td>
+                  <td data-label="What it does">
+                    Remove one proof by its id from <code>fctry proof list</code>.
                   </td>
                 </tr>
                 <tr>

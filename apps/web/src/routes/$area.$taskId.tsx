@@ -106,12 +106,14 @@ function Detail({ task, area, action }: DetailProps) {
   ] as const;
   const specSave = useAction(ownRefresh);
   const answer = useAction(ownRefresh);
+  const proofEdit = useAction([...ownRefresh, ["proof.list", { id }]]);
 
   const byId = { id };
   const stage = task.process.stages.find((entry) => entry.id === task.stage);
   const triage = stage?.driver === "human" && stage.card === "findings";
   const wantsSpec = tab === "spec";
-  const spec = useQuery({ ...rpcQuery("spec.get", byId), enabled: wantsSpec });
+  // The Proofs tab removes a criterion against the spec it was shown from (`baseHash`).
+  const spec = useQuery({ ...rpcQuery("spec.get", byId), enabled: wantsSpec || tab === "proofs" });
   const proofs = useQuery({
     ...rpcQuery("proof.list", byId),
     enabled: wantsSpec || tab === "proofs",
@@ -151,6 +153,17 @@ function Detail({ task, area, action }: DetailProps) {
     },
     [navigate],
   );
+
+  /** Runs a proof removal; a refusal reloads the proofs and the spec it may come from. */
+  function removal(work: () => Promise<unknown>): Promise<void> {
+    return proofEdit.runAsync(work).catch(async (error: unknown) => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["proof.list", { id }] }),
+        client.invalidateQueries({ queryKey: ["spec.get", { id }] }),
+      ]);
+      throw error;
+    });
+  }
 
   // First stages and paused or stale tasks have their own start or resume action.
   const offerAgent = task.status === "active" && stage?.driver === "agent" && !task.stale;
@@ -215,6 +228,29 @@ function Detail({ task, area, action }: DetailProps) {
               throw error;
             })
         }
+        onRemoveProof={(proof, reason) =>
+          removal(() =>
+            rpc("proof.remove", { id, proof: proof.id, ...(reason === null ? {} : { reason }) }),
+          )
+        }
+        onRemoveCriterion={(criterion, reason, proofIds) =>
+          removal(async () => {
+            // The criterion shown must still be the one of the spec the removal is checked against.
+            const current = spec.data?.spec?.criteria.find((entry) => entry.id === criterion.id);
+            if (spec.data?.hash == null || JSON.stringify(current) !== JSON.stringify(criterion)) {
+              throw new Error(
+                "The proof criteria changed since they were shown. Look at them again, then remove the criterion.",
+              );
+            }
+            await rpc("spec.remove-criterion", {
+              id,
+              criterion: criterion.id,
+              reason,
+              proofIds,
+              baseHash: spec.data.hash,
+            });
+          })
+        }
         onAnswerDecision={(decisionId, text) =>
           answer.runAsync(() => rpc("decision.answer", { id, decisionId, answer: text }))
         }
@@ -231,6 +267,17 @@ function Detail({ task, area, action }: DetailProps) {
               }
             : undefined
         }
+        pluginActions={task.actions.map((item) => (
+          <button
+            type="button"
+            key={`${item.plugin}/${item.id}`}
+            onClick={() => {
+              controls.requestAction(id, item);
+            }}
+          >
+            {item.title}
+          </button>
+        ))}
         launch={
           <>
             {(agent.status ?? controls.status) === null ? null : (

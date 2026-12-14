@@ -38,6 +38,20 @@ export const proofCommands = commandGroup(
     positional: ["id"],
   }),
   defineCommand({
+    name: "proof.remove",
+    description:
+      "Remove one proof of a task and its transcript or attachment. A gate the proof passed has to pass again without it.",
+    input: z.strictObject({
+      id: taskIdSchema.describe("The task id, like B-14"),
+      proof: z.string().min(1).describe("The proof's id, from proof.list"),
+      reason: nonBlankSchema.optional().describe("Why the proof is removed, recorded with it"),
+    }),
+    output: proofSchema,
+    mcp: false,
+    human: true,
+    positional: ["id", "proof"],
+  }),
+  defineCommand({
     name: "proof.list",
     description: "List a task's frozen criteria, its proofs and the current change key.",
     input: z.strictObject({

@@ -1,8 +1,19 @@
-import { FctryError, freezeHash, isHuman, parseSpec, sha256Hex, stageOf } from "@fctry/core";
+import {
+  FctryError,
+  freezeHash,
+  isHuman,
+  parseSpec,
+  sha256Hex,
+  stageOf,
+  withoutCriterion,
+} from "@fctry/core";
 import type { SpecParseResult, SpecView, Task } from "@fctry/core";
 import { load, parsedSpec } from "../../flow.ts";
 import type { Handler } from "../../types.ts";
+import { deleteProofs, removeProofFiles, requireProofsEditable } from "../gate/proofs.ts";
 import { handle } from "./handle.ts";
+
+const SPEC_CHANGED = "The spec changed since it was loaded. Reload it and apply your edit again.";
 
 function hashForFreeze(parsed: SpecParseResult | null): string {
   if (parsed === null) throw new FctryError("conflict", "The task has no spec.");
@@ -30,10 +41,7 @@ export const specHandlers: [string, Handler][] = [
       const { task, process } = load(engine, id);
       const currentHash = task.spec_md === null ? null : sha256Hex(task.spec_md);
       if (baseHash !== undefined && baseHash !== currentHash) {
-        throw new FctryError(
-          "conflict",
-          "The spec changed since it was loaded. Reload it and apply your edit again.",
-        );
+        throw new FctryError("conflict", SPEC_CHANGED);
       }
       // What waits for, or has, a human's approval is the human's to change.
       const stage = stageOf(process, task.stage);
@@ -76,6 +84,92 @@ export const specHandlers: [string, Handler][] = [
       });
       return specView(after, parsed);
     }),
+  ),
+  handle(
+    "spec.remove-criterion",
+    ({ id, criterion, reason, baseHash, proofIds }, { engine, actor }) => {
+      const { task, view, removed } = engine.store.transaction(() => {
+        const { task } = load(engine, id);
+        requireProofsEditable(engine, task);
+        if (task.spec_md === null) throw new FctryError("conflict", "The task has no spec.");
+        if (baseHash !== undefined && baseHash !== sha256Hex(task.spec_md)) {
+          throw new FctryError("conflict", SPEC_CHANGED);
+        }
+        const parsed = parseSpec(task.spec_md);
+        if (!parsed.ok) {
+          throw new FctryError(
+            "conflict",
+            "The spec is not valid. Correct it in the editor first.",
+            parsed.problems,
+          );
+        }
+        if (!parsed.spec.criteria.some((candidate) => candidate.id === criterion)) {
+          throw new FctryError("not_found", `${task.id} has no proof criterion ${criterion}.`);
+        }
+        if (parsed.spec.criteria.length === 1) {
+          throw new FctryError(
+            "conflict",
+            `${criterion} is the last proof criterion of ${task.id}, and a spec needs at least one. Replace it in the spec instead.`,
+          );
+        }
+        const frozen = task.spec_frozen_hash !== null;
+        if (frozen && reason === undefined) {
+          throw new FctryError("conflict", "Proof criteria are frozen", [
+            `Say why ${criterion} cannot be proven.`,
+          ]);
+        }
+        const proofs = engine.store.proofs
+          .listByTask(task.id)
+          .filter((proof) => proof.criterionId === criterion);
+        if (proofIds !== undefined) {
+          const confirmed = new Set(proofIds);
+          if (
+            confirmed.size !== proofs.length ||
+            proofs.some((proof) => !confirmed.has(proof.id))
+          ) {
+            throw new FctryError(
+              "conflict",
+              `The proofs of ${criterion} changed. Close this dialog and check the proofs before removing it.`,
+            );
+          }
+        }
+        const markdown = withoutCriterion(task.spec_md, criterion);
+        if (markdown === null) {
+          throw new FctryError("internal", `${criterion} was parsed but its line was not found.`);
+        }
+        // One line less of a valid spec with two criteria or more: still valid.
+        const after = parseSpec(markdown);
+        const hash = frozen ? hashForFreeze(after) : null;
+        const updated = engine.store.tasks.update(task.id, {
+          spec_md: markdown,
+          ...(hash === null
+            ? {}
+            : { spec_frozen_hash: hash, spec_frozen_at: new Date().toISOString() }),
+        });
+        // Its proofs go with it: a later criterion with the same id must not count them.
+        const why = reason === undefined ? "." : `: ${reason}`;
+        deleteProofs(engine, task, proofs, actor, `The criterion was removed${why}`);
+        if (hash !== null) {
+          engine.emit({
+            projectId: task.project_id,
+            taskId: task.id,
+            type: "spec.criteria_changed",
+            actor,
+            data: { reason: `Removed ${criterion}${why}`, hash },
+          });
+        }
+        engine.emit({
+          projectId: task.project_id,
+          taskId: task.id,
+          type: "spec.updated",
+          actor,
+          data: { valid: after.ok },
+        });
+        return { task, view: specView(updated, after), removed: proofs };
+      });
+      removeProofFiles(engine, task, removed);
+      return view;
+    },
   ),
   handle("spec.freeze", ({ id }, { engine, actor }) =>
     engine.store.transaction(() => {

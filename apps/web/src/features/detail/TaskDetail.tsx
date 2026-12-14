@@ -9,6 +9,7 @@ import {
 } from "@fctry/core";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
+  ActionMenu,
   Button,
   Kv,
   Lamp,
@@ -34,7 +35,7 @@ import { imageTypeOf } from "./imageDiff.ts";
 import { isHeld, type MoveRequest } from "./move.ts";
 import { MoveDialog } from "./MoveDialog.tsx";
 import { NoteDialog } from "./NoteDialog.tsx";
-import { ProofsTab } from "./ProofsTab.tsx";
+import { ProofsTab, type RemoveCriterion, type RemoveProof } from "./ProofsTab.tsx";
 import { ReviewTab } from "./ReviewTab.tsx";
 import { SpecTab, type SaveSpec } from "./SpecTab.tsx";
 import styles from "./TaskDetail.module.css";
@@ -97,12 +98,17 @@ export interface TaskDetailProps {
   /** Opens another task (the parent or a child in the fact rail) without reloading the page. */
   onOpenTask?: (href: string) => void;
   onSaveSpec?: SaveSpec;
+  /** Proofs tab: a human removes a proof, or a frozen criterion that cannot be proven. */
+  onRemoveProof?: RemoveProof;
+  onRemoveCriterion?: RemoveCriterion;
   onSelectRun?: (runId: string) => void;
   onSelectFindings?: (findings: { id: string; post: boolean }[]) => void;
   onAnswerDecision?: (decisionId: string, answer: string) => Promise<void>;
   /** Launch controls (runtime launchers or the copy field), placed before the header actions. */
   launch?: ReactNode;
-  /** herdr is on: `Copy prompt` beside `Start` and `Continue task`, the prompt instead of a launch. */
+  /** Plugin commands share the overflow with secondary task actions. */
+  pluginActions?: ReactNode;
+  /** Copy the prompt instead of starting or resuming a managed agent. */
   onCopyPrompt?: ((launcher: "start" | "continue") => void) | undefined;
   /** No connector can merge from fctry: a stage waiting for a merge says how to get one. */
   mergeHint?: boolean;
@@ -495,7 +501,15 @@ export function TaskDetail(props: TaskDetailProps) {
       case "gates":
         return <GatesTab gate={data.gate} onSelectRun={props.onSelectRun} />;
       case "proofs":
-        return <ProofsTab taskId={task.id} proofs={data.proofs} files={files} />;
+        return (
+          <ProofsTab
+            taskId={task.id}
+            proofs={data.proofs}
+            files={files}
+            onRemoveProof={closed ? undefined : props.onRemoveProof}
+            onRemoveCriterion={closed ? undefined : props.onRemoveCriterion}
+          />
+        );
       case "review":
         return (
           <ReviewTab
@@ -555,26 +569,18 @@ export function TaskDetail(props: TaskDetailProps) {
               </a>
             )}
             {props.launch}
-            {actions.others.map((action) => (
-              <TextButton
-                key={action}
-                disabled={disabled}
-                onClick={() => {
-                  run(action);
-                }}
-              >
-                {actionLabel(action, task)}
-              </TextButton>
-            ))}
-            {copyLauncher === null || props.onCopyPrompt === undefined ? null : (
-              <TextButton
-                disabled={disabled}
-                onClick={() => {
-                  props.onCopyPrompt?.(copyLauncher);
-                }}
-              >
-                Copy prompt
-              </TextButton>
+            {actions.others.map((action) =>
+              action === "send-back" || action === "post-empty" ? (
+                <TextButton
+                  key={action}
+                  disabled={disabled}
+                  onClick={() => {
+                    run(action);
+                  }}
+                >
+                  {actionLabel(action, task)}
+                </TextButton>
+              ) : null,
             )}
             {actions.primary === null ? null : (
               <Button
@@ -586,6 +592,46 @@ export function TaskDetail(props: TaskDetailProps) {
                 {actionLabel(actions.primary, task)}
               </Button>
             )}
+            <ActionMenu label="More task actions" disabled={disabled}>
+              {copyLauncher !== null && props.onCopyPrompt ? (
+                <button type="button" onClick={() => props.onCopyPrompt?.(copyLauncher)}>
+                  Copy prompt
+                </button>
+              ) : null}
+              {props.pluginActions}
+              {actions.others.map((action) =>
+                action === "note" || action === "pause" || action === "override" ? (
+                  <button
+                    type="button"
+                    key={action}
+                    onClick={() => {
+                      run(action);
+                    }}
+                  >
+                    {actionLabel(action, task)}
+                  </button>
+                ) : null,
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMoving("move");
+                }}
+              >
+                Move task…
+              </button>
+              {actions.others.includes("cancel") ? (
+                <button
+                  type="button"
+                  data-danger
+                  onClick={() => {
+                    run("cancel");
+                  }}
+                >
+                  Cancel task
+                </button>
+              ) : null}
+            </ActionMenu>
           </div>
         </div>
         {actions.explanation === null ? null : (
@@ -607,15 +653,6 @@ export function TaskDetail(props: TaskDetailProps) {
             stages={task.process.stages.map((stage) => ({ id: stage.id, title: stage.title }))}
             current={task.stage}
           />
-          <TextButton
-            className={styles.move}
-            disabled={disabled}
-            onClick={() => {
-              setMoving("move");
-            }}
-          >
-            Move task…
-          </TextButton>
         </div>
         {held ? (
           <div className={styles.held}>

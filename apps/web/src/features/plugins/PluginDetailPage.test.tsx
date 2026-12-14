@@ -194,6 +194,7 @@ describe("plugin pages", () => {
   it("removes a plugin after a confirmation that keeps its directory, never the built-in one", () => {
     const onRemove = vi.fn();
     renderDetail(docsPluginFixture, { onRemove });
+    fireEvent.click(screen.getByRole("button", { name: "More plugin actions" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Remove Docs upkeep?" });
     expect(dialog.textContent).toContain("/Users/you/.fctry/plugins/docs stays on disk");
@@ -201,6 +202,7 @@ describe("plugin pages", () => {
     expect(onRemove).toHaveBeenCalledOnce();
     cleanup();
     renderDetail(corePluginFixture);
+    fireEvent.click(screen.getByRole("button", { name: "More plugin actions" }));
     expect(screen.queryByRole("button", { name: "Remove plugin" })).toBeNull();
   });
 

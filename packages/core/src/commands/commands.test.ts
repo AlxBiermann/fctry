@@ -6,9 +6,9 @@ import { defineCommand, definitions } from "./index.ts";
 const SPEC_TABLE = `
 project.list project.browse* project.add project.get project.update* project.remove*
 task.create task.import task.list task.get task.events task.start task.advance task.pause task.continue task.wait task.update task.note task.resolve* task.override* task.cancel* task.reopen*
-spec.get spec.set spec.freeze decision.add decision.ask decision.answer* decision.list
+spec.get spec.set spec.remove-criterion* spec.freeze decision.add decision.ask decision.answer* decision.list
 gate.run gate.get gate.config gate.init*
-proof.run proof.attach proof.list
+proof.run proof.attach proof.remove* proof.list
 review.submit review.resolve review.get review.select*
 feedback.add feedback.resolve
 pr.set

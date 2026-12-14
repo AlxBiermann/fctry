@@ -270,6 +270,9 @@ export class GateRuntime {
       durationMs: null,
     }));
     const run = store.transaction(() => {
+      // Criteria may change until the run row exists (proofs stay editable without it): judge the
+      // spec as it is when the run starts, never the one read before the awaits above.
+      task = requireTask(engine, task.id);
       const row = store.gateRuns.insert({
         taskId: task.id,
         trigger,

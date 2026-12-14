@@ -55,6 +55,19 @@ function prompt(id, text) {
       });
       end("end_turn");
       return;
+    case "change-model":
+      for (const target of [sessionId, "someone-else"]) {
+        update(target, {
+          sessionUpdate: "config_option_update",
+          configOptions: [
+            { id: "model", currentValue: target === sessionId ? "opus" : "not mine" },
+            { id: "reasoning", category: "thought_level", currentValue: "high" },
+            { id: "unrelated", currentValue: "unrelated-option-value" },
+          ],
+        });
+      }
+      end("end_turn");
+      return;
     case "wait":
       return;
     case "permission":
@@ -195,7 +208,28 @@ function handle(message) {
         return;
       }
       sessionId = "sess-new";
-      send({ id, result: { sessionId } });
+      if (flags.has("immediate-config")) {
+        const batch = [
+          { id, result: { sessionId, models: { currentModelId: "initial" } } },
+          ...[sessionId, "someone-else"].map((target) => ({
+            method: "session/update",
+            params: {
+              sessionId: target,
+              update: {
+                sessionUpdate: "config_option_update",
+                configOptions: [
+                  { id: "model", currentValue: target === sessionId ? "selected" : "unrelated" },
+                ],
+              },
+            },
+          })),
+        ];
+        process.stdout.write(
+          batch.map((frame) => JSON.stringify({ jsonrpc: "2.0", ...frame }) + eol).join(""),
+        );
+        return;
+      }
+      send({ id, result: { sessionId, models: { currentModelId: "sonnet" } } });
       return;
     case "session/load":
     case "session/resume":

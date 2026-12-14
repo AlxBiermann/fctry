@@ -602,10 +602,10 @@
         <section class="dsec" id="override" aria-labelledby="override-title">
           <h2 id="override-title">Override the process</h2>
           <p>
-            Choose <strong>Move task…</strong> next to the stage, even on a finished or cancelled
-            task. Check the target status and stage before confirming. The move skips transitions
-            and guards, ends open sessions and resets review and gate rounds. Only humans can do
-            this.
+            Open the three-dot menu <strong>More task actions</strong> beside the title and choose
+            <strong>Move task…</strong>, even on a finished or cancelled task. Check the target
+            status and stage before confirming. The move skips transitions and guards, ends open
+            sessions and resets review and gate rounds. Only humans can do this.
           </p>
           <p>
             <strong>Move only</strong> is the default. No agent, gate or follow-up build starts. An
@@ -651,11 +651,11 @@ fctry task override B-1 --stage validating --mode continue</code></pre>
             review, is dropped the same way.
           </p>
           <p>
-            On the task page, Cancel task is offered for every task that is not done or cancelled,
-            and a cancelled task offers Reopen task. Add note for the agent writes to a task that is
-            not finished: in an agent stage the note becomes feedback the agent reads (in a PR stage
-            it sends the task back to building, like a review comment), elsewhere it is kept in the
-            task's activity as a note.
+            In <strong>More task actions</strong>, Cancel task is offered for every task that is not
+            done or cancelled, and a cancelled task offers Reopen task. Add note for the agent
+            writes to a task that is not finished: in an agent stage the note becomes feedback the
+            agent reads (in a PR stage it sends the task back to building, like a review comment),
+            elsewhere it is kept in the task's activity as a note.
           </p>
         </section>
 

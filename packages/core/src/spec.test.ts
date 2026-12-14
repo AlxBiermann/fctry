@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { criteriaSection, freezeHash, parseSpec, sha256Hex } from "./spec.ts";
+import { criteriaSection, freezeHash, parseSpec, sha256Hex, withoutCriterion } from "./spec.ts";
 
 const CRITERIA = [
   "- **P1** ok file exists: `test -f ok.txt` exits 0",
@@ -125,6 +125,32 @@ describe("criteriaSection and freezeHash", () => {
 
   it("is null without a criteria section", () => {
     expect(criteriaSection("## Goal\n\ng")).toBeNull();
+  });
+});
+
+describe("withoutCriterion", () => {
+  it("removes the indentation accepted at the start of the criteria section", () => {
+    const markdown = spec(`   ${CRITERIA}`);
+    expect(parseSpec(markdown).ok).toBe(true);
+    expect(withoutCriterion(markdown, "P1")).toBe(spec(CRITERIA.slice(CRITERIA.indexOf("\n") + 1)));
+  });
+
+  it("drops only the criterion's line, keeping the other ids and every line ending", () => {
+    const crlf = spec().replaceAll("\n", "\r\n");
+    const result = withoutCriterion(crlf, "P3");
+    expect(result).toBe(crlf.replace("- **P3** (screenshot) the board shows six columns\r\n", ""));
+    const parsed = parseSpec(result ?? "");
+    if (!parsed.ok) throw new Error(parsed.problems.join("\n"));
+    expect(parsed.spec.criteria.map((criterion) => criterion.id)).toEqual(["P1", "P2", "P4", "P5"]);
+  });
+
+  it("looks only in the Proof criteria section", () => {
+    const decision = "- **P9** a decision: `true` exits 0";
+    const markdown = spec(CRITERIA, `\n## Decisions\n\n${decision}\n`);
+    expect(withoutCriterion(markdown, "P9")).toBeNull();
+    expect(withoutCriterion(markdown, "P5")).toBe(
+      markdown.replace("- **P5** a missing file fails: `test -f nope` exits 1\n", ""),
+    );
   });
 });
 

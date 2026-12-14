@@ -19,12 +19,6 @@
   font-size: var(--fs-card);
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-}
-
 .lines {
   display: grid;
   gap: 0.25rem;

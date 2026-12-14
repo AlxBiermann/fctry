@@ -37,15 +37,37 @@ export class Scheduler {
     this.#queue.clear();
   }
 
+  /**
+   * A reviewer's stage is finished once the task left it, after an approve or changes requested
+   * alike. Its managed process ends at its next idle, never mid-turn, so it can still finish its
+   * last `task_get` and report. Checked against the live state, so a delayed event never ends a
+   * reviewer that owns the stage again. Herdr's idle is a guess from a poll; its terminal stays.
+   */
+  async #retire(id: string) {
+    const manager = this.#manager;
+    const reviewer = manager.current(id, "reviewer");
+    if (reviewer?.run.runtime === "herdr" || reviewer?.run.state !== "idle") return;
+    const engine = manager.engine;
+    const task = engine.store.tasks.get(id);
+    // A move can also pause the task. Its pause event records the handover and paused state.
+    if (task?.status !== "active") return;
+    const process = engine.processes.effective(task.project_id, task.process_id);
+    if (agentStage(process, task)?.role === "reviewer") return;
+    await reviewer.stop();
+  }
+
   async event(event: FactoryEvent) {
     const id = event.taskId;
     if (!id) return;
     const manager = this.#manager;
     const engine = manager.engine;
     if (event.type === "agent.state_changed") {
+      if (event.data.to === "idle") await this.#retire(id);
       if (event.data.to === "idle" || event.data.to === null) await this.drain();
       return;
     }
+    // A reviewer that went idle before the move was delivered gets no later idle event.
+    if (event.type === "task.stage_changed") await this.#retire(id);
     if (event.type === "session.started") {
       const active = manager.current(id, event.data.role);
       if (active && event.id > active.afterEventId && event.actor === "agent")

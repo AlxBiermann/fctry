@@ -69,6 +69,27 @@ export function nameOf(taskId: string, role: SessionRole, runtime: AgentRuntimeI
   return runtime === "herdr" ? herdrAgentName(taskId, role) : `${runtime}:${taskId}:${role}`;
 }
 
+/** Only display named model options of known programs. Never save the command or its other flags. */
+function launchOptions(command: readonly string[], program: string) {
+  const options: { model?: string; effort?: string } = {};
+  if (!["claude", "codex", "pi", "omp"].includes(program)) return options;
+  for (let i = 1; i < command.length; i++) {
+    const arg = command[i];
+    if (!arg || arg === "--") break;
+    const eq = arg.indexOf("=");
+    const flag = eq < 0 ? arg : arg.slice(0, eq);
+    const value = eq < 0 ? command[i + 1] : arg.slice(eq + 1);
+    if (!value?.trim() || value.startsWith("-")) continue;
+    if (flag === "--model" || (flag === "-m" && program === "codex")) options.model = value;
+    else if (flag === "--effort" || flag === "--thinking") options.effort = value;
+    else if (program === "codex" && (flag === "-c" || flag === "--config")) {
+      const effort = /^model_reasoning_effort\s*=\s*["']?([\w-]+)["']?$/.exec(value)?.[1];
+      if (effort) options.effort = effort;
+    }
+  }
+  return options;
+}
+
 export function resolveLaunch(
   config: Config,
   { task, project, process }: Loaded,
@@ -108,7 +129,12 @@ export function resolveLaunch(
           : runtime === "acp" && program === "claude-agent-acp"
             ? "claude"
             : program;
-      return { command, identity, harness: label };
+      const launch = {
+        stage: stage.id,
+        ...agents.stages[stage.id]?.[label],
+        ...launchOptions(command, program),
+      };
+      return { command, identity, harness: label, launch };
     },
   };
 }

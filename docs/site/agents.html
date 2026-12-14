@@ -345,7 +345,9 @@
             Without a runtime for the role, <strong>Start agent</strong> in the UI shows the prompt
             and working directory to copy. The CLI requires a runtime. A live run replaces the start
             controls: Open in Agents shows it, Answer in Agents goes straight to a waiting request,
-            and with herdr Show terminal opens the terminal.
+            and with herdr Show terminal opens the terminal. On a board,
+            <strong>Working now</strong> links to the runs on the matching cards, or to the task if
+            it has no run link. An attached session alone does not mean the agent is working.
           </p>
           <p class="callout">
             Run <code>fctry agent</code> commands in your own terminal. Inside an agent, for example
@@ -358,7 +360,10 @@
           <h2 id="controls-title">Prompts and controls</h2>
           <p>
             The Agents page groups runs into Needs you, Working, Idle, State unknown and Recent.
-            Choose a run to read its log and use the controls its runtime and state allow.
+            Choose a run to read its log and use the controls its runtime and state allow. Model and
+            effort show what the runtime reported. A value marked
+            <strong>configured</strong> comes from the launch command or stage settings instead. It
+            may differ from what the agent used.
           </p>
           <h3>Send a message</h3>
           <div class="table-wrap">
@@ -421,13 +426,13 @@
               permission requests are cancelled and queued messages dropped.
               <code>fctry agent interrupt B-14</code>
             </dd>
-            <dt>Pause with handover</dt>
+            <dt>More agent actions → Pause with handover</dt>
             <dd>
               Asks the agent to save a handover. The run shows Writing handover. The task only
               pauses once the agent has saved it.
               <code>fctry agent pause B-14</code>
             </dd>
-            <dt>Stop agent</dt>
+            <dt>More agent actions → Stop agent</dt>
             <dd>
               Ends the runtime now, mid-turn if it is working. No handover; the task stays active in
               its stage with its worktree and branch. <code>fctry agent stop B-14</code>
@@ -574,7 +579,9 @@
           <ul class="rests">
             <li>
               The reviewer starts by itself when the project launches reviewers, else with Start
-              agent. It waits until a headless worker has finished its last turn.
+              agent. It waits until a headless worker has finished its last turn. Once the task
+              leaves review, the headless reviewer stops at the end of its turn. A herdr terminal
+              stays open.
             </li>
             <li>
               Leave the idle worker or stop it; an idle run takes no slot. Back from a red gate or a

@@ -259,6 +259,7 @@ function handle(command) {
         isStreaming: running,
         sessionFile,
         sessionId: "pi-1",
+        ...(flags.has("model") && { model: { id: "gpt-5.5" }, thinkingLevel: "medium" }),
         messageCount: 0,
         pendingMessageCount: 0,
       });
