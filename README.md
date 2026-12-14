@@ -188,8 +188,9 @@ Then save the token in Settings, Plugins, GitHub connector of the web UI. See
 
 Approve the optional `github-security` plugin alongside `github`. Give the connector's token
 **Dependabot alerts: read** and turn on Dependabot alerts for each project in Settings, Plugins,
-GitHub connector. In **Security**, sync and compare the same package or advisory across projects,
-including alerts with no pull request. A sync never creates tasks or starts agents.
+GitHub connector. **Security** shows each dependency vulnerability once by CVE or GHSA, even
+without a pull request. Expand it to compare affected projects, packages, manifests and fixes.
+A sync never creates tasks or starts agents.
 
 Open matching work, confirm a small npm update as a Fix, or plan a migration in Refine. Start the
 agent on the task page. A merged PR is not proof of a fix: GitHub must report the alert as fixed.

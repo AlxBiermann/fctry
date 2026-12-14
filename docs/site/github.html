@@ -191,8 +191,9 @@
           <h2 id="security-title">GitHub Security</h2>
           <p>
             Maintain starts with an update pull request. <strong>Security</strong> starts with a
-            Dependabot alert, even if nobody has opened a pull request yet. It reads alerts GitHub
-            already reports. It does not scan code or secrets.
+            dependency vulnerability, even if nobody has opened a pull request yet. GitHub's
+            Dependabot data identifies the affected projects. Security does not scan code or
+            secrets.
           </p>
           <ol class="olist">
             <li>
@@ -207,14 +208,14 @@
             </li>
             <li>
               Open Security and sync. Check which projects are covered before treating an empty list
-              as good news. Alerts refresh hourly by default. Change the interval in Settings,
-              Plugins, GitHub Security, or set it to 0 for manual sync only.
+              as good news. Vulnerabilities refresh hourly by default. Change the interval in
+              Settings, Plugins, GitHub Security, or set it to 0 for manual sync only.
             </li>
           </ol>
           <p>
-            Group by package to compare projects, or by advisory to see which manifests it affects.
-            Open a row to check the installed version, affected range and proposed change. The first
-            patched release alone does not prove that a version is compatible.
+            Each vulnerability appears once by CVE or, when none is assigned, by GHSA. Expand it to
+            compare projects, packages, manifests, versions and pull requests. Group by package to
+            compare upgrades instead. A first patch is not necessarily a compatible update.
           </p>
           <ul class="rests">
             <li>
@@ -224,9 +225,9 @@
               invalidates your confirmation. Merging stays a separate decision.
             </li>
             <li>
-              <strong>Review scope.</strong> The alerts or required update changed, or multiple
-              tasks are active. Compare them before continuing. Pause a Fix to plan a migration, or
-              cancel obsolete work before preparing a replacement.
+              <strong>Review scope.</strong> The vulnerabilities or required update changed, or
+              multiple tasks are active. Compare them before continuing. Pause a Fix to plan a
+              migration, or cancel obsolete work before preparing a replacement.
             </li>
             <li>
               <strong>Version bump.</strong> Confirm the files and target to create a Fix task. This

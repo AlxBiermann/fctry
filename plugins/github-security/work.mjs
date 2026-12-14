@@ -105,7 +105,7 @@ export function remember(api, key, next) {
 
 const closed = {
   approach: "decision",
-  reason: "GitHub no longer reports this alert as open.",
+  reason: "GitHub no longer reports this vulnerability as open in this manifest.",
   installed: null,
   source: null,
   target: null,
@@ -202,7 +202,7 @@ export async function decisions(api, project, data) {
     ) {
       approach = "decision";
       target = null;
-      reason = "No single verified bump covers every open alert in this manifest.";
+      reason = "No single verified bump covers every open vulnerability in this manifest.";
     }
     // Compare the approved remediation, not transient gate/CI status or unrelated commits.
     const requirements = fingerprint([
@@ -307,7 +307,7 @@ export async function decisions(api, project, data) {
       action = "reconsider";
       const target = owner?.input?.target;
       const was = typeof target === "string" ? ` for ${target}` : "";
-      reason = `${own.id} was prepared${was} with different alerts or version evidence. Review its scope before continuing. Pause a Fix for planning or cancel obsolete work before replacing it.`;
+      reason = `${own.id} was prepared${was} with different vulnerabilities or version evidence. Review its scope before continuing. Pause a Fix for planning or cancel obsolete work before replacing it.`;
     } else if (work) action = "existing";
     else if (candidates.length) action = "confirm";
     else {
@@ -319,7 +319,7 @@ export async function decisions(api, project, data) {
       if (merged) {
         work = merged;
         action = "verification";
-        reason = "The PR merged. Sync to verify the alert on GitHub.";
+        reason = "The PR merged. Sync to verify the fix on GitHub.";
       } else if (past.length) action = "replan";
     }
     const previous = past.filter(

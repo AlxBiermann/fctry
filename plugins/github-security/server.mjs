@@ -1,6 +1,6 @@
 // @ts-check
 /** @import { PluginServerApi, Project, TaskDetail } from '@fctry/plugin-sdk' */
-/** @import { Snapshot } from './evidence.mjs' */
+/** @import { Alert, Snapshot } from './evidence.mjs' */
 /** @import { Checked, Row } from './work.mjs' */
 import { assess } from "./evidence.mjs";
 import { assignment, decisions, fingerprint, instructions, remember, taskPath } from "./work.mjs";
@@ -26,10 +26,58 @@ function order(a, b) {
   );
 }
 
+/** @typedef {Omit<Row, "covers"> & {covers:string[]}} Occurrence */
+/** @typedef {{ghsa:string,cve:string|null,occurrences:Occurrence[]}} Vulnerability */
+
+/**
+ * Group only authorized, in-scope evidence. One snapshot may predate the CVE assignment.
+ * The underlying repository and number still identify the exact change to recheck.
+ * @param {{row:Row,group:Alert[]}[]} changes
+ */
+function vulnerabilitiesOf(changes) {
+  /** @type {Map<string,string>} */
+  const aliases = new Map();
+  for (const { row } of changes) if (row.cve) aliases.set(row.ghsa, row.cve);
+  /** @param {Alert} item */
+  const idOf = (item) => item.cve ?? aliases.get(item.ghsa) ?? item.ghsa;
+  /** @type {Map<string,Vulnerability>} */
+  const vulnerabilities = new Map();
+  const seen = new Set();
+  for (const { row, group } of changes.sort((a, b) => order(a.row, b.row))) {
+    const id = idOf(row);
+    const cve = row.cve ?? aliases.get(row.ghsa) ?? null;
+    // Do not collapse distinct ranges, scopes, states or remediation decisions at one location.
+    const location = JSON.stringify([
+      id,
+      row.ghsa,
+      row.project,
+      row.repoId,
+      row.ecosystem,
+      row.package,
+      row.manifest,
+      row.scope,
+      row.relationship,
+      row.range,
+      row.patched,
+      row.state,
+      row.token,
+    ]);
+    if (seen.has(location)) continue;
+    seen.add(location);
+    let issue = vulnerabilities.get(id);
+    if (!issue) {
+      issue = { ghsa: row.ghsa, cve, occurrences: [] };
+      vulnerabilities.set(id, issue);
+    }
+    issue.occurrences.push({ ...row, cve, covers: [...new Set(group.map(idOf))] });
+  }
+  return [...vulnerabilities.values()];
+}
+
 /** @param {string} message */
 const refused = (message) => ({ ok: false, message, href: null });
 const stale =
-  "This alert, its repository or the linked work changed. Review the current recommendation and confirm again.";
+  "This vulnerability, its repository or the linked work changed. Review the current recommendation and confirm again.";
 
 /** @param {PluginServerApi} api */
 export default function register(api) {
@@ -263,8 +311,7 @@ export default function register(api) {
       project = detail.project_id;
     }
     const { connector, entries } = await access(project);
-    /** @type {Row[]} */
-    const rows = [];
+    const scoped = [];
     const projects = [];
     for (const entry of entries) {
       const { id, name } = entry.project;
@@ -276,17 +323,18 @@ export default function register(api) {
       const changes = await decisions(api, entry.project, data);
       // Access may have been withdrawn while reading task details.
       if (coverage(entry).attemptedAt !== state.attemptedAt) continue;
-      for (const { row } of changes) {
+      for (const change of changes) {
+        const { row } = change;
         if (
           !task ||
           row.work?.id === task ||
           row.previous.some((w) => w.id === task) ||
           row.candidates.some((w) => w.id === task)
         )
-          rows.push(row);
+          scoped.push(change);
       }
     }
-    return { connector, projects, rows: rows.sort(order) };
+    return { connector, projects, vulnerabilities: vulnerabilitiesOf(scoped) };
   }
 
   /** @param {Confirmation} input */
@@ -297,7 +345,9 @@ export default function register(api) {
     await refresh(entry, stopped.signal, number);
     const data = snapshot(entry);
     if (!data)
-      return refused("The alert could not be verified. Check project access and sync again.");
+      return refused(
+        "The vulnerability could not be verified. Check project access and sync again.",
+      );
     const change = (await decisions(api, entry.project, data)).find((x) => x.row.number === number);
     if (!change || change.row.state !== "open") return refused(stale);
     const { row, source, externalId, confirmation, linkKey, signature } = change;
@@ -338,7 +388,8 @@ export default function register(api) {
   api.commands.register({
     name: "github-security.list",
     human: true,
-    description: "Show authorized Dependabot alerts, coverage and current work.",
+    description:
+      "Show dependency vulnerabilities by CVE or GHSA with affected projects, fixes and current work.",
     input: z.strictObject({
       project: project.optional(),
       task: z
@@ -351,7 +402,7 @@ export default function register(api) {
   api.commands.register({
     name: "github-security.sync",
     human: true,
-    description: "Refresh Dependabot alerts without creating tasks.",
+    description: "Refresh dependency vulnerabilities from GitHub without creating tasks.",
     input: z.strictObject({ project: project.optional() }),
     async handler(input) {
       await sync(input.project, stopped.signal);

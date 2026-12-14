@@ -1,6 +1,6 @@
 import type { FactoryEvent } from "@fctry/core";
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
-// Defines fctry-github-security-alerts and fctry-github-security-task, as the page does when it
+// Defines fctry-github-security-vulnerabilities and fctry-github-security-task, as the page does when it
 // loads the plugin's UI module.
 import "../../../../../plugins/github-security/ui.mjs";
 import { FACTORY_EVENT } from "../../lib/events.ts";
@@ -25,7 +25,7 @@ function work(over: Record<string, unknown> = {}) {
   };
 }
 
-/** An open runtime alert of example-lib in Billing with a verified patch bump. */
+/** An affected runtime dependency in Billing with a verified patch bump. */
 function alertRow(over: Record<string, unknown> = {}) {
   return {
     number: 12,
@@ -62,7 +62,7 @@ function alertRow(over: Record<string, unknown> = {}) {
     work: null,
     previous: [],
     candidates: [],
-    covers: [12],
+    covers: ["CVE-2026-0001"],
     canPrepare: true,
     canPlan: true,
     ...over,
@@ -83,8 +83,20 @@ function coverage(over: Record<string, unknown> = {}) {
   };
 }
 
-function list(rows: unknown[], projects: unknown[] = [coverage()], connector = "ready") {
-  return { connector, projects, rows };
+interface Occurrence {
+  ghsa: string;
+  cve: string | null;
+}
+
+function list(rows: Occurrence[], projects: unknown[] = [coverage()], connector = "ready") {
+  const vulnerabilities = [...Map.groupBy(rows, (row) => row.ghsa).entries()].map(
+    ([ghsa, occurrences]) => ({
+      ghsa,
+      cve: occurrences[0]?.cve ?? null,
+      occurrences,
+    }),
+  );
+  return { connector, projects, vulnerabilities };
 }
 
 function host(rpc: Rpc, navigate: (path: string) => void): PluginFctry {
@@ -102,7 +114,7 @@ function host(rpc: Rpc, navigate: (path: string) => void): PluginFctry {
 
 /** The element as the host mounts it: the scope property first, then `fctry`. */
 function mount(
-  tag: "fctry-github-security-alerts" | "fctry-github-security-task",
+  tag: "fctry-github-security-vulnerabilities" | "fctry-github-security-task",
   scope: { project?: unknown; task?: unknown },
   rpc: Rpc,
   navigate: (path: string) => void = () => undefined,
@@ -159,7 +171,7 @@ describe("the GitHub Security view", () => {
       return Promise.resolve(list([alertRow(), storefrontRow], [coverage(), storefront]));
     });
     const { element, root } = mount(
-      "fctry-github-security-alerts",
+      "fctry-github-security-vulnerabilities",
       { project: { id: "billing" } },
       rpc,
     );
@@ -192,7 +204,7 @@ describe("the GitHub Security view", () => {
       .mockResolvedValueOnce(list([alertRow()]))
       .mockReturnValueOnce(pending.promise)
       .mockReturnValueOnce(hidden.promise);
-    const { root } = mount("fctry-github-security-alerts", { project: null }, rpc);
+    const { root } = mount("fctry-github-security-vulnerabilities", { project: null }, rpc);
     await vi.waitFor(() => {
       byFocus(root, `toggle:${KEY}`).click();
     });
@@ -209,7 +221,7 @@ describe("the GitHub Security view", () => {
     pending.resolve(list([alertRow()]));
     hidden.resolve(list([], []));
     await vi.waitFor(() => {
-      expect(root.querySelector(".empty h3")?.textContent).toBe("Alerts are off");
+      expect(root.querySelector(".empty h3")?.textContent).toBe("No projects enabled");
     });
     expect(root.textContent).not.toContain("example-lib");
   });
@@ -229,7 +241,12 @@ describe("the GitHub Security view", () => {
         ]),
       ),
     );
-    const { root } = mount("fctry-github-security-alerts", { project: null }, rpc, navigate);
+    const { root } = mount(
+      "fctry-github-security-vulnerabilities",
+      { project: null },
+      rpc,
+      navigate,
+    );
     await vi.waitFor(() => {
       expect(root.querySelector(".next")?.textContent).toContain("Review scope");
     });
@@ -240,7 +257,55 @@ describe("the GitHub Security view", () => {
     expect(navigate).toHaveBeenCalledWith("/build/X-1?project=billing");
   });
 
-  it("filters while typing without moving focus, and tells no matches from no open alerts", async () => {
+  it("counts vulnerabilities rather than reports, filtering affected projects before showing risk and fixes", async () => {
+    const rpc = vi.fn<Rpc>(() =>
+      Promise.resolve(
+        list(
+          [
+            alertRow({ cvss: { version: "v4", score: 8.2 } }),
+            alertRow({
+              project: "storefront",
+              projectName: "Storefront",
+              repo: "acme/storefront",
+              repoId: "202",
+              number: 3,
+              package: "wrapper",
+              severity: "critical",
+              target: null,
+              patched: "4.0.0",
+            }),
+          ],
+          [coverage(), coverage({ id: "storefront", name: "Storefront" })],
+        ),
+      ),
+    );
+    const { root } = mount("fctry-github-security-vulnerabilities", { project: null }, rpc);
+    await vi.waitFor(() => {
+      expect(root.querySelector(".count")?.textContent).toBe("1 vulnerability in 2 projects.");
+    });
+    expect(root.querySelectorAll(".group")).toHaveLength(1);
+    expect(root.querySelector(".group .name")?.textContent).toBe("CVE-2026-0001");
+    expect(root.querySelector(".group .summary")?.textContent).toContain("GHSA-aaaa-bbbb-cccc");
+    expect(root.querySelector(".risk .sev")?.textContent).toBe("Critical");
+    expect(root.querySelector(".risk")?.textContent).toContain("CVSS v4 8.2");
+    expect(root.querySelector(".rows")?.textContent).toContain("First patch 4.0.0");
+    expect(root.querySelector(".rows")?.textContent).not.toContain("#12");
+    const group = root.querySelector<HTMLSelectElement>("#filter-group");
+    if (group === null) throw new Error("no grouping control");
+    group.value = "package";
+    group.dispatchEvent(new Event("change"));
+    expect(root.querySelectorAll(".group")).toHaveLength(2);
+    expect(root.querySelector(".count")?.textContent).toBe("1 vulnerability in 2 projects.");
+    const search = root.querySelector<HTMLInputElement>("#search");
+    if (search === null) throw new Error("no search field");
+    search.value = "billing";
+    search.dispatchEvent(new Event("input"));
+    expect(root.querySelector(".count")?.textContent).toBe("1 vulnerability in 1 project.");
+    expect(root.querySelector(".risk .sev")?.textContent).toBe("High");
+    expect(root.querySelector(".rows")?.textContent).not.toContain("Storefront");
+  });
+
+  it("filters while typing without moving focus, and tells no matches from no open vulnerabilities", async () => {
     const rows = [
       alertRow(),
       alertRow({
@@ -252,7 +317,7 @@ describe("the GitHub Security view", () => {
       }),
     ];
     const rpc = vi.fn<Rpc>(() => Promise.resolve(list(rows)));
-    const { root } = mount("fctry-github-security-alerts", { project: null }, rpc);
+    const { root } = mount("fctry-github-security-vulnerabilities", { project: null }, rpc);
     await vi.waitFor(() => {
       expect(root.querySelectorAll(".group")).toHaveLength(2);
     });
@@ -262,7 +327,8 @@ describe("the GitHub Security view", () => {
     search.value = "ghsa-zzzz";
     search.dispatchEvent(new Event("input"));
     expect(root.querySelectorAll(".group")).toHaveLength(1);
-    expect(root.querySelector(".group .name")?.textContent).toBe("npm / left-pad");
+    expect(root.querySelector(".group .name")?.textContent).toBe("GHSA-zzzz-yyyy-xxxx");
+    expect(root.querySelector(".group .summary")?.textContent).toContain("npm / left-pad");
     expect(root.querySelector("#search")).toBe(search);
     expect(root.activeElement).toBe(search);
 
@@ -280,20 +346,20 @@ describe("the GitHub Security view", () => {
     );
     window.dispatchEvent(new CustomEvent(FACTORY_EVENT, { detail: changed(1, "billing") }));
     await vi.waitFor(() => {
-      expect(root.querySelector(".empty h3")?.textContent).toBe("No open alerts");
+      expect(root.querySelector(".empty h3")?.textContent).toBe("No open vulnerabilities");
     });
   });
 
-  it("shows project, files, alerts and what happens next before preparing a bump, prepares once and opens the task", async () => {
+  it("shows project, files and vulnerabilities before preparing a bump, prepares once and opens the task", async () => {
     const prepared = Promise.withResolvers<unknown>();
     const navigate = vi.fn<(path: string) => void>();
     const rpc = vi.fn<Rpc>((name) =>
       name === "github-security.prepare"
         ? prepared.promise
-        : Promise.resolve(list([alertRow({ covers: [12, 14] })])),
+        : Promise.resolve(list([alertRow({ covers: ["CVE-2026-0001", "GHSA-zzzz-yyyy-xxxx"] })])),
     );
     const { root } = mount(
-      "fctry-github-security-alerts",
+      "fctry-github-security-vulnerabilities",
       { project: { id: "billing" } },
       rpc,
       navigate,
@@ -309,7 +375,7 @@ describe("the GitHub Security view", () => {
     expect(step.textContent).toContain("Billing");
     expect(step.textContent).toContain("example-lib 2.4.1 → 2.4.3");
     expect(step.textContent).toContain("package-lock.json");
-    expect(step.textContent).toContain("#12, #14");
+    expect(step.textContent).toContain("CVE-2026-0001, GHSA-zzzz-yyyy-xxxx");
     expect(step.textContent).toContain("Start agent");
     expect(calls(rpc, "github-security.prepare")).toEqual([]);
 
@@ -330,7 +396,7 @@ describe("the GitHub Security view", () => {
         list([alertRow({ action: "replan", previous: [work({ status: "cancelled" })] })]),
       ),
     );
-    const { root } = mount("fctry-github-security-alerts", { project: null }, rpc);
+    const { root } = mount("fctry-github-security-vulnerabilities", { project: null }, rpc);
     await vi.waitFor(() => {
       expect(byFocus(root, `act:${KEY}`).textContent).toBe("Prepare another bump");
     });
@@ -345,20 +411,24 @@ describe("the GitHub Security view", () => {
     expect(root.querySelector(".confirm")).toBeNull();
   });
 
-  it("renews the alert after a stale confirmation and asks again with the revised recommendation", async () => {
+  it("renews the vulnerability after a stale confirmation and asks again with the revised recommendation", async () => {
     let current = alertRow();
     const rpc = vi.fn<Rpc>((name) => {
       if (name === "github-security.prepare") {
         current = alertRow({ token: "t2", target: "2.4.4", installed: "2.4.2" });
         return Promise.resolve({
           ok: false,
-          message: "The alert changed on GitHub. Check it again.",
+          message: "The vulnerability changed on GitHub. Check it again.",
           href: null,
         });
       }
       return Promise.resolve(list([current]));
     });
-    const { root } = mount("fctry-github-security-alerts", { project: { id: "billing" } }, rpc);
+    const { root } = mount(
+      "fctry-github-security-vulnerabilities",
+      { project: { id: "billing" } },
+      rpc,
+    );
     await vi.waitFor(() => {
       byFocus(root, `act:${KEY}`).click();
     });
@@ -367,12 +437,12 @@ describe("the GitHub Security view", () => {
     confirm.click();
     await vi.waitFor(() => {
       expect(root.querySelector('.confirm [role="alert"].error:last-child')?.textContent).toBe(
-        "The alert changed on GitHub. Check it again.",
+        "The vulnerability changed on GitHub. Check it again.",
       );
     });
     const step = root.querySelector<HTMLElement>(".confirm");
     expect(step?.textContent).toContain("example-lib 2.4.2 → 2.4.4");
-    expect(step?.textContent).toContain("This alert changed since you opened this step.");
+    expect(step?.textContent).toContain("This vulnerability changed since you opened this step.");
     expect(calls(rpc, "github-security.list")).toHaveLength(2);
     expect(root.activeElement).toBe(byFocus(root, `do:${KEY}`));
 
@@ -410,7 +480,7 @@ describe("the GitHub Security view", () => {
           ),
     );
     const { root } = mount(
-      "fctry-github-security-alerts",
+      "fctry-github-security-vulnerabilities",
       { project: { id: "billing" } },
       rpc,
       navigate,
@@ -443,7 +513,12 @@ describe("the GitHub Security view", () => {
       }),
     ];
     const rpc = vi.fn<Rpc>(() => Promise.resolve(list([], projects)));
-    const { root } = mount("fctry-github-security-alerts", { project: null }, rpc, navigate);
+    const { root } = mount(
+      "fctry-github-security-vulnerabilities",
+      { project: null },
+      rpc,
+      navigate,
+    );
     await vi.waitFor(() => {
       expect(root.querySelector(".empty h3")?.textContent).toBe("Last sync incomplete");
     });
@@ -466,7 +541,7 @@ describe("the GitHub Security view", () => {
       Promise.resolve(list([], [coverage({ state: "never", syncedAt: null })], "disconnected")),
     );
     const { root } = mount(
-      "fctry-github-security-alerts",
+      "fctry-github-security-vulnerabilities",
       { project: { id: "billing" } },
       rpc,
       navigate,
@@ -490,13 +565,17 @@ describe("the GitHub Security view", () => {
           : list([], [coverage({ state: "never", syncedAt: null })]),
       ),
     );
-    const { root } = mount("fctry-github-security-alerts", { project: { id: "billing" } }, rpc);
+    const { root } = mount(
+      "fctry-github-security-vulnerabilities",
+      { project: { id: "billing" } },
+      rpc,
+    );
     await vi.waitFor(() => {
       expect(root.querySelector(".empty h3")?.textContent).toBe("Not synced yet");
     });
     byText(root, "button", "Sync now").click();
     await vi.waitFor(() => {
-      expect(root.querySelector(".group .name")?.textContent).toBe("npm / fresh-lib");
+      expect(root.querySelector(".group .summary")?.textContent).toContain("npm / fresh-lib");
     });
     expect(calls(rpc, "github-security.sync")).toEqual([{ project: "billing" }]);
   });
@@ -515,7 +594,7 @@ function changed(id: number, projectId: string): FactoryEvent {
 }
 
 describe("the GitHub Security task tab", () => {
-  it("does not show unrelated project alerts on a task tab after a retry", async () => {
+  it("does not show unrelated project vulnerabilities on a task tab after a retry", async () => {
     const rpc = vi
       .fn<Rpc>()
       .mockResolvedValueOnce(list([], [coverage({ state: "incomplete" })]))
@@ -533,7 +612,7 @@ describe("the GitHub Security task tab", () => {
     expect(calls(rpc, "github-security.list").at(-1)).toEqual({ project: "billing", task: "X-2" });
   });
 
-  it("lists the alerts linked to its task and reads them again when the plugin reports a change", async () => {
+  it("lists vulnerabilities linked to its task and reads them again when the plugin reports a change", async () => {
     const rpc = vi.fn<Rpc>(() =>
       Promise.resolve(
         list([
@@ -573,6 +652,6 @@ describe("the GitHub Security task tab", () => {
     });
 
     byText(root, "button", "Open the Security view").click();
-    expect(navigate).toHaveBeenCalledWith("/views/github-security/alerts?project=billing");
+    expect(navigate).toHaveBeenCalledWith("/views/github-security/vulnerabilities?project=billing");
   });
 });

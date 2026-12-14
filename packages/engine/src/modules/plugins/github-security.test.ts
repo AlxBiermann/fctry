@@ -26,7 +26,7 @@ function alert(number = 1, manifest = "package-lock.json") {
     },
     security_advisory: {
       ghsa_id: "GHSA-2345-6789-cfgh",
-      cve_id: null,
+      cve_id: null as string | null,
       severity: "high",
       description: "DO NOT COPY",
     },
@@ -124,7 +124,7 @@ interface Row {
 }
 interface View {
   connector: string;
-  rows: Row[];
+  vulnerabilities: { ghsa: string; cve: string | null; occurrences: Row[] }[];
   projects: { id: string; state: string; syncedAt: string | null }[];
 }
 let f: Fixture;
@@ -153,7 +153,7 @@ function prepare({ project, number, token }: Row, approach = "bump", pull?: numb
   );
 }
 function first(view: View) {
-  const row = view.rows[0];
+  const row = view.vulnerabilities[0]?.occurrences[0];
   if (!row) throw new Error(JSON.stringify(view));
   return row;
 }
@@ -216,16 +216,16 @@ describe("GitHub Security", () => {
       ),
     ).rejects.toMatchObject({ code: "forbidden_actor" });
     await optIn("demo", false);
-    expect((await list()).rows).toEqual([]);
+    expect((await list()).vulnerabilities).toEqual([]);
     await optIn();
-    expect((await list()).rows).toEqual([]);
+    expect((await list()).vulnerabilities).toEqual([]);
     expect((await prepare(row)).ok).toBe(false);
     await sync();
     gitIn(f.repo, "remote", "set-url", "origin", "git@github.com:acme/other.git");
-    expect((await list()).rows).toEqual([]);
+    expect((await list()).vulnerabilities).toEqual([]);
     gitIn(f.repo, "remote", "set-url", "origin", "git@github.com:acme/demo.git");
     await f.call("github.disconnect", {}, "ui");
-    expect(await list()).toMatchObject({ connector: "disconnected", rows: [] });
+    expect(await list()).toMatchObject({ connector: "disconnected", vulnerabilities: [] });
     expect(await tasks()).toEqual([]);
   });
 
@@ -238,10 +238,19 @@ describe("GitHub Security", () => {
     await optIn();
     await optIn("other");
     const initial = await sync();
-    expect(initial.rows.map((row) => row.project)).toEqual(["demo", "other"]);
+    expect(initial.vulnerabilities).toMatchObject([
+      {
+        ghsa: "GHSA-2345-6789-cfgh",
+        cve: null,
+        occurrences: [{ project: "demo" }, { project: "other" }],
+      },
+    ]);
+    expect((await list({ project: "other" })).vulnerabilities).toMatchObject([
+      { occurrences: [{ project: "other" }] },
+    ]);
     github.error = 401;
     await f.call("github-security.sync", { project: "demo" }, "ui");
-    expect(await list()).toMatchObject({ connector: "disconnected", rows: [] });
+    expect(await list()).toMatchObject({ connector: "disconnected", vulnerabilities: [] });
     expect(f.engine.store.pluginKv.list(plugin, "snapshot:")).toEqual([]);
     await f.call("plugin.reload", { id: "github" }, "ui");
     expect(await f.call("github.status", {})).toMatchObject({
@@ -254,8 +263,11 @@ describe("GitHub Security", () => {
     expect(github.lists).toBe(before);
     github.error = 0;
     await f.call("github.connect", { token: "reader-fixture" }, "ui");
-    expect((await list()).rows).toEqual([]);
-    expect((await sync()).rows.map((row) => row.project)).toEqual(["demo", "other"]);
+    expect((await list()).vulnerabilities).toEqual([]);
+    expect((await sync()).vulnerabilities[0]?.occurrences.map((row) => row.project)).toEqual([
+      "demo",
+      "other",
+    ]);
   });
 
   it("never exposes an authenticated dependency spec in storage or the Security response", async () => {
@@ -295,7 +307,7 @@ describe("GitHub Security", () => {
     expect(github.reads).toBe(1);
     github.alerts = [];
     const failed = await sync();
-    expect(failed.rows).toEqual([]);
+    expect(failed.vulnerabilities).toEqual([]);
     const coverage = failed.projects.find((p) => p.id === "demo");
     expect(coverage?.state).toBe("incomplete");
     expect(coverage?.syncedAt).toBeTypeOf("string");
@@ -326,20 +338,52 @@ describe("GitHub Security", () => {
     expect(await tasks()).toEqual([]);
   });
 
+  it("counts a CVE once across aliases and manifests without losing a second vulnerability of the same package", async () => {
+    const current = alert(2, "apps/site/package-lock.json");
+    current.security_advisory.cve_id = "CVE-2026-1234";
+    const alias = alert(3, "apps/docs/package-lock.json");
+    alias.security_advisory.cve_id = current.security_advisory.cve_id;
+    alias.security_advisory.ghsa_id = "GHSA-6789-2345-cfgh";
+    const another = alert(4);
+    another.security_advisory.ghsa_id = "GHSA-2345-6789-jmpq";
+    github.alerts = [alert(), current, alias, another, alert(5)];
+    const view = await enabled();
+    expect(view.vulnerabilities).toMatchObject([
+      {
+        cve: "CVE-2026-1234",
+        occurrences: [
+          { manifest: "package-lock.json", covers: ["CVE-2026-1234", "GHSA-2345-6789-jmpq"] },
+          { manifest: "apps/site/package-lock.json" },
+          { manifest: "apps/docs/package-lock.json" },
+        ],
+      },
+      { ghsa: "GHSA-2345-6789-jmpq", cve: null, occurrences: [{ project: "demo" }] },
+    ]);
+    expect(await tasks()).toEqual([]);
+  });
+
   it("reuses one Fix for compatible alerts and simultaneous confirmations, not for another manifest", async () => {
     github.alerts = [alert(), alert(2, "package.json"), alert(3, "apps/site/package-lock.json")];
     const current = await enabled();
     expect(await tasks()).toEqual([]);
     const row = first(current);
-    expect(row).toMatchObject({ target: "2.4.3", covers: [1, 2], installed: "2.4.0" });
+    expect(row).toMatchObject({
+      target: "2.4.3",
+      covers: ["GHSA-2345-6789-cfgh"],
+      installed: "2.4.0",
+    });
     const results = await Promise.all([prepare(row), prepare(row)]);
     expect(results.map((r) => r.href)).toEqual([
       "/build/X-1?project=demo",
       "/build/X-1?project=demo",
     ]);
     expect((await tasks()).map((t) => t.id)).toEqual(["X-1"]);
-    expect((await list({ task: "X-1" })).rows.map((r) => r.number)).toEqual([1, 2]);
-    expect((await sync()).rows.find((r) => r.number === 3)?.work).toBeNull();
+    expect((await list({ task: "X-1" })).vulnerabilities).toMatchObject([
+      { occurrences: [{ number: 1 }, { number: 2 }] },
+    ]);
+    expect(
+      (await sync()).vulnerabilities[0]?.occurrences.find((r) => r.number === 3)?.work,
+    ).toBeNull();
     expect(await f.call("agent.list", {})).toEqual([]);
     await f.call("settings.set", {
       agents: {
@@ -390,8 +434,12 @@ describe("GitHub Security", () => {
     });
     github.alerts = [alert(), alert(2, "package.json")];
     const current = await sync();
-    for (const entry of current.rows) {
-      expect(entry).toMatchObject({ action: "reconsider", work: { id: "X-1" }, covers: [1, 2] });
+    for (const entry of current.vulnerabilities.flatMap((v) => v.occurrences)) {
+      expect(entry).toMatchObject({
+        action: "reconsider",
+        work: { id: "X-1" },
+        covers: ["GHSA-2345-6789-cfgh"],
+      });
     }
     expect((await prepare(row)).ok).toBe(false);
     expect((await tasks()).map((t) => t.id)).toEqual(["X-1"]);
@@ -461,7 +509,7 @@ describe("GitHub Security", () => {
       work: { id: "M-1", href: "/maintain/M-1?project=demo", pr: { number: 42 } },
     });
     expect((await prepare(row)).ok).toBe(false);
-    expect((await list({ task: "M-2" })).rows).toEqual([]);
+    expect((await list({ task: "M-2" })).vulnerabilities).toEqual([]);
     await f.call("pr.set", { id: "M-1", number: 42, url: prUrl, state: "closed" }, "agent");
     github.pull = false;
     expect(first(await sync())).toMatchObject({

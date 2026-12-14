@@ -167,7 +167,7 @@ packages/cli/       @fctry/cli      bin `fctry`
 apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
 plugins/core/                       built-in plugin: processes and skills
 plugins/github/                     optional plugin shipped with fctry: the GitHub connector
-plugins/github-security/            optional plugin shipped with fctry: Dependabot alerts and remediation through the GitHub connector
+plugins/github-security/            optional plugin shipped with fctry: dependency vulnerabilities and remediation through the GitHub connector
 plugins/knowledge/                  optional plugin shipped with fctry: the knowledge base
 tools/seed.mjs                      fills a throwaway FCTRY_HOME with demo data
 tools/package.mjs                   builds the publishable npm package
