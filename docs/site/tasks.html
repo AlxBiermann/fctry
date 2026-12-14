@@ -444,6 +444,13 @@
             starting one. <a href="agents.html#handover">Agents</a> explains how pausing an agent
             relates to pausing the task.
           </p>
+          <p>
+            In the agent, append instructions for this session directly after the task id, for
+            example <code>/fctry:continue B-1 Check the greeting before running the proof.</code>
+            No quotes are needed. For a review, put <code>reviewer</code> before the instructions:
+            <code>/fctry:continue B-1 reviewer Focus on the error cases.</code> The agent follows
+            your instructions before the handover plan, within the rules of its role and stage.
+          </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry task continue B-1
 <span class="out">…</span>
 <span class="out">role       worker</span>

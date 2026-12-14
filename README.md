@@ -92,8 +92,9 @@ omp), asks which to set up, writes the entry skills, adds the fctry MCP server a
 daemon. Claude Code gets the fctry plugin, which brings the skills and the MCP server; the others
 read the skills from `~/.agents/skills` and get the MCP server through their own `mcp add` command
 or config file. In a script, `fctry setup --yes --harness codex` takes the defaults without
-asking. The entry skills run as `/fctry:start <task id>`, `/fctry:pause` and `/fctry:continue` in
-Claude Code.
+asking. In Claude Code the entry skills run as `/fctry:start <task id>`, `/fctry:pause` and
+`/fctry:continue <task id> [reviewer] [instructions...]`. For example:
+`/fctry:continue B-14 Investigate the timeout before changing the retry logic.`
 
 By hand, per harness:
 
