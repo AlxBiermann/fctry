@@ -184,6 +184,17 @@ fctry plugin approve github   # or Approve and enable on the Plugins page
 Then save the token in Settings, Plugins, GitHub connector of the web UI. See
 [The GitHub connector](https://alxbiermann.github.io/fctry/github.html).
 
+## GitHub Security
+
+Approve the optional `github-security` plugin alongside `github`. Give the connector's token
+**Dependabot alerts: read** and turn on Dependabot alerts for each project in Settings, Plugins,
+GitHub connector. In **Security**, sync and compare the same package or advisory across projects,
+including alerts with no pull request. A sync never creates tasks or starts agents.
+
+Open matching work, confirm a small npm update as a Fix, or plan a migration in Refine. Start the
+agent on the task page. A merged PR is not proof of a fix: GitHub must report the alert as fixed.
+See [GitHub Security](https://alxbiermann.github.io/fctry/github.html#security).
+
 ## Knowledge base
 
 The plugin `knowledge` ships with fctry and is optional. It keeps what agents learn while they
@@ -263,22 +274,23 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 
 ## Repository layout
 
-| Path                  | Contents                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `packages/core`       | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
-| `packages/engine`     | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
-| `packages/mcp`        | The MCP server built from the command definitions, prompts and skills                                    |
-| `packages/cli`        | The `fctry` command                                                                                      |
-| `packages/plugin-sdk` | The types of a plugin (`plugin-sdk.d.ts`) and the reference for writing one                              |
-| `apps/web`            | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
-| `plugins/core`        | The built-in plugin: the six processes and their skills                                                  |
-| `plugins/github`      | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
-| `plugins/knowledge`   | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |
-| `plugins/notify`      | The optional desktop notifications: the daemon tells you when a task newly needs you                     |
-| `plugins/sessions`    | The optional Sessions view: which agent sessions ran through the factory, read from local harness logs   |
-| `tools/`              | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
-| `docs/site/`          | The website, deployed to GitHub Pages                                                                    |
-| `docs/spec.md`        | The original build plan                                                                                  |
+| Path                      | Contents                                                                                                 |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `packages/core`           | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
+| `packages/engine`         | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
+| `packages/mcp`            | The MCP server built from the command definitions, prompts and skills                                    |
+| `packages/cli`            | The `fctry` command                                                                                      |
+| `packages/plugin-sdk`     | The types of a plugin (`plugin-sdk.d.ts`) and the reference for writing one                              |
+| `apps/web`                | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
+| `plugins/core`            | The built-in plugin: the six processes and their skills                                                  |
+| `plugins/github`          | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
+| `plugins/github-security` | Dependabot alerts across projects and reviewed fixes through the GitHub connector                        |
+| `plugins/knowledge`       | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |
+| `plugins/notify`          | The optional desktop notifications: the daemon tells you when a task newly needs you                     |
+| `plugins/sessions`        | The optional Sessions view: which agent sessions ran through the factory, read from local harness logs   |
+| `tools/`                  | `seed.mjs` fills a throwaway home with demo data; `package.mjs` builds the npm package in `dist/fctry`   |
+| `docs/site/`              | The website, deployed to GitHub Pages                                                                    |
+| `docs/spec.md`            | The original build plan                                                                                  |
 
 ## Development
 

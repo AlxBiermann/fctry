@@ -78,6 +78,7 @@
           <li><a href="#on">Turn it on</a></li>
           <li><a href="#intake">What comes in</a></li>
           <li><a href="#readiness">What counts as mergeable</a></li>
+          <li><a href="#security">GitHub Security</a></li>
           <li><a href="#token">The token</a></li>
           <li><a href="#merge">Approve and merge</a></li>
           <li><a href="#sync">Syncing</a></li>
@@ -183,6 +184,67 @@
             or the branch just changed, run <strong>Sync with GitHub</strong>. Turn the filter off
             to see updates that still need work. The filter neither enables write access nor
             approves a pull request.
+          </p>
+        </section>
+
+        <section class="dsec" id="security" aria-labelledby="security-title">
+          <h2 id="security-title">GitHub Security</h2>
+          <p>
+            Maintain starts with an update pull request. <strong>Security</strong> starts with a
+            Dependabot alert, even if nobody has opened a pull request yet. It reads alerts GitHub
+            already reports. It does not scan code or secrets.
+          </p>
+          <ol class="olist">
+            <li>
+              On Plugins, review and enable both <strong>GitHub connector</strong> and
+              <strong>GitHub Security</strong>. If the connector changed, approve its new files.
+            </li>
+            <li>
+              Give the connector's <a href="#token">token</a> the additional repository permission
+              <strong>Dependabot alerts: read</strong>. No second token or write permission is
+              needed. In Settings, Plugins, GitHub connector, turn on Dependabot alerts for each
+              project you want to include. This is separate from importing Dependabot pull requests.
+            </li>
+            <li>
+              Open Security and sync. Check which projects are covered before treating an empty list
+              as good news. Alerts refresh hourly by default. Change the interval in Settings,
+              Plugins, GitHub Security, or set it to 0 for manual sync only.
+            </li>
+          </ol>
+          <p>
+            Group by package to compare projects, or by advisory to see which manifests it affects.
+            Open a row to check the installed version, affected range and proposed change. The first
+            patched release alone does not prove that a version is compatible.
+          </p>
+          <ul class="rests">
+            <li>
+              <strong>Existing work.</strong> Follow the linked task or pull request. Automatic
+              matching checks the lockfile at the PR head in your local repository. If that commit
+              is missing or the change is uncertain, check the PR before linking it. A new push
+              invalidates your confirmation. Merging stays a separate decision.
+            </li>
+            <li>
+              <strong>Review scope.</strong> The alerts or required update changed, or multiple
+              tasks are active. Compare them before continuing. Pause a Fix to plan a migration, or
+              cancel obsolete work before preparing a replacement.
+            </li>
+            <li>
+              <strong>Version bump.</strong> Confirm the files and target to create a Fix task. This
+              requires a direct npm dependency with compatible manifest and lockfile evidence at
+              GitHub's default branch revision. Fetch the latest branch locally and sync again if
+              that revision is missing.
+            </li>
+            <li>
+              <strong>Migration or uncertain fix.</strong> Start with a Refine task. Ask for
+              compatibility checks and a rollback plan. Approving its spec creates the Build task;
+              an enabled scheduler may pick that task up automatically.
+            </li>
+          </ul>
+          <p>
+            Syncing never creates tasks or starts agents. Confirm one change, then use
+            <strong>Start agent</strong> on the task. Fix and Build use the normal proof, gate and
+            review steps. Private evidence stays in the local ticket, not the public pull request.
+            Sync after merging: only GitHub can mark the alert fixed. Dismissed alerts are separate.
           </p>
         </section>
 

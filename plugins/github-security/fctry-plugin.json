@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "github-security",
+  "name": "GitHub Security",
+  "version": "0.2.8",
+  "description": "Read Dependabot alerts through the GitHub connector, compare affected projects and prepare reviewed dependency fixes or migration plans.",
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "settings": [
+    {
+      "key": "intervalMinutes",
+      "type": "number",
+      "label": "Minutes between alert syncs",
+      "help": "Only projects opted in under GitHub connector are read. Set 0 to sync manually in Security.",
+      "integer": true,
+      "min": 0,
+      "max": 1440,
+      "default": 60
+    }
+  ],
+  "views": [
+    {
+      "id": "alerts",
+      "title": "Security",
+      "element": "fctry-github-security-alerts"
+    }
+  ],
+  "tabs": [
+    {
+      "id": "security",
+      "title": "Security",
+      "element": "fctry-github-security-task",
+      "processes": ["core/maintain", "core/fix", "core/refine", "core/build"]
+    }
+  ]
+}

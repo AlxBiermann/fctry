@@ -44,6 +44,21 @@ afterEach(() => {
 });
 
 describe("the GitHub settings page element", () => {
+  it("offers replacement and removal of a rejected credential without syncing it", async () => {
+    const root = await mount(() =>
+      Promise.resolve({ ...status(false), login: "me", rejected: true }),
+    );
+    expect(root.textContent).toContain("GitHub rejected the saved token");
+    expect(root.querySelector("form")?.hidden).toBe(false);
+    const disconnect = [...root.querySelectorAll("button")].find(
+      (b) => b.textContent === "Disconnect",
+    );
+    expect(disconnect?.closest("[hidden]")).toBeNull();
+    expect(
+      [...root.querySelectorAll("button")].find((b) => b.textContent === "Sync now")?.disabled,
+    ).toBe(true);
+  });
+
   it("keeps the typed token, its focus and its controls when connecting fails", async () => {
     const rpc = vi.fn((name: string) =>
       Promise.resolve(

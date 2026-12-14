@@ -33,6 +33,7 @@ h2 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
  * What `github.status` answers.
  * @typedef {object} Status
  * @property {boolean} connected
+ * @property {boolean} rejected
  * @property {string | null} login
  * @property {{ id: string, name: string, repo: string | null }[]} projects
  * @property {Sync | null} lastSync
@@ -261,11 +262,13 @@ class Settings extends HTMLElement {
     ui.sections.forEach((section, index) => {
       section.hidden = status === null && index > 0;
     });
-    ui.connected.hidden = status?.connected !== true;
+    ui.connected.hidden = !status?.connected && !status?.rejected;
     ui.form.hidden = status?.connected === true || status === null;
     if (status === null) return;
 
-    ui.account.textContent = `@${status.login ?? ""}`;
+    ui.account.textContent = status.rejected
+      ? `GitHub rejected the saved token for @${status.login ?? ""}. Connect with a valid token or disconnect to remove it.`
+      : `@${status.login ?? ""}`;
     for (const control of [ui.token, ui.connect, ui.disconnect]) control.disabled = busy;
     this.#projects(status);
   }

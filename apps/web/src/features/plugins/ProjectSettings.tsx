@@ -16,11 +16,13 @@ export interface ProjectChoice {
 export function ProjectSettings({
   plugin,
   projects,
+  initialProject,
   settings,
   onSave,
 }: {
   plugin: PluginDetail;
   projects: readonly ProjectChoice[];
+  initialProject: string | undefined;
   settings: readonly PluginSetting[];
   onSave: (values: Parameters<SaveSettings>[0], project: string) => void | Promise<void>;
 }) {
@@ -28,7 +30,7 @@ export function ProjectSettings({
     plugin.scope === "project"
       ? projects.filter((project) => project.id === plugin.projectId)
       : projects;
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(initialProject);
   const project = served.find((candidate) => candidate.id === chosen) ?? served[0];
   if (project === undefined) {
     return <p className={styles.empty}>Some settings are kept per project. Add a project first.</p>;

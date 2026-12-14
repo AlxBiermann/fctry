@@ -1239,7 +1239,8 @@ describe("the github plugin", () => {
     });
     await f.call("plugin.approve", { id: "github" }, "ui");
 
-    expect(f.engine.store.pluginKv.list("github")).toEqual(["login"]);
+    expect(f.engine.store.pluginKv.get("github", "token")).toBeUndefined();
+    expect(f.engine.store.pluginKv.get("github", "settings")).toBeUndefined();
     const file = join(f.home, "secrets", "github.json");
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, "utf8")).toContain(TOKEN);

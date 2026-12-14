@@ -259,6 +259,20 @@ export class PluginStateFiles {
     return accepted.map(([setting]) => setting.key);
   }
 
+  /** Project ids can be reused. A later registration must not inherit grants or secrets. */
+  forgetProject(projectId: string): void {
+    const state = this.loadState();
+    if (Object.hasOwn(state.settings.projects, projectId)) {
+      state.settings.projects = without(state.settings.projects, projectId);
+      this.saveState();
+    }
+    const secrets = this.loadSecrets();
+    if (Object.hasOwn(secrets.settings.projects, projectId)) {
+      secrets.settings.projects = without(secrets.settings.projects, projectId);
+      this.saveSecrets();
+    }
+  }
+
   /** Deletes both files (`plugin.remove`). */
   remove(): void {
     rmSync(this.stateFile, { force: true });

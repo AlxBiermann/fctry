@@ -11,10 +11,15 @@
  * by the board button `Sync with GitHub` and when a board is opened after a while without one.
  * Opening a task's page, or its button `Sync with GitHub`, reads its pull request at once. Each
  * sync ends with the plugin event `github.synced`.
+ * For the GitHub Security plugin alone, `github.dependabot-alerts` reads the Dependabot alerts of
+ * a project a human opted in with the project setting `dependabotAlerts` (see alerts.mjs). A
+ * connect, a disconnect and a change of that opt-in emit `github.access_changed`.
  */
 /** @import { PluginServerApi, Task, TaskDetail, Project } from "@fctry/plugin-sdk" */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
+import { AlertsError, readDependabot } from "./alerts.mjs";
 
 const run = promisify(execFile);
 
@@ -31,9 +36,13 @@ const FOLLOWED = new Set(["core/maintain", "core/build", "core/fix"]);
 
 /** Dependabot's branch segment for an ecosystem, where fctry names it differently. */
 const ECOSYSTEMS = /** @type {Record<string, string>} */ ({ npm_and_yarn: "npm" });
+/** The only caller of `github.dependabot-alerts`. */
+const ALERTS_CALLER = "plugin:github-security";
+/** The project setting by which a human lets that caller read a project's alerts. */
+const ALERTS_OPT_IN = "dependabotAlerts";
 
 /**
- * The declared settings (`settings` in fctry-plugin.json).
+ * The declared settings (`settings` in fctry-plugin.json) shared by every project.
  * @typedef {object} GitHubSettings
  * @property {boolean} reviews
  * @property {boolean} dependabot
@@ -480,10 +489,43 @@ export default function register(fctry) {
 
   const settings = () =>
     /** @type {GitHubSettings} */ (/** @type {unknown} */ (fctry.settings.get()));
-  const token = () => fctry.secrets.get("token");
+  /** @param {string} projectId */
+  const alertsAllowed = (projectId) => fctry.settings.get(projectId)[ALERTS_OPT_IN] === true;
+  /** @type {Map<string, number>} Invalidate even a grant switched off and back on during a read. */
+  const grants = new Map();
+  // An absent id predates this connector. A null id means GitHub rejected the saved token.
+  // Keep the secret until a human disconnects or replaces it, but never retry it on reload.
+  const savedToken = () => fctry.secrets.get("token");
+  if (savedToken() === undefined) fctry.kv.delete("connectionId");
+  else if (fctry.kv.get("connectionId") === undefined) fctry.kv.set("connectionId", randomUUID());
+  const connectionId = () => {
+    const id = fctry.kv.get("connectionId");
+    return typeof id === "string" ? id : null;
+  };
+  const token = () => (connectionId() === null ? undefined : savedToken());
+  /**
+   * Tells listeners (`github.access_changed`) to drop what they read with the old access.
+   * @param {string | null} projectId
+   */
+  function accessChanged(projectId) {
+    try {
+      fctry.emit("access_changed", {}, projectId === null ? {} : { projectId });
+    } catch (error) {
+      fctry.log("github.access_changed was not emitted", error);
+    }
+  }
   // Task reads run independently of the scheduled job. A disconnect invalidates even a
   // request using the same token as a later reconnect.
   let connection = 0;
+  /** A 401 invalidates every project of this connection, never a later reconnect.
+   * @param {number} started */
+  function rejectConnection(started) {
+    if (started !== connection) return;
+    connection += 1;
+    fctry.kv.set("connectionId", null);
+    accessChanged(null);
+    schedule();
+  }
   /** @param {number} started */
   function requireCurrent(started) {
     if (started !== connection)
@@ -505,15 +547,78 @@ export default function register(fctry) {
         id: project.id,
         name: project.name,
         repo: repo === null ? null : `${repo.owner}/${repo.name}`,
+        dependabotAlerts: alertsAllowed(project.id),
       });
     }
+    // The per-project opt-in is in `projects`, not among the settings of every project.
+    const shared = /** @type {Record<string, unknown>} */ ({ ...settings() });
+    delete shared[ALERTS_OPT_IN];
     return {
       connected: token() !== undefined,
+      rejected: connectionId() === null && savedToken() !== undefined,
       login: /** @type {string | undefined} */ (fctry.kv.get("login")) ?? null,
-      settings: settings(),
+      connectionId: connectionId(),
+      capabilities: { dependabotAlerts: 1 },
+      settings: shared,
       projects,
       lastSync: lastSync() ?? null,
     };
+  }
+
+  /**
+   * `github.dependabot-alerts`: the Dependabot alerts of a project opted in by a human, with the
+   * open dependency update pull requests for them, or why not. Answers only generic messages.
+   * @param {string} projectId
+   * @param {number | undefined} number
+   */
+  async function dependabotAlerts(projectId, number) {
+    /**
+     * @param {import("./alerts.mjs").FailureCode} code
+     * @param {string} message
+     * @param {string | null} [retryAt]
+     */
+    const failed = (code, message, retryAt = null) => ({ ok: false, code, message, retryAt });
+    const started = connection;
+    const saved = token();
+    const id = connectionId();
+    const grant = grants.get(projectId);
+    if (saved === undefined || id === null) return failed("disconnected", NOT_CONNECTED);
+    const projects = /** @type {Project[]} */ (await fctry.call("project.list", {}));
+    const project = projects.find((candidate) => candidate.id === projectId);
+    if (project === undefined) return failed("unmapped", "The project is not known to fctry.");
+    if (!alertsAllowed(project.id)) {
+      return failed(
+        "disabled",
+        `Dependabot alerts are off for ${project.name}. Turn them on in the project settings of the GitHub connector.`,
+      );
+    }
+    const repo = await repoOf(project.repoPath);
+    if (repo === null) {
+      return failed("unmapped", `The origin of ${project.name} is not a github.com repository.`);
+    }
+    const check = () => {
+      if (connection !== started || token() !== saved) {
+        throw new AlertsError("disconnected", "The GitHub connection changed. Read again.");
+      }
+      if (grants.get(projectId) !== grant || !alertsAllowed(project.id)) {
+        throw new AlertsError("disabled", `Dependabot alert access changed for ${project.name}.`);
+      }
+    };
+    try {
+      const read = await readDependabot({
+        token: saved,
+        owner: repo.owner,
+        name: repo.name,
+        number,
+        check,
+      });
+      check();
+      return { ok: true, connectionId: id, ...read };
+    } catch (error) {
+      if (!(error instanceof AlertsError)) throw error;
+      if (error.code === "disconnected") rejectConnection(started);
+      return failed(error.code, error.message, error.retryAt);
+    }
   }
 
   /**
@@ -758,6 +863,7 @@ export default function register(fctry) {
     } catch (error) {
       if (connection === started) await withdraw([task]);
       if (!(error instanceof GitHubError)) throw error;
+      if (error.status === 401) rejectConnection(started);
       return refused(error.message);
     }
   }
@@ -856,6 +962,7 @@ export default function register(fctry) {
     } catch (error) {
       if (connection === started) await withdraw([task]);
       if (!(error instanceof GitHubError)) throw error;
+      if (error.status === 401) rejectConnection(started);
       return refused(error.message);
     }
   }
@@ -966,6 +1073,7 @@ export default function register(fctry) {
    * @returns {Promise<Sync>}
    */
   async function readProjects(saved, projects) {
+    const started = connection;
     /** @type {Sync} */
     const result = { at: new Date().toISOString(), projects: [], error: null };
     try {
@@ -981,6 +1089,7 @@ export default function register(fctry) {
           .filter((id) => !result.projects.some((entry) => entry.project === id)),
       );
       if (!(error instanceof GitHubError)) throw error;
+      if (error.status === 401) rejectConnection(started);
       result.error = error.message;
     }
     return result;
@@ -1108,7 +1217,11 @@ export default function register(fctry) {
     return syncAnswer(result);
   }
 
-  fctry.settings.onChange(() => {
+  fctry.settings.onChange(({ projectId, keys }) => {
+    if (projectId !== null && keys.includes(ALERTS_OPT_IN)) {
+      grants.set(projectId, (grants.get(projectId) ?? 0) + 1);
+      accessChanged(projectId);
+    }
     schedule();
     offerMerge();
   });
@@ -1116,7 +1229,7 @@ export default function register(fctry) {
   fctry.commands.register({
     name: "github.status",
     description:
-      "Show the GitHub connector: whether a token is saved, the account, the settings, each project's repository and the last sync.",
+      "Show the GitHub connector: whether a token is saved, the account, the settings, each project's repository and whether its Dependabot alerts may be read, and the last sync.",
     input: z.strictObject({}),
     mcp: true,
     handler: () => status(),
@@ -1138,6 +1251,8 @@ export default function register(fctry) {
       connection += 1;
       fctry.secrets.set("token", candidate);
       fctry.kv.set("login", user.login);
+      fctry.kv.set("connectionId", randomUUID());
+      accessChanged(null);
       schedule();
       return { ...(await status()), error: null };
     },
@@ -1152,6 +1267,8 @@ export default function register(fctry) {
       connection += 1;
       fctry.secrets.delete("token");
       fctry.kv.delete("login");
+      fctry.kv.delete("connectionId");
+      accessChanged(null);
       schedule();
       // Nothing keeps the pull requests current any more; a sync in flight finishes first.
       await syncing;
@@ -1172,6 +1289,30 @@ export default function register(fctry) {
     }),
     mcp: true,
     handler: ({ project }) => sync(project),
+  });
+  fctry.commands.register({
+    name: "github.dependabot-alerts",
+    description:
+      "For the GitHub Security plugin only: read the Dependabot alerts of a project opted in under the GitHub connector (all of them, or one by number) and its open dependency update pull requests, bound to the repository id and default branch head. Read only.",
+    input: z.strictObject({
+      project: z.string().min(1).max(200).describe("The project id, like aletha"),
+      number: z
+        .number()
+        .int()
+        .positive()
+        .max(Number.MAX_SAFE_INTEGER)
+        .optional()
+        .describe("One alert number; without it every alert of every state"),
+    }),
+    handler({ project, number }, { actor }) {
+      if (actor !== ALERTS_CALLER) {
+        throw fctry.error(
+          "invalid_input",
+          "github.dependabot-alerts answers the GitHub Security plugin only.",
+        );
+      }
+      return dependabotAlerts(project, number);
+    },
   });
   fctry.commands.register({
     name: "github.refresh",

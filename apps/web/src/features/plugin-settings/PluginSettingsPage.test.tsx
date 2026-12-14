@@ -164,6 +164,23 @@ describe("PluginSettingsPage", () => {
     expect(props.onConfigure).not.toHaveBeenCalled();
   });
 
+  it("opens project permissions for the linked project and drops drafts when the sidebar changes", () => {
+    const props = {
+      plugins: LISTED,
+      projects: projectsFixture,
+      plugin: dependabotPluginFixture,
+      onConfigure: vi.fn(),
+      onRunButton: () => Promise.resolve(null),
+    };
+    const { rerender } = render(<PluginSettingsPage {...props} selectedProject="fctry" />);
+    expect(screen.getByLabelText<HTMLSelectElement>("Project").value).toBe("fctry");
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "draft" } });
+    rerender(<PluginSettingsPage {...props} selectedProject="aletha" />);
+    expect(screen.getByLabelText<HTMLSelectElement>("Project").value).toBe("aletha");
+    expect(screen.getByLabelText<HTMLInputElement>("Label").value).toBe("dependencies");
+    expect(props.onConfigure).not.toHaveBeenCalled();
+  });
+
   it("keeps per-project settings per chosen project", () => {
     const onConfigure = vi.fn();
     renderPage(dependabotPluginFixture, { onConfigure });

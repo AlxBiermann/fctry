@@ -38,6 +38,8 @@ export interface PluginSettingsPageProps {
   missing?: string | undefined;
   /** The projects, for settings kept per project. */
   projects: readonly { id: string; name: string }[];
+  /** Start the per-project form on the project named by the link or sidebar. */
+  selectedProject?: string | undefined;
   /** The plugin's own element, rendered by the route; undefined when it declares none or may not render. */
   element?: ReactNode;
   /** Links to the other pages of Settings. */
@@ -62,6 +64,7 @@ export function PluginSettingsPage({
   plugin,
   missing,
   projects,
+  selectedProject,
   element,
   nav,
   pluginHref = pluginSettingsHref,
@@ -109,6 +112,7 @@ export function PluginSettingsPage({
                 key={plugin.id}
                 plugin={plugin}
                 projects={projects}
+                selectedProject={selectedProject}
                 element={element}
                 onConfigure={onConfigure}
                 onRunButton={onRunButton}
@@ -125,10 +129,14 @@ export function PluginSettingsPage({
 function PluginBody({
   plugin,
   projects,
+  selectedProject,
   element,
   onConfigure,
   onRunButton,
-}: Pick<PluginSettingsPageProps, "projects" | "element" | "onConfigure" | "onRunButton"> & {
+}: Pick<
+  PluginSettingsPageProps,
+  "projects" | "selectedProject" | "element" | "onConfigure" | "onRunButton"
+> & {
   plugin: PluginDetail;
 }) {
   const settings = plugin.manifest?.settings ?? [];
@@ -163,6 +171,8 @@ function PluginBody({
           )}
           {projectSettings.length === 0 ? null : (
             <ProjectSettings
+              key={selectedProject ?? ""}
+              initialProject={selectedProject}
               plugin={plugin}
               projects={projects}
               settings={projectSettings}

@@ -11,12 +11,15 @@ You hold the brief of a build or fix task in `pr`: the gate is green and the rev
 
 When `brief.task.pr` is null:
 
-1. In `brief.task.worktree.path`, push the branch: `git push -u origin <brief.task.worktree.branch>`. Never force-push over someone else's commits.
-2. Open the pull request against `brief.task.project.defaultBranch`, titled with `brief.task.title`. Body, in this order:
+1. In `brief.task.worktree.path`, push the branch: `git push -u origin <brief.task.worktree.branch>`. Never force-push over someone else's commits. For tickets whose `source` starts with `github-security:`, first check the branch name, commits and diff for private details. If disclosure is uncertain, pause and ask a human before pushing.
+2. Open one pull request against `brief.task.project.defaultBranch`. For `github-security:` tickets, use a neutral dependency update title and describe only the dependency change and a high-level test result. Never publish the alert, advisory identifiers, ticket links, internal evidence, raw logs or review findings, even in comments. **Skip the usual template** and continue with step 3.
+
+   For all other tickets, use `brief.task.title` and include, in order:
    - the spec's `## Goal`;
    - `Proofs`: each criterion id and claim with how it is proven (the command and its expected exit, or the attached screenshot or video), from `proof_list` (`id`);
    - `Review`: one line per round from `review_get` (`id`): verdict and finding counts, and every `blocker` and `major` finding with its resolution;
    - a link to the ticket (`brief.task.ticket.url`) when there is one.
+
 3. Call `pr_set` with `id`, `number`, `url`, `state: "open"` and, when known, `ci`.
 
 ## 2. While the pull request is open

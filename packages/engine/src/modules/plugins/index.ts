@@ -415,7 +415,12 @@ export const pluginsModule: EngineModule = {
     } else if (isEventType(event, "project.removed") && event.projectId !== null) {
       const projectId = event.projectId;
       await host.exclusive(async () => {
-        const gone = engine.store.plugins.list().filter((record) => record.projectId === projectId);
+        // Global plugins can hold project-specific grants even while disabled.
+        const plugins = engine.store.plugins.list();
+        for (const record of plugins) {
+          if (record.projectId === null) host.stateOf(record.id).forgetProject(projectId);
+        }
+        const gone = plugins.filter((record) => record.projectId === projectId);
         for (const record of gone) {
           host.unload(record.id);
           engine.store.plugins.delete(record.id);

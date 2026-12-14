@@ -28,7 +28,7 @@ When `brief.gate` is present and not green, read `brief.gate.report`: each `✖ 
 
 1. Read the ticket. Find what it points at: the frames of the stack trace, the failing CI job and its log, the advisory and the affected package, or the steps of the bug report.
 2. Read the code involved and find the smallest input that shows the defect.
-3. Write the reproduction in the worktree: preferably a test in the project's test suite that asserts the correct behaviour, otherwise a command that exits non-zero while the defect is there (for a security alert, for example the project's audit command for that package).
+3. Write the reproduction in the worktree: preferably a test in the project's test suite that asserts the correct behaviour, otherwise a command that exits non-zero while the defect is there. For a `github-security:` ticket, use an offline check of the resolved version in the lockfile against every affected range in the ticket. Verify the approved target and files still apply. If the evidence changed or the fix needs a migration, pause with a handover instead of widening the scope.
 4. Run it on the unchanged code and see it fail for the reason the ticket names, not for another one (a typo, a missing fixture). Keep the command you ran: it becomes criterion `P1`.
 
 The reproduction must be deterministic: no network, no clock, no colour, no random order. A reproduction that fails only sometimes is not one; go to section 6.

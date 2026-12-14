@@ -3,7 +3,7 @@
   "id": "github",
   "name": "GitHub connector",
   "version": "0.2.8",
-  "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests, keeps the CI and merge state of pull requests current; on request it approves and merges them",
+  "description": "Reads the GitHub API with a personal access token and brings in pull requests that wait for your review and Dependabot pull requests, keeps the CI and merge state of pull requests current; on request it approves and merges them, and it reads Dependabot alerts of opted-in projects for the GitHub Security plugin",
   "actions": [
     {
       "id": "refresh",
@@ -160,6 +160,14 @@
         }
       ],
       "default": "squash"
+    },
+    {
+      "key": "dependabotAlerts",
+      "type": "boolean",
+      "scope": "project",
+      "label": "Let GitHub Security read Dependabot alerts",
+      "help": "Off: no plugin reads this project's alerts. On: the GitHub Security plugin, and only it, can read the project's Dependabot alerts and its open dependency update pull requests through this connector, read only. The token then also needs the repository permission Dependabot alerts: read (fine-grained) or the security_events scope (classic).",
+      "default": false
     }
   ],
   "settingsPage": {

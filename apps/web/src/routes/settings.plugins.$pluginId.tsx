@@ -70,6 +70,7 @@ function PluginSettingsRoute() {
       plugin={plugin}
       missing={plugin === null ? pluginId : undefined}
       projects={projects.data ?? []}
+      selectedProject={project}
       element={element}
       nav={nav}
       pluginHref={(id) => withProject(pluginSettingsHref(id), project)}
