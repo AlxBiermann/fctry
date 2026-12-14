@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.13](https://github.com/AlxBiermann/fctry/compare/v0.2.12...v0.2.13) (2026-12-14)
+
+
+### Features
+
+* show active agents, simplify action menus and allow proof removal ([ae237c2](https://github.com/AlxBiermann/fctry/commit/ae237c2adf8777153150afdd70eaf14019e6658e))
+
 ## [0.2.12](https://github.com/AlxBiermann/fctry/compare/v0.2.11...v0.2.12) (2026-12-14)
 
 
