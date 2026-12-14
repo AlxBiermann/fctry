@@ -1180,6 +1180,24 @@ describe("expensive answers", () => {
 });
 
 describe("brief", () => {
+  it("keeps local checks across settings updates until explicitly reset", async () => {
+    const id = await buildTask();
+    const gate = { schema: 1, checks: [{ id: "test", run: "make test" }] };
+    const update = { id: "demo", settings: { gate } };
+    await rejects(f.call("project.update", update, "agent"), "forbidden_actor");
+    await rejects(f.call("settings.set", { projectDefaults: { gate } }), "invalid_input");
+    await f.call("project.update", update);
+    await f.call("project.update", { id: "demo", settings: { autoLaunch: { worker: true } } });
+    const brief = briefSchema.parse(await f.call("task.start", { id }, "agent"));
+    expect(brief.checks).toEqual([{ id: "test", run: "make test", files: null }]);
+    expect(existsSync(join(f.repo, ".fctry", "gate.json"))).toBe(false);
+    mkdirSync(join(f.repo, ".fctry"), { recursive: true });
+    writeFileSync(join(f.repo, ".fctry", "gate.json"), JSON.stringify({ schema: 1, checks: [] }));
+    await f.call("project.update", { id: "demo", settings: { gate: null } });
+    const next = briefSchema.parse(await f.call("task.start", { id }, "agent"));
+    expect(next.checks).toEqual([]);
+  });
+
   it("names the project's gate checks and the rounds left", async () => {
     mkdirSync(join(f.repo, ".fctry"));
     writeFileSync(

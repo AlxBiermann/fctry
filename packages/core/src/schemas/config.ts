@@ -61,13 +61,13 @@ export type SchedulerPatch = z.infer<typeof schedulerPatchSchema>;
  * `config.projectDefaults`: what `project.add` gives a new project, its harness and settings.
  * Agent values for all projects live in `config.agents` and apply to every project at once.
  */
-export const projectDefaultsSchema = projectSettingsSchema.omit({ agents: true }).extend({
-  harness: harnessSchema.default(DEFAULT_HARNESS),
-});
+export const projectDefaultsSchema = projectSettingsSchema
+  .pick({ worktrees: true, autoLaunch: true })
+  .extend({ harness: harnessSchema.default(DEFAULT_HARNESS) });
 export type ProjectDefaults = z.infer<typeof projectDefaultsSchema>;
 
 export const projectDefaultsPatchSchema = projectSettingsPatchSchema
-  .omit({ agents: true })
+  .pick({ worktrees: true, autoLaunch: true })
   .extend({ harness: harnessSchema.optional() });
 export type ProjectDefaultsPatch = z.infer<typeof projectDefaultsPatchSchema>;
 

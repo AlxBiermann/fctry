@@ -6,25 +6,29 @@ import {
   gateConfigSchema,
   zodIssueLines,
   type GateConfigView,
+  type Project,
 } from "@fctry/core";
 
 export interface LoadedGateConfig extends GateConfigView {
-  /** The sha256 of the file's bytes; null when it is missing. */
+  /** SHA-256 of the file or the serialized local gate; null when missing. */
   sha: string | null;
 }
 
-/**
- * Reads `<repoPath>/.fctry/gate.json` from the project's main checkout, never from a task
- * worktree, so a branch cannot loosen the gate that judges it.
- */
-export async function loadGateConfig(repoPath: string): Promise<LoadedGateConfig> {
-  const path = join(repoPath, GATE_CONFIG_PATH);
+/** Never read from the task worktree: a branch cannot loosen the gate that judges it. */
+export async function loadGateConfig(project: Project): Promise<LoadedGateConfig> {
+  const config = project.settings.gate;
+  if (config !== undefined) {
+    const sha = createHash("sha256").update(JSON.stringify(config)).digest("hex");
+    return { scope: "user", path: null, exists: true, config, problems: [], sha };
+  }
+  const path = join(project.repoPath, GATE_CONFIG_PATH);
+  const scope = "repo";
   let text: string;
   try {
     text = await readFile(path, "utf8");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return { path, exists: false, config: null, problems: [], sha: null };
+      return { scope, path, exists: false, config: null, problems: [], sha: null };
     }
     throw error;
   }
@@ -34,11 +38,11 @@ export async function loadGateConfig(repoPath: string): Promise<LoadedGateConfig
     json = JSON.parse(text);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { path, exists: true, config: null, problems: [message], sha };
+    return { scope, path, exists: true, config: null, problems: [message], sha };
   }
   const parsed = gateConfigSchema.safeParse(json);
   if (!parsed.success) {
-    return { path, exists: true, config: null, problems: zodIssueLines(parsed.error), sha };
+    return { scope, path, exists: true, config: null, problems: zodIssueLines(parsed.error), sha };
   }
-  return { path, exists: true, config: parsed.data, problems: [], sha };
+  return { scope, path, exists: true, config: parsed.data, problems: [], sha };
 }

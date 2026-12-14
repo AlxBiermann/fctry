@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { projectIdSchema, taskIdSchema } from "../ids.ts";
-import { gateConfigViewSchema, gateRunSchema, gateViewSchema } from "../schemas/gate.ts";
+import {
+  gateConfigSchema,
+  gateConfigViewSchema,
+  gateRunSchema,
+  gateScopeSchema,
+  gateViewSchema,
+} from "../schemas/gate.ts";
 import { commandGroup, defineCommand } from "./define.ts";
 
 export const gateCommands = commandGroup(
@@ -47,7 +53,7 @@ export const gateCommands = commandGroup(
   defineCommand({
     name: "gate.config",
     description:
-      "Read a project's .fctry/gate.json from its main checkout: whether it exists, its checks, and each problem that keeps it from parsing.",
+      "Read the project's gate from user settings or the main checkout: scope, path, checks and problems.",
     input: z.strictObject({
       project: projectIdSchema.describe(
         "The project id, a kebab-case slug as project list shows it",
@@ -55,6 +61,20 @@ export const gateCommands = commandGroup(
     }),
     output: gateConfigViewSchema,
     mcp: true,
+    positional: ["project"],
+  }),
+  defineCommand({
+    name: "gate.init",
+    description:
+      "Create a gate in the repository or your local project settings without replacing an existing gate.",
+    input: z.strictObject({
+      project: projectIdSchema.describe("The project id as project list shows it"),
+      scope: gateScopeSchema.describe("Where to save the gate: repo or user"),
+      config: gateConfigSchema.describe("Gate configuration as JSON or @file"),
+    }),
+    output: gateConfigViewSchema,
+    mcp: false,
+    human: true,
     positional: ["project"],
   }),
 );

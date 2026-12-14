@@ -12,7 +12,7 @@ You hold the brief of a fix task in `fixing`. The ticket (`brief.task.ticket`) d
 - Work only in `brief.task.worktree.path`, on the branch `brief.task.worktree.branch`. Never touch the main checkout at `brief.task.project.repoPath` or another task's worktree.
 - Reproduce before you fix. No fix without a reproduction that fails on the unchanged code.
 - Make the smallest change that fixes the defect. No refactoring, renaming or clean-up beyond it; anything else you find goes into `task_note` (`id`, `text`), not into the diff.
-- Never edit `.fctry/gate.json`. The gate is read from the main checkout, so a change on the branch has no effect and is a finding in review.
+- Never change the gate in local project settings or `.fctry/gate.json`. The gate never reads the branch's copy. Changing it is a finding in review.
 - Never guess. When the defect cannot be reproduced or the fix needs a design decision, stop as in section 6.
 
 ## 1. Answer feedback first

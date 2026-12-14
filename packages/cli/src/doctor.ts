@@ -61,16 +61,17 @@ async function gateLines(url: string): Promise<Line[]> {
     const view = gateConfigViewSchema.parse(
       await callRpc(url, "gate.config", { project: project.id }, READER),
     );
+    const location = view.path ?? "local project settings";
     if (!view.exists) {
       lines.push({
         state: "info",
-        text: `gate ${project.id}: No .fctry/gate.json in this repository. Run /fctry:gate ${project.id} in your agent to write one from the project's checks; "fctry gate config ${project.id}" shows what fctry reads.`,
+        text: `gate ${project.id}: No gate configured. Run "fctry gate init ${project.id}" or /fctry:gate ${project.id} in your agent to choose repository or user storage.`,
       });
     } else if (view.problems.length > 0 || view.config === null) {
       lines.push({
         state: "fail",
         text: [
-          `gate ${project.id}: ${view.path} is invalid. Fix these problems:`,
+          `gate ${project.id}: ${location} is invalid. Fix these problems:`,
           ...view.problems.map((p) => `    ${p}`),
         ].join("\n"),
       });
@@ -78,7 +79,7 @@ async function gateLines(url: string): Promise<Line[]> {
       const count = view.config.checks.length;
       lines.push({
         state: "ok",
-        text: `gate ${project.id}: ${String(count)} ${count === 1 ? "check" : "checks"} in ${view.path}`,
+        text: `gate ${project.id}: ${String(count)} ${count === 1 ? "check" : "checks"} in ${location}`,
       });
     }
   }

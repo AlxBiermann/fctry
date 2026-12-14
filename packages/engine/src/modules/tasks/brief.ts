@@ -25,9 +25,9 @@ import type { Engine } from "../../types.ts";
 import { loadGateConfig } from "../gate/config.ts";
 import { readConfig } from "./config.ts";
 
-/** The checks of the project's gate file; empty when it is missing, unreadable or invalid. */
-async function gateChecks(repoPath: string): Promise<Brief["checks"]> {
-  const loaded = await loadGateConfig(repoPath).catch(() => null);
+/** The project's checks; empty when the gate is missing, unreadable or invalid. */
+async function gateChecks(project: Loaded["project"]): Promise<Brief["checks"]> {
+  const loaded = await loadGateConfig(project).catch(() => null);
   return (loaded?.config?.checks ?? []).map((check) => ({
     id: check.id,
     run: check.run,
@@ -213,7 +213,7 @@ export async function buildBrief(
       gate?.report == null || gate.green === null
         ? null
         : { green: gate.green, failed: redChecks(gate), report: gate.report },
-    checks: await gateChecks(project.repoPath),
+    checks: await gateChecks(project),
     limits: {
       maxRedRounds: limits.maxRedRounds,
       maxFixRounds: limits.maxFixRounds,

@@ -20,7 +20,7 @@ Prefer the first that works, in this order:
 2. Types: the type system rejects it.
 3. Lint: a lint rule or a dependency boundary rule rejects it.
 4. Test: a test fails when the mistake is made.
-5. Gate check: a new check in `.fctry/gate.json`. The gate is read from the main checkout, so a new check takes effect only after this branch is merged; say so in your report.
+5. Gate check: call `gate_config` first. Only for a repository gate, add a check to `.fctry/gate.json`. It takes effect after merge; say so in your report. A user gate ignores this file; never change local project settings.
 6. Skill text: an instruction in a skill or `AGENTS.md`. Last resort: it relies on an agent reading it.
 
 ## 3. Implement and prove it

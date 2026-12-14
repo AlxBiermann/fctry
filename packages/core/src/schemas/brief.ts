@@ -72,9 +72,9 @@ export const briefSchema = z.strictObject({
     .strictObject({ green: z.boolean(), failed: z.array(z.string()), report: z.string() })
     .nullable(),
   /**
-   * The checks of the project's `.fctry/gate.json` the gate runs, in order: run them yourself
+   * The project's effective gate checks, in order: run them yourself
    * before handing to the gate. `files` are the globs a check is limited to; null runs it always.
-   * Empty when the project has no valid gate file.
+   * Empty when the project has no valid gate configuration.
    */
   checks: z.array(
     z.strictObject({ id: z.string(), run: z.string(), files: z.array(z.string()).nullable() }),

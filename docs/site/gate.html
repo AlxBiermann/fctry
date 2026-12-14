@@ -102,8 +102,16 @@
         <section class="dsec" id="file" aria-labelledby="file-title">
           <h2 id="file-title"><code>.fctry/gate.json</code></h2>
           <p>
-            Each project keeps its checks in <code>.fctry/gate.json</code> at the root of its
-            repository. The file has these fields:
+            Run <code>fctry gate init &lt;project&gt;</code> in your terminal. Choose
+            <strong>Repository</strong> to share <code>.fctry/gate.json</code> through git, or
+            <strong>User</strong> to save the checks only in your local fctry project settings.
+            Enter a check id and command, or pass <code>--config @gate.json</code> with all checks.
+            Initialization never replaces an existing gate.
+          </p>
+          <p>
+            A local gate takes precedence, even if a repository file appears later. To switch back,
+            run <code>fctry project update &lt;project&gt; --settings '{"gate":null}'</code>. Both
+            scopes use the same fields:
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -159,15 +167,14 @@
             </table>
           </div>
           <p>
-            Without the file, the gate runs the checks of plugins and <code>proofs</code>. A file
+            Without either configuration, only plugin checks and <code>proofs</code> run. A file
             that does not parse turns the run into one failed check, <code>gate-config</code>, whose
             lines name each problem.
           </p>
           <p>
-            Run <code>/fctry:gate &lt;project&gt;</code> in your agent to write the file. The
-            <code>gate</code> skill reads the CI workflows and the scripts of the repository, tries
-            each check on the default branch with the gate's environment, and writes only what
-            passes there.
+            Alternatively, run <code>/fctry:gate &lt;project&gt;</code> in your agent. It asks where
+            to save a new gate, tries CI and project scripts on the default branch, then writes the
+            repository file or gives you the command to save the local gate.
           </p>
         </section>
 
@@ -219,7 +226,7 @@ gate: RED (lint)</span></code></pre>
         <section class="dsec" id="order" aria-labelledby="order-title">
           <h2 id="order-title">Order of checks</h2>
           <ol class="olist">
-            <li>The checks of <code>.fctry/gate.json</code>, in file order.</li>
+            <li>The project's checks in the order configured.</li>
             <li>The checks of enabled plugins, named <code>&lt;pluginId&gt;:&lt;id&gt;</code>.</li>
             <li>
               <code>proofs</code>, always last. It runs every command criterion of the frozen spec
@@ -426,7 +433,8 @@ gate: GREEN</span></code></pre>
             deletes a check on its branch still meets the check.
           </p>
           <p>
-            Each run stores the sha256 of the file it read, and the commit and change key it ran on.
+            Each run stores the sha256 of the file or local configuration, and the commit and change
+            key it ran on.
           </p>
         </section>
 
@@ -459,10 +467,14 @@ gate: GREEN</span></code></pre>
                   <td data-label="For agents">Yes</td>
                 </tr>
                 <tr>
+                  <td><code>fctry gate init</code></td>
+                  <td data-label="What it does">Create a repository or user gate.</td>
+                  <td data-label="For agents">No</td>
+                </tr>
+                <tr>
                   <td><code>fctry gate config</code></td>
                   <td data-label="What it does">
-                    Read a project's .fctry/gate.json from its main checkout: whether it exists, its
-                    checks, and each problem that keeps it from parsing.
+                    Show the effective scope, path, checks and problems.
                   </td>
                   <td data-label="For agents">Yes</td>
                 </tr>
@@ -474,7 +486,8 @@ gate: GREEN</span></code></pre>
             prints <code>No gate has run. The gate starts when the task moves to Validating.</code>
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry gate config hello
-<span class="out">path      ~/src/hello/.fctry/gate.json
+<span class="out">scope     repo
+path      ~/src/hello/.fctry/gate.json
 exists    true
 config    {"schema":1,"budgetSeconds":600,"checks":[{"id":"greeting","run":"grep -q Hello hello.txt","fix":"Write a greeting into hello.txt"}]}
 problems  []</span></code></pre>

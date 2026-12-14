@@ -9,7 +9,7 @@ The daemon drives this stage: it runs the gate on the task's worktree and moves 
 
 ## The gate
 
-- Checks run in this order: the project's checks from `.fctry/gate.json` in the main checkout (never the branch's copy), the checks of enabled plugins (`<pluginId>:<id>`), then the built-in `proofs` check, which runs every frozen command criterion and requires a current proof for each screenshot and video criterion.
+- Checks run in this order: the project's checks from local project settings or `.fctry/gate.json` in the main checkout (never the branch's copy), the checks of enabled plugins (`<pluginId>:<id>`), then the built-in `proofs` check, which runs every frozen command criterion and requires a current proof for each screenshot and video criterion.
 - Each check ends `pass`, `fail` or `skip` (no changed file matches its `files`). A run over the gate's time budget fails the running and every later check with `not run: gate budget of <n> s exceeded`.
 - The report lists `✔ <id>` per passed or skipped check and `✖ <id>` with its output lines and `fix: <text>` per failed one. Its last line is `gate: GREEN` or `gate: RED (<ids>)`.
 - Green, with the forward guards passing: the task moves forward. Red: it goes back to the agent stage with the red round counted, and after too many rounds, or a report that did not change, it waits for a human.

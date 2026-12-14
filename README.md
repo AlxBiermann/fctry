@@ -57,7 +57,7 @@ flowchart LR
 | Maintain | Inbox, Working, Validating, Mergeable, Merged      | Dependency updates. An agent validates the pull request of an update and repairs what it breaks.                                |
 | Improve  | Proposed, Working, Validating, Enforced            | A process of the Maintain area: a mistake corrected in two tasks becomes a task that ends with an enforcer.                     |
 
-The gate runs the checks of `.fctry/gate.json` on the task's worktree, the frozen proof criteria
+The gate runs the project's checks on the task's worktree, the frozen proof criteria
 last. After 3 red gate rounds, a gate report that did not change, or 2 fix rounds, the task stops
 and appears under Needs you.
 
@@ -75,8 +75,10 @@ fctry open               # the web UI at http://127.0.0.1:4780
 The package installs the `fctry` command: CLI, daemon, web UI and MCP server in one, without
 runtime dependencies.
 
-The gate of a project is the file `.fctry/gate.json` in its repository, read from the main
-checkout. A minimal one:
+Run `fctry gate init <project>` in your terminal or `/fctry:gate <project>` in your agent.
+Choose **Repository** for a shared `.fctry/gate.json` in the main checkout or **User** to keep
+the gate in your local project settings without writing to the repository. A local gate takes
+precedence. `fctry gate config <project>` shows which one runs. Both use the same format:
 
 ```json
 { "schema": 1, "checks": [{ "id": "lint", "run": "pnpm lint", "fix": "pnpm lint --fix" }] }

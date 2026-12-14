@@ -168,10 +168,10 @@
           <h3>What happens</h3>
           <p>
             The daemon drives this stage. Entering Validating starts the gate on the task's
-            worktree: the checks of <code>.fctry/gate.json</code> from the main checkout, the checks
-            of enabled plugins, then the built-in <code>proofs</code> check, which runs every frozen
-            command criterion. A green gate whose guards pass moves the task to Reviewing. Anything
-            else sends it back to Building with one more red round. The agent waits with
+            worktree: project checks from local settings or the main checkout, the checks of enabled
+            plugins, then the built-in <code>proofs</code> check, which runs every frozen command
+            criterion. A green gate whose guards pass moves the task to Reviewing. Anything else
+            sends it back to Building with one more red round. The agent waits with
             <code>fctry gate get &lt;id&gt; --wait</code> and changes nothing.
           </p>
           <h3>Why</h3>

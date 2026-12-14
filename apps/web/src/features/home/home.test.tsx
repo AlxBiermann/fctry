@@ -148,7 +148,7 @@ describe("HomeView", () => {
     );
     expect(steps.map((step) => step.querySelector("p")?.textContent)).toEqual([
       "Add a project",
-      "Add a gate file",
+      "Set up a gate",
       "Connect an agent",
       "Create a task",
     ]);

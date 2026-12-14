@@ -72,7 +72,9 @@ export const projectCommands = commandGroup(
       harness: harnessSchema.optional().describe("New agent harness, like claude or codex"),
       settings: projectSettingsPatchSchema
         .optional()
-        .describe("Project settings to change as a JSON object (worktrees, autoLaunch, agents)"),
+        .describe(
+          "Project settings as JSON (worktrees, autoLaunch, agents, gate). Set gate to null to use the repository again.",
+        ),
     }),
     output: projectSchema,
     mcp: false,

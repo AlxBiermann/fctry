@@ -44,7 +44,7 @@ export const EXAMPLE_GATE_FILE = `${JSON.stringify(
   2,
 )}\n`;
 
-export const NO_GATE_FILE = "No .fctry/gate.json in this repository.";
+export const NO_GATE_FILE = "No gate configured for this project.";
 
 const STATUS_WORDS: readonly { status: TaskStatus; word: (count: number) => string }[] = [
   { status: "active", word: () => "active" },
@@ -752,7 +752,7 @@ function GateChecks({
   repoPath: string;
   copy: CopyText | undefined;
 }) {
-  if (gate === undefined) return <p className="t-meta">Reading the gate file.</p>;
+  if (gate === undefined) return <p className="t-meta">Reading the gate.</p>;
   if (!gate.exists) {
     return (
       <>
@@ -761,23 +761,24 @@ function GateChecks({
           label="Example gate file"
           note={
             <>
-              Commit it as <code>.fctry/gate.json</code> on the default branch.
+              Run <code>/fctry:gate</code> to save checks in the repository or only in your local
+              project settings.
             </>
           }
-          caption=".fctry/gate.json"
+          caption="Gate configuration"
           text={EXAMPLE_GATE_FILE}
           {...(copy === undefined ? {} : { copy })}
         />
       </>
     );
   }
-  const file = gateFileLabel(gate.path, repoPath);
+  const source = gate.path === null ? "Local project settings" : gateFileLabel(gate.path, repoPath);
   if (gate.config === null) {
     return (
       <>
         <ActionError message="The gate file is invalid, so every gate run is red with the check gate-config. Fix these lines in the main checkout." />
         <MachinePanel
-          caption={file}
+          caption={source}
           badge={`${String(gate.problems.length)} problems`}
           tone="hold"
           pre
@@ -792,15 +793,15 @@ function GateChecks({
     <>
       <Kv
         items={[
-          { key: "file", value: file, machine: true },
+          { key: "source", value: source, machine: gate.scope === "repo" },
           { key: "budget", value: `${String(config.budgetSeconds)} s` },
         ]}
       />
       <Table
-        caption={`Gate checks of ${file}`}
+        caption={`Gate checks of ${source}`}
         rows={config.checks}
         rowKey={(row) => row.id}
-        empty="The gate file lists no check. Only proofs run."
+        empty="No project checks. Only plugin checks and proofs run."
         columns={[
           { key: "id", header: "Check", machine: true, cell: (row) => row.id },
           {

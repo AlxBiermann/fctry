@@ -74,6 +74,24 @@ describe("ProjectsPage", () => {
     expect(screen.getByText(/budgetSeconds: must be a positive integer/)).toBeTruthy();
   });
 
+  it("shows a local gate without suggesting a repository file", () => {
+    renderPage({
+      gateConfigs: {
+        aletha: {
+          scope: "user",
+          path: null,
+          exists: true,
+          problems: [],
+          config: { schema: 1, budgetSeconds: 30, checks: [{ id: "local", run: "make check" }] },
+        },
+      },
+    });
+    openRow("aletha");
+    expect(screen.getByText("Local project settings")).toBeTruthy();
+    expect(screen.getByText("make check")).toBeTruthy();
+    expect(screen.queryByText(NO_GATE_FILE)).toBeNull();
+  });
+
   it("names the gate file relative to the repository only when it lies inside it", () => {
     expect(gateFileLabel("/r/aletha/.fctry/gate.json", "/r/aletha")).toBe(".fctry/gate.json");
     expect(gateFileLabel("/r/aletha/.fctry/gate.json", "/r/aletha/")).toBe(".fctry/gate.json");

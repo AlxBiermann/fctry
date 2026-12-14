@@ -1,12 +1,14 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
+import * as prompts from "@clack/prompts";
 import { EVENT_DEPTH_ENV, formatErrorBody, invalidInput } from "@fctry/core";
 import type { AnyCommandDefinition, CommandName } from "@fctry/core";
 import { Command, InvalidArgumentError, Option } from "commander";
 import { z } from "zod";
 import { ensureDaemon } from "./daemon.ts";
 import { formatText } from "./format.ts";
-import { readAll, usageError, writeLine } from "./io.ts";
+import { commandError, readAll, usageError, writeLine } from "./io.ts";
 import type { Io } from "./io.ts";
 import { cliActor } from "./actor.ts";
 import { callRpc } from "./rpc.ts";
@@ -36,7 +38,7 @@ const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
   task: "Create, find and move tasks through the stages of their process",
   spec: "Read, write and freeze a task's spec",
   decision: "Record a task's decisions, ask open questions and answer them",
-  gate: "Run the gate on a task and read its runs and a project's gate file",
+  gate: "Set up a project's gate, run it on a task and read its runs",
   proof: "Run and attach the proof of a task's criteria",
   review: "Submit, read and resolve the findings of a task's review",
   feedback: "Bring in feedback on a task (PR comments, CI notes) and mark it addressed",
@@ -287,6 +289,38 @@ function fieldOption(field: InputField): Option {
   return option;
 }
 
+async function promptGate(input: Record<string, unknown>, io: Io): Promise<void> {
+  if (input.project === undefined || (input.scope !== undefined && input.config !== undefined)) {
+    return;
+  }
+  if (!io.stdin.isTTY || !io.stdout.isTTY) {
+    throw usageError("Run fctry gate init in a terminal or supply --scope and --config.");
+  }
+  const common = {
+    input: io.stdin as unknown as Readable,
+    output: io.stdout as unknown as Writable,
+  };
+  if (input.scope === undefined) {
+    const scope = await prompts.select({
+      ...common,
+      message: "Where should this project's gate be saved?",
+      options: [
+        { value: "repo", label: "Repository", hint: ".fctry/gate.json, shared when committed" },
+        { value: "user", label: "User", hint: "local project settings, no repository changes" },
+      ],
+    });
+    if (prompts.isCancel(scope)) throw commandError("Gate setup cancelled.");
+    input.scope = scope;
+  }
+  if (input.config === undefined) {
+    const id = await prompts.text({ ...common, message: "First check id", placeholder: "lint" });
+    if (prompts.isCancel(id)) throw commandError("Gate setup cancelled.");
+    const run = await prompts.text({ ...common, message: "Command to run in the task worktree" });
+    if (prompts.isCancel(run)) throw commandError("Gate setup cancelled.");
+    input.config = { schema: 1, checks: [{ id, run }] };
+  }
+}
+
 /** `fctry <group> <verb>` for one definition; created on `group` so it inherits its settings. */
 function addCommandFor(
   group: Command,
@@ -317,6 +351,7 @@ function addCommandFor(
         options,
         io,
       );
+      if (definition.name === "gate.init") await promptGate(input, io);
       const parsed = definition.input.safeParse(input);
       if (!parsed.success) {
         // A positional argument that is missing or malformed is a usage error (exit 2).
@@ -360,6 +395,7 @@ export function addRegistryCommands(
       const description = (GROUP_DESCRIPTIONS as Readonly<Record<string, string>>)[group];
       if (description === undefined) throw new Error(`Command group ${group} has no description`);
       parent = program.command(group).description(description);
+      if (group === "gate") parent.alias("gates");
       groups.set(group, parent);
     }
     addCommandFor(parent, definition, definition.name.slice(dot + 1), io);

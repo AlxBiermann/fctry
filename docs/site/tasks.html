@@ -326,9 +326,9 @@
                 <tr>
                   <td><code>checks</code></td>
                   <td data-label="What it holds">
-                    The checks of the project's <code>.fctry/gate.json</code>: id, the command it
-                    runs and the globs it is limited to, so the agent runs them before the gate
-                    does. Empty without a valid gate file.
+                    The project's gate checks: id, the command it runs and the globs it is limited
+                    to, so the agent runs them before the gate does. Empty without a valid gate
+                    configuration.
                   </td>
                 </tr>
                 <tr>
@@ -446,8 +446,8 @@
           </p>
           <p>
             In the agent, append instructions for this session directly after the task id, for
-            example <code>/fctry:continue B-1 Check the greeting before running the proof.</code>
-            No quotes are needed. For a review, put <code>reviewer</code> before the instructions:
+            example <code>/fctry:continue B-1 Check the greeting before running the proof.</code> No
+            quotes are needed. For a review, put <code>reviewer</code> before the instructions:
             <code>/fctry:continue B-1 reviewer Focus on the error cases.</code> The agent follows
             your instructions before the handover plan, within the rules of its role and stage.
           </p>

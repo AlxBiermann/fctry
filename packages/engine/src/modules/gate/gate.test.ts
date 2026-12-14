@@ -355,6 +355,47 @@ describe("gate run", () => {
     expect(view).toMatchObject({ exists: true, problems: [] });
   });
 
+  it("runs a user gate without writing the repo, even if a repository gate appears later", async () => {
+    const config = {
+      schema: 1,
+      budgetSeconds: 30,
+      checks: [{ id: "local", run: "test -f src/a.ts" }],
+    };
+    const input = { project: "demo", scope: "user", config };
+    expect(await call("gate.init", input, "cli")).toEqual({
+      scope: "user",
+      path: null,
+      exists: true,
+      config,
+      problems: [],
+    });
+    expect(existsSync(join(repo, ".fctry"))).toBe(false);
+    await expect(call("gate.init", { ...input, scope: "repo" }, "cli")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    writeGate({ schema: 1, checks: [{ id: "shared", run: "exit 1" }] });
+    const run = await runGate();
+    expect(run.checks.map((c) => c.id)).toEqual(["local", "proofs"]);
+    expect(check(run, "local").status).toBe("pass");
+    expect(run.configSha).toBe(createHash("sha256").update(JSON.stringify(config)).digest("hex"));
+  });
+
+  it("creates a repository gate and refuses to replace or shadow it on init", async () => {
+    const config = { schema: 1, budgetSeconds: 60, checks: [{ id: "shared", run: "exit 1" }] };
+    const input = { project: "demo", scope: "repo", config };
+    expect(await call("gate.init", input, "cli")).toMatchObject({
+      scope: "repo",
+      path: join(repo, ".fctry", "gate.json"),
+      config,
+    });
+    for (const scope of ["repo", "user"]) {
+      await expect(call("gate.init", { ...input, scope }, "cli")).rejects.toMatchObject({
+        code: "conflict",
+      });
+    }
+    expect(check(await runGate(), "shared").status).toBe("fail");
+  });
+
   it("returns the running run to a second gate.run", async () => {
     writeGate({ schema: 1, checks: [{ id: "wait", run: "sleep 1" }] });
     const [first, second] = await Promise.all([

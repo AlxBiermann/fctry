@@ -36,6 +36,7 @@ export const projectsFixture: ProjectSummary[] = [
 /** `gate.config` per project: a valid file, no file, an invalid file. */
 export const gateConfigsFixture: Record<string, GateConfigView> = {
   aletha: {
+    scope: "repo",
     path: "/Users/you/Develop/aletha/.fctry/gate.json",
     exists: true,
     config: {
@@ -50,12 +51,14 @@ export const gateConfigsFixture: Record<string, GateConfigView> = {
     problems: [],
   },
   fctry: {
+    scope: "repo",
     path: "/Users/you/Develop/fctry/.fctry/gate.json",
     exists: false,
     config: null,
     problems: [],
   },
   notes: {
+    scope: "repo",
     path: "/Users/you/Develop/notes/.fctry/gate.json",
     exists: true,
     config: null,

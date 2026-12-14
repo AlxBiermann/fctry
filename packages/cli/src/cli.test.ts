@@ -160,6 +160,20 @@ async function closedPort(): Promise<number> {
 }
 
 describe("generated registry commands", () => {
+  it("requires a gate scope without a terminal and accepts an explicit choice", async () => {
+    const config = { schema: 1, checks: [{ id: "lint", run: "make lint" }] };
+    const args = ["gate", "init", "demo", "--config", JSON.stringify(config)];
+    expect((await run(args)).code).toBe(2);
+    expect(calls).toEqual([]);
+    const result = await run([...args, "--scope", "user"], { person: true });
+    expect(result.code).toBe(0);
+    expect(calls[0]).toMatchObject({
+      name: "gate.init",
+      actor: "cli",
+      body: { project: "demo", scope: "user", config },
+    });
+  });
+
   it("keeps agent messages as one argument and targets the selected run for approvals", async () => {
     const message = 'Keep "two words" and $HOME as written';
     await run(["agent", "prompt", "B-14", message], { person: true });

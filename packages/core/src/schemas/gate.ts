@@ -22,7 +22,7 @@ export const gateCheckConfigSchema = z.strictObject({
 });
 export type GateCheckConfig = z.infer<typeof gateCheckConfigSchema>;
 
-/** `<repo>/.fctry/gate.json`. */
+/** The same configuration in project settings and `<repo>/.fctry/gate.json`. */
 export const gateConfigSchema = z
   .strictObject({
     schema: z.literal(1),
@@ -92,9 +92,12 @@ export const gateViewSchema = z.strictObject({
 });
 export type GateView = z.infer<typeof gateViewSchema>;
 
-/** `gate.config`: the project's gate file as read from its main checkout. */
+export const gateScopeSchema = z.enum(["repo", "user"]);
+
+/** `gate.config`: the effective gate. Only a repository gate has a file path. */
 export const gateConfigViewSchema = z.strictObject({
-  path: z.string(),
+  scope: gateScopeSchema,
+  path: z.string().nullable(),
   exists: z.boolean(),
   config: gateConfigSchema.nullable(),
   /** Parse errors as `<dotted.path>: <message>` lines; empty when valid or missing. */

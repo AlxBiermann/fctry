@@ -1,6 +1,7 @@
 import {
   DEFAULT_GATE_BUDGET_SECONDS,
   FctryError,
+  GATE_CONFIG_PATH,
   MAX_WAIT_MS,
   stageOf,
   type CommandParsedInput,
@@ -9,7 +10,8 @@ import {
   type ProofList,
   type Task,
 } from "@fctry/core";
-import { resolve } from "node:path";
+import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { settleGate } from "../../flow.ts";
 import * as git from "../../git.ts";
@@ -42,6 +44,13 @@ function isSystemStage(engine: Engine, task: Task, stageId = task.stage): boolea
 function currentChangeKey(engine: Engine, task: Task): Promise<string | null> {
   const baseRef = task.base_ref ?? requireProject(engine, task.project_id).defaultBranch;
   return git.changeKey(liveWorktree(task), baseRef);
+}
+
+async function gateConfig(engine: Engine, id: string): Promise<GateConfigView> {
+  const { scope, path, exists, config, problems } = await loadGateConfig(
+    requireProject(engine, id),
+  );
+  return { scope, path, exists, config, problems };
 }
 
 export const gateModule: EngineModule = {
@@ -83,12 +92,37 @@ export const gateModule: EngineModule = {
       };
     },
 
-    "gate.config": async (input, { engine }): Promise<GateConfigView> => {
+    "gate.config": (input, { engine }) => {
       const { project } = input as CommandParsedInput<"gate.config">;
-      const { path, exists, config, problems } = await loadGateConfig(
-        requireProject(engine, project).repoPath,
-      );
-      return { path, exists, config, problems };
+      return gateConfig(engine, project);
+    },
+
+    "gate.init": async (input, { engine }) => {
+      const { project: id, scope, config } = input as CommandParsedInput<"gate.init">;
+      const project = requireProject(engine, id);
+      const path = join(project.repoPath, GATE_CONFIG_PATH);
+      // Do not yield between checking both scopes and creating the gate.
+      if (
+        project.settings.gate !== undefined ||
+        lstatSync(path, { throwIfNoEntry: false }) !== undefined
+      ) {
+        throw new FctryError(
+          "conflict",
+          `Project ${id} already has a gate. See fctry gate config ${id}.`,
+        );
+      }
+      if (scope === "user") {
+        engine.store.projects.update(id, { settings: { ...project.settings, gate: config } });
+      } else {
+        const dir = dirname(path);
+        const entry = lstatSync(dir, { throwIfNoEntry: false });
+        if (entry === undefined) mkdirSync(dir);
+        else if (!entry.isDirectory()) {
+          throw new FctryError("conflict", `${dir} must be a directory, not a file or link.`);
+        }
+        writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { flag: "wx" });
+      }
+      return gateConfig(engine, id);
     },
 
     "proof.run": async (input, { engine, actor }) => {
@@ -102,7 +136,7 @@ export const gateModule: EngineModule = {
           `criterion: ${criterionId} is not a command criterion of the frozen spec`,
         );
       }
-      const config = await loadGateConfig(project.repoPath);
+      const config = await loadGateConfig(project);
       const budgetSeconds = config.config?.budgetSeconds ?? DEFAULT_GATE_BUDGET_SECONDS;
       const result = await runCommandProof(
         engine,

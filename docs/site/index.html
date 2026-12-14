@@ -541,9 +541,9 @@
             <div class="rules__text">
               <h3>The gate</h3>
               <p>
-                The checks of <code>.fctry/gate.json</code> run on the task's worktree one after
-                another, and the proofs run last. The file is read from the main checkout, so an
-                agent cannot loosen the gate that judges it.
+                The project's checks run one after another on the task's worktree, proofs last. The
+                gate comes from local project settings or the main checkout, never from the task
+                branch.
               </p>
               <h3>Frozen proof criteria</h3>
               <p>

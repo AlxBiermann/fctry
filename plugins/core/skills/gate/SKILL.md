@@ -1,13 +1,13 @@
 ---
 name: gate
-description: Set up, extend or repair the gate of a fctry project, the checks in .fctry/gate.json every task must pass, from the commands the repository already runs. Use when the user runs /fctry:gate, has just added a project, or asks to create, change or check a project's gate.
+description: Set up, extend or repair a project's gate in the repository or in local project settings, from the commands the repository already runs. Use when the user runs /fctry:gate, has just added a project, or asks to create, change or check a project's gate.
 ---
 
 # Set up a project's gate
 
 Arguments: `[<project id>]`. Without an id, use the project whose repository holds the current directory.
 
-The gate runs the checks of `<repoPath>/.fctry/gate.json` on a task's worktree before review. Without the file only plugin checks and the built-in `proofs` run, so a task passes the gate with broken tests. Write the file from what the repository already runs; never add a check for a tool the project does not use.
+The gate runs the project's checks on a task's worktree before review. Without a configured gate only plugin checks and the built-in `proofs` run. Never add a check for a tool the project does not use.
 
 Only a user's request brings you here: a task's worker never changes the gate, and the build and fix skills forbid it.
 
@@ -19,9 +19,10 @@ Only a user's request brings you here: a task's worker never changes the gate, a
 
 ## 2. Read the current gate
 
-Call `gate_config` with `project`. It reads the file from the main checkout, as the gate does.
+Call `gate_config` with `project`. It returns the effective gate. A user gate takes precedence over a repository file.
 
-- `exists` is false: continue with section 3.
+- `exists` is false: **ask the user where to save this project's gate** and wait for their choice before continuing. Offer **Repository** (`repo`: `.fctry/gate.json` in the main checkout, shared when committed) and **User** (`user`: local fctry project settings, only for this project, no file or commit in the repository). Never infer the choice from the missing file.
+- `exists` is true: keep the returned `scope` for edits and repairs. Do not initialize a second gate.
 - `problems` is not empty: the file does not parse, and every gate run is red with the single check `gate-config`. Show each problem, keep the checks that are right, and repair the rest in sections 3 to 6.
 - `config` holds the checks: show each with `id`, `run` and `files`, and ask the user whether to add missing checks or change named ones. Never drop or loosen a check without the user's yes: a weaker gate lets broken work through.
 
@@ -61,7 +62,7 @@ Read in `repoPath`:
 
 ## 5. Try every check
 
-Run the checks the way the gate will, before you write the file:
+Run the checks the way the gate will, before saving:
 
 1. Add a throwaway worktree of the default branch: `git -C <repoPath> worktree add --detach <tmp> <defaultBranch>`, with `<tmp>` a new directory outside the repository.
 2. Run each check in order in `<tmp>`, without the removed keys and with the gate's variables: `env -u GH_TOKEN -u GITHUB_TOKEN -u NPM_TOKEN -u SSH_AUTH_SOCK CI=1 NO_COLOR=1 FORCE_COLOR=0 FCTRY_GATE=1 sh -c '<run>'`; also unset every `_TOKEN`, `_SECRET` and `_PASSWORD` key your environment holds. Note each exit code and duration.
@@ -71,11 +72,13 @@ Run the checks the way the gate will, before you write the file:
 
 ## 6. Write and validate
 
-1. Show the user the file and one line per check with its duration, and wait for their yes.
-2. Write `<repoPath>/.fctry/gate.json`: `"schema": 1`, then `budgetSeconds` when you set one, then `checks`; two-space indent and a final newline.
-3. Call `gate_config` with `project` again. Repair the file until `problems` is empty and `config.checks` lists every check.
-4. The gate reads the file as it is in the main checkout, committed or not, and a branch never changes it. Commit it so it lasts: when the main checkout is on `defaultBranch`, offer to commit only `.fctry/gate.json` with the message `Add the fctry gate`; otherwise tell the user to commit it on `defaultBranch`. Push only when asked.
+1. Show the chosen scope, the JSON (`"schema": 1`, optional `budgetSeconds`, then `checks`) and one line per check with its duration. Wait for the user's yes.
+2. Save only in the chosen scope:
+   - **Repository**: write `<repoPath>/.fctry/gate.json` with two-space indent and a final newline.
+   - **User**: do not create or edit any repository file. Give the user the complete command to run in their own terminal: `fctry gate init <id> --scope user --config '<JSON>'` for a new gate, or `fctry project update <id> --settings '{"gate":<JSON>}'` to replace an existing user gate. Substitute the id and JSON, shell-quoting embedded single quotes safely. These are human-only commands. Wait for the user to save it; never run it yourself or edit the database.
+3. Call `gate_config` again. Verify `exists`, the selected `scope`, no `problems` and the agreed checks. Never fall back to another scope on failure.
+4. **Repository only**: when the main checkout is on `defaultBranch`, offer to commit only `.fctry/gate.json` with the message `Add the fctry gate`; otherwise tell the user to commit it on `defaultBranch`. Push only when asked.
 
-Report the project id, the path of the file, every check with `id`, `run`, `files` and duration, each command left out with the reason, and whether the file is committed.
+Report the project id, scope, every check with `id`, `run`, `files` and duration, and each command left out with the reason. Only for a repository gate, include the file path and whether it is committed.
 
 Any fctry error: show `<code>: <message>` and every reason line.

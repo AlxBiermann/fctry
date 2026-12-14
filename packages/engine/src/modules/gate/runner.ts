@@ -203,7 +203,7 @@ export class GateRuntime {
     const { engine } = this;
     const { store } = engine;
     const project = requireProject(engine, task.project_id);
-    const config = await loadGateConfig(project.repoPath);
+    const config = await loadGateConfig(project);
     const worktree = liveWorktree(task);
     const baseRef = task.base_ref ?? project.defaultBranch;
     const [changeKey, changedFiles, head] =

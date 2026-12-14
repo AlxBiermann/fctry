@@ -3,6 +3,7 @@ import type { TaskStatus } from "../enums.ts";
 import { projectIdSchema } from "../ids.ts";
 import { nonBlankSchema, nonNegativeIntSchema, timestampSchema } from "./common.ts";
 import { agentsPatchSchema, agentsSchema } from "./agents.ts";
+import { gateConfigSchema } from "./gate.ts";
 
 /** `projects.settings_json`; missing keys take their defaults. */
 export const projectSettingsSchema = z.strictObject({
@@ -15,6 +16,8 @@ export const projectSettingsSchema = z.strictObject({
     .prefault({}),
   /** The project's agent values, over those of `config.agents`. */
   agents: agentsSchema.default({}),
+  /** A gate private to this project in the user's fctry home. */
+  gate: gateConfigSchema.optional(),
 });
 export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
 
@@ -25,6 +28,8 @@ export const projectSettingsPatchSchema = z.strictObject({
     .strictObject({ reviewer: z.boolean().optional(), worker: z.boolean().optional() })
     .optional(),
   agents: agentsPatchSchema.optional(),
+  /** null switches back to the main checkout. */
+  gate: gateConfigSchema.nullable().optional(),
 });
 export type ProjectSettingsPatch = z.infer<typeof projectSettingsPatchSchema>;
 

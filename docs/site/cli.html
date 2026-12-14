@@ -179,7 +179,7 @@
                   <td><code>fctry doctor</code></td>
                   <td data-label="What it does">
                     Check Node, git, the daemon, the agent harnesses, plugins, open errors and each
-                    project's gate file
+                    project's gate
                   </td>
                 </tr>
               </tbody>
@@ -200,8 +200,8 @@
             server registered, and does its URL match the port the daemon serves (after
             <code>fctry up --port</code>, run <code>fctry setup</code> again). With the daemon
             running it also lists plugins that failed to load or wait for approval, the open errors,
-            and the gate file of each project, or says that there is no project yet. It exits 1 when
-            a check fails. It does not check the programs of the ACP and Pi runtimes; see
+            and the gate of each project, or says that there is no project yet. It exits 1 when a
+            check fails. It does not check the programs of the ACP and Pi runtimes; see
             <a href="agents.html#troubleshooting">Agents</a>.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
@@ -741,7 +741,7 @@ A person takes it by running the same command in their own terminal, or on the t
         <section class="dsec" id="gate" aria-labelledby="gate-title">
           <h2 id="gate-title">Gate</h2>
           <p>
-            The gate runs the checks of <code>.fctry/gate.json</code> on a task's worktree.
+            The gate runs the project's checks on a task's worktree.
             <a href="gate.html#report">The report</a> shows what <code>gate get</code> prints.
           </p>
           <div class="table-wrap">
@@ -774,10 +774,19 @@ A person takes it by running the same command in their own terminal, or on the t
                   <td data-label="Humans only">no</td>
                 </tr>
                 <tr>
+                  <td><code>fctry gate init &lt;project&gt;</code></td>
+                  <td data-label="What it does">
+                    Choose repository or local project settings and enter a check. You can also pass
+                    <code>--scope repo</code> or <code>--scope user</code> and
+                    <code>--config @gate.json</code>.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
                   <td><code>fctry gate config &lt;project&gt;</code></td>
                   <td data-label="What it does">
-                    Read a project's .fctry/gate.json from its main checkout: whether it exists, its
-                    checks, and each problem that keeps it from parsing.
+                    Show the effective scope, path, checks and problems.
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>

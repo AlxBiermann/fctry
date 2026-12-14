@@ -167,7 +167,7 @@ export function createProgram(io: Io): Command {
   program
     .command("doctor")
     .description(
-      "Check Node, git, the daemon, the agent harnesses, plugins, open errors and each project's gate file",
+      "Check Node, git, the daemon, the agent harnesses, plugins, open errors and each project's gate",
     )
     .action(async () => {
       const report = await doctor(io.env);

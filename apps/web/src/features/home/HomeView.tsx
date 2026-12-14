@@ -64,12 +64,11 @@ export function setupSteps(dashboard: Dashboard): SetupStep[] | null {
       done: hasProject,
     },
     {
-      title: "Add a gate file",
+      title: "Set up a gate",
       sentence: (
         <>
-          Commit <code>.fctry/gate.json</code> with the checks every task must pass, or run{" "}
-          <code>/fctry:gate</code> in your agent to write it. The project's options on the Projects
-          page show an example.
+          Run <code>/fctry:gate</code> in your agent. Save the checks every task must pass in the
+          repository or only in your local project settings.
         </>
       ),
       href: "/projects",
