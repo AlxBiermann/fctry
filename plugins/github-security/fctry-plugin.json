@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "github-security",
   "name": "GitHub Security",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Read Dependabot alerts through the GitHub connector, compare affected projects and prepare reviewed dependency fixes or migration plans.",
   "server": "server.mjs",
   "ui": "ui.mjs",
@@ -30,7 +30,12 @@
       "id": "security",
       "title": "Security",
       "element": "fctry-github-security-task",
-      "processes": ["core/maintain", "core/fix", "core/refine", "core/build"]
+      "processes": [
+        "core/maintain",
+        "core/fix",
+        "core/refine",
+        "core/build"
+      ]
     }
   ]
 }
