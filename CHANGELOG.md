@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.11](https://github.com/AlxBiermann/fctry/compare/v0.2.10...v0.2.11) (2026-12-14)
+
+
+### Features
+
+* configure review rounds globally and per project ([58ae8ee](https://github.com/AlxBiermann/fctry/commit/58ae8ee830e15d845dae197000c2f031d6e1ca3f))
+* **gate:** choose repository or user storage when initializing project gates ([861416f](https://github.com/AlxBiermann/fctry/commit/861416f77a01b4ef1cfa27761f85345247f16590))
+* **tasks:** let humans override task state and control automation ([088ad91](https://github.com/AlxBiermann/fctry/commit/088ad913d096d976a9e43042cbf08c63fc8d2a93))
+* use the factory robot icon in the app and on GitHub Pages ([f2abee4](https://github.com/AlxBiermann/fctry/commit/f2abee4f75c7d879e045a0076b0e53b7e283b8b3))
+* **web:** refine the sidebar factory mark and wordmark ([9911fbc](https://github.com/AlxBiermann/fctry/commit/9911fbcb3e37d8d839b0ee8698b913aeb9d0164a))
+* **web:** search sidebar projects by name or ID ([836871c](https://github.com/AlxBiermann/fctry/commit/836871c4869db4d34f3af08ff6fc0e7c4a8cee87))
+
 ## [0.2.10](https://github.com/AlxBiermann/fctry/compare/v0.2.9...v0.2.10) (2026-12-14)
 
 
