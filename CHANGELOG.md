@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.10](https://github.com/AlxBiermann/fctry/compare/v0.2.9...v0.2.10) (2026-12-14)
+
+
+### Features
+
+* **core:** accept optional instructions in /fctry:continue ([f47ecf9](https://github.com/AlxBiermann/fctry/commit/f47ecf92568ad21295fae9976b1e00e0f6abc6ed))
+* **github-security:** group dependency vulnerabilities by CVE or GHSA ([e1ecd1f](https://github.com/AlxBiermann/fctry/commit/e1ecd1f55bd8bcc41465877c2a7b6b315611e012))
+
 ## [0.2.9](https://github.com/AlxBiermann/fctry/compare/v0.2.8...v0.2.9) (2026-12-14)
 
 
