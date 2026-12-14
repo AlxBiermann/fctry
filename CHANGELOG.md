@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.12](https://github.com/AlxBiermann/fctry/compare/v0.2.11...v0.2.12) (2026-12-14)
+
+
+### Bug Fixes
+
+* **github-security:** clarify the hierarchy of vulnerabilities, projects and details ([61fedd6](https://github.com/AlxBiermann/fctry/commit/61fedd6294038ae448acc1b5da4514fd509219d7))
+
 ## [0.2.11](https://github.com/AlxBiermann/fctry/compare/v0.2.10...v0.2.11) (2026-12-14)
 
 
