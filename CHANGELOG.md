@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.9](https://github.com/AlxBiermann/fctry/compare/v0.2.8...v0.2.9) (2026-12-14)
+
+
+### Features
+
+* add GitHub Security triage and agent tasks for Dependabot alerts ([e589149](https://github.com/AlxBiermann/fctry/commit/e589149de11487a3cee60d40d9892499a05a790c))
+* filter and group Maintain updates and browse project folders ([97f86de](https://github.com/AlxBiermann/fctry/commit/97f86dec98fdba00fd927faee2768e96902091b8))
+
 ## [0.2.8](https://github.com/AlxBiermann/fctry/compare/v0.2.7...v0.2.8) (2026-12-13)
 
 
