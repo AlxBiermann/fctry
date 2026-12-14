@@ -124,7 +124,17 @@ export function Sidebar({
         </button>
       </div>
       <div id={panelId} className={styles.panel} data-open={open ? "" : undefined}>
-        <ProjectSwitcher projects={projects} value={project} onChange={onProjectChange} />
+        <ProjectSwitcher
+          projects={projects}
+          value={project}
+          onChange={(value) => {
+            if (open) {
+              close();
+              menu.current?.focus();
+            }
+            onProjectChange(value);
+          }}
+        />
         <nav aria-label="Main" className={styles.nav}>
           <ul role="list" className={styles.group}>
             <li>

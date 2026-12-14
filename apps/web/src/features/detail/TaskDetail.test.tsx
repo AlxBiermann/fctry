@@ -40,6 +40,35 @@ function renderFixture(id: string, overrides: Partial<TaskDetailProps> = {}) {
 afterEach(cleanup);
 
 describe("TaskDetail", () => {
+  it("dismisses project search before the mobile menu or task, and returns focus to Menu after choosing", () => {
+    const { onBack } = renderFixture("ready");
+    const onProjectChange = vi.fn();
+    render(
+      <Sidebar
+        projects={[{ id: "north-web", name: "Customer portal" }]}
+        project={null}
+        onProjectChange={onProjectChange}
+      />,
+    );
+    const menu = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(menu);
+    const trigger = screen.getByRole("button", { name: "Project: All projects" });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Search projects" }), { key: "Escape" });
+    expect(onBack).not.toHaveBeenCalled();
+    expect(menu.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(trigger);
+    expect(onProjectChange).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger);
+    const search = screen.getByRole("combobox", { name: "Search projects" });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onProjectChange).toHaveBeenCalledWith("north-web");
+    expect(menu.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(menu);
+  });
+
   it("offers the three resolutions to a task that needs a human and asks for a note first", async () => {
     const props = renderFixture("needs-human");
     const header = document.querySelector("header");

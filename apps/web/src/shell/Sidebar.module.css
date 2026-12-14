@@ -103,38 +103,133 @@
   padding: 0 1rem 1rem;
 }
 
-.selectWrap {
-  position: relative;
-  display: block;
-}
-
-.selectWrap::after {
-  position: absolute;
-  top: 50%;
-  right: 0.75rem;
-  border-top: 5px solid var(--nav-text);
-  border-right: 4px solid transparent;
-  border-left: 4px solid transparent;
-  pointer-events: none;
-  content: "";
-  translate: 0 -50%;
-}
-
-.select {
+.projectButton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
   width: 100%;
   min-height: var(--target);
-  padding: 0 2rem 0 0.75rem;
+  padding: 0 0.75rem;
   border: 1px solid var(--nav-line);
-  border-radius: 0;
   background: var(--nav-bg);
   color: var(--nav-text);
-  font-size: var(--fs-card);
+  text-align: left;
+  cursor: pointer;
+}
+
+.projectButton > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projectButton::after {
+  border-top: 5px solid currentColor;
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+  content: "";
+}
+
+.projectButton:hover,
+.projectButton[aria-expanded="true"] {
+  border-color: var(--nav-quiet);
+}
+
+.projectButton[aria-expanded="true"]::after {
+  rotate: 180deg;
+}
+
+.sidebar:has(.projectMenu) {
+  z-index: 15;
+}
+
+/* Overlay the links: collapsing the search on blur must not move a link before its click. */
+.projectMenu {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: min(22rem, calc(100vw - 2rem));
+  margin-top: 0.25rem;
+  border: 1px solid var(--nav-quiet);
+  background: var(--nav-bg);
+  color: var(--nav-text);
+  color-scheme: dark;
+}
+
+.projectSearch {
+  display: block;
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--nav-text);
+  color: var(--nav-bg);
+  color-scheme: light;
+  font-size: var(--fs-body);
   appearance: none;
 }
 
-.select option {
-  background: var(--nav-bg);
-  color: var(--nav-text);
+.projectSearch::placeholder {
+  color: var(--nav-line);
+}
+
+.projectSearch::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+
+.projectSearch:focus-visible {
+  outline: 2px solid var(--nav-bg);
+  outline-offset: -3px;
+}
+
+.projectList {
+  max-height: max(var(--target), min(23rem, 50dvh, calc(100dvh - 12rem)));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.projectOption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  align-content: center;
+  column-gap: 0.75rem;
+  min-height: var(--target);
+  padding: 0.5rem 0.875rem 0.5rem calc(0.75rem - 3px);
+  border-left: 3px solid transparent;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.projectOption > code {
+  grid-column: 1;
+  color: var(--nav-quiet);
+}
+
+.projectOption[data-active] {
+  border-left-color: var(--nav-text);
+  background: var(--nav-line);
+}
+
+.projectOption[aria-selected="true"]::after {
+  grid-area: 1 / 2;
+  align-self: center;
+  justify-self: center;
+  width: 0.45rem;
+  height: 0.85rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  content: "";
+  rotate: 45deg;
+}
+
+.noProjects:not(:empty) {
+  padding: 0.75rem;
+  color: var(--nav-quiet);
 }
 
 .nav {
@@ -216,6 +311,11 @@
 
 /* The icon rail: every label leaves the layout but stays the link's accessible name. */
 @media (min-width: 900px) {
+  /* Only the results scroll while open, keeping the trigger in place on short screens. */
+  .sidebar:has(.projectMenu) {
+    overflow-y: hidden;
+  }
+
   :global(:root[data-nav="rail"]) .bar {
     flex-direction: column;
     gap: 0.25rem;
@@ -235,23 +335,21 @@
     padding: 0 0.375rem 0.75rem;
   }
 
-  :global(:root[data-nav="rail"]) .selectWrap::after {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: grid;
-    border: 0;
+  :global(:root[data-nav="rail"]) .projectButton {
+    grid-template-columns: 1fr;
+    padding: 0;
     font-size: var(--fs-meta);
     font-weight: 700;
-    content: attr(data-short);
-    place-items: center;
-    translate: none;
+    text-align: center;
   }
 
-  :global(:root[data-nav="rail"]) .select {
-    padding: 0;
-    color: transparent;
+  :global(:root[data-nav="rail"]) .projectButton > span,
+  :global(:root[data-nav="rail"]) .projectButton::after {
+    display: none;
+  }
+
+  :global(:root[data-nav="rail"]) .projectButton::before {
+    content: attr(data-short);
   }
 
   :global(:root[data-nav="rail"]) .link {
@@ -314,6 +412,14 @@
 
   .panel[data-open] {
     display: flex;
+  }
+
+  .panel:has(.projectMenu) {
+    overflow-y: hidden;
+  }
+
+  .projectMenu {
+    width: calc(100vw - 2rem);
   }
 
   .theme {
