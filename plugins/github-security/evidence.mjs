@@ -30,6 +30,7 @@ import { execFile } from "node:child_process";
  * @property {"direct" | "transitive" | "unknown"} relationship
  * @property {string} ghsa
  * @property {string | null} cve
+ * @property {{version:string,score:number} | null} [cvss]
  * @property {string} range the advisory's affected range, e.g. `>= 2.0.0, < 2.4.3`
  * @property {string | null} patched the first patched version of that range
  * @property {string} url
@@ -220,16 +221,16 @@ async function evaluate(alert, all, stale, load) {
 
   const ecosystem = ecosystemOf(alert.ecosystem);
   if (ecosystem !== "npm") {
-    const label = ECOSYSTEM_LABEL.test(alert.ecosystem) ? alert.ecosystem : "This ecosystem";
+    const label = ECOSYSTEM_LABEL.test(alert.ecosystem) ? alert.ecosystem : "this ecosystem";
     return decide(
-      `${label} alerts are not assessed: only npm with a package-lock.json is supported. Check the alert on GitHub.`,
+      `Dependencies in ${label} are not assessed: only npm with a package-lock.json is supported. Check the vulnerability on GitHub.`,
     );
   }
   const name = alert.package;
   if (typeof name !== "string" || name.length > 214 || !NPM_NAME.test(name)) {
     return decide("The package name is not a plain npm name.");
   }
-  if (manifest === "") return decide("GitHub names no manifest for this alert.");
+  if (manifest === "") return decide("GitHub names no manifest for this dependency.");
   if (!safe || dir === null) return decide("The manifest is not a plain repository path.");
   const base = baseOf(manifest);
   if (!MANIFESTS.has(base)) {
@@ -285,7 +286,7 @@ async function evaluate(alert, all, stale, load) {
   }
   if (vulnerable.length === 0) {
     return decide(
-      `No copy of ${name} in ${lockPath} at the revision is in the affected range; the alert may await a GitHub rescan.`,
+      `No copy of ${name} in ${lockPath} at the revision is in the affected range; the project may await a GitHub rescan.`,
       { source: lockPath, installed: rootVersion(copies, name) },
     );
   }
@@ -303,7 +304,7 @@ async function evaluate(alert, all, stale, load) {
   for (const other of relevant) {
     const parsed = parseAdvisoryRange(other.range);
     if (!parsed) {
-      return decide(`The affected range of alert #${other.number} for ${name} cannot be read.`);
+      return decide(`The affected range of ${other.cve ?? other.ghsa} for ${name} cannot be read.`);
     }
     ranges.push(parsed);
   }
@@ -822,7 +823,7 @@ async function revisionProblem(repoPath, revision) {
   } catch {
     // git exits non-zero when the object is not in the local repository.
   }
-  return `The default branch revision ${short} is not in the local checkout; fetch it to assess this alert.`;
+  return `The default branch revision ${short} is not in the local checkout; fetch it to assess this dependency.`;
 }
 
 /**

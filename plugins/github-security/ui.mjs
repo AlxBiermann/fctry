@@ -1,5 +1,5 @@
 // @ts-check
-// A browser ES module: the view `fctry-github-security-alerts` and the task tab
+// A browser ES module: the view `fctry-github-security-vulnerabilities` and the task tab
 // `fctry-github-security-task` of the GitHub Security plugin. fctry sets `project` (the view:
 // the project chosen in the sidebar, or null) or `task` (the tab), and `fctry` on the element,
 // again on every change. Everything shown comes from `github-security.list`; `Sync now` and the
@@ -8,9 +8,9 @@
 // open disclosure stay where they are. Remote fields are only ever text; links open only for
 // github.com, and navigation goes only to local paths.
 /** @import { EventType, FactoryEvent, PluginUiHost, Project, TaskDetail } from "@fctry/plugin-sdk" */
-const VIEW_TAG = "fctry-github-security-alerts";
+const VIEW_TAG = "fctry-github-security-vulnerabilities";
 const TAB_TAG = "fctry-github-security-task";
-const VIEW_PATH = "/views/github-security/alerts";
+const VIEW_PATH = "/views/github-security/vulnerabilities";
 const GITHUB_SETTINGS = "/settings/plugins/github";
 const GITHUB_PLUGIN = "/plugins/github";
 /** How long a burst of events is collected before the list is read again. */
@@ -33,7 +33,7 @@ const RELOAD_MS = 150;
  */
 
 /**
- * One alert with its assessment and its links, as `github-security.list` answers it.
+ * One affected dependency with the evidence and actions for this project and manifest.
  * @typedef {object} Row
  * @property {number} number
  * @property {"open" | "dismissed" | "auto_dismissed" | "fixed"} state
@@ -48,6 +48,7 @@ const RELOAD_MS = 150;
  * @property {"direct" | "transitive" | "unknown"} relationship
  * @property {string} ghsa
  * @property {string | null} cve
+ * @property {{version: string, score: number} | null} [cvss]
  * @property {string} range
  * @property {string | null} patched
  * @property {string} url
@@ -67,7 +68,7 @@ const RELOAD_MS = 150;
  * @property {Work | null} work
  * @property {Work[]} previous
  * @property {Work[]} candidates
- * @property {number[]} covers
+ * @property {string[]} covers
  * @property {boolean} canPrepare
  * @property {boolean} canPlan
  */
@@ -85,10 +86,11 @@ const RELOAD_MS = 150;
  */
 
 /**
- * @typedef {{ connector: "ready" | "missing" | "outdated" | "disconnected", projects: Coverage[], rows: Row[] }} List
+ * @typedef {{ ghsa: string, cve: string | null, occurrences: Row[] }} Vulnerability
+ * @typedef {{ connector: "ready" | "missing" | "outdated" | "disconnected", projects: Coverage[], vulnerabilities: Vulnerability[] }} List
  * @typedef {{ ok: boolean, message: string, href: string | null }} Prepared
  * @typedef {{ query: string, state: string, severity: string, scope: string, action: string, pr: string, group: string }} Filters
- * @typedef {{ key: string, title: string, rows: Row[] }} Group
+ * @typedef {{ key: string, title: string, rows: [Row, ...Row[]] }} Group
  * @typedef {{ approach: Approach, token: string }} Confirming
  * @typedef {{ error: boolean, text: string }} Note
  */
@@ -101,7 +103,7 @@ const DEFAULTS = {
   scope: "",
   action: "",
   pr: "",
-  group: "package",
+  group: "vulnerability",
 };
 
 /** The task events that can change a linked task's stage, status, gate, review or PR. */
@@ -189,7 +191,7 @@ a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em
 .empty h3 { font-size: var(--fs-object); font-weight: 700; line-height: 1.25; }
 .filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(9rem, 1.2fr);
   gap: 1rem 1.25rem;
   align-items: end;
 }
@@ -207,7 +209,7 @@ h3.head { font: inherit; }
 [data-sev="low"] { --rule-w: 1px; --rule-c: var(--text-faint); --sev-c: var(--text-quiet); }
 .disclose {
   display: grid;
-  grid-template-columns: 0.75rem minmax(0, 1fr);
+  grid-template-columns: 0.75rem minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.2rem 0.6rem;
   width: 100%;
@@ -245,8 +247,10 @@ h3.head { font: inherit; }
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.summary { grid-column: 2; color: var(--text-quiet); font-size: var(--fs-card); }
-.summary .sev { font-weight: 700; }
+.summary { grid-column: 2 / -1; color: var(--text-quiet); font-size: var(--fs-card); overflow-wrap: anywhere; }
+.summary .unit { white-space: nowrap; }
+.risk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.8rem; }
+.versions { display: grid; gap: 0.1rem; }
 .cols, .line {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.85fr) minmax(0, 0.9fr) minmax(0, 1.5fr);
@@ -254,15 +258,15 @@ h3.head { font: inherit; }
   align-items: baseline;
 }
 .cols { padding: 0 0 0.45rem calc(1rem + 6px); color: var(--text-quiet); font-size: var(--fs-meta); }
+.cols > :first-child { padding-left: 1.1rem; }
 .rows { padding-bottom: 1rem; }
-.alert {
+.occurrence {
   padding: 0.7rem 0 0.7rem calc(1rem + 6px);
   border-top: 1px solid var(--line);
   box-shadow: inset var(--rule-w) 0 0 var(--rule-c);
   font-size: var(--fs-card);
 }
 .head .disclose { padding-left: calc(0.5rem + 6px); box-shadow: inset var(--rule-w) 0 0 var(--rule-c); }
-.alert.flat { border-top: 0; border-bottom: 1px solid var(--line); }
 .toggle {
   display: grid;
   grid-template-columns: 0.6rem minmax(0, 1fr);
@@ -317,11 +321,14 @@ h3.head { font: inherit; }
 }
 @container (max-width: 46rem) {
   .cols { display: none; }
-  .line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who sev" "next next"; }
+  .line { grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr); grid-template-areas: "who sev" "versions versions" "next next"; }
+  .disclose { grid-template-columns: 0.75rem minmax(0, 1fr); }
+  .risk { grid-column: 2; }
   .who { grid-area: who; }
   .sevcell { grid-area: sev; justify-items: end; text-align: right; }
   .next { grid-area: next; padding-left: 1.1rem; }
-  .versions { display: none; }
+  .versions { grid-area: versions; padding-left: 1.1rem; }
+  .versions .mono::before { content: "Installed: " / ""; color: var(--text-quiet); }
   .detail { padding-left: 0; }
   .detail .kv > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   .confirm { padding: 1rem; }
@@ -357,14 +364,12 @@ const when = (at) =>
 const day = (at) =>
   new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** @param {number[]} numbers */
-const alertList = (numbers) =>
-  [...new Set(numbers)]
-    .sort((a, b) => a - b)
-    .map((number) => `#${String(number)}`)
-    .join(", ");
+/** @param {number} count */
+const issueCount = (count) => plural(count, "vulnerability", "vulnerabilities");
+/** @param {Row} row */
+const packageOf = (row) => `${row.ecosystem} / ${row.package}`;
 
-/** The identity of an alert: project, stable repository and alert number. */
+/** The action belongs to one project and repository, not to the whole vulnerability. */
 const keyOf = (/** @type {Row} */ row) => `${row.project}/${row.repoId}/${String(row.number)}`;
 
 /** Critical before high, runtime before development, then oldest first. */
@@ -379,22 +384,35 @@ function compareRows(/** @type {Row} */ a, /** @type {Row} */ b) {
 }
 
 /**
- * Sorted rows in groups by ecosystem and package, or by advisory; groups follow their first row.
- * @param {Row[]} rows
- * @param {string} by
- * @returns {Group[]}
+ * Filter affected dependencies before counting a vulnerability or summarizing its risk.
+ * The task tab already has its own scope and includes closed occurrences.
+ * @param {Vulnerability[]} vulnerabilities
+ * @param {Filters | null} filters
  */
-function groupRows(rows, by) {
+function groupRows(vulnerabilities, filters) {
   /** @type {Map<string, Group>} */
   const groups = new Map();
-  for (const row of [...rows].sort(compareRows)) {
-    const key = by === "advisory" ? `a:${row.ghsa}` : `p:${row.ecosystem}/${row.package}`;
-    const title = by === "advisory" ? row.ghsa : `${row.ecosystem} / ${row.package}`;
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, { key, title, rows: [row] });
-    else group.rows.push(row);
+  const byPackage = filters?.group === "package";
+  const projects = new Set();
+  let count = 0;
+  for (const issue of vulnerabilities) {
+    let visible = false;
+    for (const row of issue.occurrences) {
+      if (filters && !matches(row, filters)) continue;
+      visible = true;
+      projects.add(row.project);
+      const title = byPackage ? packageOf(row) : (issue.cve ?? issue.ghsa);
+      const key = `${byPackage ? "p" : "v"}:${title}`;
+      const group = groups.get(key);
+      if (group === undefined) groups.set(key, { key, title, rows: [row] });
+      else group.rows.push(row);
+    }
+    if (visible) count++;
   }
-  return [...groups.values()];
+  const ordered = [...groups.values()];
+  for (const group of ordered) group.rows.sort(compareRows);
+  ordered.sort((a, b) => compareRows(a.rows[0], b.rows[0]));
+  return { groups: ordered, count, projects: projects.size };
 }
 
 /** @param {Row} row @param {Filters} filters */
@@ -616,9 +634,14 @@ class Security extends HTMLElement {
     if (id === this.#task) return true;
     if (event.type === "task.created" || event.type === "pr.updated")
       return this.#inScope(event.projectId);
-    for (const row of this.#list?.rows ?? []) {
-      for (const work of [row.work, ...row.previous, ...row.candidates]) {
-        if (work?.id === id) return true;
+    for (const { occurrences } of this.#list?.vulnerabilities ?? []) {
+      for (const row of occurrences) {
+        if (
+          row.work?.id === id ||
+          row.previous.some((w) => w.id === id) ||
+          row.candidates.some((w) => w.id === id)
+        )
+          return true;
       }
     }
     return false;
@@ -749,7 +772,11 @@ class Security extends HTMLElement {
 
   /** @param {string} key */
   #row(key) {
-    return this.#list?.rows.find((row) => keyOf(row) === key) ?? null;
+    for (const { occurrences } of this.#list?.vulnerabilities ?? []) {
+      const row = occurrences.find((item) => keyOf(item) === key);
+      if (row) return row;
+    }
+    return null;
   }
 
   /**
@@ -860,7 +887,7 @@ class Security extends HTMLElement {
       {
         className: "filters",
         role: "search",
-        "aria-label": "Filter alerts",
+        "aria-label": "Filter vulnerabilities",
         onsubmit: (/** @type {SubmitEvent} */ event) => {
           event.preventDefault();
         },
@@ -900,8 +927,8 @@ class Security extends HTMLElement {
         ["uncertain", "Unconfirmed match"],
       ]),
       select("group", "Group by", [
+        ["vulnerability", "Vulnerability"],
         ["package", "Package"],
-        ["advisory", "Advisory"],
       ]),
     );
     const count = el("p", { className: "meta count", role: "status" });
@@ -954,11 +981,11 @@ class Security extends HTMLElement {
     ui.sync.setAttribute("aria-disabled", String(!ready || syncing));
     ui.sync.textContent = syncing ? "Syncing" : "Sync now";
     if (list === null) {
-      ui.status.textContent = this.#loading ? "Loading alerts." : "";
+      ui.status.textContent = this.#loading ? "Loading vulnerabilities." : "";
       return;
     }
     if (syncing) {
-      ui.status.textContent = "Reading alerts from GitHub.";
+      ui.status.textContent = "Reading dependency vulnerabilities from GitHub.";
       return;
     }
     const synced = list.projects
@@ -997,7 +1024,8 @@ class Security extends HTMLElement {
     const list = this.#list;
     if (list !== null) {
       // Without rows the list shows the connector problem as its empty state.
-      if (list.connector !== "ready" && list.rows.length > 0) parts.push(this.#connector(list));
+      if (list.connector !== "ready" && list.vulnerabilities.length > 0)
+        parts.push(this.#connector(list));
       const gaps = list.connector === "ready" ? this.#gaps(list) : null;
       if (gaps !== null) parts.push(gaps);
     }
@@ -1010,7 +1038,7 @@ class Security extends HTMLElement {
     const text = {
       missing: [
         "GitHub plugin missing",
-        "Alerts are read through the GitHub plugin. Add and enable it, then return here.",
+        "Dependency vulnerabilities are read through the GitHub plugin. Add and enable it, then return here.",
         "Open the GitHub plugin",
         GITHUB_PLUGIN,
       ],
@@ -1040,7 +1068,7 @@ class Security extends HTMLElement {
     );
   }
 
-  /** The projects in scope whose alerts are not fully known, each with its way out. */
+  /** Projects with incomplete vulnerability coverage and how to restore it. */
   #gaps(/** @type {List} */ list) {
     const { el } = this.#host;
     const gaps = list.projects.filter((project) => project.state !== "ready");
@@ -1053,7 +1081,7 @@ class Security extends HTMLElement {
         className: "label",
         textContent:
           gaps.length === 1 && list.projects.length === 1
-            ? "Alerts not fully known"
+            ? "Incomplete vulnerability coverage"
             : `${plural(gaps.length, "project")} not covered`,
       }),
       el(
@@ -1082,7 +1110,7 @@ class Security extends HTMLElement {
             disabled: "Dependabot alerts are off for this project in the GitHub settings.",
             unmapped: "No GitHub repository is mapped to this project.",
             denied: "Not authorized: the GitHub token cannot read Dependabot alerts here.",
-            incomplete: "Last sync incomplete, so alerts may be missing.",
+            incomplete: "Last sync incomplete, so vulnerabilities may be missing.",
             rate_limit:
               project.retryAt === null
                 ? "Last sync incomplete: GitHub limited the requests."
@@ -1126,7 +1154,13 @@ class Security extends HTMLElement {
       this.#swap(
         ui.body,
         loading
-          ? [el("p", { className: "meta", role: "status", textContent: "Loading alerts." })]
+          ? [
+              el("p", {
+                className: "meta",
+                role: "status",
+                textContent: "Loading vulnerabilities.",
+              }),
+            ]
           : [],
       );
       if (ui.count !== null) ui.count.textContent = "";
@@ -1137,8 +1171,7 @@ class Security extends HTMLElement {
       return;
     }
     const filters = this.#filters;
-    const visible = list.rows.filter((row) => matches(row, filters));
-    const groups = groupRows(visible, filters.group);
+    const { groups, count, projects } = groupRows(list.vulnerabilities, filters);
     const active = filtered(filters);
     if (ui.more) {
       let n = 0;
@@ -1148,11 +1181,8 @@ class Security extends HTMLElement {
     }
     if (ui.clear !== null) ui.clear.hidden = !active;
     if (ui.count !== null) {
-      const word = filters.group === "advisory" ? "advisory" : "package";
       ui.count.textContent =
-        visible.length === 0
-          ? ""
-          : `${plural(visible.length, "alert")} in ${plural(groups.length, word, word === "advisory" ? "advisories" : "packages")}${active ? `, of ${String(list.rows.length)}` : ""}.`;
+        count === 0 ? "" : `${issueCount(count)} in ${plural(projects, "project")}.`;
     }
     if (groups.length === 0) {
       this.#swap(ui.body, [this.#empty(list, active)]);
@@ -1167,7 +1197,7 @@ class Security extends HTMLElement {
 
   /**
    * Why nothing shows, in the order that matters: no connector, no access, a filter, an
-   * incomplete sync (never read as "no alerts"), nothing synced, then truly no open alerts.
+   * incomplete sync, nothing synced, then truly no open vulnerabilities.
    * @param {List} list
    * @param {boolean} active
    */
@@ -1195,13 +1225,13 @@ class Security extends HTMLElement {
     if (active && states.has("ready"))
       return empty(
         "No matches",
-        "No alert matches the search and filters.",
+        "No vulnerability matches the search and filters.",
         this.#button("Clear filters", "empty:clear", () => this.#clearFilters()),
       );
     if (states.has("incomplete") || states.has("rate_limit"))
       return empty(
         "Last sync incomplete",
-        "GitHub did not return every alert, so missing alerts are not treated as fixed. Retry the projects listed above.",
+        "GitHub returned incomplete data. Missing vulnerabilities are not treated as fixed. Retry the projects listed above.",
       );
     if (states.has("never"))
       return empty(
@@ -1211,44 +1241,37 @@ class Security extends HTMLElement {
       );
     if (list.projects.length === 0 || !states.has("ready"))
       return empty(
-        "Alerts are off",
+        "No projects enabled",
         "Turn on Dependabot alerts for a project with a GitHub repository in the GitHub settings.",
         this.#button("Open GitHub settings", "empty:settings", () => {
           this.#host.navigate(GITHUB_SETTINGS);
         }),
       );
     return empty(
-      "No open alerts",
-      "GitHub reports no open Dependabot alert for the synced projects.",
+      "No open vulnerabilities",
+      "GitHub reports no open dependency vulnerabilities for the synced projects.",
     );
   }
 
   /** @param {List} list */
   #tabBody(list) {
     const { el } = this.#host;
-    /** @type {Node[]} */
-    const parts = [];
     if (list.connector !== "ready") return [this.#connector(list)];
-    if (list.rows.length === 0 && list.projects.some((project) => project.state !== "ready"))
-      return parts;
-    if (list.rows.length === 0) {
-      parts.push(
-        el("p", { className: "meta", textContent: "No GitHub alert is linked to this task." }),
-      );
-      return parts;
+    if (list.vulnerabilities.length === 0) {
+      if (list.projects.some((project) => project.state !== "ready")) return [];
+      return [
+        el("p", {
+          className: "meta",
+          textContent: "No dependency vulnerability is linked to this task.",
+        }),
+      ];
     }
-    parts.push(
-      el(
-        "ul",
-        { className: "rows", "aria-label": "Linked alerts" },
-        ...[...list.rows].sort(compareRows).map((row) => this.#alert(row, "tab")),
-      ),
-    );
-    return parts;
+    const { groups } = groupRows(list.vulnerabilities, null);
+    return [el("div", { className: "groups" }, ...groups.map((group) => this.#group(group, true)))];
   }
 
   /**
-   * A package or advisory: collapsed it compares, expanded it shows one decision per row.
+   * A vulnerability (or package) with one decision per affected project and manifest.
    * @param {Group} group
    * @param {boolean} openByDefault
    */
@@ -1256,12 +1279,18 @@ class Security extends HTMLElement {
     const { el } = this.#host;
     const open = this.#groupsOpen.get(group.key) ?? openByDefault;
     const id = this.#id("group");
-    const top = group.rows[0];
-    const severity = top?.severity ?? "low";
+    const severity = group.rows[0].severity;
     const projects = new Set(group.rows.map((row) => row.project)).size;
-    const prs = group.rows.filter((row) => row.work?.pr != null).length;
-    const advisory = this.#filters.group === "advisory";
-    const packages = [...new Set(group.rows.map((row) => row.package))].join(", ");
+    const prs = new Set();
+    const byPackage = this.#filters.group === "package";
+    const names = new Set();
+    const aliases = new Set();
+    for (const row of group.rows) {
+      if (row.work?.pr) prs.add(`${row.repoId}/${String(row.work.pr.number)}`);
+      names.add(byPackage ? (row.cve ?? row.ghsa) : packageOf(row));
+      if (!byPackage && row.ghsa !== group.title) aliases.add(row.ghsa);
+    }
+    const cvss = byPackage ? null : group.rows.find((row) => row.cvss)?.cvss;
     const toggle = el(
       "button",
       {
@@ -1278,11 +1307,25 @@ class Security extends HTMLElement {
       el("span", { className: "name", textContent: group.title }),
       el(
         "span",
+        { className: "risk" },
+        el("span", { className: "sev", textContent: SEVERITY_TEXT[severity] }),
+        cvss
+          ? el("span", {
+              className: "meta",
+              textContent: `CVSS${cvss.version ? ` ${cvss.version}` : ""} ${cvss.score.toFixed(1)}`,
+            })
+          : null,
+      ),
+      el(
+        "span",
         { className: "summary" },
-        advisory ? `${packages}${top?.cve == null ? "" : ` (${top.cve})`}, ` : "",
-        `${plural(projects, "project")}, ${plural(group.rows.length, "alert")}, highest `,
-        el("span", { className: "sev", textContent: SEVERITY_TEXT[severity].toLowerCase() }),
-        `, ${String(prs)} with a PR`,
+        aliases.size ? `${[...aliases].join(", ")} · ` : "",
+        byPackage ? issueCount(names.size) : [...names].join(", "),
+        " · ",
+        el("span", { className: "unit", textContent: plural(projects, "project") }),
+        prs.size
+          ? el("span", { className: "unit", textContent: ` · ${plural(prs.size, "PR")}` })
+          : null,
       ),
     );
     return el(
@@ -1296,31 +1339,31 @@ class Security extends HTMLElement {
           "div",
           { className: "cols", "aria-hidden": "true" },
           el("span", {
-            textContent: advisory ? "Project, package and manifest" : "Project and manifest",
+            textContent: byPackage ? "Project and vulnerability" : "Project and package",
           }),
-          el("span", { textContent: "Alert" }),
-          el("span", { textContent: "Installed → target" }),
+          el("span", { textContent: "Scope" }),
+          el("span", { textContent: "Installed / fix" }),
           el("span", { textContent: "Next action" }),
         ),
         el(
           "ul",
           { className: "rows" },
-          ...group.rows.map((row) => this.#alert(row, advisory ? "advisory" : "package")),
+          ...group.rows.map((row) => this.#occurrence(row, byPackage)),
         ),
       ),
     );
   }
 
   /**
-   * One alert: project, severity and the next action on the first lines, the rest disclosed.
+   * Affected dependency, version evidence and next action.
    * @param {Row} row
-   * @param {"package" | "advisory" | "tab"} context
+   * @param {boolean} byPackage
    */
-  #alert(row, context) {
+  #occurrence(row, byPackage) {
     const { el } = this.#host;
     const key = keyOf(row);
     const open = this.#rowsOpen.has(key) || this.#confirming.has(key) || this.#notes.has(key);
-    const id = this.#id("alert");
+    const id = this.#id("occurrence");
     const where = row.manifest === "" ? "manifest unknown" : row.manifest;
     const toggle = el(
       "button",
@@ -1342,22 +1385,17 @@ class Security extends HTMLElement {
       el(
         "span",
         { className: "ident" },
-        context === "tab"
-          ? el("strong", { className: "mono", textContent: `${row.ecosystem} / ${row.package}` })
-          : el("strong", { textContent: row.projectName }),
-        context === "advisory" ? el("span", { className: "mono", textContent: row.package }) : null,
-        context === "tab" ? el("span", { textContent: row.projectName }) : null,
-        el(
-          "span",
-          { className: "meta" },
-          el("span", { className: "mono", textContent: where }),
-          ` #${String(row.number)}`,
-        ),
+        el("strong", { textContent: row.projectName }),
+        el("span", {
+          className: "mono",
+          textContent: byPackage ? (row.cve ?? row.ghsa) : packageOf(row),
+        }),
+        el("span", { className: "meta mono", textContent: where }),
       ),
     );
     return el(
       "li",
-      { className: context === "tab" ? "alert flat" : "alert", "data-sev": row.severity },
+      { className: "occurrence", "data-sev": row.severity },
       el(
         "div",
         { className: "line" },
@@ -1365,18 +1403,28 @@ class Security extends HTMLElement {
         el(
           "span",
           { className: "sevcell" },
-          el("span", { className: "sev", textContent: SEVERITY_TEXT[row.severity] }),
-          el("span", {
-            className: "meta",
-            textContent: row.relationship === "transitive" ? "transitive" : SCOPE_TEXT[row.scope],
-          }),
+          byPackage
+            ? el("span", { className: "sev", textContent: SEVERITY_TEXT[row.severity] })
+            : null,
+          el("span", { textContent: SCOPE_TEXT[row.scope] }),
+          el("span", { className: "meta", textContent: RELATION_TEXT[row.relationship] }),
         ),
         el(
           "span",
-          { className: "versions mono" },
-          el("span", { className: "vh", textContent: "Installed " }),
-          row.installed ?? "Unknown",
-          row.target === null ? "" : ` → ${row.target}`,
+          { className: "versions" },
+          el(
+            "span",
+            { className: "mono" },
+            el("span", { className: "vh", textContent: "Installed " }),
+            row.installed ?? "Unknown",
+            row.target ? ` → ${row.target}` : "",
+          ),
+          row.target
+            ? null
+            : el("span", {
+                className: "meta",
+                textContent: row.patched ? `First patch ${row.patched}` : "No patch",
+              }),
         ),
         this.#next(row),
       ),
@@ -1388,7 +1436,7 @@ class Security extends HTMLElement {
   #next(/** @type {Row} */ row) {
     const { el } = this.#host;
     const key = keyOf(row);
-    const label = `${row.package} in ${row.projectName}, alert #${String(row.number)}`;
+    const label = `${row.package} in ${row.projectName}, ${row.cve ?? row.ghsa}, ${row.manifest}`;
     /** @param {string} text @param {Approach} approach @param {boolean} enabled */
     const act = (text, approach, enabled) =>
       this.#button(text, `act:${key}`, () => this.#open(key, approach), {
@@ -1534,8 +1582,8 @@ class Security extends HTMLElement {
         row.cve === null ? null : mono(row.cve),
       ),
       kv(
-        "Alert",
-        this.#link(row.url, `#${String(row.number)} on GitHub`),
+        "Status",
+        this.#link(row.url, "View on GitHub"),
         el("span", { textContent: `${STATE_TEXT[row.state]}, opened ${day(row.createdAt)}` }),
       ),
       kv("Package", mono(`${row.ecosystem} / ${row.package}`)),
@@ -1570,7 +1618,7 @@ class Security extends HTMLElement {
         row.reason === "" ? null : el("p", { textContent: row.reason }),
       ),
       row.covers.length > 1
-        ? kv("Covers", el("span", { textContent: `Alerts ${alertList(row.covers)}` }))
+        ? kv("Covers", el("span", { textContent: row.covers.join(", ") }))
         : null,
       row.work === null ? null : kv("Work", ...this.#workFacts(row.work)),
       row.candidates.length === 0
@@ -1620,7 +1668,7 @@ class Security extends HTMLElement {
             () => this.#open(key, "plan"),
             {
               text: true,
-              label: `Plan a migration instead: ${row.package} in ${row.projectName}, alert #${String(row.number)}`,
+              label: `Plan a migration instead: ${row.package} in ${row.projectName}, ${row.cve ?? row.ghsa}, ${row.manifest}`,
             },
           ),
         ),
@@ -1776,7 +1824,7 @@ class Security extends HTMLElement {
             className: "error",
             role: "alert",
             textContent:
-              "This alert changed since you opened this step. Check the revised recommendation before you confirm.",
+              "This vulnerability changed since you opened this step. Check the revised recommendation before you confirm.",
           })
         : null,
       el(
@@ -1786,7 +1834,7 @@ class Security extends HTMLElement {
         kv(
           "Advisory",
           this.#link(row.advisoryUrl, row.ghsa, "mono"),
-          this.#link(row.url, `#${String(row.number)} on GitHub`),
+          this.#link(row.url, "View on GitHub"),
         ),
         kv("Affected range", mono(row.range)),
         kv(
@@ -1824,10 +1872,7 @@ class Security extends HTMLElement {
           el("strong", { textContent: APPROACH_TEXT[row.approach] }),
           row.reason === "" ? null : el("p", { textContent: row.reason }),
         ),
-        kv(
-          "Alerts",
-          el("span", { textContent: alertList(row.covers.length > 0 ? row.covers : [row.number]) }),
-        ),
+        kv("Vulnerabilities", el("span", { textContent: row.covers.join(", ") })),
         kv("Creates", el("span", { textContent: process })),
       ),
       el("p", { className: "meta", textContent: explain }),
@@ -1835,7 +1880,7 @@ class Security extends HTMLElement {
         ? null
         : el("p", {
             className: "error",
-            textContent: "This step is no longer available for this alert.",
+            textContent: "This step is no longer available for this dependency.",
           }),
       ...actions,
       row2,
@@ -1939,7 +1984,7 @@ class Security extends HTMLElement {
   }
 }
 
-class AlertsView extends Security {
+class VulnerabilitiesView extends Security {
   constructor() {
     super("view");
   }
@@ -1951,5 +1996,6 @@ class TaskTab extends Security {
   }
 }
 
-if (customElements.get(VIEW_TAG) === undefined) customElements.define(VIEW_TAG, AlertsView);
+if (customElements.get(VIEW_TAG) === undefined)
+  customElements.define(VIEW_TAG, VulnerabilitiesView);
 if (customElements.get(TAB_TAG) === undefined) customElements.define(TAB_TAG, TaskTab);

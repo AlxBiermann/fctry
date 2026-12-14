@@ -704,11 +704,11 @@ describe("assess on unsupported or conflicting evidence", () => {
       [{ manifest: "pnpm/pnpm-lock.yaml" }, /pnpm-lock\.yaml is not supported/],
       [
         { ecosystem: "pip", package: "requests", manifest: "requirements.txt" },
-        /^pip alerts are not assessed/,
+        /^Dependencies in pip are not assessed/,
       ],
       [
         { ecosystem: "pip; rm -rf /", manifest: "requirements.txt" },
-        /^This ecosystem alerts are not assessed/,
+        /^Dependencies in this ecosystem are not assessed/,
       ],
       [{ manifest: "stale/package-lock.json" }, /out of sync with stale\/package\.json/],
       [{ manifest: "git/package.json" }, /not a plain semver range/],

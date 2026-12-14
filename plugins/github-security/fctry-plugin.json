@@ -2,15 +2,15 @@
   "schema": 1,
   "id": "github-security",
   "name": "GitHub Security",
-  "version": "0.2.8",
-  "description": "Read Dependabot alerts through the GitHub connector, compare affected projects and prepare reviewed dependency fixes or migration plans.",
+  "version": "0.2.9",
+  "description": "Compare dependency vulnerabilities by CVE or GHSA across projects and prepare reviewed fixes or migration plans through the GitHub connector.",
   "server": "server.mjs",
   "ui": "ui.mjs",
   "settings": [
     {
       "key": "intervalMinutes",
       "type": "number",
-      "label": "Minutes between alert syncs",
+      "label": "Minutes between vulnerability syncs",
       "help": "Only projects opted in under GitHub connector are read. Set 0 to sync manually in Security.",
       "integer": true,
       "min": 0,
@@ -20,9 +20,9 @@
   ],
   "views": [
     {
-      "id": "alerts",
+      "id": "vulnerabilities",
       "title": "Security",
-      "element": "fctry-github-security-alerts"
+      "element": "fctry-github-security-vulnerabilities"
     }
   ],
   "tabs": [
@@ -30,7 +30,12 @@
       "id": "security",
       "title": "Security",
       "element": "fctry-github-security-task",
-      "processes": ["core/maintain", "core/fix", "core/refine", "core/build"]
+      "processes": [
+        "core/maintain",
+        "core/fix",
+        "core/refine",
+        "core/build"
+      ]
     }
   ]
 }

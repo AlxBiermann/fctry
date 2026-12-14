@@ -122,6 +122,7 @@ const RENOVATE_TITLE = new RegExp(
  * @property {"direct" | "transitive" | "unknown"} relationship
  * @property {string} ghsa
  * @property {string | null} cve
+ * @property {{version: string, score: number} | null} cvss
  * @property {string} range the advisory's vulnerable range, not the installed version
  * @property {string | null} patched the first patched version
  * @property {string} url
@@ -475,6 +476,28 @@ async function identity(context) {
   return { id, defaultBranch: branch, revision: sha };
 }
 
+/** Keep a numeric score, never the advisory's free text or vector.
+ * @param {Record<string, unknown>} advisory */
+function cvssOf(advisory) {
+  const scores = advisory.cvss_severities;
+  if (typeof scores === "object" && scores !== null) {
+    const versions = /** @type {Record<string, unknown>} */ (scores);
+    for (const version of ["v4", "v3"]) {
+      const score = scoreOf(versions[`cvss_${version}`]);
+      if (score !== null) return { version, score };
+    }
+  }
+  const score = scoreOf(advisory.cvss);
+  return score === null ? null : { version: "", score };
+}
+
+/** @param {unknown} value */
+function scoreOf(value) {
+  if (typeof value !== "object" || value === null || !("score" in value)) return null;
+  const { score } = value;
+  return typeof score === "number" && score >= 0 && score <= 10 ? score : null;
+}
+
 /**
  * One alert as GitHub answers it, checked and normalized; it must belong to the repository.
  * @param {Context} context
@@ -489,9 +512,14 @@ function alertOf(context, raw) {
   const bad = (what) => incomplete(`GitHub returned ${which} with ${what} that fctry cannot read.`);
   if (number === null) throw bad("a number");
   const dependency = record(alert.dependency, "an alert");
-  const dependencyPackage = record(dependency.package, "an alert");
-  const advisory = record(alert.security_advisory, "an alert");
-  const vulnerability = record(alert.security_vulnerability, "an alert");
+  const advisory = record(alert.security_advisory, "an advisory");
+  const vulnerability = record(alert.security_vulnerability, "a vulnerability");
+  const affected = record(vulnerability.package ?? dependency.package, "an affected package");
+  if (dependency.package != null && vulnerability.package != null) {
+    const declared = record(dependency.package, "a dependency");
+    if (declared.ecosystem !== affected.ecosystem || declared.name !== affected.name)
+      throw bad("conflicting package identities");
+  }
   const state = STATES.find((candidate) => candidate === alert.state);
   if (state === undefined) throw bad("a state");
   const createdAt = isoOf(alert.created_at);
@@ -503,9 +531,9 @@ function alertOf(context, raw) {
   const level = vulnerability.severity ?? advisory.severity;
   const severity = typeof level === "string" ? SEVERITIES.get(level.toLowerCase()) : undefined;
   if (severity === undefined) throw bad("a severity");
-  const ecosystem = dependencyPackage.ecosystem;
+  const ecosystem = affected.ecosystem;
   if (typeof ecosystem !== "string" || !ECOSYSTEM.test(ecosystem)) throw bad("an ecosystem");
-  const name = safePackage(dependencyPackage.name);
+  const name = safePackage(affected.name);
   if (name === null) throw bad("a package");
   // GitHub may root the path at the repository (`/package-lock.json`); one leading slash goes.
   const path = dependency.manifest_path;
@@ -553,6 +581,7 @@ function alertOf(context, raw) {
         : "unknown",
     ghsa: normalizedGhsa,
     cve: cve === null ? null : cve.toUpperCase(),
+    cvss: cvssOf(advisory),
     range: range.trim(),
     patched,
     url,

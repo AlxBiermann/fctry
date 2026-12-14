@@ -79,6 +79,10 @@ function npmAlert(number: number, name: string, fields: Json = {}): Json {
   return {
     ...base,
     dependency: { ...(base.dependency as Json), package: { ecosystem: "npm", name } },
+    security_vulnerability: {
+      ...(base.security_vulnerability as Json),
+      package: { ecosystem: "npm", name },
+    },
     ...fields,
   };
 }
@@ -369,6 +373,7 @@ describe("github.dependabot-alerts", () => {
         security_advisory: { ...(base.security_advisory as Json), cve_id: null },
         security_vulnerability: {
           ...(base.security_vulnerability as Json),
+          package: { ecosystem: "npm", name: "@scope/dev-tool" },
           severity: "moderate",
           first_patched_version: null,
         },
@@ -401,6 +406,7 @@ describe("github.dependabot-alerts", () => {
       relationship: "transitive",
       ghsa: "GHSA-jf85-cpcp-j695",
       cve: "CVE-2019-10744",
+      cvss: null,
       range: "< 4.17.12",
       patched: "4.17.12",
       url: "https://github.com/acme/demo/security/dependabot/1",
@@ -429,6 +435,30 @@ describe("github.dependabot-alerts", () => {
       `${REPO}/dependabot/alerts?state=open%2Cdismissed%2Cauto_dismissed%2Cfixed&per_page=100&after=c4`,
     ]);
     expect(github.writes).toEqual([]);
+  });
+
+  it("reads the affected package and best available numeric CVSS score without retaining vectors", async () => {
+    await connectAndOptIn();
+    const base = rawAlert(1);
+    github.alerts = [8.6, 12, null].map((score, i) =>
+      rawAlert(i + 1, {
+        dependency: { manifest_path: "package-lock.json" },
+        security_advisory: {
+          ...(base.security_advisory as Json),
+          cvss_severities: {
+            cvss_v4: { score, vector_string: SECRET },
+            cvss_v3: { score: i === 1 ? 0 : null },
+          },
+        },
+      }),
+    );
+    const answer = await read();
+    expect(answer.alerts).toMatchObject([
+      { package: "lodash", cvss: { version: "v4", score: 8.6 } },
+      { cvss: { version: "v3", score: 0 } },
+      { cvss: null },
+    ]);
+    expect(JSON.stringify(answer)).not.toContain(SECRET);
   });
 
   it("offers open Dependabot and Renovate pull requests for the packages of open alerts, with the files they change", async () => {
@@ -599,6 +629,14 @@ describe("github.dependabot-alerts", () => {
       () => {
         github.intercept = (url) =>
           url.pathname === alertsPath ? new Response("<html>busy</html>") : undefined;
+      },
+    ],
+    [
+      "conflicting package identities",
+      () => {
+        github.alerts = [
+          rawAlert(1, { dependency: { package: { ecosystem: "npm", name: "other" } } }),
+        ];
       },
     ],
     [
