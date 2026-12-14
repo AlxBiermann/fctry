@@ -200,8 +200,8 @@ a { color: inherit; text-decoration: underline 1px; text-underline-offset: 0.2em
 .filters .more { display: none; }
 .counts { display: flex; align-items: baseline; gap: 1.25rem; margin-top: -0.75rem; }
 .counts:has(.count:empty) { display: none; }
-.groups { display: grid; border-top: 2px solid var(--text); }
-.group { border-bottom: 1px solid var(--line); }
+.groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.group { --branch: 1.75rem; --inset: 1.25rem; }
 h3.head { font: inherit; }
 [data-sev="critical"] { --rule-w: 6px; --rule-c: var(--hold); --sev-c: var(--hold-text); }
 [data-sev="high"] { --rule-w: 3px; --rule-c: var(--hold); --sev-c: var(--hold-text); }
@@ -209,14 +209,15 @@ h3.head { font: inherit; }
 [data-sev="low"] { --rule-w: 1px; --rule-c: var(--text-faint); --sev-c: var(--text-quiet); }
 .disclose {
   display: grid;
-  grid-template-columns: 0.75rem minmax(0, 1fr) auto;
+  grid-template-columns: 0.5rem minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 0.2rem 0.6rem;
+  gap: 0.25rem 0.75rem;
   width: 100%;
   min-height: var(--target);
-  padding: 0.85rem 0;
+  padding: 0.85rem 1rem 0.85rem calc(var(--inset) - 0.25rem - var(--rule-w));
   border: 0;
-  background: none;
+  border-left: var(--rule-w) solid var(--rule-c);
+  background: var(--surface);
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -247,8 +248,15 @@ h3.head { font: inherit; }
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.summary { grid-column: 2 / -1; color: var(--text-quiet); font-size: var(--fs-card); overflow-wrap: anywhere; }
-.summary .unit { white-space: nowrap; }
+.summary {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 1.25rem;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+}
 .risk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.8rem; }
 .versions { display: grid; gap: 0.1rem; }
 .cols, .line {
@@ -257,22 +265,40 @@ h3.head { font: inherit; }
   gap: 0.35rem 1.5rem;
   align-items: baseline;
 }
-.cols { padding: 0 0 0.45rem calc(1rem + 6px); color: var(--text-quiet); font-size: var(--fs-meta); }
-.cols > :first-child { padding-left: 1.1rem; }
-.rows { padding-bottom: 1rem; }
+.affected { margin-inline: var(--inset) 1rem; }
+.cols {
+  padding: 0.85rem 0 0.4rem calc(var(--branch) - 1px);
+  border-left: 1px solid var(--line);
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+.cols > :first-child { padding-left: 1.25rem; }
 .occurrence {
-  padding: 0.7rem 0 0.7rem calc(1rem + 6px);
-  border-top: 1px solid var(--line);
-  box-shadow: inset var(--rule-w) 0 0 var(--rule-c);
+  position: relative;
+  margin-left: var(--branch);
+  padding-bottom: 0.75rem;
   font-size: var(--fs-card);
 }
-.head .disclose { padding-left: calc(0.5rem + 6px); box-shadow: inset var(--rule-w) 0 0 var(--rule-c); }
+.line { border-top: 1px solid var(--line); padding-top: 0.75rem; }
+/* The guide ends at the last project toggle, not at the bottom of its details. */
+.occurrence::before, .occurrence::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--branch));
+}
+.occurrence::before { top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.occurrence:last-child::before { height: 1.5rem; }
+.occurrence::after {
+  top: 1.5rem;
+  width: calc(var(--branch) - 0.5rem);
+  border-top: 1px solid var(--line);
+}
 .toggle {
   display: grid;
-  grid-template-columns: 0.6rem minmax(0, 1fr);
+  grid-template-columns: 0.5rem minmax(0, 1fr);
   align-items: baseline;
-  gap: 0 0.5rem;
-  min-height: 1.5rem;
+  gap: 0 0.75rem;
+  min-height: var(--target);
   padding: 0;
   border: 0;
   background: none;
@@ -287,7 +313,17 @@ h3.head { font: inherit; }
 .sevcell { display: grid; gap: 0.1rem; }
 .mono { overflow-wrap: anywhere; }
 .next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 1rem; min-width: 0; }
-.detail { display: grid; gap: 1rem; max-width: 48rem; padding: 0.9rem 0 0.4rem 1.1rem; }
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 48rem;
+  margin: 0.85rem 0 0.5rem 1.25rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--line);
+}
+.detail:has(.confirm) { padding-left: 0; border: 0; }
+.detail .button { white-space: normal; overflow-wrap: anywhere; }
 .detail .kv > div { grid-template-columns: 8.5rem minmax(0, 1fr); }
 .detail .kv dd > * + * { margin-left: 0.75rem; }
 .detail .kv dd > p { margin: 0.25rem 0 0; }
@@ -321,21 +357,29 @@ h3.head { font: inherit; }
 }
 @container (max-width: 46rem) {
   .cols { display: none; }
-  .line { grid-template-columns: minmax(0, 1fr) minmax(0, 0.65fr); grid-template-areas: "who sev" "versions versions" "next next"; }
-  .disclose { grid-template-columns: 0.75rem minmax(0, 1fr); }
+  .group { --inset: 1rem; --branch: 1.25rem; }
+  .affected { margin-right: 0; }
+  .line { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who sev" "versions versions" "next next"; gap: 0.5rem 1rem; border: 0; }
+  .occurrence + .occurrence .line { border-top: 1px solid var(--line); }
+  .disclose { grid-template-columns: 0.5rem minmax(0, 1fr); }
   .risk { grid-column: 2; }
   .who { grid-area: who; }
   .sevcell { grid-area: sev; justify-items: end; text-align: right; }
-  .next { grid-area: next; padding-left: 1.1rem; }
-  .versions { grid-area: versions; padding-left: 1.1rem; }
+  .next { grid-area: next; padding-left: 1.25rem; }
+  .versions { grid-area: versions; padding-left: 1.25rem; }
   .versions .mono::before { content: "Installed: " / ""; color: var(--text-quiet); }
-  .detail { padding-left: 0; }
   .detail .kv > div { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
   .confirm { padding: 1rem; }
   .confirm .actions > .button:not([data-variant]) { width: 100%; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filters .more { display: block; min-height: var(--target); }
   .more[aria-expanded="false"] ~ .optional { display: none; }
+}
+@container (max-width: 30rem) {
+  .line { grid-template-columns: minmax(0, 1fr); grid-template-areas: "who" "sev" "versions" "next"; }
+  .sevcell { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; padding-left: 1.25rem; }
+  .detail { margin-left: 0.25rem; padding-left: calc(1rem - 2px); }
+  .next .button { white-space: normal; text-align: left; }
 }
 `);
 
@@ -1319,13 +1363,10 @@ class Security extends HTMLElement {
       el(
         "span",
         { className: "summary" },
-        aliases.size ? `${[...aliases].join(", ")} · ` : "",
-        byPackage ? issueCount(names.size) : [...names].join(", "),
-        " · ",
-        el("span", { className: "unit", textContent: plural(projects, "project") }),
-        prs.size
-          ? el("span", { className: "unit", textContent: ` · ${plural(prs.size, "PR")}` })
-          : null,
+        aliases.size ? el("span", { textContent: [...aliases].join(", ") }) : null,
+        el("span", { textContent: byPackage ? issueCount(names.size) : [...names].join(", ") }),
+        el("span", { textContent: plural(projects, "project") }),
+        prs.size ? el("span", { textContent: plural(prs.size, "PR") }) : null,
       ),
     );
     return el(
@@ -1334,7 +1375,7 @@ class Security extends HTMLElement {
       el("h3", { className: "head" }, toggle),
       el(
         "div",
-        { id, hidden: !open },
+        { id, className: "affected", hidden: !open },
         el(
           "div",
           { className: "cols", "aria-hidden": "true" },
