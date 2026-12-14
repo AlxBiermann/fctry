@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "github-security",
   "name": "GitHub Security",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "Compare dependency vulnerabilities by CVE or GHSA across projects and prepare reviewed fixes or migration plans through the GitHub connector.",
   "server": "server.mjs",
   "ui": "ui.mjs",
