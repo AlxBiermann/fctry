@@ -81,7 +81,7 @@ export function Sidebar({
         <NavLink href={to("/")} className={styles.mark} onNavigate={close} markCurrent={false}>
           <svg
             className={styles.markIcon}
-            viewBox="0 0 20 20"
+            viewBox="0 0 32 32"
             width={32}
             height={32}
             aria-hidden="true"
