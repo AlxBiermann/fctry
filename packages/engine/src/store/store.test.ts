@@ -122,11 +122,15 @@ describe("migrations", () => {
     }
     const old = join(dir, "v4.db");
     store.close();
-    store = openStore(old, { migrationsDir: prior });
-    addProject();
-    store.tasks.insert(newTask());
-    store.close();
     const db = new DatabaseSync(old);
+    migrate(db, prior);
+    db.exec(`
+      INSERT INTO projects (id, name, repo_path, default_branch, harness, settings_json, created_at)
+      VALUES ('aletha','aletha','/repos/aletha','main','claude','{}','2026-01-01T12:00:00.000Z');
+      INSERT INTO tasks (id,project_id,kind,process_id,stage,status,title,created_at,updated_at)
+      VALUES ('B-1','aletha','build','core/build','ready','active','Retry',
+              '2026-01-01T12:00:00.000Z','2026-01-01T12:00:00.000Z');
+    `);
     const insert = db.prepare(`INSERT INTO agent_runs
       (id, task_id, project_id, title, role, runtime, harness, cwd, identity, state,
        started_at, last_seen_at, ended_at, permissions_json, capabilities_json)
@@ -153,6 +157,7 @@ describe("migrations", () => {
     }
     db.close();
     store = openStore(old);
+    expect(store.tasks.get("B-1")?.automation_held).toBe(false);
     expect(store.agentRuns.get("attempt")?.attachedAt).toBeNull();
     expect(store.agentRuns.conversation("B-1", "worker")).toMatchObject({
       id: "session",

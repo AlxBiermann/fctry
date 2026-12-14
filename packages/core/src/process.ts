@@ -1,3 +1,5 @@
+import type { TaskStatus } from "./enums.ts";
+import { FctryError } from "./errors.ts";
 import type { Process, ProcessPatch, Stage, Transition } from "./schemas/process.ts";
 import { BUILTIN_GUARDS } from "./schemas/process.ts";
 
@@ -56,6 +58,33 @@ export function firstAgentStageAtOrBefore(process: Process, stageId: string): St
 /** The first terminal stage; null when the process has none. */
 export function terminalStage(process: Process): Stage | null {
   return process.stages.find((stage) => stage.terminal === true) ?? null;
+}
+
+/** Resolve a human's selection the same way in the dialog and the command. */
+export function overrideTarget(
+  process: Process,
+  currentStage: string,
+  input: { stage?: string | undefined; status?: TaskStatus | undefined },
+): { stage: string; status: TaskStatus } {
+  let target = stageOf(process, input.stage ?? currentStage);
+  if (input.stage !== undefined && target === null) {
+    throw new FctryError("invalid_input", `${process.title} has no stage ${input.stage}.`);
+  }
+  const status = input.status ?? (target?.terminal === true ? "done" : "active");
+  const terminal = terminalStage(process);
+  if (input.stage === undefined) {
+    if (status === "done" && target?.terminal !== true) target = terminal ?? target;
+    if (status !== "done" && target?.terminal === true) {
+      target = process.stages.find((stage) => !stage.terminal) ?? null;
+    }
+  }
+  if (target === null || (terminal !== null && !!target.terminal !== (status === "done"))) {
+    throw new FctryError(
+      "invalid_input",
+      "Choose a terminal stage for done and a non-terminal stage for any other status.",
+    );
+  }
+  return { stage: target.id, status };
 }
 
 /** Whether a task in `stage` counts as in flight: an agent or the system moves it on. */

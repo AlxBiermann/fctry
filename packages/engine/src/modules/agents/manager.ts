@@ -212,7 +212,9 @@ export class AgentManager {
     const loaded = load(engine, id);
     const { project, process } = loaded;
     let { task } = loaded;
-    if (options.stage !== undefined && task.stage !== options.stage) return null;
+    if (options.stage !== undefined && (task.stage !== options.stage || task.automation_held))
+      return null;
+    const entryId = engine.store.events.stageEntryId(id);
     if (
       options.pausedStage !== undefined &&
       (task.status !== "paused" || task.stage !== options.pausedStage)
@@ -310,6 +312,8 @@ export class AgentManager {
       const entered = submitted && current.status === "active" && current.stage === stageId;
       if (
         this.#shutdown.signal.aborted ||
+        (current.automation_held && !task.automation_held) ||
+        (!entered && engine.store.events.stageEntryId(id) !== entryId) ||
         owner?.id !== stageId ||
         (owner.role ?? "worker") !== role ||
         (!entered && (task.stage !== current.stage || task.status !== current.status))
@@ -379,7 +383,11 @@ export class AgentManager {
           canFollowUp: () => {
             if (this.#shutdown.signal.aborted) return false;
             const current = engine.store.tasks.get(id);
-            if (current?.status !== "active" || current.agent?.runId !== execution.run.id)
+            if (
+              current?.status !== "active" ||
+              current.automation_held ||
+              current.agent?.runId !== execution.run.id
+            )
               return false;
             const owner = agentStage(process, current);
             return owner !== null && (owner.role ?? "worker") === role;

@@ -298,6 +298,13 @@
                   </td>
                 </tr>
                 <tr>
+                  <td><code>task.override</code></td>
+                  <td data-label="What it does">
+                    Move a task from any state, bypassing transitions and guards. Only a human in
+                    the UI or CLI can choose to continue automation as part of the move.
+                  </td>
+                </tr>
+                <tr>
                   <td><code>task.cancel</code></td>
                   <td data-label="What it does">
                     Cancel a task. Its worktree is removed when clean; the branch stays.
@@ -440,11 +447,12 @@
             Some commands run only for a human caller, the actors <code>ui</code> and
             <code>cli</code>; any other actor gets <code>forbidden_actor</code>:
             <code>project.update</code>, <code>project.remove</code>, <code>task.resolve</code>,
-            <code>task.reopen</code>, <code>decision.answer</code>, <code>review.select</code>,
-            <code>plugin.approve</code>, <code>plugin.action</code>, <code>plugin.file</code>,
-            <code>plugin.configure</code>, <code>plugin.run</code>, <code>settings.set</code>,
-            <code>herdr.launch</code> and every <code>agent.*</code> command. None of them is
-            offered as a tool: an agent cannot start, steer or approve another agent.
+            <code>task.override</code>, <code>task.reopen</code>, <code>decision.answer</code>,
+            <code>review.select</code>, <code>plugin.approve</code>, <code>plugin.action</code>,
+            <code>plugin.file</code>, <code>plugin.configure</code>, <code>plugin.run</code>,
+            <code>settings.set</code>, <code>herdr.launch</code> and every
+            <code>agent.*</code> command. None of them is offered as a tool: an agent cannot start,
+            steer or approve another agent.
           </p>
           <p>
             Who counts as a human: the web UI, and the CLI when a person runs it in a terminal (see

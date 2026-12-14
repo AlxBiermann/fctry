@@ -635,6 +635,18 @@ A person takes it by running the same command in their own terminal, or on the t
                   <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
+                  <td><code>fctry task override &lt;id&gt;</code></td>
+                  <td data-label="What it does">
+                    Set <code>--stage</code>, <code>--status</code> or both from any state,
+                    bypassing transitions and guards. Move only by default; add
+                    <code>--mode continue</code> to run the target stage’s automation. Use
+                    <code>--note</code> for the audit reason and <code>--handover</code> for the
+                    next agent when pausing.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
                   <td><code>fctry task cancel &lt;id&gt;</code></td>
                   <td data-label="What it does">
                     Cancel a task. Its worktree is removed when clean; the branch stays.

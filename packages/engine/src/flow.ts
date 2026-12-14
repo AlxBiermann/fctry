@@ -11,6 +11,7 @@ import {
   maintainInputSchema,
   nextAfterGate,
   nextAfterReview,
+  overrideTarget,
   parseSpec,
   reportHash,
   reviewInputSchema,
@@ -19,6 +20,7 @@ import {
 } from "@fctry/core";
 import type {
   Actor,
+  CommandParsedInput,
   FactoryEvent,
   GuardContext,
   Process,
@@ -36,6 +38,7 @@ import type {
 import { changeKey, git, gitOk } from "./git.ts";
 import type { Engine, TaskPatch } from "./types.ts";
 import { createWorktree, removeWorktree } from "./worktree.ts";
+import type { CreatedWorktree } from "./worktree.ts";
 
 /** The `task.updated` name of each task column `task.update` may change. */
 const UPDATED_FIELDS = {
@@ -135,36 +138,85 @@ export async function registeredBaseRef(task: Task, project: Project): Promise<s
   );
 }
 
+/** What a start or a launch was decided on: the task's stage, status, hold and last stage entry. */
+function sameCourse(engine: Engine, expected: Task, entry: number, current: Task): boolean {
+  return (
+    current.stage === expected.stage &&
+    current.status === expected.status &&
+    (current.automation_held === true) === (expected.automation_held === true) &&
+    engine.store.events.stageEntryId(current.id) === entry
+  );
+}
+
+/**
+ * The task as it is now, when its stage, status and hold are still those of `expected` and it
+ * entered no stage since stage entry `entry` (`events.stageEntryId`); refuses with
+ * `MovedMeanwhile` when an override or another change landed while `during` ran. Its own worktree
+ * changes do not count.
+ */
+export function unchangedTask(engine: Engine, expected: Task, entry: number, during: string): Task {
+  const current = load(engine, expected.id).task;
+  if (!sameCourse(engine, expected, entry, current)) {
+    throw new MovedMeanwhile(`Task ${expected.id} changed while ${during}.`);
+  }
+  return current;
+}
+
+const PREPARING = "its worktree was prepared";
+
 /**
  * Creates the worktree a process wants when the task has none, and adds a recorded worktree again
  * when it is gone from disk (a reopened task): on its kept branch, else detached at its base ref.
  * A new worktree is recorded with `task.updated` (`via: "created"`), so the activity shows where
- * it came from. `task.start` and the herdr launch both go through here.
+ * it came from. `task.start` and the herdr launch both go through here. Refuses with
+ * `MovedMeanwhile` when the task changed while git ran; what this call added for it then goes
+ * again (`dropSuperseded`).
  */
 export async function ensureWorktree(
   engine: Engine,
   loaded: Loaded,
   actor: Actor,
 ): Promise<Loaded> {
-  const { task, project, process } = loaded;
+  const { project, process } = loaded;
   if (process.worktree === "none" || !project.settings.worktrees) return loaded;
-  if (task.worktree_path !== null) {
-    if (existsSync(task.worktree_path)) return loaded;
+  const entry = engine.store.events.stageEntryId(loaded.task.id);
+  const task = unchangedTask(engine, loaded.task, entry, PREPARING);
+  const path = task.worktree_path;
+  if (path !== null) {
+    if (existsSync(path)) return { ...loaded, task };
     await gitOk(project.repoPath, ["worktree", "prune"]);
+    const pruned = unchangedTask(engine, task, entry, PREPARING);
+    // Another launch added it, or someone recorded another worktree, while git pruned.
+    if (pruned.worktree_path !== path || existsSync(path)) {
+      return ensureWorktree(engine, { ...loaded, task: pruned }, actor);
+    }
     const where =
-      process.worktree === "detached" || task.branch === null
-        ? ["--detach", task.worktree_path, task.base_ref ?? project.defaultBranch]
-        : [task.worktree_path, task.branch];
+      process.worktree === "detached" || pruned.branch === null
+        ? ["--detach", path, pruned.base_ref ?? project.defaultBranch]
+        : [path, pruned.branch];
     await gitOk(project.repoPath, ["worktree", "add", ...where]);
+    const added = load(engine, task.id).task;
+    if (!sameCourse(engine, task, entry, added)) {
+      // A closed task's release found nothing to remove. An open one keeps its recorded worktree:
+      // another launch may already work in it.
+      if (
+        (added.status === "done" || added.status === "cancelled") &&
+        added.worktree_path === path
+      ) {
+        await releaseWorktree(engine, added, actor);
+      }
+      throw new MovedMeanwhile(`Task ${task.id} changed while ${PREPARING}.`);
+    }
     engine.emit({
       projectId: task.project_id,
       taskId: task.id,
       type: "task.note",
       actor,
-      data: { text: `The worktree ${task.worktree_path} was added again.` },
+      data: { text: `The worktree ${path} was added again.` },
     });
-    return loaded;
+    return { ...loaded, task: added };
   }
+  const refs = process.worktree === "detached" ? await pullRequestRefs(task, project) : null;
   const created = await createWorktree({
     repoPath: project.repoPath,
     defaultBranch: project.defaultBranch,
@@ -172,21 +224,72 @@ export async function ensureWorktree(
     title: task.title,
     mode: process.worktree,
   });
-  const refs = process.worktree === "detached" ? await pullRequestRefs(task, project) : null;
-  const after = engine.store.transaction(() =>
-    updateFields(
-      engine,
-      load(engine, task.id).task,
-      {
-        worktree_path: created.path,
-        branch: refs?.branch ?? created.branch,
-        base_ref: refs?.baseRef ?? created.baseRef,
-      },
-      "created",
+  const fields = {
+    worktree_path: created.path,
+    branch: refs?.branch ?? created.branch,
+    base_ref: refs?.baseRef ?? created.baseRef,
+  };
+  const recorded = engine.store.transaction(() => {
+    const current = load(engine, task.id).task;
+    if (!sameCourse(engine, task, entry, current)) return null;
+    if (current.worktree_path === created.path) return current;
+    if (current.worktree_path !== null) return null;
+    return updateFields(engine, current, fields, "created", actor);
+  });
+  if (recorded !== null) return { ...loaded, task: recorded };
+  await dropSuperseded(engine, task.id, project, created, fields, actor);
+  // Someone recorded another worktree for the unchanged task: use that one.
+  const current = unchangedTask(engine, task, entry, PREPARING);
+  return ensureWorktree(engine, { ...loaded, task: current }, actor);
+}
+
+/**
+ * The worktree `ensureWorktree` created for a task that changed (or got another worktree) while
+ * git ran. Nobody else knows it, so it goes with its new branch, unless it holds work: then it is
+ * kept with a `task.note`, and recorded when the task has no worktree, so neither the work nor a
+ * later start (which would find the path and the branch taken) is lost.
+ */
+async function dropSuperseded(
+  engine: Engine,
+  taskId: string,
+  project: Project,
+  created: CreatedWorktree,
+  fields: Pick<TaskPatch, "worktree_path" | "branch" | "base_ref">,
+  actor: Actor,
+): Promise<void> {
+  const ahead = await git(created.path, ["rev-list", "--count", `${created.baseRef}..HEAD`]);
+  let refusal =
+    ahead.code !== 0
+      ? ahead.stderr.trim() || `git rev-list exited ${String(ahead.code)}`
+      : ahead.stdout.trim() === "0"
+        ? await removeWorktree(project.repoPath, created.path)
+        : "it has commits";
+  if (refusal === null) {
+    if (created.branch === null) return;
+    // Never force-delete a branch: a commit may have landed during removal.
+    const deleted = await git(project.repoPath, ["branch", "-d", created.branch]);
+    if (deleted.code === 0) return;
+    refusal = deleted.stderr.trim();
+  }
+  const reason = refusal;
+  engine.store.transaction(() => {
+    const task = load(engine, taskId).task;
+    // Keep the path on a retained branch too: a future start can add that branch again.
+    if (task.worktree_path === null) {
+      updateFields(engine, task, fields, "created", actor);
+    }
+    engine.emit({
+      projectId: task.project_id,
+      taskId,
+      type: "task.note",
       actor,
-    ),
-  );
-  return { ...loaded, task: after };
+      data: {
+        text: existsSync(created.path)
+          ? `The worktree ${created.path} was kept: ${reason}`
+          : `The branch ${created.branch ?? ""} was kept: ${reason}`,
+      },
+    });
+  });
 }
 
 /** A task with its project and its effective process. */
@@ -429,6 +532,9 @@ export function endSessions(
 
 /** Writes the task patch and a `task.status_changed` when the status moved; inside a transaction. */
 export function updateTask(engine: Engine, before: Task, patch: TaskPatch, actor: Actor): Task {
+  if (before.automation_held && patch.status !== undefined && patch.status !== "active") {
+    patch.automation_held = false;
+  }
   const after = engine.store.tasks.update(before.id, patch);
   if (after.status !== before.status) {
     engine.emit({
@@ -474,6 +580,7 @@ export function refuseStatus(task: Task): void {
 
 export interface CommitOptions {
   forced?: boolean;
+  overrideMode?: "move" | "continue";
   /** Further columns to write with the move. */
   patch?: TaskPatch;
 }
@@ -523,13 +630,16 @@ export function commitTransition(
         `Task ${current.id} ${STATUS_CHANGES[current.status]} while ${move}.`,
       );
     }
+    if (current.automation_held !== loaded.task.automation_held) {
+      throw new MovedMeanwhile(`Task ${current.id} changed its automation setting while ${move}.`);
+    }
     const target = stageOf(loaded.process, transition.to);
     if (target === null) {
       throw new FctryError("conflict", `Process has no stage ${transition.to}`);
     }
     const terminal = target.terminal === true;
     const now = new Date().toISOString();
-    const patch: TaskPatch = { ...opts.patch, stage: target.id };
+    const patch: TaskPatch = { automation_held: false, ...opts.patch, stage: target.id };
     if (terminal) {
       patch.status = "done";
       patch.finished_at = now;
@@ -540,12 +650,24 @@ export function commitTransition(
       taskId: current.id,
       type: "task.stage_changed",
       actor,
-      data: { from: transition.from, to: transition.to, forced: opts.forced === true },
+      data: {
+        from: transition.from,
+        to: transition.to,
+        forced: opts.forced === true,
+        ...(opts.overrideMode === undefined ? {} : { override: true }),
+      },
     });
     const after = updateTask(engine, current, patch, actor);
     if (terminal) {
       endSessions(engine, after, "finished", actor);
-      if (after.kind === "refine") createBuildFromRefine(engine, loaded.project, after, actor);
+      // A person can move an approved spec back and approve it again.
+      if (
+        opts.overrideMode !== "move" &&
+        after.kind === "refine" &&
+        engine.store.tasks.list({ parentTaskId: after.id, kind: "build", limit: 1 }).length === 0
+      ) {
+        createBuildFromRefine(engine, loaded.project, after, actor);
+      }
     }
     return after;
   });
@@ -702,6 +824,161 @@ export async function advance(
   const after = commitTransition(engine, planned.loaded, planned.transition, actor);
   await afterMove(engine, after, actor);
   return { id: after.id, from: planned.transition.from, to: after.stage, status: after.status };
+}
+
+/** A human can enter any stage, even from a closed task. No guard is run or marked as passed. */
+export async function overrideTask(
+  engine: Engine,
+  input: CommandParsedInput<"task.override">,
+  actor: Actor,
+): Promise<Task> {
+  const loaded = load(engine, input.id);
+  const { task, process } = loaded;
+  const { expected, mode = "move" } = input;
+  if (
+    expected !== undefined &&
+    (expected.stage !== task.stage ||
+      expected.status !== task.status ||
+      expected.automationHeld !== (task.automation_held === true))
+  ) {
+    throw new FctryError(
+      "conflict",
+      "This task changed. Reopen Move task and check its new state.",
+    );
+  }
+  const { stage, status } = overrideTarget(process, task.stage, input);
+  if (input.handover !== undefined && status !== "paused") {
+    throw new FctryError("invalid_input", "Only a paused task can receive a handover.");
+  }
+  const approve =
+    status === "done" && task.kind === "refine" && stageOf(process, stage)?.terminal === true;
+  if (mode === "continue" && status !== "active" && !approve) {
+    throw new FctryError("invalid_input", "Continue an active task or approve a refine task.");
+  }
+  const held = status === "active" && mode === "move";
+  if (stage === task.stage && status === task.status && held === !!task.automation_held) {
+    // A refinement finished with Move only can still create its build without being reopened.
+    if (
+      approve &&
+      mode === "continue" &&
+      !engine.store.tasks.list({ parentTaskId: task.id, kind: "build", limit: 1 }).length
+    ) {
+      engine.store.transaction(() => {
+        createBuildFromRefine(engine, loaded.project, task, actor);
+        engine.emit({
+          projectId: task.project_id,
+          taskId: task.id,
+          type: "task.overridden",
+          actor,
+          data: {
+            fromStage: stage,
+            fromStatus: status,
+            stage,
+            status,
+            mode,
+            note: input.note ?? null,
+          },
+        });
+      });
+    }
+    return task;
+  }
+
+  const note = input.note ?? null;
+  const context = { projectId: task.project_id, taskId: task.id, actor };
+  const after = engine.store.transaction(() => {
+    const decision = status === "needs_human" ? (note ?? "A human requested a decision.") : null;
+    const target = stageOf(process, stage);
+    const entersTerminal = stage !== task.stage && target?.terminal === true;
+    const patch: TaskPatch = {
+      status,
+      automation_held: held,
+      finished_at: status === "done" && !entersTerminal ? new Date().toISOString() : null,
+      needs_human_reason: decision,
+      fix_rounds: 0,
+      red_rounds: 0,
+      last_red_hash: null,
+    };
+    if ((task.status === "done" || task.status === "cancelled") && task.pr?.mergeable) {
+      patch.pr = { ...task.pr, mergeable: false };
+    }
+
+    // Entering a terminal stage already closes sessions in commitTransition.
+    if (!entersTerminal) {
+      const reason =
+        status === "active" || status === "needs_human"
+          ? "resolved"
+          : status === "done"
+            ? "finished"
+            : status;
+      endSessions(engine, task, reason, actor);
+    }
+    const moved =
+      stage === task.stage
+        ? updateTask(engine, task, patch, actor)
+        : commitTransition(engine, loaded, { from: task.stage, to: stage, guards: [] }, actor, {
+            forced: true,
+            overrideMode: mode,
+            patch,
+          });
+    const pause =
+      status === "paused"
+        ? engine.store.handovers.insert({
+            taskId: task.id,
+            sessionId: null,
+            by: actor,
+            body: {
+              summary: input.handover ?? `Paused manually in ${target?.title ?? stage}.`,
+              done: [],
+              next: [],
+              openQuestions: [],
+              files: [],
+            },
+            git: null,
+          })
+        : null;
+    // The audit entry owns the visible summary; lifecycle events still drive stats and plugins.
+    engine.emit({
+      ...context,
+      type: "task.overridden",
+      data: {
+        fromStage: task.stage,
+        fromStatus: task.status,
+        stage,
+        status,
+        mode,
+        note,
+        ...(pause === null ? {} : { handoverId: pause.id }),
+      },
+    });
+    if (task.status === "paused" && status !== "cancelled") {
+      const handoverId =
+        stage === task.stage ? (engine.store.handovers.latest(task.id)?.id ?? null) : null;
+      engine.emit({
+        ...context,
+        type: "task.continued",
+        data: { sessionId: null, handoverId, override: true },
+      });
+    }
+    if (pause !== null) {
+      engine.emit({
+        ...context,
+        type: "task.paused",
+        data: { handoverId: pause.id, summary: pause.body.summary, override: true },
+      });
+    } else if (decision !== null) {
+      engine.emit({
+        ...context,
+        type: "task.needs_human",
+        data: { reason: decision, override: true },
+      });
+    } else if (status === "cancelled") {
+      engine.emit({ ...context, type: "task.cancelled", data: { note, override: true } });
+    }
+    return moved;
+  });
+  if (status === "done" || status === "cancelled") await releaseWorktree(engine, after, actor);
+  return after;
 }
 
 /** `task.cancel` and `task.resolve cancel`. */
@@ -882,6 +1159,7 @@ export function reviewCycle(engine: Engine, task: Task) {
   for (const event of engine.store.events.listByTask(task.id)) {
     switch (event.type) {
       case "task.resolved":
+      case "task.overridden":
       case "feedback.added":
       case "task.reopened":
         changes = 0;
@@ -913,7 +1191,7 @@ export async function afterReview(
 ): Promise<void> {
   const loaded = load(engine, id);
   const { task, process } = loaded;
-  if (task.status !== "active") return;
+  if (task.status !== "active" || task.automation_held) return;
   const back = backTransition(process, task.stage);
   if (verdict === "approve" || back === null) {
     const forward = forwardTransition(process, task.stage);
@@ -946,7 +1224,12 @@ export async function afterFindingResolved(
 ): Promise<void> {
   const loaded = load(engine, id);
   const { task, process } = loaded;
-  if (task.status !== "active" || stageOf(process, task.stage)?.role !== "reviewer") return;
+  if (
+    task.status !== "active" ||
+    task.automation_held ||
+    stageOf(process, task.stage)?.role !== "reviewer"
+  )
+    return;
   if (engine.store.reviews.latest(task.id)?.verdict !== "approve") return;
   const forward = forwardTransition(process, task.stage);
   if (forward !== null) await tryTransition(engine, loaded, forward, actor);
@@ -956,7 +1239,12 @@ export async function afterFindingResolved(
 export async function afterFeedback(engine: Engine, id: string, actor: Actor): Promise<void> {
   const loaded = load(engine, id);
   const { task, process } = loaded;
-  if (task.status !== "active" || stageOf(process, task.stage)?.card !== "pr") return;
+  if (
+    task.status !== "active" ||
+    task.automation_held ||
+    stageOf(process, task.stage)?.card !== "pr"
+  )
+    return;
   const back = backTransition(process, task.stage);
   if (back === null) return;
   await tryTransition(engine, loaded, back, actor, {
@@ -968,7 +1256,7 @@ export async function afterFeedback(engine: Engine, id: string, actor: Actor): P
 export async function afterMerged(engine: Engine, id: string, actor: Actor): Promise<void> {
   const loaded = load(engine, id);
   const { task, process } = loaded;
-  if (task.status === "done" || task.status === "cancelled") return;
+  if (task.status !== "active" || task.automation_held) return;
   const toEnd = transitionsFrom(process, task.stage).find(
     (transition) => stageOf(process, transition.to)?.terminal === true,
   );
@@ -996,9 +1284,14 @@ export async function afterGate(
  */
 export async function settleGate(engine: Engine, taskId: string, runId: string): Promise<void> {
   const task = engine.store.tasks.get(taskId);
-  if (task?.status !== "active") return;
+  if (task?.status !== "active" || task.automation_held) return;
   const latest = engine.store.gateRuns.latest(task.id);
-  if (latest?.id !== runId || latest.green === null) return;
+  if (
+    latest?.id !== runId ||
+    latest.green === null ||
+    !engine.store.events.gateStartedHere(taskId, runId)
+  )
+    return;
   const loaded = load(engine, task.id);
   const { process } = loaded;
   if (stageOf(process, task.stage)?.driver !== "system") return;
@@ -1029,6 +1322,7 @@ export async function settleGate(engine: Engine, taskId: string, runId: string):
   let after: Task | null;
   try {
     after = engine.store.transaction(() => {
+      if (!engine.store.events.gateStartedHere(taskId, runId)) return null;
       if (decision.action === "advance") {
         return forward === null ? null : commitTransition(engine, loaded, forward, "system");
       }

@@ -25,6 +25,7 @@ const VIEWS: readonly KeyPrefix[] = [["board.get"], ["dashboard.get"]];
 /** Task-scoped reads an event type changes besides `task.get`, the boards and Home. */
 const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "task.stage_changed": ["diff.files", "stats.get", "task.list"],
+  "task.overridden": ["project.list", "stats.get", "task.list", "agent.list", "agent.inspect"],
   "task.status_changed": ["project.list", "stats.get", "task.list"],
   "task.needs_human": ["stats.get"],
   "task.paused": ["stats.get", "agent.list", "agent.inspect"],

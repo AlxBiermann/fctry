@@ -24,6 +24,7 @@ function fixtureProps(id: string, overrides: Partial<TaskDetailProps>): TaskDeta
     data: fixture.data,
     onTabChange: vi.fn(),
     onAction: vi.fn(),
+    onOverride: vi.fn(),
     onBack: vi.fn(),
     boardHref: "/build",
     now: FIXTURE_NOW,
@@ -76,18 +77,23 @@ describe("TaskDetail", () => {
     const buttons = within(header)
       .getAllByRole("button")
       .map((button) => button.textContent);
-    expect(buttons).toEqual(["Override and advance", "Cancel task", "Send back to build"]);
+    expect(buttons).toEqual([
+      "Override and advance to PR",
+      "Cancel task",
+      "Send back to building",
+      "Move task…",
+    ]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Send back to build" }));
-    const dialog = screen.getByRole("dialog", { name: "Send back to build" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send back to build" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send back to building" }));
+    const dialog = screen.getByRole("dialog", { name: "Send back to building" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send back to building" }));
     expect(props.onAction).not.toHaveBeenCalled();
     expect(within(dialog).getByText(/Note for the agent is required/)).toBeTruthy();
 
     fireEvent.change(within(dialog).getByLabelText("Note for the agent"), {
       target: { value: "  Do not retry on a caller abort.  " },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send back to build" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send back to building" }));
     expect(props.onAction).toHaveBeenCalledWith("retry", "Do not retry on a caller abort.");
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -98,7 +104,7 @@ describe("TaskDetail", () => {
     const first = Promise.withResolvers<undefined>();
     const onAction = vi.fn(() => Promise.resolve()).mockReturnValueOnce(first.promise);
     renderFixture("needs-human", { onAction });
-    const name = "Send back to build";
+    const name = "Send back to building";
     fireEvent.click(screen.getByRole("button", { name }));
     const dialog = screen.getByRole("dialog", { name });
     const confirm = within(dialog).getByRole("button", { name });
@@ -423,9 +429,222 @@ function fixtureTask(id: string): TaskDetailData {
 }
 
 describe("TaskDetail actions", () => {
-  it("offers only Reopen task on a cancelled task", () => {
+  it("moves a finished task with Move only by default and keeps paused when the stage changes", async () => {
+    const props = renderFixture("merged");
+    const { task } = props;
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    expect(dialog.getByRole("button", { name: "Move to Merged (done)" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      dialog.getByText(`${task.id} is already in Merged (done). Choose another stage or status.`),
+    ).toBeTruthy();
+    expect(dialog.getByRole("radio", { name: "Move only" })).toHaveProperty("checked", true);
+
+    fireEvent.change(dialog.getByLabelText("Status"), { target: { value: "paused" } });
+    expect(dialog.getByLabelText("Stage")).toHaveProperty("value", "ready");
+    expect(dialog.getByRole("status").textContent).toBe(
+      "Stage changed to Ready: only a done task sits in a final stage.",
+    );
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "building" } });
+    expect(dialog.getByLabelText("Status")).toHaveProperty("value", "paused");
+    expect(dialog.getByRole("status").textContent).toBe("");
+
+    const proceed = dialog.getByRole("radio", { name: "Move and continue" });
+    expect(proceed).toHaveProperty("disabled", true);
+    expect(
+      dialog.getByText("Not available: A paused task waits until someone continues it."),
+    ).toBeTruthy();
+    expect(
+      within(dialog.getByRole("list", { name: "What happens" })).getByText(
+        "The task is paused in Building with a handover for the next agent.",
+      ),
+    ).toBeTruthy();
+    fireEvent.change(dialog.getByLabelText("Reason (optional)"), { target: { value: " Redo " } });
+    fireEvent.change(dialog.getByLabelText("Handover for the next agent (optional)"), {
+      target: { value: " Start at the retry loop. " },
+    });
+    expect(props.onOverride).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Move to Building (paused)" }));
+    expect(props.onOverride).toHaveBeenCalledWith({
+      stage: "building",
+      status: "paused",
+      mode: "move",
+      note: "Redo",
+      handover: "Start at the retry loop.",
+      expected: { stage: "merged", status: "done", automationHeld: false },
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("names what a move does and falls back to Move only once continuing no longer fits", () => {
+    const props = renderFixture("many-files");
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    const effects = () =>
+      within(dialog.getByRole("list", { name: "What happens" }))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent);
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "validating" } });
+    expect(effects()[0]).toBe(
+      "fctry holds the task in Validating: no agent starts, no gate runs and nothing moves it on until you resume it.",
+    );
+    fireEvent.click(dialog.getByRole("radio", { name: "Move and continue" }));
+    expect(effects()[0]).toBe("The gate runs in Validating.");
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "reviewing" } });
+    expect(effects()[0]).toMatch(/^An agent starts in Reviewing if your agent settings/);
+    expect(dialog.getByRole("button", { name: "Move to Reviewing and continue" })).toBeTruthy();
+
+    fireEvent.change(dialog.getByLabelText("Status"), { target: { value: "needs_human" } });
+    expect(dialog.getByRole("radio", { name: "Move only" })).toHaveProperty("checked", true);
+    expect(dialog.getByRole("status").textContent).toBe(
+      "Switched to Move only: A task that needs a human waits for a decision.",
+    );
+    expect(dialog.getByLabelText("What needs deciding (optional)")).toBeTruthy();
+    expect(dialog.queryByLabelText("Handover for the next agent (optional)")).toBeNull();
+
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "merged" } });
+    expect(dialog.getByLabelText("Status")).toHaveProperty("value", "done");
+    expect(dialog.getByRole("status").textContent).toBe(
+      "Status changed to done: Merged is a final stage.",
+    );
+    expect(effects()).toContain(
+      "Its worktree is removed if it has no uncommitted changes; the branch stays.",
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Move to Merged (done)" }));
+    expect(props.onOverride).toHaveBeenCalledWith(
+      expect.objectContaining({ stage: "merged", status: "done", mode: "move", note: null }),
+    );
+  });
+
+  it("shows a held stage and resumes it only through the move", () => {
+    const task = { ...fixtureTask("many-files"), automation_held: true };
+    const props = renderFixture("many-files", { task });
+    expect(
+      screen.getByText(
+        "Automation is held in Building: no agent starts and no gate runs until you resume it.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole("complementary", { name: "Facts" })).getByText(
+        "active, automation held",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resume automation…" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Resume automation" }));
+    expect(dialog.getByRole("radio", { name: "Move and continue" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    fireEvent.click(dialog.getByRole("button", { name: "Resume Building" }));
+    expect(props.onOverride).toHaveBeenCalledWith({
+      stage: "building",
+      status: "active",
+      mode: "continue",
+      note: null,
+      handover: null,
+      expected: { stage: "building", status: "active", automationHeld: true },
+    });
+  });
+
+  it("has nothing to resume in a stage that is not held", () => {
+    renderFixture("many-files");
+    expect(screen.queryByRole("button", { name: "Resume automation…" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    fireEvent.click(dialog.getByRole("radio", { name: "Move and continue" }));
+    expect(dialog.getByRole("button", { name: "Resume Building" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(
+      dialog.getByText(
+        "Building is not held, so there is nothing to resume. Choose another stage, or Move only.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("refuses a move chosen against a state the task has left until the human takes the new one", () => {
+    const props = fixtureProps("many-files", {});
+    const { rerender } = render(<TaskDetail {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "validating" } });
+    const confirm = dialog.getByRole("button", { name: "Move to Validating (active)" });
+    expect(confirm).toHaveProperty("disabled", false);
+
+    rerender(<TaskDetail {...props} task={{ ...props.task, status: "paused" }} />);
+    expect(dialog.getByRole("alert").textContent).toContain(
+      `${props.task.id} changed while this dialog was open: it is now in Building (paused).`,
+    );
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.click(dialog.getByRole("button", { name: "Use the new state" }));
+    expect(dialog.queryByRole("alert")).toBeNull();
+    fireEvent.click(confirm);
+    expect(props.onOverride).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stage: "validating",
+        status: "active",
+        expected: { stage: "building", status: "paused", automationHeld: false },
+      }),
+    );
+  });
+
+  it("creates a refine task's build task only when the move continues, and only once", () => {
+    renderFixture("refine-spec");
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    let dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "approved" } });
+    expect(
+      dialog.getByText("No build task is created; Move and continue creates one."),
+    ).toBeTruthy();
+    fireEvent.click(dialog.getByRole("radio", { name: "Move and continue" }));
+    expect(dialog.getByText("A build task is created from the approved spec.")).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Move to Approved and continue" })).toBeTruthy();
+    cleanup();
+
+    const task = fixtureTask("refine-spec");
+    renderFixture("refine-spec", {
+      task: { ...task, children: [{ id: "B-9", title: task.title, area: "build" }] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Move task…" }));
+    dialog = within(screen.getByRole("dialog", { name: "Move task" }));
+    fireEvent.change(dialog.getByLabelText("Stage"), { target: { value: "approved" } });
+    expect(dialog.getByRole("radio", { name: "Move and continue" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(dialog.getByText("Not available: Its build task B-9 already exists.")).toBeTruthy();
+    expect(dialog.getByText("Its build task B-9 stays as it is.")).toBeTruthy();
+  });
+
+  it("offers only the resolutions that have a stage to go to, named by that stage", () => {
+    const blocked = fixtureTask("needs-human");
+    renderFixture("needs-human", { task: { ...blocked, stage: "ready" } });
+    expect(headerButtons()).toEqual([
+      "Override and advance to building",
+      "Cancel task",
+      "Move task…",
+    ]);
+    cleanup();
+
+    const process = {
+      ...blocked.process,
+      transitions: blocked.process.transitions.filter(
+        (transition) => !(transition.from === "pr" && transition.to === "merged"),
+      ),
+    };
+    renderFixture("needs-human", { task: { ...blocked, stage: "pr", process } });
+    expect(headerButtons()).toEqual(["Cancel task", "Send back to building", "Move task…"]);
+  });
+
+  it("offers Reopen task, and Move task beside the stages, on a cancelled task", () => {
     const props = renderFixture("cancelled");
-    expect(headerButtons()).toEqual(["Reopen task"]);
+    expect(headerButtons()).toEqual(["Reopen task", "Move task…"]);
     fireEvent.click(screen.getByRole("button", { name: "Reopen task" }));
     expect(props.onAction).toHaveBeenCalledWith("reopen", null);
   });
@@ -452,14 +671,24 @@ describe("TaskDetail actions", () => {
 
   it("starts the inbox of a fix, which needs no spec, with Start", () => {
     const props = renderFixture("fix-inbox");
-    expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Start agent"]);
+    expect(headerButtons()).toEqual([
+      "Add note for the agent",
+      "Cancel task",
+      "Start agent",
+      "Move task…",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     expect(props.onAction).toHaveBeenCalledWith("start", null);
   });
 
   it("lets a human pause, note or cancel a task an agent works on", () => {
     const props = renderFixture("many-files");
-    expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Pause task"]);
+    expect(headerButtons()).toEqual([
+      "Add note for the agent",
+      "Cancel task",
+      "Pause task",
+      "Move task…",
+    ]);
     fireEvent.click(screen.getByRole("button", { name: "Add note for the agent" }));
     const dialog = screen.getByRole("dialog", { name: "Add note for the agent" });
     fireEvent.change(within(dialog).getByLabelText("Note for the agent"), {
@@ -549,7 +778,12 @@ describe("TaskDetail actions", () => {
 
   it("explains a stage that waits for a merge and makes Mark as merged its primary action", () => {
     const props = renderFixture("maintain-ready", { mergeHint: true });
-    expect(headerButtons()).toEqual(["Add note for the agent", "Cancel task", "Mark as merged"]);
+    expect(headerButtons()).toEqual([
+      "Add note for the agent",
+      "Cancel task",
+      "Mark as merged",
+      "Move task…",
+    ]);
     expect(header().querySelector("button:last-child")?.textContent).toBe("Mark as merged");
     expect(screen.getByText(/Merge pull request #52, then mark it as merged here\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open pull request" }).getAttribute("href")).toBe(

@@ -125,6 +125,10 @@ export interface EventRepo {
   listByTask(taskId: string, sinceId?: number): FactoryEvent[];
   /** Last event, entry into the current stage and escalation, by event order. */
   taskFacts(ids: readonly string[]): Map<string, TaskEventFacts>;
+  /** Last stage change or manual override. Event order also distinguishes moves in the same ms. */
+  stageEntryId(taskId: string): number;
+  /** The latest gate started after the current stage entry or override. */
+  gateStartedHere(taskId: string, runId: string): boolean;
   /** At most `limit` of a task's events with an id below `before` (all without it), newest first. */
   pageByTask(taskId: string, limit: number, before?: number): FactoryEvent[];
   /** How many events a task has. */

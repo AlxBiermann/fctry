@@ -415,13 +415,6 @@ describe("gate run", () => {
 
   it("starts a run when the task enters a system-driven stage", async () => {
     writeGate({ schema: 1, checks: [{ id: "ok", run: "true" }] });
-    const entered = store.events.append({
-      projectId: "demo",
-      taskId: "B-1",
-      type: "task.stage_changed",
-      actor: "agent",
-      data: { from: "building", to: "validating", forced: false },
-    });
     const ignored = store.events.append({
       projectId: "demo",
       taskId: "B-1",
@@ -431,6 +424,14 @@ describe("gate run", () => {
     });
     await gateModule.onEvent?.(ignored, engine);
     expect(store.gateRuns.listByTask("B-1")).toHaveLength(0);
+    store.tasks.update("B-1", { stage: "validating" });
+    const entered = store.events.append({
+      projectId: "demo",
+      taskId: "B-1",
+      type: "task.stage_changed",
+      actor: "agent",
+      data: { from: "building", to: "validating", forced: false },
+    });
     await gateModule.onEvent?.(entered, engine);
     const view = await call<GateView>("gate.get", { id: "B-1", wait: true });
     expect(view.run).toMatchObject({ trigger: "stage", green: true });

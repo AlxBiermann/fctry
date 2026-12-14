@@ -99,12 +99,16 @@ export function createHandoverRepo(sql: Statements): HandoverRepo {
     listByTask: (taskId) => table.all(newestFirst, { taskId }),
     consume: (id) => table.update(id, { consumedAt: now() }),
     consumeDeferred: (taskId) =>
-      // Look up just the last continuation. A reopen supersedes it and has no handover id.
+      // A new destination supersedes the deferred handover. Toggling automation in place does not.
       table.one(
         `UPDATE handovers SET consumed_at = :ts
          WHERE task_id = :taskId AND consumed_at IS NULL AND id = (
            SELECT json_extract(data_json, '$.handoverId') FROM events
-           WHERE task_id = :taskId AND type IN ('task.continued', 'task.reopened')
+           WHERE task_id = :taskId AND type IN ('task.continued', 'task.reopened', 'task.overridden')
+             AND NOT (type = 'task.overridden'
+               AND json_extract(data_json, '$.fromStatus') = 'active'
+               AND json_extract(data_json, '$.status') = 'active'
+               AND json_extract(data_json, '$.fromStage') = json_extract(data_json, '$.stage'))
            ORDER BY id DESC LIMIT 1
          ) RETURNING *`,
         { taskId, ts: now() },

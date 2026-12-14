@@ -984,6 +984,135 @@ describe("refine", () => {
   });
 });
 
+describe("task.override", () => {
+  it("only lets humans skip stages and guards, and records the decision without passing checks", async () => {
+    const id = await buildTask();
+    const jump = { id, stage: "reviewing", note: "Inspect before building" };
+    for (const actor of ["agent", "system", "plugin:demo"] as const) {
+      await rejects(f.call("task.override", jump, actor), "forbidden_actor");
+    }
+    for (const input of [
+      { id },
+      { id, status: "unknown" },
+      { id, stage: "approved" },
+      { id, stage: "building", status: "done" },
+      { id, stage: "merged", status: "active" },
+    ]) {
+      await rejects(f.call("task.override", input), "invalid_input");
+    }
+    expect(task(id)).toMatchObject({ stage: "ready", status: "active" });
+    await f.call("task.override", jump, "ui");
+    expect(task(id)).toMatchObject({
+      stage: "reviewing",
+      status: "active",
+      spec_frozen_hash: null,
+    });
+    expect(f.engine.store.events.listByTask(id)).toContainEqual(
+      expect.objectContaining({
+        actor: "ui",
+        type: "task.overridden",
+        data: {
+          fromStage: "ready",
+          fromStatus: "active",
+          stage: "reviewing",
+          status: "active",
+          mode: "move",
+          note: jump.note,
+        },
+      }),
+    );
+    await rejects(f.call("task.advance", { id, to: "pr" }, "agent"), "guard_failed");
+    await f.call("task.override", { id, stage: "pr" });
+    expect(task(id).stage).toBe("pr");
+  });
+
+  it("moves paused, escalated, cancelled and finished tasks without retaining stale state", async () => {
+    const id = await buildTask();
+    const started = await f.call<Brief>("task.start", { id }, "agent");
+    await f.call("task.override", {
+      id,
+      status: "paused",
+      note: "Schedule changed",
+      handover: "Wait for QA",
+    });
+    expect(task(id)).toMatchObject({ stage: "building", status: "paused" });
+    expect(f.engine.store.sessions.listOpen(id)).toEqual([]);
+    expect(f.engine.store.handovers.latest(id)?.body.summary).toBe("Wait for QA");
+    await f.call("task.override", { id, status: "needs_human", note: "Check scope" });
+    expect(task(id)).toMatchObject({ status: "needs_human", needs_human_reason: "Check scope" });
+    await f.call("task.override", { id, stage: "ready" });
+    expect(task(id)).toMatchObject({ stage: "ready", status: "active", needs_human_reason: null });
+    await f.call("task.override", { id, status: "cancelled" });
+    expect(task(id).status).toBe("cancelled");
+    expect(existsSync(started.task.worktree?.path ?? "")).toBe(false);
+    await f.call("task.override", { id, status: "done" });
+    expect(task(id)).toMatchObject({ stage: "merged", status: "done", pr: null });
+    expect(task(id).finished_at).toBeTypeOf("string");
+    await f.call("task.override", { id, status: "active" });
+    expect(task(id)).toMatchObject({ stage: "ready", status: "active", finished_at: null });
+    await f.call("task.override", { id, stage: "merged" });
+    await f.call("task.override", {
+      id,
+      stage: "reviewing",
+      status: "paused",
+      note: "Private audit reason",
+    });
+    expect(f.engine.store.handovers.latest(id)?.body.summary).toBe("Paused manually in Reviewing.");
+    expect(task(id)).toMatchObject({ stage: "reviewing", status: "paused", finished_at: null });
+  });
+
+  it("delivers only the handover after releasing a hold in place", async () => {
+    const id = await buildTask();
+    await f.call("task.override", {
+      id,
+      stage: "building",
+      status: "paused",
+      note: "Audit only",
+      handover: "Run QA",
+    });
+    await f.call("task.override", { id, status: "active" });
+    await f.call("task.override", { id, status: "active", mode: "continue" });
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.handover?.body.summary).toBe("Run QA");
+    expect((await f.call<Brief>("task.start", { id }, "agent")).handover).toBeNull();
+  });
+
+  it("rejects stale move dialogs and incompatible options without changing the task", async () => {
+    const id = await buildTask();
+    const expected = { stage: "ready", status: "active", automationHeld: false };
+    await f.call("task.override", { id, stage: "ready", expected });
+    await rejects(f.call("task.override", { id, status: "cancelled", expected }), "conflict");
+    await rejects(
+      f.call("task.override", { id, status: "cancelled", mode: "continue" }),
+      "invalid_input",
+    );
+    await rejects(f.call("task.override", { id, stage: "pr", handover: "Wait" }), "invalid_input");
+    expect(task(id)).toMatchObject({ stage: "ready", status: "active", automation_held: true });
+    await f.call("task.start", { id }, "agent");
+    expect(task(id)).toMatchObject({ stage: "building", automation_held: false });
+  });
+
+  it("creates the build only once when an approved refine task is moved back and reapproved", async () => {
+    await addProject();
+    const { id } = await f.call<Task>("task.create", {
+      project: "demo",
+      kind: "refine",
+      title: "Reconsider",
+      spec: SPEC,
+    });
+    await f.call("task.override", { id, stage: "approved" });
+    expect(f.engine.store.tasks.list({ parentTaskId: id })).toEqual([]);
+    const finished = task(id).finished_at;
+    await f.call("task.override", { id, stage: "approved", mode: "continue" });
+    expect(task(id).finished_at).toBe(finished);
+    const children = f.engine.store.tasks.list({ parentTaskId: id });
+    expect(children).toMatchObject([{ kind: "build", stage: "ready" }]);
+    await f.call("task.override", { id, stage: "spec" });
+    await f.call("task.advance", { id, to: "approved" });
+    expect(f.engine.store.tasks.list({ parentTaskId: id })).toEqual(children);
+  });
+});
+
 describe("task.reopen", () => {
   it("starts a fresh review cycle even after two rounds of changes", async () => {
     const id = await buildTask();
@@ -1312,6 +1441,13 @@ describe("gate outcome", () => {
           },
         ],
         report: "✖ ok-file\ntook 12 ms\ngate: RED (ok-file)",
+      });
+      f.engine.emit({
+        projectId: "demo",
+        taskId: id,
+        type: "gate.started",
+        actor: "system",
+        data: { runId: run.id, trigger: "stage", checks: ["ok-file"] },
       });
       f.engine.emit({
         projectId: "demo",

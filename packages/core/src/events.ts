@@ -28,6 +28,7 @@ export const EVENT_TYPES = [
   "task.continued",
   "task.needs_human",
   "task.resolved",
+  "task.overridden",
   "task.cancelled",
   "task.reopened",
   "task.note",
@@ -159,15 +160,24 @@ export interface EventDataMap {
     parentTaskId: string | null;
   };
   "task.started": { sessionId: string; role: SessionRole };
-  /** `forced` when `task.resolve override` moved the task past its guards. */
-  "task.stage_changed": { from: string; to: string; forced: boolean };
+  /** `forced` when a human moved the task past its guards. */
+  "task.stage_changed": { from: string; to: string; forced: boolean; override?: true };
   "task.status_changed": { from: TaskStatus; to: TaskStatus };
-  "task.paused": { handoverId: string; summary: string };
+  "task.paused": { handoverId: string; summary: string; override?: true };
   /** A gate or human decision can continue without opening a session. */
-  "task.continued": { sessionId: string | null; handoverId: string | null };
-  "task.needs_human": { reason: string };
+  "task.continued": { sessionId: string | null; handoverId: string | null; override?: true };
+  "task.needs_human": { reason: string; override?: true };
   "task.resolved": { action: ResolveAction; note: string | null };
-  "task.cancelled": { note: string | null };
+  "task.overridden": {
+    fromStage: string;
+    fromStatus: TaskStatus;
+    stage: string;
+    status: TaskStatus;
+    mode?: "move" | "continue";
+    note: string | null;
+    handoverId?: string | null;
+  };
+  "task.cancelled": { note: string | null; override?: true };
   /** A cancelled task is active again in `stage`, the first stage of its process. */
   "task.reopened": { stage: string };
   "task.note": { text: string };

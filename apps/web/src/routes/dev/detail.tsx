@@ -113,6 +113,11 @@ function DevDetail() {
         onAction={(action, note) => {
           setLast(`Action ${action}${note === null ? "" : ` with the note "${note}"`}.`);
         }}
+        onOverride={({ stage, status, mode, note, handover }) => {
+          setLast(
+            `${mode === "move" ? "Move only" : "Move and continue"}: ${stage} (${status})${note === null ? "" : `, reason "${note}"`}${handover === null ? "" : `, handover "${handover}"`}.`,
+          );
+        }}
         onBack={() => {
           setLast("Back to the board.");
         }}

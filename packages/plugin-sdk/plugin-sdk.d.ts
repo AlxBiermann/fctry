@@ -40,6 +40,7 @@ declare module "@fctry/plugin-sdk" {
     | "task.continued"
     | "task.needs_human"
     | "task.resolved"
+    | "task.overridden"
     | "task.cancelled"
     | "task.reopened"
     | "task.note"
@@ -151,6 +152,7 @@ declare module "@fctry/plugin-sdk" {
     process_id: string;
     stage: string;
     status: TaskStatus;
+    automation_held?: boolean | undefined;
     title: string;
     priority: number;
     ticket: Ticket | null;

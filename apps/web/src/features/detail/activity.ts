@@ -20,14 +20,33 @@ const IMPORTANT: Partial<Record<EventType, true>> = {
   "task.stage_changed": true,
   "task.needs_human": true,
   "task.resolved": true,
+  "task.overridden": true,
   "task.cancelled": true,
   "task.reopened": true,
   "decision.asked": true,
   "review.submitted": true,
 };
 
+/**
+ * An effect of `task.override` (its stage change, pause, continuation, hand-off to a human or
+ * cancellation): the `task.overridden` entry already says it, with the mode and the reason.
+ */
+export function isOverrideEffect(event: FactoryEvent): boolean {
+  switch (event.type) {
+    case "task.stage_changed":
+    case "task.paused":
+    case "task.continued":
+    case "task.needs_human":
+    case "task.cancelled":
+      return event.data.override === true;
+    default:
+      return false;
+  }
+}
+
+/** Bookkeeping and the effects of an override; see `BOOKKEEPING` and `isOverrideEffect`. */
 export function isBookkeeping(event: FactoryEvent): boolean {
-  return BOOKKEEPING[event.type] === true;
+  return BOOKKEEPING[event.type] === true || isOverrideEffect(event);
 }
 
 export function isImportant(event: FactoryEvent): boolean {
@@ -85,21 +104,38 @@ function isGateEvent(event: FactoryEvent): event is GateEvent {
 }
 
 /**
- * The stage the oldest loaded event happened in: the stage the oldest loaded stage change left,
- * else the stage the task was created in, else the stage it is in now.
+ * The stage the oldest loaded event happened in: the stage the oldest loaded stage change or
+ * override left, else the stage the task was created in, else the stage it is in now.
  */
 function firstStage(oldestFirst: readonly FactoryEvent[], current: string): string {
   for (const event of oldestFirst) {
     if (event.type === "task.stage_changed") return event.data.from;
+    if (event.type === "task.overridden") return event.data.fromStage;
     if (event.type === "task.created") return event.data.stage;
   }
   return current;
 }
 
+/** The stage an event enters: a stage change, a reopening, an override. */
+function enteredStage(event: FactoryEvent): string | null {
+  switch (event.type) {
+    case "task.stage_changed":
+      return event.data.to;
+    case "task.reopened":
+      return event.data.stage;
+    case "task.overridden":
+      return event.data.stage;
+    default:
+      return null;
+  }
+}
+
 /**
  * Groups a task's events (newest first) into stage passes, newest pass first. A stage change or a
- * reopening opens the pass of the stage it entered and is its first entry. The events of a gate run collapse into
- * one entry at the place of the run's newest event. Bookkeeping is left out unless `bookkeeping`.
+ * reopening opens the pass of the stage it entered and is its first entry. An override opens the
+ * pass of the stage it entered once, together with its own stage change, in either order. The
+ * events of a gate run collapse into one entry at the place of the run's newest event.
+ * Bookkeeping and the effects an override already names are left out unless `bookkeeping`.
  */
 export function groupActivity(
   events: readonly FactoryEvent[],
@@ -123,8 +159,10 @@ export function groupActivity(
     if (isGateEvent(event)) newest.set(event.data.runId, event.id);
   }
   for (const event of oldestFirst) {
-    if (event.type === "task.stage_changed" || event.type === "task.reopened") {
-      const stage = event.type === "task.reopened" ? event.data.stage : event.data.to;
+    const stage = enteredStage(event);
+    // An override and its stage change enter the stage once; an override within a stage opens nothing.
+    const joins = event.type === "task.overridden" || isOverrideEffect(event);
+    if (stage !== null && !(joins && stage === group.stage)) {
       group = { key: String(event.id), stage, round: null, entries: [], hidden: 0 };
       groups.push(group);
     }

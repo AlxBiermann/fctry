@@ -1,0 +1,107 @@
+/*
+ * The move needs two selects side by side and its effects: a little wider than a note dialog.
+ * The element selector outranks the note dialog's width whatever order the sheets load in.
+ */
+dialog.dialog {
+  width: min(36rem, calc(100vw - 2rem));
+}
+
+.target {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+/* A correction the dialog made to the other select; empty, it takes no room. */
+.correction:not(:empty) {
+  margin-top: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--text);
+  font-size: var(--fs-meta);
+  font-weight: 700;
+}
+
+.modes {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+/* The radio, the mode's name, and under the name what it does or why it is not available. */
+.mode {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+  align-items: baseline;
+  font-size: var(--fs-card);
+}
+
+.mode > label {
+  cursor: pointer;
+}
+
+.mode:has(input:disabled) > label {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+.modeHint {
+  grid-column: 2;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* What the move does: one effect per line, held together by a rule at the left. */
+.effects {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.25rem 0 0.25rem 0.75rem;
+  border-left: 2px solid var(--line);
+  font-size: var(--fs-card);
+  list-style: none;
+}
+
+/* The task moved while the dialog was open: nothing is confirmed until the human looks again. */
+.stale {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--hold);
+  background: var(--surface);
+  font-size: var(--fs-card);
+}
+
+.block {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+}
+
+/* A reason and a handover are a few lines, not a spec. */
+.dialog textarea.note {
+  min-height: 4rem;
+}
+
+@media (max-height: 850px) {
+  .dialog form {
+    gap: 0.75rem;
+    padding-block: 1rem;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .target {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -31,6 +31,8 @@ import { DecisionsTab } from "./DecisionsTab.tsx";
 import { ageOf, apiFileUrl, areaTitle, statusWord } from "./format.ts";
 import { GatesTab } from "./GatesTab.tsx";
 import { imageTypeOf } from "./imageDiff.ts";
+import { isHeld, type MoveRequest } from "./move.ts";
+import { MoveDialog } from "./MoveDialog.tsx";
 import { NoteDialog } from "./NoteDialog.tsx";
 import { ProofsTab } from "./ProofsTab.tsx";
 import { ReviewTab } from "./ReviewTab.tsx";
@@ -86,6 +88,8 @@ export interface TaskDetailProps {
   onTabChange: (tab: string) => void;
   /** Actions with a dialog return their result so a rejection keeps the note open for retry. */
   onAction: (action: DetailAction, note: string | null) => Promise<void> | void;
+  /** `Move task`: a human sets the stage and status past transitions and guards. */
+  onOverride: (request: MoveRequest) => Promise<void> | void;
   /** Back to the task's board: the breadcrumb link and `Esc`. */
   onBack: () => void;
   /** The board this task belongs to, for the breadcrumb link. */
@@ -276,7 +280,11 @@ function factItems(
 ): KvItem[] {
   return [
     { key: "project", value: task.project.name },
-    ...(task.status === "active" ? [] : [{ key: "status", value: statusWord(task.status) }]),
+    ...(task.status !== "active"
+      ? [{ key: "status", value: statusWord(task.status) }]
+      : isHeld(task)
+        ? [{ key: "status", value: "active, automation held" }]
+        : []),
     task.branch === null
       ? { key: "branch", value: "none" }
       : { key: "branch", value: task.branch, machine: true },
@@ -358,6 +366,8 @@ export function TaskDetail(props: TaskDetailProps) {
   const now = props.now ?? clock;
   const files = props.files ?? DAEMON_FILES;
   const [prompting, setPrompting] = useState<DetailAction | null>(null);
+  /** The open move dialog: a free move, or the resume of a held stage. */
+  const [moving, setMoving] = useState<"move" | "resume" | null>(null);
   const [editingSpec, setEditingSpec] = useState(false);
   /** The failure of the open dialog's last attempt; it belongs to the dialog, not the header. */
   const dialogError = useRef<string | null>(null);
@@ -395,13 +405,13 @@ export function TaskDetail(props: TaskDetailProps) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       // An open spec editor holds a draft that leaving would lose.
-      if (prompting === null && !specDraft && escapeLeaves(event)) onBack();
+      if (prompting === null && moving === null && !specDraft && escapeLeaves(event)) onBack();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [onBack, prompting, specDraft]);
+  }, [onBack, prompting, moving, specDraft]);
 
   const copyLauncher =
     actions.primary === "start" || actions.primary === "continue" ? actions.primary : null;
@@ -425,6 +435,24 @@ export function TaskDetail(props: TaskDetailProps) {
     }
     if (promptOf(action, task, { review: data.review }) === null) void onAction(action, null);
     else setPrompting(action);
+  }
+
+  async function confirm(runAction: () => Promise<void> | void) {
+    try {
+      await runAction();
+      dialogError.current = null;
+    } catch (failure) {
+      dialogError.current = errorText(failure);
+      throw failure;
+    }
+  }
+
+  function closeDialog() {
+    // Only a dialog that failed dismisses its failure; closing another keeps that dismissal.
+    if (dialogError.current !== null) setDismissedError(dialogError.current);
+    dialogError.current = null;
+    setPrompting(null);
+    setMoving(null);
   }
 
   function panel(id: string): ReactNode {
@@ -488,6 +516,7 @@ export function TaskDetail(props: TaskDetailProps) {
 
   const prompt = prompting === null ? null : promptOf(prompting, task, { review: data.review });
   const disabled = props.pending === true;
+  const held = isHeld(task);
   const mergeHint =
     props.mergeHint === true && actions.openPr !== null && task.actions.length === 0;
 
@@ -578,19 +607,47 @@ export function TaskDetail(props: TaskDetailProps) {
             stages={task.process.stages.map((stage) => ({ id: stage.id, title: stage.title }))}
             current={task.stage}
           />
-        </div>
-        <div className={styles.verdict} data-edge={verdict.edge ? "" : undefined}>
-          <VerdictBar
-            fill={verdict.fill}
-            machine={verdict.machine}
-            verdict={`${verdict.text}${verdict.code ?? ""}`}
-            {...(verdict.aside === null ? {} : { aside: verdict.aside })}
+          <TextButton
+            className={styles.move}
+            disabled={disabled}
+            onClick={() => {
+              setMoving("move");
+            }}
           >
-            {verdict.text}
-            {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
-          </VerdictBar>
+            Move task…
+          </TextButton>
         </div>
-        {prompting === null && error !== dismissedError ? <ActionError message={error} /> : null}
+        {held ? (
+          <div className={styles.held}>
+            <p>
+              Automation is held in {stageOf(task.process, task.stage)?.title ?? task.stage}: no
+              agent starts and no gate runs until you resume it.
+            </p>
+            <TextButton
+              disabled={disabled}
+              onClick={() => {
+                setMoving("resume");
+              }}
+            >
+              Resume automation…
+            </TextButton>
+          </div>
+        ) : (
+          <div className={styles.verdict} data-edge={verdict.edge ? "" : undefined}>
+            <VerdictBar
+              fill={verdict.fill}
+              machine={verdict.machine}
+              verdict={`${verdict.text}${verdict.code ?? ""}`}
+              {...(verdict.aside === null ? {} : { aside: verdict.aside })}
+            >
+              {verdict.text}
+              {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
+            </VerdictBar>
+          </div>
+        )}
+        {prompting === null && moving === null && error !== dismissedError ? (
+          <ActionError message={error} />
+        ) : null}
       </header>
       <div className={styles.body} data-wide={wide ? "" : undefined}>
         <div className={styles.main}>
@@ -611,21 +668,16 @@ export function TaskDetail(props: TaskDetailProps) {
           title={actionLabel(prompting, task)}
           sentence={prompt.sentence}
           note={prompt.note}
-          onConfirm={async (note) => {
-            try {
-              await onAction(prompting, note);
-              dialogError.current = null;
-            } catch (failure) {
-              dialogError.current = errorText(failure);
-              throw failure;
-            }
-          }}
-          onClose={() => {
-            // Only a dialog that failed dismisses its failure; closing another keeps that dismissal.
-            if (dialogError.current !== null) setDismissedError(dialogError.current);
-            dialogError.current = null;
-            setPrompting(null);
-          }}
+          onConfirm={(note) => confirm(() => onAction(prompting, note))}
+          onClose={closeDialog}
+        />
+      )}
+      {moving === null ? null : (
+        <MoveDialog
+          task={task}
+          resume={moving === "resume"}
+          onConfirm={(request) => confirm(() => props.onOverride(request))}
+          onClose={closeDialog}
         />
       )}
     </article>

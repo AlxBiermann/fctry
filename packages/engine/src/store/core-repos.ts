@@ -140,6 +140,7 @@ export function taskTable(sql: Statements): Table<Task> {
       process_id: "text",
       stage: "text",
       status: "text",
+      automation_held: "bool",
       title: "text",
       priority: "int",
       ticket: ["ticket_json", "json"],
@@ -195,7 +196,7 @@ export function createTaskRepo(sql: Statements): TaskRepo {
     },
     insert(task: NewTask) {
       const ts = now();
-      return table.insert({ ...task, created_at: ts, updated_at: ts });
+      return table.insert({ automation_held: false, ...task, created_at: ts, updated_at: ts });
     },
     update: (id, patch: TaskPatch) => table.update(id, { ...patch, updated_at: now() }),
     findByTicket: (projectId, source, externalId) =>
@@ -253,6 +254,25 @@ export function createEventRepo(sql: Statements): EventRepo {
         taskId,
         sinceId,
       }),
+    stageEntryId(taskId) {
+      const row = sql
+        .get(
+          `SELECT id FROM events WHERE task_id = ? AND type IN ('task.stage_changed', 'task.overridden')
+         ORDER BY id DESC LIMIT 1`,
+        )
+        .get(taskId);
+      return Number(row?.id ?? 0);
+    },
+    gateStartedHere(taskId, runId) {
+      const row = sql
+        .get(
+          `SELECT json_extract(data_json, '$.runId') AS run FROM events
+         WHERE task_id = ? AND type IN ('gate.started', 'task.stage_changed', 'task.overridden')
+         ORDER BY id DESC LIMIT 1`,
+        )
+        .get(taskId);
+      return row?.run === runId;
+    },
     taskFacts(ids) {
       const facts = new Map<string, TaskEventFacts>();
       if (ids.length === 0) return facts;

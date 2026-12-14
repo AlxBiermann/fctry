@@ -21,6 +21,7 @@ import {
   type ReportCheck,
   type Task,
 } from "@fctry/core";
+import { ensureWorktree, escalate, load } from "../../flow.ts";
 import * as git from "../../git.ts";
 import type { Actor, Engine } from "../../types.ts";
 import { loadGateConfig } from "./config.ts";
@@ -81,6 +82,7 @@ interface CheckEnv {
 }
 
 interface LiveRun {
+  entryId: number;
   /** Resolves with the run id once its row exists; rejects when the run could not start. */
   started: Promise<string>;
   /** Resolves when the run finished (or failed and was recorded as an error). */
@@ -106,9 +108,12 @@ export class GateRuntime {
   /** Starts a run, or returns the one that is running. */
   async start(taskId: string, trigger: GateTrigger, actor: Actor): Promise<GateRun> {
     let live = this.live.get(taskId);
-    if (live === undefined) {
+    const entryId = this.engine.store.events.stageEntryId(taskId);
+    if (live === undefined || (trigger === "stage" && live.entryId !== entryId)) {
+      // A new visit must not adopt a run still draining from an earlier visit.
+      const previous = live;
       const task = requireTask(this.engine, taskId);
-      const begun = this.begin(task, trigger, actor);
+      const begun = this.begin(task, trigger, actor, entryId, previous);
       const done = begun
         .then(
           ({ finish }) => finish(),
@@ -118,8 +123,10 @@ export class GateRuntime {
         .catch((error: unknown) => {
           this.recordError(task, error);
         })
-        .finally(() => this.live.delete(taskId));
-      live = { started: begun.then(({ runId }) => runId), done };
+        .finally(() => {
+          if (this.live.get(taskId) === live) this.live.delete(taskId);
+        });
+      live = { entryId, started: begun.then(({ runId }) => runId), done };
       this.live.set(taskId, live);
     }
     const runId = await live.started;
@@ -160,14 +167,23 @@ export class GateRuntime {
           report: formatGateReport(checks as ReportCheck[]),
         });
       }
-      if (isSystemStage(task)) this.startDetached(task);
+      if (!task.automation_held && isSystemStage(task)) this.startDetached(task);
     }
   }
 
   /** Starts a stage-triggered run without awaiting it; a failure to start goes to `errors`. */
   startDetached(task: Task): void {
+    const { store } = this.engine;
+    const entry = store.events.stageEntryId(task.id);
     this.start(task.id, "stage", "system").catch((error: unknown) => {
+      if (this.halted() || store.events.stageEntryId(task.id) !== entry) return;
+      const current = store.tasks.get(task.id);
+      if (current?.status !== "active" || current.automation_held) return;
       this.recordError(task, error);
+      const message = error instanceof Error ? error.message : String(error);
+      store.transaction(() =>
+        escalate(this.engine, current, `Gate could not start: ${message}`, "system"),
+      );
     });
   }
 
@@ -199,12 +215,39 @@ export class GateRuntime {
     task: Task,
     trigger: GateTrigger,
     actor: Actor,
+    entryId: number,
+    previous: LiveRun | undefined,
   ): Promise<{ runId: string; finish: () => Promise<void> }> {
     const { engine } = this;
     const { store } = engine;
+    const checkEntry = () => {
+      if (this.halted() || store.events.stageEntryId(task.id) !== entryId) {
+        throw new FctryError("conflict", `Task ${task.id} moved before the gate started.`);
+      }
+    };
+    if (previous !== undefined) {
+      await previous.done;
+      checkEntry();
+    }
     const project = requireProject(engine, task.project_id);
+    if (trigger === "stage" && previous !== undefined) task = requireTask(engine, task.id);
+    if (trigger === "stage" && liveWorktree(task) === null) {
+      const loaded = load(engine, task.id);
+      if (loaded.process.worktree !== "none") {
+        await ensureWorktree(engine, loaded, actor);
+        checkEntry();
+        task = requireTask(engine, task.id);
+        if (liveWorktree(task) === null) {
+          throw new FctryError("conflict", "Register a worktree before running this stage.");
+        }
+      }
+    }
     const config = await loadGateConfig(project);
+    checkEntry();
     const worktree = liveWorktree(task);
+    if (trigger === "stage" && task.worktree_path !== null && worktree === null) {
+      throw new FctryError("conflict", "The task worktree is no longer available.");
+    }
     const baseRef = task.base_ref ?? project.defaultBranch;
     const [changeKey, changedFiles, head] =
       worktree === null
@@ -215,6 +258,7 @@ export class GateRuntime {
             git.head(worktree),
           ]);
 
+    checkEntry();
     const planned = this.plan(project.id, config.problems, config.config?.checks ?? []);
     const budgetSeconds = config.config?.budgetSeconds ?? DEFAULT_GATE_BUDGET_SECONDS;
     const states: GateCheckState[] = planned.map((check) => ({

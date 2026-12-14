@@ -28,6 +28,7 @@ import {
   getProject,
   insertTask,
   load,
+  overrideTask,
   registeredBaseRef,
   reopenTask,
   resolveTask,
@@ -260,6 +261,7 @@ export const taskHandlers: [string, Handler][] = [
   handle("task.resolve", ({ id, action, note }, { engine, actor }) =>
     resolveTask(engine, id, action, note ?? null, actor),
   ),
+  handle("task.override", (input, { engine, actor }) => overrideTask(engine, input, actor)),
   handle("task.cancel", ({ id, note }, { engine, actor }) =>
     cancelTask(engine, id, note === undefined || note.trim() === "" ? null : note, actor),
   ),

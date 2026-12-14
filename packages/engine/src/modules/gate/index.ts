@@ -35,9 +35,9 @@ function runtimeOf(engine: Engine): GateRuntime {
   return runtime;
 }
 
-function isSystemStage(engine: Engine, task: Task, stageId = task.stage): boolean {
+function isSystemStage(engine: Engine, task: Task): boolean {
   const process = engine.processes.effective(task.project_id, task.process_id);
-  return stageOf(process, stageId)?.driver === "system";
+  return stageOf(process, task.stage)?.driver === "system";
 }
 
 /** The task's change key now: null when its worktree is gone or was never created. */
@@ -190,32 +190,38 @@ export const gateModule: EngineModule = {
   async onEvent(event, engine) {
     if (event.taskId === null) return;
     const task = engine.store.tasks.get(event.taskId);
-    if (task === null) return;
-    if (event.type === "task.stage_changed") {
-      // Not awaited: the run outlives the event dispatch and reports through its own events.
-      if (isSystemStage(engine, task, event.data.to)) runtimeOf(engine).startDetached(task);
+    if (task?.status !== "active" || task.automation_held) return;
+    // Overrides publish both lifecycle events and a decision. Only the decision may dispatch.
+    if (event.type === "task.stage_changed" || event.type === "task.overridden") {
+      if (
+        event.type === "task.stage_changed" ? event.data.override : event.data.mode !== "continue"
+      )
+        return;
+      if (engine.store.events.stageEntryId(task.id) !== event.id || !isSystemStage(engine, task))
+        return;
+      runtimeOf(engine).startDetached(task);
       return;
     }
     const resumes =
-      event.type === "task.continued" ||
+      (event.type === "task.continued" && !event.data.override) ||
       event.type === "task.reopened" ||
       event.type === "task.resolved";
-    if (!resumes || task.status !== "active" || !isSystemStage(engine, task)) return;
+    if (!resumes || !isSystemStage(engine, task)) return;
     const runtime = runtimeOf(engine);
-    if (runtime.running(task.id) !== undefined) return;
-    // A task becoming active again in a system stage (continued after a pause, reopened) whose
-    // latest run finished on its current change gets that run applied now: it finished while
-    // nothing could move the task. Otherwise, and after a human's resolve, the gate runs again.
+    const entryId = engine.store.events.stageEntryId(task.id);
+    if (entryId > event.id || runtime.running(task.id)?.entryId === entryId) return;
+    // Only settle a gate that ran during this visit and finished while the task was paused.
     const latest = engine.store.gateRuns.latest(task.id);
     if (
-      event.type !== "task.resolved" &&
+      event.type === "task.continued" &&
       latest?.green != null &&
       latest.changeKey !== null &&
+      engine.store.events.gateStartedHere(task.id, latest.id) &&
       latest.changeKey === (await currentChangeKey(engine, task))
     ) {
       await settleGate(engine, task.id, latest.id);
       return;
     }
-    runtime.startDetached(task);
+    if (engine.store.events.stageEntryId(task.id) === entryId) runtime.startDetached(task);
   },
 };

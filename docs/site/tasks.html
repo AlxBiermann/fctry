@@ -559,7 +559,7 @@
               <tbody>
                 <tr>
                   <td><code>retry</code></td>
-                  <td data-label="Button in the web UI">Send back to build</td>
+                  <td data-label="Button in the web UI">Send back to building (when available)</td>
                   <td data-label="What it does">
                     The task becomes active in the earliest agent stage at or before its stage. Red
                     rounds start at 0 again, and the count of review rounds starts again. A note
@@ -568,7 +568,7 @@
                 </tr>
                 <tr>
                   <td><code>override</code></td>
-                  <td data-label="Button in the web UI">Override and advance</td>
+                  <td data-label="Button in the web UI">Override and advance to the next stage</td>
                   <td data-label="What it does">
                     The task takes its forward transition without checking the guards. The move is
                     recorded as forced.
@@ -596,6 +596,37 @@
           <p class="callout">
             Only humans resolve. <code>task resolve</code> is not an MCP tool, so an agent cannot
             call it. The web UI asks for a note on retry and override.
+          </p>
+        </section>
+
+        <section class="dsec" id="override" aria-labelledby="override-title">
+          <h2 id="override-title">Override the process</h2>
+          <p>
+            Choose <strong>Move task…</strong> next to the stage, even on a finished or cancelled
+            task. Check the target status and stage before confirming. The move skips transitions
+            and guards, ends open sessions and resets review and gate rounds. Only humans can do
+            this.
+          </p>
+          <p>
+            <strong>Move only</strong> is the default. No agent, gate or follow-up build starts. An
+            active task stays on hold across restarts. To resume automation, choose
+            <strong>Move and continue</strong>, even in the same active stage. Agent stages follow
+            the project’s launch settings, validation runs a fresh gate in the task worktree, and a
+            human stage waits for you. Approving a refinement in this mode creates its build once.
+          </p>
+          <p>
+            Activity records who moved the task, both states, and the optional reason. When pausing,
+            use the separate handover for the next agent. The reason is not copied into it.
+          </p>
+          <pre><code>fctry task override B-1 --stage reviewing --note "Check the change by hand"
+fctry task override B-1 --status paused --handover "Check the latest QA report"
+fctry task override B-1 --stage validating --mode continue</code></pre>
+          <p>
+            A stage alone makes the task active, or done for a terminal stage. A status alone keeps
+            the stage when possible: done selects the first terminal stage, and reopening a finished
+            task selects the first non-terminal stage. Marking a task done does not merge a pull
+            request or mark checks as passed. Finishing or cancelling removes a clean worktree; the
+            branch stays.
           </p>
         </section>
 

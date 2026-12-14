@@ -1,0 +1,1 @@
+ALTER TABLE tasks ADD COLUMN automation_held INTEGER NOT NULL DEFAULT 0;

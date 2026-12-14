@@ -67,6 +67,38 @@
   font-size: var(--fs-card);
 }
 
+/* The stage line, and at its end the move that sets the stage by hand: secondary, quieter. */
+.stages {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.stages > ol {
+  flex: 1 1 0;
+}
+
+.stages > .move {
+  flex: none;
+  font-size: var(--fs-meta);
+}
+
+/* An active stage held by a move: what it means, and the way to resume it. */
+.held {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  align-items: center;
+  padding-left: 0.75rem;
+  border-left: 4px solid var(--hold);
+  font-size: var(--fs-card);
+}
+
+.held > p {
+  max-width: 70ch;
+}
+
 /* A task that waits for the human without a red signal: the hold edge on the verdict bar. */
 .verdict[data-edge] {
   border-left: 4px solid var(--hold);

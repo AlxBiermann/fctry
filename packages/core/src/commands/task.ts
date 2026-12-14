@@ -294,6 +294,42 @@ export const taskCommands = commandGroup(
     positional: ["id"],
   }),
   defineCommand({
+    name: "task.override",
+    description:
+      "Move a task without checking transitions or guards. Automation stays off unless you choose continue. For humans only.",
+    input: z
+      .strictObject({
+        id: taskId,
+        stage: slugSchema.optional().describe("Any stage id of this task's process."),
+        status: taskStatusSchema
+          .optional()
+          .describe("The target status. A stage alone sets active, or done for a terminal stage."),
+        mode: z
+          .enum(["move", "continue"])
+          .optional()
+          .describe("Move only (default), or continue with the target stage's automation."),
+        note: nonBlankSchema
+          .optional()
+          .describe("Audit reason, also shown when a human is needed."),
+        handover: nonBlankSchema.optional().describe("Summary for the next agent when pausing."),
+        expected: z
+          .strictObject({
+            stage: slugSchema,
+            status: taskStatusSchema,
+            automationHeld: z.boolean(),
+          })
+          .optional()
+          .describe("Only move if the task still matches this stage, status and automation hold."),
+      })
+      .refine(({ stage, status }) => stage !== undefined || status !== undefined, {
+        error: "give stage or status",
+      }),
+    output: taskSchema,
+    mcp: false,
+    human: true,
+    positional: ["id"],
+  }),
+  defineCommand({
     name: "task.cancel",
     description:
       "Cancel a task that is not done or cancelled. Its worktree is removed when clean; the branch stays.",

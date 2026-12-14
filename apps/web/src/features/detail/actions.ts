@@ -1,6 +1,7 @@
 import {
   agentStage,
   backTransition,
+  firstAgentStageAtOrBefore,
   forwardTransition,
   parseSpec,
   stageOf,
@@ -81,6 +82,18 @@ function backStage(task: TaskDetail): Stage | null {
   return back === null ? null : stageOf(task.process, back.to);
 }
 
+/** The stage `Override and advance` moves the task to; null when its stage has no way forward. */
+function forwardStage(task: TaskDetail): Stage | null {
+  const forward = forwardTransition(task.process, task.stage);
+  return forward === null ? null : stageOf(task.process, forward.to);
+}
+
+/** A stage title inside a sentence: lower case, unless it is an abbreviation such as `PR`. */
+function stageName(stage: Stage | null, fallback: string): string {
+  if (stage === null) return fallback;
+  return stage.title === stage.title.toUpperCase() ? stage.title : stage.title.toLowerCase();
+}
+
 /** The findings of the latest review round with the human's post choice, for `review.select`. */
 export function postChoice(review: ReviewView): { id: string; post: boolean }[] {
   const latest = review.rounds[0];
@@ -113,7 +126,7 @@ export function actionLabel(action: DetailAction, task: TaskDetail): string {
     case "approve-spec":
       return "Approve spec";
     case "send-back":
-      return `Send back to ${(backStage(task)?.title ?? "the agent").toLowerCase()}`;
+      return `Send back to ${stageName(backStage(task), "the agent")}`;
     case "post-review":
       return "Post review";
     case "post-empty":
@@ -121,9 +134,9 @@ export function actionLabel(action: DetailAction, task: TaskDetail): string {
     case "mark-merged":
       return "Mark as merged";
     case "retry":
-      return "Send back to build";
+      return `Send back to ${stageName(firstAgentStageAtOrBefore(task.process, task.stage), "the agent")}`;
     case "override":
-      return "Override and advance";
+      return `Override and advance to ${stageName(forwardStage(task), "the next stage")}`;
     case "note":
       return "Add note for the agent";
     case "cancel":
@@ -174,20 +187,23 @@ export function promptOf(
           : cause === "gate"
             ? ", and the count of red gate runs starts again."
             : ".";
+      const target = stageName(
+        firstAgentStageAtOrBefore(task.process, task.stage),
+        "its agent stage",
+      );
       return {
-        sentence: `The task goes back to its agent stage with your note as feedback${tail}`,
+        sentence: `The task goes back to ${target} with your note as feedback${tail}`,
         note: forAgent,
       };
     }
     case "send-back":
       return {
-        sentence: `The task goes back to ${(backStage(task)?.title ?? "its agent").toLowerCase()} with your note as feedback. The agent reads it before it changes the spec.`,
+        sentence: `The task goes back to ${stageName(backStage(task), "its agent")} with your note as feedback. The agent reads it before it changes the spec.`,
         note: forAgent,
       };
     case "override":
       return {
-        sentence:
-          "The task moves to its next stage without checking the guards. The note is kept in its activity.",
+        sentence: `The task moves to ${stageName(forwardStage(task), "its next stage")} without checking the guards. The note is kept in its activity.`,
         note: { label: "Why the guards are overridden", required: true },
       };
     case "cancel":
@@ -207,7 +223,7 @@ export function promptOf(
       return {
         sentence:
           stage?.card === "pr"
-            ? `The task goes back to ${(backStage(task)?.title ?? "its agent stage").toLowerCase()} with your note as feedback, like a comment on its pull request.`
+            ? `The task goes back to ${stageName(backStage(task), "its agent stage")} with your note as feedback, like a comment on its pull request.`
             : "The agent reads your note as feedback the next time it checks the task.",
         note: forAgent,
       };
@@ -248,8 +264,16 @@ export function actionsOf(task: TaskDetail, context: ActionContext = {}): Detail
   if (task.status === "cancelled") return { ...CLOSED, primary: "reopen" };
   if (task.status === "done") return CLOSED;
   const base = { ...CLOSED, others: ["cancel"] as DetailAction[] };
-  if (task.status === "needs_human")
-    return { ...base, primary: "retry", others: ["override", "cancel"] };
+  if (task.status === "needs_human") {
+    // Each resolution is offered only where it has a stage to go to.
+    const retry = firstAgentStageAtOrBefore(task.process, task.stage) !== null;
+    const override = forwardTransition(task.process, task.stage) !== null;
+    return {
+      ...base,
+      primary: retry ? "retry" : null,
+      others: override ? ["override", "cancel"] : ["cancel"],
+    };
+  }
   if (task.status === "paused") return { ...base, primary: "continue", others: ["note", "cancel"] };
 
   const stage = stageOf(task.process, task.stage);

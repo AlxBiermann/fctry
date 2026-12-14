@@ -77,6 +77,71 @@ const handover = {
 };
 
 describe("a move and a human's change at the same time", () => {
+  it("does not undo a manual jump while the previous stage's guards are being checked", async () => {
+    const id = await buildTask();
+    const hold = holdGuards();
+    const advancing = f.engine.invoke("task.advance", { id, to: "building" }, "agent");
+    await hold.entered;
+    await f.call("task.override", { id, stage: "pr" }, "ui");
+    hold.release();
+    expect((await refusal(advancing)).code).toBe("conflict");
+    expect(task(id)).toMatchObject({ stage: "pr", status: "active" });
+  });
+
+  it("holds validation across recovery and prepares a worktree on first entry and re-entry", async () => {
+    const id = await buildTask();
+    mkdirSync(join(f.repo, ".fctry"), { recursive: true });
+    writeFileSync(
+      join(f.repo, ".fctry", "gate.json"),
+      // Only a failed check keeps its output in the report.
+      JSON.stringify({ schema: 1, checks: [{ id: "where", run: "pwd -P; exit 1" }] }),
+    );
+    await f.call("task.override", { id, stage: "validating", status: "needs_human" });
+    expect(f.engine.store.gateRuns.latest(id)).toBeNull();
+    await f.call("task.override", { id, status: "active" });
+    await gateModule.start?.(f.engine);
+    expect((await f.call<GateView>("gate.get", { id, wait: true })).run).toBeNull();
+    expect(task(id).worktree_path).toBeNull();
+    const detail = await f.call<{ humanNext: string }>("task.get", { id });
+    expect(task(id).automation_held).toBe(true);
+    expect(detail.humanNext).toContain("Automation on hold");
+    for (const visit of [1, 2]) {
+      await f.call("task.override", { id, stage: "validating", mode: "continue" });
+      const result = await f.call<GateView>("gate.get", { id, wait: true });
+      expect(result.history).toHaveLength(visit);
+      expect(result.run?.changeKey).toBeTypeOf("string");
+      expect(result.run?.checks[0]?.lines).toContain(join(`${f.repo}-worktrees`, id));
+      await f.call("task.override", { id, status: "done" });
+    }
+  });
+
+  it("asks for a missing manual worktree instead of running checks in the main checkout", async () => {
+    const id = await buildTask();
+    await f.call("project.update", { id: "demo", settings: { worktrees: false } });
+    await f.call("task.override", { id, stage: "validating", mode: "continue" });
+    expect((await f.call<GateView>("gate.get", { id, wait: true })).run).toBeNull();
+    expect(task(id).status).toBe("needs_human");
+    expect(task(id).needs_human_reason).toContain("Register a worktree");
+  });
+
+  it("never reuses a gate from before a manual move, even on an unchanged commit", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    mkdirSync(join(f.repo, ".fctry"), { recursive: true });
+    const config = join(f.repo, ".fctry", "gate.json");
+    writeFileSync(config, JSON.stringify({ schema: 1, checks: [{ id: "old", run: "false" }] }));
+    await f.call("gate.run", { id });
+    const old = await f.call<GateView>("gate.get", { id, wait: true });
+    expect(old.run?.green).toBe(false);
+    await f.call("task.override", { id, stage: "validating", status: "paused" });
+    writeFileSync(config, JSON.stringify({ schema: 1, checks: [{ id: "fresh", run: "true" }] }));
+    await f.call("agent.resume", { id });
+    const fresh = await f.call<GateView>("gate.get", { id, wait: true });
+    expect(fresh.history).toHaveLength(2);
+    expect(fresh.run?.changeKey).toBe(old.run?.changeKey);
+    expect(fresh.run?.checks[0]).toMatchObject({ id: "fresh", status: "pass" });
+  });
+
   it("keeps a task cancelled while its approval was checked: no build task, no move", async () => {
     await f.call("project.add", { path: f.repo });
     const { id } = await f.call<{ id: string }>("task.create", {

@@ -73,15 +73,28 @@ export class Scheduler {
     if (
       event.type !== "task.created" &&
       event.type !== "spec.updated" &&
-      event.type !== "task.stage_changed"
+      event.type !== "task.stage_changed" &&
+      event.type !== "task.overridden"
     )
       return;
+    if (event.type === "task.stage_changed" && event.data.override) return;
     const task = engine.store.tasks.get(id);
-    if (task?.status !== "active") return;
+    if (task?.status !== "active" || engine.store.events.stageEntryId(id) > event.id) return;
+    if (event.type === "task.overridden") {
+      this.cancel(id);
+      for (const active of manager.live.values()) {
+        if (active.run.taskId !== id || event.id <= active.afterEventId) continue;
+        if (active.run.runtime !== "herdr" || active.run.state === "starting") await active.stop();
+        else active.detachCard();
+      }
+      if (event.data.mode !== "continue") return;
+    }
+    if (task.automation_held) return;
     const process = engine.processes.effective(task.project_id, task.process_id);
     let launcher: Dispatch["launcher"];
-    if (event.type === "task.stage_changed") {
-      if (task.stage !== event.data.to) return;
+    if (event.type === "task.stage_changed" || event.type === "task.overridden") {
+      if (task.stage !== (event.type === "task.stage_changed" ? event.data.to : event.data.stage))
+        return;
       this.cancel(id);
       const to = stageOf(process, task.stage);
       const owner = to?.driver === "agent" ? (to.role ?? "worker") : null;
@@ -98,7 +111,10 @@ export class Scheduler {
       }
       if (owner === null) return;
       const role = owner;
-      const from = stageOf(process, event.data.from)?.driver;
+      const from = stageOf(
+        process,
+        event.type === "task.stage_changed" ? event.data.from : event.data.fromStage,
+      )?.driver;
       // task.start itself leaves the first human stage and opens the requested role's session.
       if (from === "human" && engine.store.sessions.listOpen(id, role).length) return;
       if (role === "reviewer") launcher = "review";
@@ -134,7 +150,7 @@ export class Scheduler {
     for (const [id, job] of this.#queue) {
       if (job.due > Date.now() || manager.launching(id)) continue;
       const task = engine.store.tasks.get(id);
-      if (task?.status !== "active" || task.stage !== job.stage) {
+      if (task?.status !== "active" || task.automation_held || task.stage !== job.stage) {
         this.cancel(id);
         continue;
       }

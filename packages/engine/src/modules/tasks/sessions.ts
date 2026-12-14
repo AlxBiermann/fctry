@@ -11,6 +11,7 @@ import {
   needsHumanMessage,
   planAdvance,
   refuseStatus,
+  unchangedTask,
   updateTask,
 } from "../../flow.ts";
 import type { Loaded } from "../../flow.ts";
@@ -75,6 +76,8 @@ function openSession(
   });
   const patch: TaskPatch = {};
   if (task.started_at === null) patch.started_at = session.startedAt;
+  // Starting or continuing by hand is the intent to work: a held stage runs again.
+  if (task.automation_held === true) patch.automation_held = false;
   if (agent !== undefined) {
     // A manually started replacement must not inherit the previous runtime's identity.
     patch.agent =
@@ -118,20 +121,29 @@ export const sessionHandlers: [string, Handler][] = [
   handle("task.start", async (input, { engine, actor }): Promise<Brief> => {
     let loaded = load(engine, input.id);
     refuseStatus(loaded.task);
+    // An override while guards or git run wins: this start then opens no session.
+    const starting = "it was started";
+    let entry = engine.store.events.stageEntryId(input.id);
     const stage = stageOf(loaded.process, loaded.task.stage);
     const leavesFirst =
       stage?.driver === "human" && loaded.process.stages[0]?.id === loaded.task.stage;
     if (leavesFirst) {
       const planned = await planAdvance(engine, loaded, undefined, actor);
+      unchangedTask(engine, loaded.task, entry, starting);
       loaded = await ensureWorktree(engine, planned.loaded, actor);
+      unchangedTask(engine, loaded.task, entry, starting);
       const moved = commitTransition(engine, loaded, planned.transition, actor);
+      // The start's own move is not a change that supersedes it.
+      entry = engine.store.events.stageEntryId(input.id);
       loaded = { ...loaded, task: moved };
     } else {
       loaded = await ensureWorktree(engine, loaded, actor);
     }
     const role = roleFor(loaded, input.role);
+    const expected = loaded.task;
     const opened = engine.store.transaction(() => {
-      const result = openSession(engine, loaded.task, role, input.agent, input.cwd, actor);
+      const current = unchangedTask(engine, expected, entry, starting);
+      const result = openSession(engine, current, role, input.agent, input.cwd, actor);
       engine.emit({
         projectId: result.task.project_id,
         taskId: result.task.id,

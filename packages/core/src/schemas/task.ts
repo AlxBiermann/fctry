@@ -157,6 +157,8 @@ export const taskSchema = z.strictObject({
   process_id: pluginRefSchema,
   stage: slugSchema,
   status: taskStatusSchema,
+  /** A manual move left this active task in place without starting its automation. */
+  automation_held: z.boolean().optional(),
   title: nonBlankSchema,
   priority: z.int(),
   ticket: ticketSchema.nullable(),

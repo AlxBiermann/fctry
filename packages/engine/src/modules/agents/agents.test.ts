@@ -271,6 +271,17 @@ describe("agent control", () => {
 });
 
 describe("automatic dispatch", () => {
+  it("holds a manual move until a human continues, and stops the reviewer on another move", async () => {
+    await create();
+    await f.call("task.override", { id, stage: "reviewing" });
+    expect(await f.call("agent.list", { id })).toEqual([]);
+    await f.call("task.override", { id, status: "active", mode: "continue" });
+    expect((await waitFor("idle")).run.role).toBe("reviewer");
+    await f.call("task.override", { id, stage: "building" });
+    expect(await f.call("agent.list", { id })).toMatchObject([
+      { role: "reviewer", state: "stopped" },
+    ]);
+  });
   it("skips invalid Ready specs, enforces slots and starts queued work on release", async () => {
     await idle();
     await f.call("agent.prompt", { id, message: "wait" });

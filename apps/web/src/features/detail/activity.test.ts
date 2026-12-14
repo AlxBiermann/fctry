@@ -150,6 +150,135 @@ describe("groupActivity", () => {
   });
 });
 
+describe("groupActivity with overrides", () => {
+  const overridden = (
+    data: Partial<EventDataMap["task.overridden"]> & { fromStage: string; stage: string },
+  ) =>
+    ev("task.overridden", {
+      fromStatus: "active",
+      status: "active",
+      note: null,
+      mode: "move",
+      handoverId: null,
+      ...data,
+    });
+  const forced = (from: string, to: string) =>
+    ev("task.stage_changed", { from, to, forced: true, override: true });
+
+  it("shows an override as one entry in the stage it entered, in either order of its events", () => {
+    const stageFirst = [
+      move("building", "reviewing"),
+      ev("task.note", { text: "before" }),
+      forced("reviewing", "building"),
+      ev("task.status_changed", { from: "active", to: "paused" }),
+      overridden({ fromStage: "reviewing", stage: "building", status: "paused" }),
+      ev("task.paused", { handoverId: "h1", summary: "Paused in Building.", override: true }),
+      ev("task.note", { text: "after" }),
+    ];
+    const overrideFirst = [
+      move("building", "reviewing"),
+      ev("task.note", { text: "before" }),
+      overridden({ fromStage: "reviewing", stage: "building", status: "paused" }),
+      forced("reviewing", "building"),
+      ev("task.paused", { handoverId: "h1", summary: "Paused in Building.", override: true }),
+      ev("task.note", { text: "after" }),
+    ];
+    for (const history of [stageFirst, overrideFirst]) {
+      const groups = groupActivity(newestFirst(history), "building", false);
+      expect(groups.map((group) => group.stage)).toEqual(["building", "reviewing"]);
+      expect(groups[0]?.entries.map(describeEntry)).toEqual(["task.note", "task.overridden"]);
+      expect(groups[1]?.entries.map(describeEntry)).toEqual(["task.note", "task.stage_changed"]);
+    }
+  });
+
+  it("shows the effects an override names only with bookkeeping, in order", () => {
+    const history = [
+      move("ready", "building"),
+      forced("building", "reviewing"),
+      overridden({ fromStage: "building", fromStatus: "paused", stage: "reviewing" }),
+      ev("task.continued", { sessionId: null, handoverId: null, override: true }),
+    ];
+    const [quiet] = groupActivity(newestFirst(history), "reviewing", false);
+    expect(quiet?.entries.map(describeEntry)).toEqual(["task.overridden"]);
+    expect(quiet?.hidden).toBe(2);
+
+    const [all] = groupActivity(newestFirst(history), "reviewing", true);
+    expect(all?.entries.map(describeEntry)).toEqual([
+      "task.continued",
+      "task.overridden",
+      "task.stage_changed",
+    ]);
+    expect(all?.entries.map((entry) => (entry.kind === "event" ? entry.important : null))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+  });
+
+  it("keeps an override within a stage in that stage's pass and hides what it caused", () => {
+    const history = [
+      move("ready", "building"),
+      ev("task.note", { text: "x" }),
+      overridden({
+        fromStage: "building",
+        stage: "building",
+        status: "needs_human",
+        note: "Check the schema first.",
+      }),
+      ev("task.needs_human", { reason: "Check the schema first.", override: true }),
+    ];
+    const groups = groupActivity(newestFirst(history), "building", false);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.entries.map(describeEntry)).toEqual([
+      "task.overridden",
+      "task.note",
+      "task.stage_changed",
+    ]);
+  });
+
+  it("still shows every event of an override recorded before overrides were flagged", () => {
+    const history = [
+      move("ready", "building"),
+      ev("task.stage_changed", { from: "building", to: "reviewing", forced: true }),
+      ev("task.overridden", {
+        fromStage: "building",
+        fromStatus: "active",
+        stage: "reviewing",
+        status: "paused",
+        note: "Old reason.",
+      }),
+      ev("task.paused", { handoverId: "h0", summary: "Old reason." }),
+    ];
+    const groups = groupActivity(newestFirst(history), "reviewing", false);
+    expect(groups.map((group) => group.stage)).toEqual(["reviewing", "building"]);
+    expect(groups[0]?.entries.map(describeEntry)).toEqual([
+      "task.paused",
+      "task.overridden",
+      "task.stage_changed",
+    ]);
+  });
+
+  it("starts a page without the override's stage change in the stage the override left", () => {
+    const history = [
+      ev("task.note", { text: "x" }),
+      overridden({ fromStage: "validating", stage: "ready" }),
+    ];
+    const groups = groupActivity(newestFirst(history), "ready", false);
+    expect(groups.map((group) => group.stage)).toEqual(["ready", "validating"]);
+  });
+
+  it("opens no pass for a cancelled task overridden into the stage it is in", () => {
+    const history = [
+      ev("task.cancelled", { note: null }),
+      overridden({ fromStage: "building", fromStatus: "cancelled", stage: "building" }),
+      ev("task.continued", { sessionId: null, handoverId: null, override: true }),
+    ];
+    const groups = groupActivity(newestFirst(history), "building", false);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.entries.map(describeEntry)).toEqual(["task.overridden", "task.cancelled"]);
+  });
+});
+
 describe("paging", () => {
   const older = newestFirst([ev("task.note", { text: "older" })]);
   const latest = newestFirst([ev("task.note", { text: "a" }), ev("task.note", { text: "b" })]);

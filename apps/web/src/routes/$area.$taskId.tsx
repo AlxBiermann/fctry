@@ -186,6 +186,16 @@ function Detail({ task, area, action }: DetailProps) {
           void navigate({ to: ".", search: (prev) => ({ ...prev, tab: next }), replace: true });
         }}
         onAction={onAction}
+        onOverride={({ note, handover, ...move }) =>
+          action.runAsync(() =>
+            rpc("task.override", {
+              id,
+              ...move,
+              ...(note === null ? {} : { note }),
+              ...(handover === null ? {} : { handover }),
+            }),
+          )
+        }
         onBack={onBack}
         boardHref={boardHref}
         onOpenTask={onOpen}

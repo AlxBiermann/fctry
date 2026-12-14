@@ -671,7 +671,7 @@ returns `[{ id, existed }]` in input order. Each task:
 except those only a human may run, which answer `forbidden_actor: Only a human can run <name>.`:
 `plugin.action`, `plugin.approve`, `plugin.file`, `plugin.configure` (use `fctry.settings.set`
 for the own settings), `plugin.run` (use `fctry.jobs.run`), `project.update`, `project.remove`,
-`review.select`, `settings.set`, `decision.answer`, `task.resolve`, `task.reopen`, and plugin
+`review.select`, `settings.set`, `decision.answer`, `task.resolve`, `task.override`, `task.reopen`, and plugin
 commands registered with `human: true`. `plugin.enable` of a plugin that needs approval refuses
 non-humans. `spec.set` refuses non-humans in a human-driven stage and on a frozen spec.
 
@@ -694,13 +694,14 @@ carries `code`, `message` and, for `guard_failed`, `reasons`.
 | `project.removed`       | `name`                                                                         |
 | `task.created`          | `kind`, `process`, `stage`, `title`, `parentTaskId`                            |
 | `task.started`          | `sessionId`, `role`                                                            |
-| `task.stage_changed`    | `from`, `to`, `forced`                                                         |
+| `task.stage_changed`    | `from`, `to`, `forced`, `override?`                                            |
 | `task.status_changed`   | `from`, `to` (`active`, `paused`, `needs_human`, `done`, `cancelled`)          |
-| `task.paused`           | `handoverId`, `summary`                                                        |
-| `task.continued`        | `sessionId`, `handoverId`                                                      |
-| `task.needs_human`      | `reason`                                                                       |
+| `task.paused`           | `handoverId`, `summary`, `override?`                                           |
+| `task.continued`        | `sessionId`, `handoverId`, `override?`                                         |
+| `task.needs_human`      | `reason`, `override?`                                                          |
 | `task.resolved`         | `action`, `note`                                                               |
-| `task.cancelled`        | `note`                                                                         |
+| `task.overridden`       | `fromStage`, `fromStatus`, `stage`, `status`, `mode?`, `note`, `handoverId?`   |
+| `task.cancelled`        | `note`, `override?`                                                            |
 | `task.reopened`         | `stage`                                                                        |
 | `task.note`             | `text`                                                                         |
 | `task.updated`          | `fields`, `worktree` (`field`, `from`, `to` per changed worktree field), `via` |

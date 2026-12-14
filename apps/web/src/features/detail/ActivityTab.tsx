@@ -17,6 +17,7 @@ import {
   groupActivity,
   groupHeading,
   hasOlder,
+  isOverrideEffect,
   mergeEvents,
   NO_OLDER,
   olderCursor,
@@ -92,6 +93,34 @@ function updatedSentence(data: EventDataMap["task.updated"]): ReactNode {
   );
 }
 
+/**
+ * `task.overridden`, the one entry of an override: where it took the task, whether it held the
+ * automation (`move`) or went on with it (`continue`), and the reason once. An override from
+ * before modes existed keeps its old sentence.
+ */
+function overrideSentence(
+  data: EventDataMap["task.overridden"],
+  stage: (id: string) => string,
+): string {
+  const from = `${stage(data.fromStage)} (${statusWord(data.fromStatus)})`;
+  const to = `${stage(data.stage)} (${statusWord(data.status)})`;
+  const reason = data.note === null ? "" : ` Reason: ${data.note}`;
+  if (data.mode === undefined) return `Process overridden: ${from} → ${to}.${reason}`;
+  const change =
+    data.fromStage !== data.stage
+      ? `Moved from ${from} to ${to}`
+      : data.fromStatus !== data.status
+        ? `Changed ${stage(data.stage)} from ${statusWord(data.fromStatus)} to ${statusWord(data.status)}`
+        : null;
+  if (data.mode === "continue") {
+    // A held stage continued where it is.
+    if (change === null) return `Continued ${to} by override.${reason}`;
+    return `${change} by override, then continued.${reason}`;
+  }
+  const held = data.status === "active" ? " Automation is held." : "";
+  return `${change ?? `Kept ${to}`} by override, move only.${held}${reason}`;
+}
+
 /** One event of a task as a sentence. */
 export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode {
   const stage = (id: string) => stageOf(task.process, id)?.title ?? id;
@@ -101,12 +130,17 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
     case "task.started":
       return `Started a ${event.data.role} session.`;
     case "task.stage_changed":
+      if (event.data.override === true) {
+        return `Moved from ${stage(event.data.from)} to ${stage(event.data.to)} by override.`;
+      }
       return `Moved from ${stage(event.data.from)} to ${stage(event.data.to)}${event.data.forced ? " past its guards" : ""}.`;
     case "task.status_changed":
       return `Status changed from ${statusWord(event.data.from)} to ${statusWord(event.data.to)}.`;
     case "task.paused":
-      return "Paused and left a handover.";
+      // The override entry shows the handover an override left.
+      return event.data.override === true ? "Paused by override." : "Paused and left a handover.";
     case "task.continued":
+      if (event.data.override === true) return "Resumed by override.";
       if (event.data.sessionId === null) return "Continued the task without starting an agent.";
       return event.data.handoverId === null
         ? "Continued without a handover."
@@ -123,7 +157,11 @@ export function eventSentence(event: FactoryEvent, task: TaskDetail): ReactNode 
         ? `${verbs[event.data.action]}.`
         : `${verbs[event.data.action]}: ${event.data.note}`;
     }
+    case "task.overridden":
+      return overrideSentence(event.data, stage);
     case "task.cancelled":
+      // The override entry gives the reason.
+      if (event.data.override === true) return "Cancelled by override.";
       return event.data.note === null ? "Cancelled." : `Cancelled: ${event.data.note}`;
     case "task.reopened":
       return `Reopened in ${stage(event.data.stage)}.`;
@@ -464,8 +502,7 @@ export function ActivityTab({ task, now, loadOlder = DAEMON_OLDER_EVENTS }: Acti
                   return <GateRow key={`gate:${entry.runId}`} run={entry} now={now} />;
                 }
                 const event = entry.event;
-                const handover =
-                  event.type === "task.paused" ? byId.get(event.data.handoverId) : undefined;
+                const handover = byId.get(handoverOf(event) ?? "");
                 if (handover !== undefined) shownHandovers.add(handover.id);
                 return (
                   <EventRow
@@ -494,6 +531,16 @@ export function ActivityTab({ task, now, loadOlder = DAEMON_OLDER_EVENTS }: Acti
       <UnmatchedHandovers handovers={task.handovers.filter((h) => !shownHandovers.has(h.id))} />
     </div>
   );
+}
+
+/**
+ * The handover shown under an event: the one a pause left, or the one an override left. A pause
+ * an override made leaves its handover to the override entry, so it is shown once.
+ */
+function handoverOf(event: FactoryEvent): string | null {
+  if (event.type === "task.paused" && !isOverrideEffect(event)) return event.data.handoverId;
+  if (event.type === "task.overridden") return event.data.handoverId ?? null;
+  return null;
 }
 
 function UnmatchedHandovers({ handovers }: { handovers: readonly Handover[] }) {

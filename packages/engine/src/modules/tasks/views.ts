@@ -221,6 +221,7 @@ class ViewContext {
   stale(task: Task): boolean {
     return (
       task.status === "active" &&
+      !task.automation_held &&
       this.stage(task)?.driver === "agent" &&
       this.now - Date.parse(this.facts(task).lastEventAt) > STALE_MS &&
       task.agent?.runId === undefined &&
@@ -230,11 +231,16 @@ class ViewContext {
 
   isInFlight(task: Task): boolean {
     const stage = this.stage(task);
-    return task.status === "active" && stage !== null && isInFlightStage(stage);
+    return (
+      task.status === "active" && !task.automation_held && stage !== null && isInFlightStage(stage)
+    );
   }
 
   isWaiting(task: Task): boolean {
-    return task.status === "active" && this.process(task).stages[0]?.id === task.stage;
+    return (
+      task.status === "active" &&
+      (task.automation_held === true || this.process(task).stages[0]?.id === task.stage)
+    );
   }
 
   finishedRecently(task: Task): boolean {
@@ -301,6 +307,15 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
       reason: handover?.body.summary ?? "",
       since: handover?.createdAt ?? task.updated_at,
       action: agentStage(process, task) === null ? "continue" : "resume",
+      tab: tabOf(process, []),
+    };
+  }
+  if (task.automation_held) {
+    return {
+      source: "awaiting_human",
+      reason: `Automation on hold in ${view.stage(task)?.title ?? task.stage}`,
+      since: task.updated_at,
+      action: "open",
       tab: tabOf(process, []),
     };
   }
@@ -626,7 +641,9 @@ export async function boardOf(
       : [input.project];
   const stages = unionStages([
     engine.processes.effective(input.project ?? "", chosen.ref),
-    ...projectIds.map((projectId) => engine.processes.effective(view.project(projectId), chosen.ref)),
+    ...projectIds.map((projectId) =>
+      engine.processes.effective(view.project(projectId), chosen.ref),
+    ),
   ]);
   const columns: Board["columns"] = [];
   for (const stage of stages) {
@@ -764,6 +781,7 @@ function humanNext(
   if (task.status === "cancelled") return "Cancelled.";
   if (stage === null) return `Stage ${task.stage} is not part of ${process.title}.`;
   if (task.status === "done" || stage.terminal === true) return `${stage.title}.`;
+  if (task.automation_held) return "Automation on hold. Use Move task… to continue.";
   if (attention?.tab === "decisions") return `Needs you: ${attention.reason}.`;
   if (attention?.source === "blocked") return attention.reason;
   if (task.agent?.runId !== undefined) {
