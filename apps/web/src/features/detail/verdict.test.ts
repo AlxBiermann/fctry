@@ -65,7 +65,7 @@ describe("verdictOf", () => {
     expect(verdictOf(task, FIXTURE_NOW)).toMatchObject({
       rule: "needs_human",
       fill: "hold",
-      text: "Needs you: Review still requests changes after 2 fix rounds",
+      text: "Needs you: Review still requests changes after 3 review rounds",
     });
   });
 

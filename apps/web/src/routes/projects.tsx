@@ -35,6 +35,7 @@ function ProjectsRoute() {
     ["dashboard.get"],
     ["settings.get"],
     ["board.get"],
+    ["review.get"],
     ["task.get"],
   ]);
   return (
@@ -46,6 +47,7 @@ function ProjectsRoute() {
               projects={data}
               gateConfigs={gateConfigs}
               defaults={view.config.projectDefaults}
+              defaultReviewRounds={view.config.reviewRounds}
               onDefaultsChange={(patch) =>
                 action.runAsync(() => rpc("settings.set", { projectDefaults: patch }))
               }

@@ -1,5 +1,6 @@
 import {
   BUILTIN_GUARD_FNS,
+  DEFAULT_REVIEW_ROUNDS,
   FctryError,
   PLUGIN_COMMAND_PATTERN,
   PLUGIN_GUARD_TIMEOUT_MS,
@@ -84,6 +85,12 @@ export function createGuardRegistry(): GuardRegistry {
   };
 }
 
+function withReviewRounds(process: Process, rounds: number): Process {
+  const maxFixRounds = rounds - 1;
+  if (maxFixRounds === process.limits.maxFixRounds) return process;
+  return { ...process, limits: { ...process.limits, maxFixRounds } };
+}
+
 interface ProcessEntry {
   info: ProcessInfo;
   /** Registration order, so `list` is stable. */
@@ -123,7 +130,9 @@ export function createProcessRegistry(store: Store, guards: GuardRegistry): Proc
   }
 
   return {
-    effective(projectId, processRef) {
+    defaultReviewRounds: DEFAULT_REVIEW_ROUNDS,
+    effective(project, processRef) {
+      const projectId = typeof project === "string" ? project : project.id;
       const entry = processes.get(processRef);
       if (entry === undefined || !visible(entry.info, projectId)) {
         throw new FctryError("not_found", `Process ${processRef} not found`);
@@ -140,12 +149,19 @@ export function createProcessRegistry(store: Store, guards: GuardRegistry): Proc
             enableSeq(a.candidate.pluginId) - enableSeq(b.candidate.pluginId) || a.index - b.index,
         )
         .map(({ candidate }) => ({ pluginId: candidate.pluginId, patch: candidate.patch }));
-      if (applicable.length === 0) return entry.info.process;
-      const resolved = resolveProcess(processRef, entry.info.process, applicable, (id) =>
-        guards.has(id),
-      );
-      for (const error of resolved.errors) markError(error.pluginId, error.problems);
-      return resolved.process;
+      // Process patches can specialize the global default. An explicit project choice wins.
+      const reviewLoop = processRef === "core/build" || processRef === "core/fix";
+      let process = entry.info.process;
+      if (reviewLoop) process = withReviewRounds(process, this.defaultReviewRounds);
+      if (applicable.length > 0) {
+        const resolved = resolveProcess(processRef, process, applicable, (id) => guards.has(id));
+        for (const error of resolved.errors) markError(error.pluginId, error.problems);
+        process = resolved.process;
+      }
+      if (!reviewLoop) return process;
+      const owner = typeof project === "string" ? store.projects.get(project) : project;
+      const rounds = owner?.settings.reviewRounds;
+      return rounds === undefined ? process : withReviewRounds(process, rounds);
     },
     list(projectId) {
       return [...processes.values()]

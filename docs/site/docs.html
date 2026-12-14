@@ -102,7 +102,7 @@
           <p class="doc__note">
             A red gate and a review that requests changes send the task back to Building. So does
             feedback on the pull request. After 3 red gate rounds, a gate report that did not
-            change, or 2 fix rounds, the task stops and waits for a human under Needs you.
+            change, or a final review requesting changes, the task waits under Needs you.
           </p>
         </header>
 
@@ -204,7 +204,7 @@
             changes nothing, and submits its findings with a verdict through
             <code>fctry review submit</code>. <code>approve</code> moves the task to PR once
             <code>review.approved</code> holds. <code>changes-requested</code> sends it back to
-            Building for a fix round, and after 2 fix rounds the task waits for a human.
+            Building for a fix round unless the review limit is reached (2 reviews by default).
           </p>
           <h3>Why</h3>
           <p class="dstep__why">The author does not review its own work.</p>

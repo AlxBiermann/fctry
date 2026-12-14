@@ -72,7 +72,7 @@ function createOne(
   path: string,
 ): { id: string; existed: boolean } {
   const processRef = fields.process ?? defaultProcessRef(engine, project.id, fields.kind ?? "");
-  const process = engine.processes.effective(project.id, processRef);
+  const process = engine.processes.effective(project, processRef);
   if (fields.kind !== undefined && fields.kind !== process.kind) {
     throw new FctryError(
       "invalid_input",
@@ -111,8 +111,8 @@ function summaries(engine: Engine, tasks: Task[], config: Config): TaskSummary[]
     let entry = processes.get(key);
     if (entry === undefined) {
       try {
-        const process = engine.processes.effective(task.project_id, task.process_id);
         const project = getProject(engine, task.project_id);
+        const process = engine.processes.effective(project, task.process_id);
         entry = {
           process,
           agents: resolveAgents(config.agents, project.settings.agents, task.process_id),

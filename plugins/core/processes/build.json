@@ -5,7 +5,7 @@
   "title": "Build",
   "idPrefix": "B",
   "worktree": "branch",
-  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "limits": { "maxFixRounds": 1, "maxRedRounds": 3 },
   "detailTabs": ["ticket", "spec", "changes", "gates", "proofs", "review", "activity"],
   "stages": [
     { "id": "ready", "title": "Ready", "card": "ready", "skill": null, "driver": "human" },

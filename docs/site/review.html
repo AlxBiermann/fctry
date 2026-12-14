@@ -244,15 +244,16 @@ post</span></code></pre>
         <section class="dsec" id="fix-rounds" aria-labelledby="fix-rounds-title">
           <h2 id="fix-rounds-title">Fix rounds</h2>
           <p>
-            Each <code>changes-requested</code> verdict starts a fix round: the task goes back to
-            Building, then through the gate and a new review. Every built-in process allows 2 fix
-            rounds (<code>maxFixRounds</code>), so a task gets at most 3 review rounds. The card
-            shows <code>Review round 1 of 3</code>.
+            Build and Fix allow 2 reviews by default, including the first. If the first review
+            requests changes, the task goes back to the worker for a fix, then through the gate
+            and a second review. If that review still requests changes, the task waits under
+            <a href="tasks.html#needs-you">Needs you</a>.
           </p>
           <p>
-            A third <code>changes-requested</code> verdict does not send the task back. It stays in
-            Reviewing and waits under <a href="tasks.html#needs-you">Needs you</a> with the reason
-            <code>Review still requests changes after 2 fix rounds</code>.
+            Set <strong>Maximum review rounds</strong> in Settings → General. A limit of 1 asks
+            you for help on the first request for changes. Under Projects → Show options, save a
+            different limit for one project or choose <strong>Use global default</strong> to
+            follow future changes again.
           </p>
           <p>
             The rounds are counted since the last human decision on the task or the last feedback on

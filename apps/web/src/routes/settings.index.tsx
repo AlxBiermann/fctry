@@ -22,6 +22,7 @@ function SettingsRoute() {
   const action = useAction([
     ["settings.get"],
     ["board.get"],
+    ["review.get"],
     ["task.get"],
     ["task.list"],
     ["release.status"],
@@ -31,6 +32,9 @@ function SettingsRoute() {
       {(data) => (
         <SettingsPage
           settings={data}
+          onReviewRoundsChange={(reviewRounds) =>
+            action.runAsync(() => rpc("settings.set", { reviewRounds }))
+          }
           nav={<SettingsNav current="general" project={project} />}
           onHerdrChange={(enabled) =>
             action.runAsync(() => rpc("settings.set", { herdr: { enabled } }))

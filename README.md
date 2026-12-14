@@ -58,8 +58,10 @@ flowchart LR
 | Improve  | Proposed, Working, Validating, Enforced            | A process of the Maintain area: a mistake corrected in two tasks becomes a task that ends with an enforcer.                     |
 
 The gate runs the project's checks on the task's worktree, the frozen proof criteria
-last. After 3 red gate rounds, a gate report that did not change, or 2 fix rounds, the task stops
-and appears under Needs you.
+last. After 3 red gate rounds, an unchanged red report or a final review that still requests
+changes, the task stops and appears under Needs you. Build and Fix allow 2 reviews by default,
+including the first. Change **Maximum review rounds** in **Settings → General** or override it
+for one project under **Projects → Show options**.
 
 ## Quick start
 

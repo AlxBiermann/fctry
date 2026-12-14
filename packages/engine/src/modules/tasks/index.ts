@@ -2,6 +2,7 @@ import { isEventType } from "@fctry/core";
 import { afterGate } from "../../flow.ts";
 import type { EngineModule } from "../../types.ts";
 import { agentHandlers } from "./agents.ts";
+import { readConfig } from "./config.ts";
 import { diffHandlers } from "./diff.ts";
 import { handle } from "./handle.ts";
 import { projectHandlers } from "./projects.ts";
@@ -34,7 +35,8 @@ export const tasksModule: EngineModule = {
     ...agentHandlers,
     ...viewHandlers,
   ]),
-  start(engine) {
+  async start(engine) {
+    engine.processes.defaultReviewRounds = (await readConfig(engine.home)).reviewRounds;
     // Count the worktree diffs of working cards in the background, one at a time, so the first
     // board after a start does not wait for git.
     const ids = engine.store.tasks

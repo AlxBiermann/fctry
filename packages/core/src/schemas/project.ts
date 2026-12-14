@@ -1,13 +1,15 @@
 import { z } from "zod";
 import type { TaskStatus } from "../enums.ts";
 import { projectIdSchema } from "../ids.ts";
-import { nonBlankSchema, nonNegativeIntSchema, timestampSchema } from "./common.ts";
+import { nonBlankSchema, nonNegativeIntSchema, positiveIntSchema, timestampSchema } from "./common.ts";
 import { agentsPatchSchema, agentsSchema } from "./agents.ts";
 import { gateConfigSchema } from "./gate.ts";
 
 /** `projects.settings_json`; missing keys take their defaults. */
 export const projectSettingsSchema = z.strictObject({
   worktrees: z.boolean().default(true),
+  /** When absent, follow the global review limit. */
+  reviewRounds: positiveIntSchema.optional(),
   autoLaunch: z
     .strictObject({
       reviewer: z.boolean().default(true),
@@ -24,6 +26,7 @@ export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
 /** A partial settings update (`project.update`). */
 export const projectSettingsPatchSchema = z.strictObject({
   worktrees: z.boolean().optional(),
+  reviewRounds: positiveIntSchema.nullable().optional(),
   autoLaunch: z
     .strictObject({ reviewer: z.boolean().optional(), worker: z.boolean().optional() })
     .optional(),

@@ -19,6 +19,7 @@ import {
   type CopyText,
 } from "./AdminLayout.tsx";
 import { formatMoment } from "../stats/format.ts";
+import { ReviewRoundsField } from "./ReviewRoundsField.tsx";
 import styles from "./SettingsPage.module.css";
 
 export const HERDR_MISSING = "herdr was not found on PATH";
@@ -53,6 +54,7 @@ export const STDIO_MCP_CONFIG = `${JSON.stringify(
 
 export interface SettingsPageProps {
   settings: SettingsView;
+  onReviewRoundsChange: (rounds: number) => void | Promise<void>;
   /** Runs `settings.set` with `herdr.enabled`. A rejection shows its message. */
   onHerdrChange: (enabled: boolean) => void | Promise<void>;
   /** Runs `settings.set` with `herdr.client`. A rejection shows its message. */
@@ -73,6 +75,7 @@ export interface SettingsPageProps {
 /** Settings: port, herdr, launchers, skill install commands and MCP config snippets. */
 export function SettingsPage({
   settings,
+  onReviewRoundsChange,
   onHerdrChange,
   onHerdrClientChange,
   onLaunchersChange,
@@ -138,6 +141,17 @@ export function SettingsPage({
           ) : null}
           <UpdateCheckToggle enabled={config.updateCheck} onChange={onUpdateCheckChange} />
         </div>
+      </AdminSection>
+
+      <AdminSection
+        title="Reviews"
+        note="Build and Fix tasks wait for you if the last review still requests changes. Projects can override this limit."
+      >
+        <ReviewRoundsField
+          key={config.reviewRounds}
+          value={config.reviewRounds}
+          onSave={onReviewRoundsChange}
+        />
       </AdminSection>
 
       <AdminSection

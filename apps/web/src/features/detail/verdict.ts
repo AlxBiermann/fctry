@@ -35,9 +35,10 @@ export interface DetailVerdict {
 }
 
 function fixRoundAside(task: TaskDetail): string | null {
-  return task.fix_rounds > 0
-    ? `fix round ${String(task.fix_rounds)} of ${String(task.process.limits.maxFixRounds)}`
-    : null;
+  if (task.fix_rounds === 0) return null;
+  const round = `fix round ${String(task.fix_rounds)}`;
+  const limit = task.process.limits.maxFixRounds;
+  return task.fix_rounds > limit ? round : `${round} of ${String(limit)}`;
 }
 
 /**

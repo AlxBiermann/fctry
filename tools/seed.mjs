@@ -230,6 +230,7 @@ const retimes = new Map();
 // gate checks it started.
 async function seedTasks() {
   await call("project.add", { path: alethaRepo, name: "Aletha", harness: "claude" }, "cli");
+  await call("project.update", { id: "aletha", settings: { reviewRounds: 3 } }, "cli");
   await call("project.add", { path: storefrontRepo, name: "Storefront", harness: "claude" }, "cli");
 
   function spec(goal, scope, criteria) {

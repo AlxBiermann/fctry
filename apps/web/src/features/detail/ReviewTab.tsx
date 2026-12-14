@@ -117,7 +117,7 @@ export function ReviewTab({
         <section key={round.id} aria-labelledby={`round-${round.id}`} className={styles.round}>
           <div className={styles.head}>
             <h2 id={`round-${round.id}`} className={styles.title}>
-              {fixRounds
+              {fixRounds && review.rounds.length <= review.maxRounds
                 ? `Round ${String(round.round)} of ${String(review.maxRounds)}`
                 : review.rounds.length === 1
                   ? "Review"

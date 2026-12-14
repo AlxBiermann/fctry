@@ -529,6 +529,16 @@ describe("TaskDetail actions", () => {
     expect(props.onAction).toHaveBeenCalledWith("post-empty", null);
   });
 
+  it("keeps historical round numbers when the current limit is lower", () => {
+    const { data } = fixtureProps("needs-human", {});
+    if (!data.review) throw new Error("Missing review");
+    renderFixture("needs-human", {
+      tab: "review",
+      data: { ...data, review: { ...data.review, maxRounds: 2 } },
+    });
+    expect(screen.getByRole("heading", { name: "Round 3" })).toBeTruthy();
+  });
+
   it("leaves the round count out of a review whose process has no fix rounds", () => {
     renderFixture("review-triage", { tab: "review" });
     expect(screen.getByRole("heading", { name: "Review" })).toBeTruthy();

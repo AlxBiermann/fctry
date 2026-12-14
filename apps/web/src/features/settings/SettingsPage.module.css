@@ -80,6 +80,16 @@
   }
 }
 
+.reviewRounds {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 32rem;
+}
+
+.reviewRounds input {
+  max-width: 7rem;
+}
+
 .saveRow {
   display: flex;
   flex-wrap: wrap;

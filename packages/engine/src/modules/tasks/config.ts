@@ -32,6 +32,7 @@ export async function writeConfig(home: string, patch: SettingsPatch): Promise<C
   const current = await readConfig(home);
   const next = configSchema.parse({
     ...current,
+    reviewRounds: patch.reviewRounds ?? current.reviewRounds,
     ...(patch.port === undefined ? {} : { port: patch.port }),
     ...(patch.herdr === undefined
       ? {}

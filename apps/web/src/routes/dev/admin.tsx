@@ -253,6 +253,7 @@ function ProjectsDemo({
     <ProjectsPage
       projects={projects}
       defaults={defaults}
+      defaultReviewRounds={settingsFixture.config.reviewRounds}
       onDefaultsChange={async (patch) => {
         await pause();
         setDefaults((current) => ({
@@ -411,6 +412,7 @@ function mergeSettings<T extends Pick<ProjectSettings, "worktrees" | "autoLaunch
   return {
     ...settings,
     worktrees: patch.worktrees ?? settings.worktrees,
+    ...(patch.reviewRounds === undefined ? {} : { reviewRounds: patch.reviewRounds ?? undefined }),
     autoLaunch: {
       reviewer: patch.autoLaunch?.reviewer ?? settings.autoLaunch.reviewer,
       worker: patch.autoLaunch?.worker ?? settings.autoLaunch.worker,
@@ -461,6 +463,10 @@ function SettingsDemo({ initial }: { initial: SettingsView }) {
   return (
     <SettingsPage
       settings={settings}
+      onReviewRoundsChange={async (reviewRounds) => {
+        await pause();
+        setSettings((view) => ({ ...view, config: { ...view.config, reviewRounds } }));
+      }}
       onHerdrChange={async (enabled) => {
         await pause();
         setSettings((view) => ({

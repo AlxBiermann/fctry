@@ -16,7 +16,7 @@ export function nextAfterReview(count: number, limits: ProcessLimits): ReviewDec
   if (count <= limits.maxFixRounds) return { action: "fix", fixRounds: count };
   return {
     action: "escalate",
-    reason: `Review still requests changes after ${String(limits.maxFixRounds)} fix rounds`,
+    reason: `Review still requests changes after ${String(count)} review ${count === 1 ? "round" : "rounds"}`,
   };
 }
 

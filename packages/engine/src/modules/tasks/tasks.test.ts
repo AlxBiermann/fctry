@@ -658,8 +658,68 @@ describe("reviews", () => {
     );
   });
 
+  it("asks for help on the second request for changes by default", async () => {
+    const id = await buildTask();
+    await f.call("task.start", { id }, "agent");
+    for (const round of [1, 2]) {
+      const sessionId = await reviewerSession(id);
+      const board = boardSchema.parse(await f.call("board.get", { area: "build" }));
+      const card = board.columns.flatMap((column) => column.cards).find((row) => row.id === id);
+      expect(card?.maxFixRounds).toBe(1);
+      expect(detail(await f.call("task.get", { id })).reviewRound).toBe(round);
+      if (round === 1) expect(card?.review).toBeNull();
+      else expect(card?.review).toMatchObject({ round, maxRounds: 2 });
+      await f.call(
+        "review.submit",
+        { id, sessionId, verdict: "changes-requested", findings: [finding] },
+        "agent",
+      );
+      expect(task(id).status).toBe(round === 1 ? "active" : "needs_human");
+    }
+  });
+
+  it("inherits changes to the review limit until overridden, and resumes on reset", async () => {
+    await f.call("settings.set", { reviewRounds: 4 });
+    const id = await buildTask();
+    const review = () => f.call("review.get", { id });
+    expect(await review()).toMatchObject({ maxRounds: 4 });
+    await f.call("settings.set", { reviewRounds: 3 });
+    expect(await review()).toMatchObject({ maxRounds: 3 });
+    await f.call("project.update", { id: "demo", settings: { reviewRounds: 1 } });
+    await f.call("project.update", { id: "demo", settings: { autoLaunch: { worker: true } } });
+    await f.call("settings.set", { reviewRounds: 5 });
+    expect(await review()).toMatchObject({ maxRounds: 1 });
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.limits).toMatchObject({ maxFixRounds: 0, fixRoundsLeft: 0, maxRedRounds: 3 });
+    const sessionId = await reviewerSession(id);
+    await f.call(
+      "review.submit",
+      { id, sessionId, verdict: "changes-requested", findings: [finding] },
+      "agent",
+    );
+    expect(task(id)).toMatchObject({
+      status: "needs_human",
+      needs_human_reason: "Review still requests changes after 1 review round",
+    });
+    await f.call("project.update", { id: "demo", settings: { reviewRounds: null } });
+    expect(await review()).toMatchObject({ maxRounds: 5 });
+    expect(detail(await f.call("task.get", { id })).process.limits.maxFixRounds).toBe(4);
+  });
+
+  it("rejects nonpositive and fractional review limits in both settings", async () => {
+    await addProject();
+    for (const reviewRounds of [0, -1, 1.5]) {
+      await rejects(f.call("settings.set", { reviewRounds }), "invalid_input");
+      await rejects(
+        f.call("project.update", { id: "demo", settings: { reviewRounds } }),
+        "invalid_input",
+      );
+    }
+  });
+
   it("sends two changes-requested rounds back to building and escalates on the third", async () => {
     const id = await buildTask();
+    await f.call("project.update", { id: "demo", settings: { reviewRounds: 3 } });
     await f.call("task.start", { id }, "agent");
     for (const round of [1, 2]) {
       const sessionId = await reviewerSession(id);
@@ -683,7 +743,7 @@ describe("reviews", () => {
     expect(task(id)).toMatchObject({
       stage: "reviewing",
       status: "needs_human",
-      needs_human_reason: "Review still requests changes after 2 fix rounds",
+      needs_human_reason: "Review still requests changes after 3 review rounds",
     });
     expect(detail(await f.call("task.get", { id })).reviewRound).toBe(3);
 
@@ -798,6 +858,7 @@ describe("task.resolve", () => {
 
   it("retry returns to the agent stage with one fix round left and stores the note", async () => {
     const id = await escalated();
+    await f.call("settings.set", { reviewRounds: 3 });
     await f.call("task.resolve", { id, action: "retry", note: "Use the cache" });
     expect(task(id)).toMatchObject({
       status: "active",
@@ -1219,9 +1280,9 @@ describe("brief", () => {
     ]);
     expect(brief.limits).toEqual({
       maxRedRounds: 3,
-      maxFixRounds: 2,
+      maxFixRounds: 1,
       redRoundsLeft: 2,
-      fixRoundsLeft: 2,
+      fixRoundsLeft: 1,
     });
   });
 });

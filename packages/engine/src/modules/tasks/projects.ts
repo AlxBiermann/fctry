@@ -113,6 +113,8 @@ export const projectHandlers: [string, Handler][] = [
     const project = getProject(engine, id);
     if (settings?.agents !== undefined) checkAgentsPatch(engine, id, settings.agents);
     const gate = settings?.gate === undefined ? project.settings.gate : settings.gate;
+    const reviewRounds =
+      settings?.reviewRounds === undefined ? project.settings.reviewRounds : settings.reviewRounds;
     return engine.store.projects.update(id, {
       ...(fields.name === undefined ? {} : { name: fields.name }),
       ...(fields.defaultBranch === undefined ? {} : { defaultBranch: fields.defaultBranch }),
@@ -122,6 +124,7 @@ export const projectHandlers: [string, Handler][] = [
         : {
             settings: projectSettingsSchema.parse({
               ...(gate == null ? {} : { gate }),
+              ...(reviewRounds == null ? {} : { reviewRounds }),
               worktrees: settings.worktrees ?? project.settings.worktrees,
               autoLaunch: { ...project.settings.autoLaunch, ...settings.autoLaunch },
               agents:

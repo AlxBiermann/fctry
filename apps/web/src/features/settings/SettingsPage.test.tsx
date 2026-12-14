@@ -45,6 +45,7 @@ function withLaunchers(settings: SettingsView, launchers: Launcher[]): SettingsV
 function renderSettings(
   settings = settingsFixture,
   overrides: {
+    onReviewRoundsChange?: (rounds: number) => void;
     onHerdrChange?: () => void;
     onHerdrClientChange?: () => void;
     release?: ReleaseStatus | null;
@@ -55,6 +56,7 @@ function renderSettings(
   return render(
     <SettingsPage
       settings={settings}
+      onReviewRoundsChange={overrides.onReviewRoundsChange ?? (() => undefined)}
       onHerdrChange={overrides.onHerdrChange ?? (() => undefined)}
       onHerdrClientChange={overrides.onHerdrClientChange ?? (() => undefined)}
       onLaunchersChange={() => undefined}
@@ -71,6 +73,20 @@ describe("SettingsPage", () => {
     expect(() => settingsViewSchema.parse(settingsFixture)).not.toThrow();
     expect(() => settingsViewSchema.parse(noHerdrSettingsFixture)).not.toThrow();
     expect(() => releaseStatusSchema.parse(releaseFixture)).not.toThrow();
+  });
+
+  it("saves only positive whole review limits", () => {
+    const onReviewRoundsChange = vi.fn();
+    renderSettings(settingsFixture, { onReviewRoundsChange });
+    const input = screen.getByRole("spinbutton", { name: "Maximum review rounds" });
+    const save = screen.getByRole("button", { name: "Save review rounds" });
+    for (const value of ["", "0", "1.5"]) {
+      fireEvent.change(input, { target: { value } });
+      expect(save.hasAttribute("disabled")).toBe(true);
+    }
+    fireEvent.change(input, { target: { value: "4" } });
+    fireEvent.click(save);
+    expect(onReviewRoundsChange).toHaveBeenCalledWith(4);
   });
 
   it("offers the update command when a newer release exists", () => {
@@ -191,6 +207,7 @@ describe("SettingsPage", () => {
     render(
       <SettingsPage
         settings={settingsFixture}
+        onReviewRoundsChange={() => undefined}
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={() => undefined}
@@ -229,6 +246,7 @@ describe("SettingsPage", () => {
     const page = (settings: SettingsView) => (
       <SettingsPage
         settings={settings}
+        onReviewRoundsChange={() => undefined}
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={onLaunchersChange}
@@ -264,6 +282,7 @@ describe("LaunchersEditor", () => {
     const page = (settings: SettingsView) => (
       <SettingsPage
         settings={settings}
+        onReviewRoundsChange={() => undefined}
         onHerdrChange={() => undefined}
         onHerdrClientChange={() => undefined}
         onLaunchersChange={() => undefined}

@@ -73,7 +73,7 @@ export const projectCommands = commandGroup(
       settings: projectSettingsPatchSchema
         .optional()
         .describe(
-          "Project settings as JSON (worktrees, autoLaunch, agents, gate). Set gate to null to use the repository again.",
+          "Project settings as JSON (worktrees, autoLaunch, agents, reviewRounds, gate). Set reviewRounds to null to use the global limit or gate to null to use the repository again.",
         ),
     }),
     output: projectSchema,

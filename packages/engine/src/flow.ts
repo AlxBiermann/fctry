@@ -206,7 +206,7 @@ export function load(engine: Engine, id: string): Loaded {
   const task = engine.store.tasks.get(id);
   if (task === null) throw new FctryError("not_found", `Task ${id} not found`);
   const project = getProject(engine, task.project_id);
-  return { task, project, process: engine.processes.effective(project.id, task.process_id) };
+  return { task, project, process: engine.processes.effective(project, task.process_id) };
 }
 
 /** The ref the task's change is measured against: its `base_ref`, else the default branch. */
@@ -562,7 +562,7 @@ function createBuildFromRefine(engine: Engine, project: Project, refine: Task, a
     {
       project,
       processRef,
-      process: engine.processes.effective(project.id, processRef),
+      process: engine.processes.effective(project, processRef),
       title: refine.title,
       ticket: refine.ticket,
       spec: refine.spec_md,

@@ -13,19 +13,19 @@ import type { Review } from "./schemas/review.ts";
 const LIMITS = { maxFixRounds: 2, maxRedRounds: 3 };
 
 describe("nextAfterReview", () => {
-  it("gives two fix rounds with the default limit and asks a human on the third request", () => {
+  it("gives two fix rounds and asks a human on the third request", () => {
     expect(nextAfterReview(1, LIMITS)).toEqual({ action: "fix", fixRounds: 1 });
     expect(nextAfterReview(2, LIMITS)).toEqual({ action: "fix", fixRounds: 2 });
     expect(nextAfterReview(3, LIMITS)).toEqual({
       action: "escalate",
-      reason: "Review still requests changes after 2 fix rounds",
+      reason: "Review still requests changes after 3 review rounds",
     });
   });
 
   it("follows a patched limit", () => {
     expect(nextAfterReview(2, { maxFixRounds: 1, maxRedRounds: 3 })).toEqual({
       action: "escalate",
-      reason: "Review still requests changes after 1 fix rounds",
+      reason: "Review still requests changes after 2 review rounds",
     });
   });
 });

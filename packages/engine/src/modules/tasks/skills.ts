@@ -100,8 +100,10 @@ export const skillHandlers: [string, Handler][] = [
       herdrApp,
     };
   }),
-  handle("settings.set", (patch, { engine }) => {
+  handle("settings.set", async (patch, { engine }) => {
     if (patch.agents !== undefined) checkAgentsPatch(engine, "", patch.agents);
-    return writeConfig(engine.home, patch);
+    const config = await writeConfig(engine.home, patch);
+    engine.processes.defaultReviewRounds = config.reviewRounds;
+    return config;
   }),
 ];

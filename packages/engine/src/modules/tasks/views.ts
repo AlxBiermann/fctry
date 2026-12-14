@@ -126,7 +126,7 @@ export async function warmDiffStats(engine: Engine, taskId: string): Promise<voi
   if (task?.worktree_path == null || task.status === "cancelled") return;
   const project = engine.store.projects.get(task.project_id);
   if (project === null) return;
-  const process = engine.processes.effective(project.id, task.process_id);
+  const process = engine.processes.effective(project, task.process_id);
   if (stageOf(process, task.stage)?.card !== "working") return;
   await diffStats(task, project);
 }
@@ -185,7 +185,7 @@ class ViewContext {
     const key = `${task.project_id}\0${task.process_id}`;
     let process = this.#processes.get(key);
     if (process === undefined) {
-      process = this.engine.processes.effective(task.project_id, task.process_id);
+      process = this.engine.processes.effective(this.project(task.project_id), task.process_id);
       this.#processes.set(key, process);
     }
     return process;
@@ -626,7 +626,7 @@ export async function boardOf(
       : [input.project];
   const stages = unionStages([
     engine.processes.effective(input.project ?? "", chosen.ref),
-    ...projectIds.map((projectId) => engine.processes.effective(projectId, chosen.ref)),
+    ...projectIds.map((projectId) => engine.processes.effective(view.project(projectId), chosen.ref)),
   ]);
   const columns: Board["columns"] = [];
   for (const stage of stages) {

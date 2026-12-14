@@ -38,11 +38,11 @@ export const FIXTURE_NOW = Date.parse("2026-12-09T15:00:00.000Z");
 const ago = (minutes: number) => new Date(FIXTURE_NOW - minutes * 60_000).toISOString();
 
 const PROCESSES = {
-  build: processSchema.parse(buildJson),
+  build: processSchema.parse({ ...buildJson, limits: { ...buildJson.limits, maxFixRounds: 2 } }),
   refine: processSchema.parse(refineJson),
   review: processSchema.parse(reviewJson),
   maintain: processSchema.parse(maintainJson),
-  fix: processSchema.parse(fixJson),
+  fix: processSchema.parse({ ...fixJson, limits: { ...fixJson.limits, maxFixRounds: 2 } }),
 } satisfies Record<string, Process>;
 
 const PROJECT: Project = {
@@ -51,7 +51,12 @@ const PROJECT: Project = {
   repoPath: "/Users/dev/aletha",
   defaultBranch: "main",
   harness: "claude",
-  settings: { worktrees: true, autoLaunch: { reviewer: true, worker: false }, agents: {} },
+  settings: {
+    worktrees: true,
+    autoLaunch: { reviewer: true, worker: false },
+    agents: {},
+    reviewRounds: 3,
+  },
   createdAt: ago(60 * 24 * 30),
 };
 
@@ -703,7 +708,7 @@ function needsHuman(): DetailFixture {
   const id = "B-14";
   const run = gateRun(id, "g-14-3", 70, greenChecks());
   const rounds = [ROUND_3(id), ROUND_2(id), ROUND_1(id)];
-  const reason = "Review still requests changes after 2 fix rounds";
+  const reason = "Review still requests changes after 3 review rounds";
   const events = [
     event(
       id,

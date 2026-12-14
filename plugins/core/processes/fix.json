@@ -5,7 +5,7 @@
   "title": "Fix",
   "idPrefix": "X",
   "worktree": "branch",
-  "limits": { "maxFixRounds": 2, "maxRedRounds": 3 },
+  "limits": { "maxFixRounds": 1, "maxRedRounds": 3 },
   "detailTabs": ["ticket", "spec", "changes", "gates", "proofs", "review", "activity"],
   "stages": [
     { "id": "inbox", "title": "Inbox", "card": "ticket", "skill": null, "driver": "human" },

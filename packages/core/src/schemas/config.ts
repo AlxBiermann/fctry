@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { DEFAULT_HARNESS, DEFAULT_PORT, herdrClientSchema } from "../enums.ts";
 import { agentsPatchSchema, agentsSchema } from "./agents.ts";
-import { harnessSchema } from "./common.ts";
+import { harnessSchema, positiveIntSchema } from "./common.ts";
 import { launcherSchema } from "./plugin.ts";
 import { projectSettingsPatchSchema, projectSettingsSchema } from "./project.ts";
 import type { Launcher } from "./plugin.ts";
@@ -14,6 +14,9 @@ export const DEFAULT_LAUNCHERS: readonly Launcher[] = [
 ];
 
 export const portSchema = z.int().min(1).max(65_535);
+
+/** Includes the initial review, before any fixes. */
+export const DEFAULT_REVIEW_ROUNDS = 2;
 
 /** The most agents `config.scheduler.maxConcurrentAgents` allows. */
 export const MAX_CONCURRENT_AGENTS = 50;
@@ -83,6 +86,7 @@ export const configSchema = z.strictObject({
   launchers: z.array(launcherSchema).default(() => [...DEFAULT_LAUNCHERS]),
   /** What `project.add` gives a new project. */
   projectDefaults: projectDefaultsSchema.prefault({}),
+  reviewRounds: positiveIntSchema.default(DEFAULT_REVIEW_ROUNDS),
   /** Agent values for all projects; a project's `settings.agents` wins over them. */
   agents: agentsSchema.default({}),
   /** Limits of the agents fctry runs itself, for all projects. */
@@ -131,6 +135,9 @@ export const settingsPatchSchema = z.strictObject({
   projectDefaults: projectDefaultsPatchSchema
     .optional()
     .describe("What new projects get, as a JSON object (harness, worktrees, autoLaunch)"),
+  reviewRounds: positiveIntSchema
+    .optional()
+    .describe("Maximum review rounds including the initial review, at least 1"),
   /** Per process: its new agent values, or null to remove them. */
   agents: agentsPatchSchema
     .optional()

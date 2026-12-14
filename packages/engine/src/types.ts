@@ -287,11 +287,13 @@ export interface Store {
 // ---------------------------------------------------------------------------------------------
 
 export interface ProcessRegistry {
+  /** Global review limit for built-in build and fix tasks, including the first review. */
+  defaultReviewRounds: number;
   /**
    * The process with the patches of enabled plugins applied, in enable order; a project plugin's
    * patches apply only when `projectId` is its project. `not_found` when unknown for the project.
    */
-  effective(projectId: string, processRef: string): Process;
+  effective(project: Project | string, processRef: string): Process;
   /** Every process visible to a project (all global ones when `projectId` is omitted). */
   list(projectId?: string): ProcessInfo[];
   /** Registers a plugin's process; a project plugin's process applies only to `projectId`. */

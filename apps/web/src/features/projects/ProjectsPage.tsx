@@ -28,6 +28,7 @@ import {
   errorMessage,
   type CopyText,
 } from "../settings/AdminLayout.tsx";
+import { ReviewRoundsField } from "../settings/ReviewRoundsField.tsx";
 import { Modal } from "../../lib/Modal.tsx";
 import { pathProblem, withoutPathPrefix } from "../../lib/paths.ts";
 import { ProjectFolderDialog } from "./ProjectFolderDialog.tsx";
@@ -81,6 +82,7 @@ export interface ProjectsPageProps {
   onRemove: (project: string) => void | Promise<void>;
   /** The harness and settings a project gets when it is added: `config.projectDefaults`. */
   defaults: ProjectDefaults;
+  defaultReviewRounds: number;
   /** Runs `settings.set` with a `projectDefaults` patch. A rejection shows its message. */
   onDefaultsChange: (patch: ProjectDefaultsPatch) => void | Promise<void>;
   copy?: CopyText;
@@ -99,6 +101,7 @@ export function ProjectsPage({
   onUpdate,
   onRemove,
   defaults,
+  defaultReviewRounds,
   onDefaultsChange,
   copy,
 }: ProjectsPageProps) {
@@ -144,6 +147,7 @@ export function ProjectsPage({
         ) : (
           <ProjectList
             projects={projects}
+            defaultReviewRounds={defaultReviewRounds}
             gateConfigs={gateConfigs}
             onSettingsChange={onSettingsChange}
             onHarnessChange={onHarnessChange}
@@ -322,6 +326,7 @@ const COLUMNS = ["Name", "Id", "Path", "Default branch", "Harness", "Tasks"] as 
 /** The projects as rows that each open to the project's options below them. */
 function ProjectList({
   projects,
+  defaultReviewRounds,
   gateConfigs,
   onSettingsChange,
   onHarnessChange,
@@ -331,6 +336,7 @@ function ProjectList({
 }: {
   projects: readonly ProjectSummary[];
   gateConfigs: ProjectsPageProps["gateConfigs"];
+  defaultReviewRounds: number;
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
   onHarnessChange: ProjectsPageProps["onHarnessChange"];
   onUpdate: ProjectsPageProps["onUpdate"];
@@ -351,6 +357,7 @@ function ProjectList({
             key={project.id}
             project={project}
             gate={gateConfigs[project.id]}
+            defaultReviewRounds={defaultReviewRounds}
             onSettingsChange={onSettingsChange}
             onHarnessChange={onHarnessChange}
             onUpdate={onUpdate}
@@ -366,6 +373,7 @@ function ProjectList({
 /** One project: its facts in a row, and its settings and gate checks in a panel under it. */
 function ProjectRow({
   project,
+  defaultReviewRounds,
   gate,
   onSettingsChange,
   onHarnessChange,
@@ -375,6 +383,7 @@ function ProjectRow({
 }: {
   project: ProjectSummary;
   gate: GateConfigView | undefined;
+  defaultReviewRounds: number;
   onSettingsChange: ProjectsPageProps["onSettingsChange"];
   onHarnessChange: ProjectsPageProps["onHarnessChange"];
   onUpdate: ProjectsPageProps["onUpdate"];
@@ -435,6 +444,15 @@ function ProjectRow({
                   key={project.harness}
                   harness={project.harness}
                   onSave={(harness) => onHarnessChange(project.id, harness)}
+                />
+                <ReviewRoundsField
+                  key={project.settings.reviewRounds}
+                  value={project.settings.reviewRounds}
+                  onSave={(reviewRounds) => onSettingsChange(project.id, { reviewRounds })}
+                  project={{
+                    defaultRounds: defaultReviewRounds,
+                    onReset: () => onSettingsChange(project.id, { reviewRounds: null }),
+                  }}
                 />
                 <SettingsFields
                   label={`Settings of ${project.name}`}

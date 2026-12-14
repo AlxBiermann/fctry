@@ -24,6 +24,7 @@ function renderPage(props: Partial<ProjectsPageProps> = {}) {
       onUpdate={() => undefined}
       onRemove={() => undefined}
       defaults={defaults}
+      defaultReviewRounds={2}
       onDefaultsChange={() => undefined}
       {...props}
     />,
@@ -98,6 +99,29 @@ describe("ProjectsPage", () => {
     expect(gateFileLabel("/r/aletha-2/.fctry/gate.json", "/r/aletha")).toBe(
       "/r/aletha-2/.fctry/gate.json",
     );
+  });
+
+  it("can pin the current default to a project and return to inheritance", () => {
+    const onSettingsChange = vi.fn();
+    renderPage({ defaultReviewRounds: 4, onSettingsChange });
+    openRow("aletha");
+    const input = screen.getByRole("spinbutton", { name: "Maximum review rounds" });
+    expect(input.getAttribute("placeholder")).toBe("4");
+    fireEvent.change(input, { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save review rounds" }));
+    expect(onSettingsChange).toHaveBeenCalledWith("aletha", { reviewRounds: 4 });
+    cleanup();
+
+    renderPage({
+      projects: projectsFixture.map((project) => ({
+        ...project,
+        settings: { ...project.settings, reviewRounds: 4 },
+      })),
+      onSettingsChange,
+    });
+    openRow("aletha");
+    fireEvent.click(screen.getByRole("button", { name: "Use global default (2)" }));
+    expect(onSettingsChange).toHaveBeenLastCalledWith("aletha", { reviewRounds: null });
   });
 
   it("sends a settings patch from a project's checkbox", () => {

@@ -148,7 +148,8 @@ export function WorkingCard(props: CardViewProps) {
       )}
       {card.fixRound > 0 ? (
         <Line>
-          Fix round {card.fixRound} of {card.maxFixRounds}
+          Fix round {card.fixRound}
+          {card.fixRound <= card.maxFixRounds ? ` of ${String(card.maxFixRounds)}` : null}
         </Line>
       ) : null}
     </CardFrame>
