@@ -100,6 +100,28 @@ describe("PluginElement", () => {
     expect(element.sets.filter((name) => name === "task")).toHaveLength(2);
   });
 
+  it("initializes each already-defined view when switching plugins in the same project", () => {
+    defineProbe("fctry-first-view");
+    defineProbe("fctry-second-view");
+    const project = { id: "aletha" };
+    const first = (
+      <PluginElement plugin="first" tag="fctry-first-view" project={project} fctry={fctry} />
+    );
+    const { container, rerender } = render(first);
+
+    rerender(
+      <PluginElement plugin="second" tag="fctry-second-view" project={project} fctry={fctry} />,
+    );
+    const second = probe(container, "fctry-second-view");
+    expect(second.project).toBe(project);
+    expect(second.fctry).toBe(fctry);
+
+    rerender(first);
+    const restored = probe(container, "fctry-first-view");
+    expect(restored.project).toBe(project);
+    expect(restored.fctry).toBe(fctry);
+  });
+
   it("waits for a late definition so the properties reach the class setters", async () => {
     const task = { id: "D-2" };
     const { container } = render(

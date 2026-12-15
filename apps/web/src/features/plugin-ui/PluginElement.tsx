@@ -81,13 +81,14 @@ export function PluginElement({
     };
   }, [tag, timeoutMs]);
 
+  // A new tag replaces the DOM node even when both tags are defined and the props are unchanged.
   useLayoutEffect(() => {
     const element = ref.current as (HTMLElement & Record<string, unknown>) | null;
     if (element === null) return;
     if (task !== undefined) element.task = task;
     if (project !== undefined) element.project = project;
     element.fctry = fctry;
-  }, [current, task, project, fctry]);
+  }, [tag, current, task, project, fctry]);
 
   if (current === "missing") {
     const text = missingElementText(plugin, tag);
