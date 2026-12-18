@@ -43,6 +43,11 @@
         },
         {
           "type": "json",
+          "path": "plugins/feature-map/fctry-plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "plugins/github/fctry-plugin.json",
           "jsonpath": "$.version"
         },

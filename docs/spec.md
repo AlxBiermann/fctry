@@ -167,6 +167,7 @@ packages/mcp/       @fctry/mcp      builds an McpServer from the command definit
 packages/cli/       @fctry/cli      bin `fctry`
 apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
 plugins/core/                       built-in plugin: processes and skills
+plugins/feature-map/                optional plugin shipped with fctry: user journeys, source coverage and driver verification
 plugins/github/                     optional plugin shipped with fctry: the GitHub connector
 plugins/github-security/            optional plugin shipped with fctry: dependency vulnerabilities and remediation through the GitHub connector
 plugins/knowledge/                  optional plugin shipped with fctry: the knowledge base

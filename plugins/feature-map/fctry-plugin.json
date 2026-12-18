@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "feature-map",
+  "name": "Feature map",
+  "version": "0.2.13",
+  "description": "Connect user-visible behavior to source files and executable drivers. See which features a task touches and check their verification records at the gate.",
+  "entrySkill": true,
+  "server": "server.mjs",
+  "ui": "ui.mjs",
+  "settings": [
+    {
+      "key": "mode",
+      "scope": "project",
+      "type": "select",
+      "label": "Feature map checks",
+      "help": "Automatic checks affected features where maps exist. Required also rejects missing maps and uncovered changes. Off leaves only the read-only views and tools.",
+      "options": [
+        { "value": "auto", "label": "Automatic" },
+        { "value": "required", "label": "Required" },
+        { "value": "off", "label": "Off" }
+      ],
+      "default": "auto"
+    }
+  ],
+  "views": [{ "id": "overview", "title": "Feature map", "element": "fctry-feature-map-overview" }],
+  "tabs": [
+    {
+      "id": "features",
+      "title": "Features",
+      "element": "fctry-feature-map-task",
+      "processes": ["core/refine", "core/build", "core/fix", "core/review"]
+    }
+  ]
+}
