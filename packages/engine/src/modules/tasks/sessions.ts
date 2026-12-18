@@ -132,7 +132,9 @@ export const sessionHandlers: [string, Handler][] = [
       unchangedTask(engine, loaded.task, entry, starting);
       loaded = await ensureWorktree(engine, planned.loaded, actor);
       unchangedTask(engine, loaded.task, entry, starting);
-      const moved = commitTransition(engine, loaded, planned.transition, actor);
+      const moved = commitTransition(engine, loaded, planned.transition, actor, {
+        approval: planned.approval,
+      });
       // The start's own move is not a change that supersedes it.
       entry = engine.store.events.stageEntryId(input.id);
       loaded = { ...loaded, task: moved };

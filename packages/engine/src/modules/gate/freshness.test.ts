@@ -24,6 +24,7 @@ const SPEC = [
 let f: Fixture;
 let id: string;
 let png: string;
+let worktree: string;
 
 beforeEach(async () => {
   f = await fixture([tasksModule, gateModule]);
@@ -39,7 +40,8 @@ beforeEach(async () => {
     spec: SPEC,
   }));
   const brief = await f.call<Brief>("task.start", { id }, "agent");
-  const worktree = brief.task.worktree?.path ?? "";
+  if (brief.task.worktree === null) throw new Error("Missing build worktree");
+  worktree = brief.task.worktree.path;
   writeFileSync(join(worktree, "ok.txt"), "ok\n");
   gitIn(worktree, "add", ".");
   gitIn(worktree, "commit", "-q", "-m", "ok file");
@@ -80,6 +82,245 @@ async function approve(): Promise<void> {
     "agent",
   );
 }
+
+/** Hold the next gate open until the reviewer has submitted, without relying on timings. */
+async function startRerun() {
+  const check = Promise.withResolvers<{ status: "pass" | "fail"; lines: string[] }>();
+  f.engine.gateChecks.register({
+    id: "demo:check",
+    pluginId: "demo",
+    projectId: "demo",
+    kind: "function",
+    run: () => check.promise,
+  });
+  await f.call("gate.run", { id }, "ui");
+  return async (status: "pass" | "fail") => {
+    check.resolve({ status, lines: [] });
+    return (await f.call<GateView>("gate.get", { id, wait: true }, "ui")).run;
+  };
+}
+
+/** Stop a review transition inside an actual plugin guard while other commands run. */
+function holdReviewGuard(explicitGate = false) {
+  const { guards, processes } = f.engine;
+  const entered = Promise.withResolvers<undefined>();
+  const release = Promise.withResolvers<undefined>();
+  guards.register(
+    "demo:wait",
+    async () => {
+      entered.resolve(undefined);
+      await release.promise;
+      return { ok: true };
+    },
+    "demo",
+  );
+  const process = processes.effective("demo", "core/build");
+  processes.add("core", {
+    ...process,
+    transitions: process.transitions.map((transition) =>
+      transition.guards.includes("review.approved")
+        ? {
+            ...transition,
+            guards: [...transition.guards, ...(explicitGate ? ["gate.green"] : []), "demo:wait"],
+          }
+        : transition,
+    ),
+  });
+  return {
+    entered: entered.promise,
+    release: () => {
+      release.resolve(undefined);
+    },
+  };
+}
+
+async function fixRound() {
+  await attachShot();
+  await advanceAndGate();
+  const reviewer = await f.call<Brief>("task.start", { id, role: "reviewer" }, "agent");
+  await f.call(
+    "review.submit",
+    {
+      id,
+      sessionId: reviewer.sessionId,
+      verdict: "changes-requested",
+      findings: [{ severity: "major", file: "ok.txt", line: 1, summary: "Explain the result." }],
+    },
+    "agent",
+  );
+  writeFileSync(join(worktree, "ok.txt"), "ok: all checks passed\n");
+  await attachShot();
+  await advanceAndGate();
+}
+
+describe("approval while the gate is running", () => {
+  it.each(["fixed first", "approved first"])("moves to PR on green: %s", async (order) => {
+    await fixRound();
+    const finish = await startRerun();
+    if (order === "approved first") await approve();
+    await f.call("review.resolve", { id, finding: "R1-F1", resolution: "fixed" }, "agent");
+    if (order === "fixed first") await approve();
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+    await expect(f.call("task.advance", { id, to: "pr" }, "agent")).rejects.toMatchObject({
+      code: "guard_failed",
+      reasons: [expect.stringContaining("still going")],
+    });
+    expect((await finish("pass"))?.green).toBe(true);
+    expect(task()).toMatchObject({ stage: "pr", status: "active" });
+  });
+
+  it("waits for the final required answer even after the gate turns green", async () => {
+    await fixRound();
+    const finish = await startRerun();
+    await approve();
+    await finish("pass");
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+    await f.call("review.resolve", { id, finding: "R1-F1", resolution: "fixed" }, "agent");
+    expect(task().stage).toBe("pr");
+  });
+
+  it("does not turn a fixed finding into an approval", async () => {
+    await fixRound();
+    await f.call("review.resolve", { id, finding: "R1-F1", resolution: "fixed" }, "agent");
+    await humanGate();
+    await expect(f.call("task.advance", { id, to: "pr" }, "agent")).rejects.toMatchObject({
+      code: "guard_failed",
+      reasons: [expect.stringContaining("reviewer must still approve")],
+    });
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+  });
+
+  it("reports the failed check rather than escalating a running gate", async () => {
+    await attachShot();
+    await advanceAndGate();
+    const finish = await startRerun();
+    await approve();
+    await finish("fail");
+    expect(task()).toMatchObject({ stage: "reviewing", status: "needs_human" });
+    expect(task().needs_human_reason).toContain("is red: demo:check");
+  });
+
+  it("does not reuse an approval from an earlier visit on the same diff", async () => {
+    await attachShot();
+    await advanceAndGate();
+    await approve();
+    await f.call("feedback.add", { id, items: [{ source: "github", body: "Check again" }] });
+    await advanceAndGate();
+    await humanGate();
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+    await expect(f.call("task.advance", { id, to: "pr" }, "agent")).rejects.toMatchObject({
+      code: "guard_failed",
+      reasons: [expect.stringContaining("current review round")],
+    });
+    await approve();
+    expect(task().stage).toBe("pr");
+  });
+
+  it("drops the old approval when the task leaves and reenters review during a guard", async () => {
+    await attachShot();
+    await advanceAndGate();
+    const finish = await startRerun();
+    await approve();
+    const hold = holdReviewGuard();
+    const completing = finish("pass");
+    await hold.entered;
+    try {
+      for (const stage of ["building", "reviewing"]) {
+        await f.engine.invoke("task.override", { id, stage, mode: "continue" }, "ui");
+      }
+    } finally {
+      hold.release();
+    }
+    await completing;
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+  });
+
+  it("does not reuse an explicit gate.green result after a newer run fails", async () => {
+    await attachShot();
+    await advanceAndGate();
+    const finish = await startRerun();
+    await approve();
+    const hold = holdReviewGuard(true);
+    const completing = finish("pass");
+    await hold.entered;
+    try {
+      f.engine.gateChecks.register({
+        id: "demo:check",
+        pluginId: "demo",
+        projectId: "demo",
+        kind: "function",
+        run: () => Promise.resolve({ status: "fail", lines: [] }),
+      });
+      await f.engine.invoke("gate.run", { id }, "ui");
+      await f.engine.invoke("gate.get", { id, wait: true }, "ui");
+    } finally {
+      hold.release();
+    }
+    await completing;
+    expect(task()).toMatchObject({ stage: "reviewing", status: "needs_human" });
+    expect(task().needs_human_reason).toContain("is red: demo:check");
+  });
+
+  it.each(["before", "after"])("rejects a stale gate when edited %s approval", async (when) => {
+    await attachShot();
+    await advanceAndGate();
+    const finish = await startRerun();
+    if (when === "after") await approve();
+    writeFileSync(join(worktree, "ok.txt"), "not checked\n");
+    if (when === "before") await approve();
+    await finish("pass");
+    expect(task()).toMatchObject({ stage: "reviewing", status: "needs_human" });
+    expect(task().needs_human_reason).toContain("green gate ran on an earlier change");
+  });
+
+  it("allows a new approval when the gate is current but the old approval is stale", async () => {
+    await fixRound();
+    await approve();
+    writeFileSync(join(worktree, "ok.txt"), "new fix\n");
+    await attachShot();
+    expect((await humanGate())?.green).toBe(true);
+    await f.call("review.resolve", { id, finding: "R1-F1", resolution: "fixed" }, "agent");
+    expect(task()).toMatchObject({ stage: "reviewing", status: "active" });
+    await expect(f.call("task.advance", { id, to: "pr" })).rejects.toMatchObject({
+      code: "guard_failed",
+      reasons: ["The approval is for an earlier change."],
+    });
+    await approve();
+    expect(task().stage).toBe("pr");
+  });
+
+  it.each(["pass", "fail"] as const)(
+    "settles a %s during pause on continuation",
+    async (status) => {
+      await attachShot();
+      await advanceAndGate();
+      const finish = await startRerun();
+      await approve();
+      const handover = { summary: "Wait for QA", done: [], next: [], openQuestions: [], files: [] };
+      await f.call("task.pause", { id, handover }, "ui");
+      await finish(status);
+      expect(task()).toMatchObject({ stage: "reviewing", status: "paused" });
+      await f.call("task.continue", { id }, "agent");
+      expect(task()).toMatchObject(
+        status === "pass"
+          ? { stage: "pr", status: "active" }
+          : { stage: "reviewing", status: "needs_human" },
+      );
+    },
+  );
+
+  it("escalates an approved rerun interrupted by daemon shutdown on recovery", async () => {
+    await attachShot();
+    await advanceAndGate();
+    const finish = await startRerun();
+    await approve();
+    await gateModule.stop?.(f.engine);
+    expect((await finish("pass"))?.green).toBeNull();
+    await gateModule.start?.(f.engine);
+    expect(task()).toMatchObject({ stage: "reviewing", status: "needs_human" });
+    expect(task().needs_human_reason).toContain("is red: demo:check");
+  });
+});
 
 describe("gate freshness", () => {
   it("does not invalidate a gate for a general attachment that proved no criterion", async () => {

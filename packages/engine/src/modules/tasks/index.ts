@@ -20,7 +20,7 @@ const viewHandlers = [
 
 /**
  * Projects, tasks, sessions, specs, reviews, feedback, pull requests, diffs, skills, settings and
- * the board and dashboard read models; applies a finished gate to a task in a `system` stage.
+ * the board and dashboard read models; applies a finished gate in validation or review.
  */
 export const tasksModule: EngineModule = {
   name: "tasks",

@@ -273,6 +273,17 @@ export function createEventRepo(sql: Statements): EventRepo {
         .get(taskId);
       return row?.run === runId;
     },
+    approvalIdHere(taskId) {
+      const row = sql
+        .get(
+          `SELECT CASE WHEN type = 'review.submitted' AND json_extract(data_json, '$.verdict') = 'approve'
+             THEN json_extract(data_json, '$.reviewId') END AS approval
+           FROM events WHERE task_id = ? AND type IN ('review.submitted', 'task.stage_changed', 'task.overridden')
+           ORDER BY id DESC LIMIT 1`,
+        )
+        .get(taskId);
+      return typeof row?.approval === "string" ? row.approval : null;
+    },
     changedSinceGate(taskId, runId) {
       const row = sql
         .get(

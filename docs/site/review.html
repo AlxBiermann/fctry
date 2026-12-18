@@ -206,7 +206,10 @@ createdAt  2026-12-09T21:13:50.997Z</span></code></pre>
             The daemon moves the task itself. <code>changes-requested</code> sends a Build task back
             to Building for a fix round. <code>approve</code> moves it to PR once
             <code>review.approved</code> holds. When an approval waits for an earlier finding,
-            answering that finding moves the task.
+            answering that finding moves the task. Marking findings <code>fixed</code> does not
+            replace the reviewer's approval. If the gate is running again, fctry waits for the
+            result and checks the approval again. A green run and an approval must cover the same
+            change.
           </p>
         </section>
 
@@ -245,15 +248,15 @@ post</span></code></pre>
           <h2 id="fix-rounds-title">Fix rounds</h2>
           <p>
             Build and Fix allow 2 reviews by default, including the first. If the first review
-            requests changes, the task goes back to the worker for a fix, then through the gate
-            and a second review. If that review still requests changes, the task waits under
+            requests changes, the task goes back to the worker for a fix, then through the gate and
+            a second review. If that review still requests changes, the task waits under
             <a href="tasks.html#needs-you">Needs you</a>.
           </p>
           <p>
-            Set <strong>Maximum review rounds</strong> in Settings → General. A limit of 1 asks
-            you for help on the first request for changes. Under Projects → Show options, save a
-            different limit for one project or choose <strong>Use global default</strong> to
-            follow future changes again.
+            Set <strong>Maximum review rounds</strong> in Settings → General. A limit of 1 asks you
+            for help on the first request for changes. Under Projects → Show options, save a
+            different limit for one project or choose <strong>Use global default</strong> to follow
+            future changes again.
           </p>
           <p>
             The rounds are counted since the last human decision on the task or the last feedback on

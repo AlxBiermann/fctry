@@ -41,7 +41,7 @@ One finding per defect, each with:
 - `approve`: no `blocker` or `major` finding is open, in this round or any earlier one. `minor` and `nit` findings may come along.
 - `changes-requested`: at least one finding, and at least one is a `blocker` or `major`, or the change does not meet the spec.
 
-Before approving, look at `brief.feedback`: every entry with `type: "finding"` is a finding of an earlier round without a resolution. An approve moves the task only once every `blocker` and `major` finding of every round has a resolution and the review was made at the current change key. When an earlier `blocker` or `major` finding is still unresolved, do not approve: submit `changes-requested` with one finding per unresolved one (same severity, file and line, summary `R1-F2 is not answered: <what is missing>`), so the author fixes it and answers it with `review_resolve`. You never resolve findings yourself.
+Before submitting, refresh `review_get` with `id`: `brief.feedback` is a snapshot from the start of the session. Check the fixes against the diff. When an earlier `blocker` or `major` finding is still unresolved, do not approve: submit `changes-requested` with one finding per unresolved one (same severity, file and line, summary `R1-F2 is not answered: <what is missing>`), so the author fixes it and answers it with `review_resolve`. You never resolve findings yourself. When the fixes hold and nothing else blocks approval, submit `approve` even if there are no new findings. Marking findings `fixed` does not replace your verdict.
 
 Do not soften a severity to let a change through, and do not invent findings to look thorough.
 
@@ -55,6 +55,8 @@ Call `review_submit` with `id`, `sessionId` (`brief.sessionId`), `verdict` and `
 
 The daemon moves the task on: `changes-requested` sends it back to its agent stage (`building`, or `fixing` for a fix task) for a fix round, and after the last fix round it asks a human. `approve` sends it to the pull request stage once `review.approved` holds.
 
-After submitting, call `task_get` with `id`. When an `approve` left the task active in `reviewing`, the reason is an unresolved `blocker` or `major` finding of an earlier round, or a worktree that changed after you read it. Call `review_get` with `id` to see which findings have no `resolution`, and check the diff again: for unresolved findings submit `changes-requested` as described under Verdict; for a changed worktree review the new diff and submit again. Once the task moves on or needs a human, report the verdict and the finding counts per severity, then end your turn. Do not wait for the worker or the next round.
+After submitting, call `task_get` with `id`. If an `approve` left the task active in `reviewing` and a gate is running, wait with `gate_get` (`wait: true`) and check `task_get` again. The daemon rechecks the approval when the run finishes; do not submit another verdict just because the gate is running.
+
+If the task is still active in `reviewing` after the gate finishes, call `review_get` with `id` to see which findings have no `resolution`, and check the diff again: for unresolved required findings submit `changes-requested` as described under Verdict; for a changed worktree review the new diff and submit again. Once the task moves on or needs a human, report the verdict and the finding counts per severity, then end your turn. Do not wait for the worker or the next round.
 
 Stop work only through `task_pause`, a finished stage, or an error reported with `error_report`.
