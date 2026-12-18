@@ -1,7 +1,7 @@
 import { cardSchema, type Card } from "@fctry/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CARD_FIXTURES, FIXTURE_NOW, makeCard } from "./fixtures.ts";
+import { CARD_FIXTURES, FIXTURE_NOW, ago, makeCard } from "./fixtures.ts";
 import { formatDuration, truncate } from "./format.ts";
 import { rendererFor } from "./renderers.ts";
 import { GenericCard } from "./templates.tsx";
@@ -84,12 +84,60 @@ describe("card templates", () => {
     for (const card of [CARD_FIXTURES.ready, CARD_FIXTURES.bump]) {
       show({ ...card, agent, attention }, { copyPrompt: true });
       expect(screen.getByText(attention.reason)).toBeTruthy();
+      expect(screen.getByRole("link", { name: /Answer in Agents/ }).getAttribute("href")).toBe(
+        "/agents?run=run-1&project=aletha",
+      );
       expect(screen.queryByRole("button", { name: /Start agent|Copy prompt/ })).toBeNull();
       cleanup();
     }
     show({ ...CARD_FIXTURES.working, agent, attention });
     expect(screen.getByText("Worker on ACP")).toBeTruthy();
     expect(screen.queryByText(/claude-agent-acp/)).toBeNull();
+  });
+
+  it.each([
+    ["working", "starting", "Starting"],
+    ["working", undefined, "Working"],
+    ["working", "pausing", "Writing handover"],
+    ["idle", undefined, "Idle"],
+    ["unknown", undefined, "State unknown"],
+    ["blocked", undefined, "Blocked"],
+  ] as const)("links %s (%s) and its own age separately from the task", (state, phase, word) => {
+    const card = CARD_FIXTURES.working;
+    show({
+      ...card,
+      agent: {
+        label: "Worker",
+        harness: "acp",
+        state,
+        herdrName: null,
+        runId: "session/42",
+        run: { role: "worker", runtime: "acp", approval: false, phase, since: ago(7) },
+      },
+    });
+    const link = screen.getByRole("link", { name: /Open in Agents/ });
+    expect(link.getAttribute("href")).toBe("/agents?run=session%2F42&project=aletha");
+    expect(link.textContent).toContain(word);
+    expect(link.textContent).toContain("7 min");
+    expect(screen.getByRole("link", { name: card.title }).getAttribute("href")).toBe("/build/B-17");
+    expect(screen.getByText("41 min in Building")).toBeTruthy();
+  });
+
+  it("links an independent session to its timeline, never to the last managed agent", () => {
+    const agent = {
+      label: "Previous launch",
+      harness: "acp",
+      run: { role: "reviewer", runtime: "acp", approval: false },
+      state: null,
+      herdrName: null,
+    } as const;
+    show({ ...CARD_FIXTURES.working, agent });
+    const link = screen.getByRole("link", { name: /Session attached.*View activity/ });
+    expect(link.getAttribute("href")).toBe("/build/B-17?tab=activity");
+    expect(screen.queryByText("Reviewer on ACP")).toBeNull();
+    cleanup();
+    show({ ...CARD_FIXTURES.working, agent, agentAttached: false });
+    expect(screen.queryByRole("link", { name: /View activity|Open in Agents/ })).toBeNull();
   });
 
   it("working: agent, time in stage, diff and fix round", () => {
@@ -101,9 +149,14 @@ describe("card templates", () => {
     expect(content).toContain("Fix round 1 of 2");
   });
 
-  it("working: no fix round line at round 0", () => {
-    const { container } = show({ ...CARD_FIXTURES.working, fixRound: 0 });
+  it("working: omits an empty diff and keeps a changed file with no line edits", () => {
+    const card = { ...CARD_FIXTURES.working, fixRound: 0 };
+    const { container } = show({ ...card, diff: { added: 0, removed: 0, files: 0 } });
     expect(text(container)).not.toContain("Fix round");
+    expect(text(container)).not.toContain("0 files");
+    cleanup();
+    show({ ...card, diff: { added: 0, removed: 0, files: 1 } });
+    expect(screen.getByText("in 1 file")).toBeTruthy();
   });
 
   it("working: names the agent once when label and harness are equal", () => {

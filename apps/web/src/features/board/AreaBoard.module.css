@@ -59,8 +59,30 @@
 }
 
 .working a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  max-width: min(100%, 24rem);
+  text-decoration: none;
+}
+
+.working a > :first-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+.workingTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.destination {
+  flex: none;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  text-decoration: underline 2px;
   text-underline-offset: 0.2em;
-  overflow-wrap: anywhere;
 }
 
 .region {
@@ -102,6 +124,7 @@
 }
 
 .scroller {
+  --edge: min(6%, 1.25rem);
   position: relative;
   min-width: 0;
 }
@@ -113,7 +136,7 @@
   z-index: 3;
   top: 0;
   bottom: 0;
-  width: 2.5rem;
+  width: var(--edge);
   pointer-events: none;
   content: "";
 }
@@ -186,6 +209,8 @@
   align-items: start;
   overflow-x: auto;
   padding-bottom: 0.75rem;
+  /* Snap clear of the fade so the task id, hold bar and agent mark stay legible. */
+  scroll-padding-inline: var(--edge);
   scroll-snap-type: x proximity;
 }
 

@@ -28,13 +28,14 @@ import { AppLink, taskHref } from "../cards/link.tsx";
 import { useNow } from "../cards/useNow.ts";
 import { ageOf, dateTime } from "../detail/format.ts";
 import { ActionError, AdminPage, errorMessage } from "../settings/AdminLayout.tsx";
+import { AgentMark } from "./AgentMark.tsx";
 import {
+  ACTIVITY_WORDS,
   accessOf,
   areaOfKind,
   clockTime,
   controlsOf,
   countRuns,
-  groupOf,
   groupRuns,
   inTerminal,
   isLive,
@@ -43,9 +44,9 @@ import {
   pausedWithoutAgent,
   roleLine,
   roleName,
+  runActivity,
   runtimeName,
   startableTasks,
-  stateWord,
   type MessageKind,
   type RunCommand,
   type RunControls,
@@ -240,25 +241,6 @@ function MissingRun({ runId, scope, others }: { runId: string; scope: string; ot
   );
 }
 
-/**
- * The state square before a run: filled while it works, red when it needs you or failed, open
- * while it idles, dashed while its state is unknown, faint once it ended.
- */
-function StateMark({ run }: { run: AgentRun }) {
-  const group = groupOf(run);
-  const tone =
-    group === "needs-you" || run.state === "failed"
-      ? "hold"
-      : group === "working"
-        ? "on"
-        : group === "unknown"
-          ? "unknown"
-          : group === "idle"
-            ? "idle"
-            : "off";
-  return <span className={styles.mark} data-tone={tone} aria-hidden="true" />;
-}
-
 /** A stage hint or CLI flag is a request, never a runtime observation. */
 function ModelInfo({ run, compact = false }: { run: AgentRun; compact?: boolean }) {
   const model = run.model ?? run.launch?.model;
@@ -318,12 +300,12 @@ function RunList({
                   }}
                 >
                   <span className={styles.runHead}>
-                    <StateMark run={run} />
+                    <AgentMark activity={runActivity(run)} />
                     <span className="mono">{run.taskId}</span>
                     <span className={styles.runTitle}>{run.title}</span>
                   </span>
                   <span className={styles.runMeta}>
-                    <span className={styles.runState}>{stateWord(run)}</span>
+                    <span className={styles.runState}>{ACTIVITY_WORDS[runActivity(run)]}</span>
                     <span>{roleLine(run)}</span>
                     <ModelInfo run={run} compact />
                     <span>
@@ -378,7 +360,7 @@ function RunPicker({
               <optgroup key={group} label={`${title} (${String(members.length)})`}>
                 {members.map((run) => (
                   <option key={run.id} value={run.id}>
-                    {run.taskId} {run.title}, {stateWord(run).toLowerCase()}
+                    {run.taskId} {run.title}, {ACTIVITY_WORDS[runActivity(run)].toLowerCase()}
                   </option>
                 ))}
               </optgroup>
@@ -573,8 +555,8 @@ function RunConsole({
             </AppLink>
           </h2>
           <p className={styles.consoleState}>
-            <StateMark run={run} />
-            <span>{stateWord(run)}</span>
+            <AgentMark activity={runActivity(run)} />
+            <span>{ACTIVITY_WORDS[runActivity(run)]}</span>
             <span className={styles.quiet}>{roleLine(run)}</span>
             {task ? (
               <span className={styles.quiet}>Task: {task.stageTitle ?? task.stage}</span>

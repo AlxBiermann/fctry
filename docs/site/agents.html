@@ -345,9 +345,13 @@
             Without a runtime for the role, <strong>Start agent</strong> in the UI shows the prompt
             and working directory to copy. The CLI requires a runtime. A live run replaces the start
             controls: Open in Agents shows it, Answer in Agents goes straight to a waiting request,
-            and with herdr Show terminal opens the terminal. On a board,
-            <strong>Working now</strong> links to the runs on the matching cards, or to the task if
-            it has no run link. An attached session alone does not mean the agent is working.
+            and with herdr Show terminal opens the terminal. On a board, select the agent's status
+            on a card to open its run. The time beside the status is how long the agent has been in
+            that state, not how long the task has been in its column. <strong>Working now</strong>
+            lists turns in progress on the filtered board. Each link names its destination:
+            <strong>Agents</strong> for a managed run, <strong>Activity</strong> for an external
+            session, or <strong>Task</strong> if the process has no Activity tab. Attachment alone
+            does not mean the agent is working.
           </p>
           <p class="callout">
             Run <code>fctry agent</code> commands in your own terminal. Inside an agent, for example

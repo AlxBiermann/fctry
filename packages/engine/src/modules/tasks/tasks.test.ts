@@ -1508,7 +1508,7 @@ describe("read models", () => {
     const say = async () => detail(await f.call("task.get", { id })).humanNext;
     expect(await say()).toBe("Waiting for you in Ready");
     await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
-    expect(await say()).toBe("claude-1 is working on Building.");
+    expect(await say()).toBe("claude-1 is attached to Building.");
     // Half an hour without an event and no herdr agent: stale, like the card says.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 60_000 });
     try {
@@ -1596,9 +1596,31 @@ describe("read models", () => {
         .find((candidate) => candidate.id === id);
     expect((await card())?.agentAttached).toBe(false);
     await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
-    expect(await card()).toMatchObject({ agentAttached: true });
+    expect(await card()).toMatchObject({ agentAttached: true, hasActivityTab: true });
     await f.call("task.pause", { id, handover }, "agent");
     expect(await card()).toMatchObject({ agentAttached: false, agent: { label: "claude-1" } });
+  });
+
+  it("does not offer an activity timeline for a process with only the ticket tab", async () => {
+    await addProject();
+    f.engine.processes.add("example", {
+      ...f.engine.processes.effective("demo", "core/build"),
+      id: "brief",
+      idPrefix: "Z",
+      detailTabs: ["ticket"],
+    });
+    const process = "example/brief";
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      process,
+      title: "Check ticket",
+      spec: SPEC,
+    });
+    await f.call("task.start", { id, agent: { label: "local", harness: "claude" } }, "agent");
+    const board = boardSchema.parse(await f.call("board.get", { area: "build", process }));
+    expect(board.columns.flatMap((column) => column.cards)).toContainEqual(
+      expect.objectContaining({ id, agentAttached: true, hasActivityTab: false }),
+    );
   });
 
   it("reads the diff of one changed file, tracked or untracked, and of no other path", async () => {

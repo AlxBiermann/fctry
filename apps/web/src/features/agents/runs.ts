@@ -6,6 +6,8 @@ import {
   type Area,
   type Card,
   type SessionRole,
+  type StageDriver,
+  type TaskAgent,
   type TaskSummary,
 } from "@fctry/core";
 
@@ -19,23 +21,49 @@ const STREAMING: Partial<Record<AgentRunState, true>> = {
   pausing: true,
 };
 
-/** An external task session proves attachment, not that a turn is running. */
-export function cardActivity(card: Card) {
-  if (card.status !== "active" || card.stale) return null;
-  switch (card.agent?.state) {
-    case "working":
-      return "Working";
-    case "blocked":
-      return card.agent.run?.approval ? "Waiting for approval" : "Blocked";
-    case "idle":
-      return "Idle";
-    case "unknown":
-      return "State unknown";
-    case "done":
-      return null;
-    default:
-      return card.agentAttached ? "Attached" : null;
+export type AgentActivity = AgentRunState | "approval" | "attached" | "detached";
+
+export const ACTIVITY_WORDS: Readonly<Record<AgentActivity, string>> = {
+  starting: "Starting",
+  working: "Working",
+  idle: "Idle",
+  approval: "Waiting for approval",
+  blocked: "Blocked",
+  pausing: "Writing handover",
+  paused: "Paused",
+  stopped: "Stopped",
+  failed: "Failed",
+  unknown: "State unknown",
+  attached: "Session attached",
+  detached: "No agent attached",
+};
+
+/** An approval can interrupt startup or a handover, not just a working turn. */
+export function runActivity(run: AgentRun): AgentActivity {
+  return run.permissions.length > 0 && isLive(run) ? "approval" : run.state;
+}
+
+/** Only for a task with a run id. The role and runtime alone outlive the run. */
+export function liveActivity(agent: TaskAgent | NonNullable<Card["agent"]>): AgentActivity {
+  if (agent.run?.approval) return "approval";
+  return agent.run?.phase ?? (agent.state === "done" ? "idle" : (agent.state ?? "unknown"));
+}
+
+/** A run may already be resuming a paused task. An external session alone proves no turn. */
+export function cardActivity(
+  card: Card,
+  driver: StageDriver | null | undefined,
+): AgentActivity | null {
+  if (card.status === "done" || card.status === "cancelled") return null;
+  if (card.stale) return "detached";
+  const agent = card.agent;
+  if (agent?.runId !== undefined) return liveActivity(agent);
+  if (card.status !== "active") return null;
+  if (card.agentAttached || agent?.herdrName != null) {
+    if (agent?.run !== undefined) return "attached";
+    if (agent?.state !== "done") return agent?.state ?? "attached";
   }
+  return driver === "agent" ? "detached" : null;
 }
 
 /** The runtime still runs: no end time and not in a state that ends it. */
@@ -115,30 +143,6 @@ export function groupRuns(
 export function selectRun(runs: readonly AgentRun[], id: string | undefined): AgentRun | null {
   if (id !== undefined) return runs.find((run) => run.id === id) ?? null;
   return runs.find(needsYou) ?? runs.find(isLive) ?? runs[0] ?? null;
-}
-
-/** The state of a run in words, so the marker's colour never carries it alone. */
-export function stateWord(run: AgentRun): string {
-  switch (run.state) {
-    case "starting":
-      return "Starting";
-    case "working":
-      return "Working";
-    case "idle":
-      return "Idle";
-    case "blocked":
-      return run.permissions.length > 0 ? "Waiting for approval" : "Blocked";
-    case "pausing":
-      return "Writing handover";
-    case "paused":
-      return "Paused";
-    case "stopped":
-      return "Stopped";
-    case "failed":
-      return "Failed";
-    case "unknown":
-      return "State unknown";
-  }
 }
 
 const RUNTIME_NAMES: Readonly<Record<AgentRuntimeId, string>> = {

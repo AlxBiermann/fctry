@@ -74,6 +74,41 @@ describe("palette items", () => {
     expect(items.at(-1)?.href).toBe("/build/B-1?project=aletha");
   });
 
+  it("keeps Enter on the task and offers its exact live run right below it across projects", () => {
+    const task = {
+      id: "B-7",
+      title: "Retry requests",
+      project_id: "demo",
+      kind: "build",
+      status: "active",
+      agent: {
+        label: "Worker",
+        harness: "acp",
+        runId: "run/7",
+        run: { role: "worker", runtime: "acp", approval: true },
+      },
+    } as const;
+    const items = paletteItems({
+      pages: [],
+      tasks: [task, { ...task, id: "B-8", agent: { ...task.agent, runId: undefined } }],
+      projectNames: {},
+      project: "other",
+    });
+    const onSelect = vi.fn();
+    render(<CommandPalette items={items} onSelect={onSelect} onClose={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "B-8" } });
+    expect(screen.queryByRole("option", { name: /in Agents/ })).toBeNull();
+    fireEvent.change(input, { target: { value: "B-7" } });
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Retry requests");
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain(
+      "Answer in Agents",
+    );
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith("/agents?run=run%2F7&project=demo");
+  });
+
   it("ranks an exact id first, then ids and titles that start with the query", () => {
     expect(filterItems(ITEMS, "b-1").map((item) => item.id)).toEqual(["B-1", "B-12"]);
     expect(filterItems(ITEMS, " B-12 ").map((item) => item.id)).toEqual(["B-12"]);
@@ -112,6 +147,69 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onClose).toHaveBeenCalledOnce();
     expect(onSelect).toHaveBeenCalledWith("/build/B-12");
+  });
+
+  function liveResults() {
+    const onSelect = vi.fn();
+    const onClose = vi.fn();
+    const view = (running: boolean) => {
+      const tasks = TASKS.map((task) =>
+        running && task.id === "B-1"
+          ? {
+              ...task,
+              status: "active" as const,
+              agent: { label: "Worker", harness: "acp", runId: "run-1" },
+            }
+          : task,
+      );
+      const items = paletteItems({ pages: pagesOf([]), tasks, projectNames: {}, project: null });
+      return <CommandPalette items={items} onSelect={onSelect} onClose={onClose} />;
+    };
+    const { rerender } = render(view(false));
+    const input = screen.getByRole("combobox");
+    const search = (value: string) => fireEvent.change(input, { target: { value } });
+    const key = (key: string) => fireEvent.keyDown(input, { key });
+    function update(running: boolean) {
+      rerender(view(running));
+    }
+    return { onSelect, search, key, update };
+  }
+
+  it("keeps the selected task when a run appears above it", () => {
+    const { search, key, update, onSelect } = liveResults();
+    search("b-1");
+    key("ArrowDown");
+    update(true);
+    key("Enter");
+    expect(onSelect).toHaveBeenCalledWith("/build/B-12");
+  });
+
+  it("falls back to the same task when the selected run ends, not the next prefix match", () => {
+    const { search, key, update, onSelect } = liveResults();
+    update(true);
+    search("b-1");
+    key("ArrowDown");
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Open in Agents");
+    update(false);
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain(
+      "Retry on timeout",
+    );
+    key("Enter");
+    expect(onSelect).toHaveBeenCalledWith("/build/B-1");
+  });
+
+  it("waits for a new selection when the run ends and its task does not match", () => {
+    const { search, key, update, onSelect } = liveResults();
+    update(true);
+    search("agents");
+    key("ArrowUp");
+    expect(screen.getByRole("option", { selected: true }).textContent).toContain("Open in Agents");
+    update(false);
+    key("Enter");
+    expect(onSelect).not.toHaveBeenCalled();
+    key("ArrowDown");
+    key("Enter");
+    expect(onSelect).toHaveBeenCalledWith("/agents");
   });
 
   it("says when nothing matches", () => {

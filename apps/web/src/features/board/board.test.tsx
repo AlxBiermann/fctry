@@ -79,6 +79,18 @@ describe("board filter", () => {
     expect(screen.queryByText(/the filter\.$/)).toBeNull();
   });
 
+  it("finds detached agent stages and stale cards by the same words shown on the board", () => {
+    render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
+    fireEvent.change(filterField(), { target: { value: "No agent attached" } });
+    expect(idsIn("Building")).toEqual(["B-20"]);
+    expect(idsIn("PR")).toEqual(["B-9", "B-8"]);
+    expect(screen.getAllByText("No agent attached")).toHaveLength(3);
+    expect(screen.getByText("3 cards match the filter.")).toBeTruthy();
+    fireEvent.change(filterField(), { target: { value: "attached stale" } });
+    expect(idsIn("Building")).toEqual(["B-20"]);
+    expect(idsIn("PR")).toEqual([]);
+  });
+
   it("opens with the filter from the URL and says when nothing matches", () => {
     render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} filter="zzz" />);
     expect(filterField().value).toBe("zzz");
@@ -144,37 +156,23 @@ describe("board fixtures", () => {
 
 describe("AreaBoard", () => {
   it("links only working agents in the filtered columns, including reviewers", () => {
-    const board = {
-      ...BUILD_BOARD_FIXTURE,
-      columns: BUILD_BOARD_FIXTURE.columns.map((column) =>
-        column.stage.id !== "reviewing"
-          ? column
-          : {
-              ...column,
-              cards: [
-                {
-                  ...CARD_FIXTURES.findings,
-                  agent: {
-                    label: "Review",
-                    harness: "pi",
-                    runId: "run-12",
-                    run: { runtime: "pi", role: "reviewer", approval: false },
-                    state: "working",
-                    herdrName: null,
-                  } as const,
-                },
-              ],
-            },
-      ),
-    };
-    render(<AreaBoard board={board} now={FIXTURE_NOW} />);
+    render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
     const nav = screen.getByRole("navigation", { name: "Working now" });
     expect(
       within(nav)
-        .getAllByRole("link")
-        .map((a) => a.getAttribute("href")),
-    ).toEqual(["/build/B-17", "/agents?run=run-12&project=aletha"]);
-    expect(within(column("Reviewing")).getByText("Reviewer on Pi")).toBeTruthy();
+        .getByRole("link", { name: /B-17.*Activity/ })
+        .getAttribute("href"),
+    ).toBe("/build/B-17?tab=activity");
+    expect(
+      within(nav)
+        .getByRole("link", { name: /B-12.*Agents/ })
+        .getAttribute("href"),
+    ).toBe("/agents?run=run-12&project=aletha");
+    expect(within(nav).getByText(CARD_FIXTURES.findings.title)).toBeTruthy();
+    const reviewer = within(column("Reviewing")).getByRole("link", {
+      name: /Working.*Reviewer on Pi.*Open in Agents/,
+    });
+    expect(reviewer.getAttribute("href")).toBe("/agents?run=run-12&project=aletha");
     fireEvent.change(filterField(), { target: { value: "working reviewer" } });
     expect(within(nav).getAllByRole("link")).toHaveLength(1);
     expect(idsIn("Reviewing")).toEqual(["B-12"]);
@@ -182,6 +180,50 @@ describe("AreaBoard", () => {
     expect(screen.queryByRole("navigation", { name: "Working now" })).toBeNull();
     expect(idsIn("Building")).toEqual(["B-19"]);
   });
+
+  it("offers the task instead of a missing Activity tab, without losing managed run links", () => {
+    const board = {
+      ...BUILD_BOARD_FIXTURE,
+      columns: BUILD_BOARD_FIXTURE.columns.map((column) => ({
+        ...column,
+        cards: column.cards.map((card) => ({ ...card, hasActivityTab: false })),
+      })),
+    };
+    render(<AreaBoard board={board} now={FIXTURE_NOW} />);
+    const nav = within(screen.getByRole("navigation", { name: "Working now" }));
+    expect(nav.getByRole("link", { name: /B-17.*Task/ }).getAttribute("href")).toBe("/build/B-17");
+    const session = within(column("Building")).getByRole("link", { name: /Working.*Open task/ });
+    expect(session.getAttribute("href")).toBe("/build/B-17");
+    expect(screen.queryByText("View activity")).toBeNull();
+    expect(nav.getByRole("link", { name: /B-12.*Agents/ }).getAttribute("href")).toBe(
+      "/agents?run=run-12&project=aletha",
+    );
+  });
+
+  it.each(["starting", "pausing"] as const)(
+    "does not count a %s run or a session without a turn as working",
+    (phase) => {
+      const board = {
+        ...BUILD_BOARD_FIXTURE,
+        columns: BUILD_BOARD_FIXTURE.columns.map((column) => ({
+          ...column,
+          cards: column.cards.map((card) => {
+            if (card.agent?.run) {
+              return { ...card, agent: { ...card.agent, run: { ...card.agent.run, phase } } };
+            }
+            return card.agent?.state === "working" ? { ...card, agent: null } : card;
+          }),
+        })),
+      };
+      render(<AreaBoard board={board} now={FIXTURE_NOW} />);
+      expect(screen.queryByRole("navigation", { name: "Working now" })).toBeNull();
+      expect(screen.getByText("Session attached")).toBeTruthy();
+      fireEvent.change(filterField(), {
+        target: { value: phase === "pausing" ? "handover reviewer" : "starting" },
+      });
+      expect(idsIn("Reviewing")).toEqual(["B-12"]);
+    },
+  );
 
   it("renders title, summary, Needs you and one labelled column per stage", () => {
     render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);

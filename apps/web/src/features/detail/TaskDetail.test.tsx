@@ -269,7 +269,11 @@ describe("TaskDetail", () => {
       },
     });
     expect(screen.getByText(reason)).toBeTruthy();
-    expect(screen.getByText("Worker on ACP, blocked")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("link", { name: "Worker on ACP, waiting for approval" })
+        .getAttribute("href"),
+    ).toBe(`/agents?run=run-1&project=${task.project_id}`);
     expect(screen.queryByRole("button", { name: /Start agent|Copy prompt/ })).toBeNull();
   });
 

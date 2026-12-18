@@ -511,6 +511,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
           },
     stale: view.stale(task),
     agentAttached: stage?.driver === "agent" && agentAttached(engine, task, stage),
+    hasActivityTab: process.detailTabs.includes("activity"),
     paused:
       handover === null
         ? null
@@ -785,9 +786,11 @@ function humanNext(
   if (attention?.tab === "decisions") return `Needs you: ${attention.reason}.`;
   if (attention?.source === "blocked") return attention.reason;
   if (task.agent?.runId !== undefined) {
+    if (task.agent.run?.phase === "starting") return "Agent starting.";
+    if (task.agent.run?.phase === "pausing") return "Agent writing a handover.";
     if (task.agent.state === "idle") return "Agent idle. Send a prompt in Agents.";
     if (task.agent.state === "unknown") return "Agent status unknown. Check the terminal.";
-    if (stage.driver === "human") return "Agent starting.";
+    if (stage.driver === "human") return "Agent working.";
   }
   if (stage.driver === "human") {
     return AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`;
@@ -807,7 +810,9 @@ function humanNext(
   }
   const label =
     session?.agentLabel ?? (task.agent?.runId ? "An agent" : (task.agent?.label ?? "An agent"));
-  return `${label} is working on ${stage.title}.`;
+  return task.agent?.state === "working"
+    ? `${label} is working on ${stage.title}.`
+    : `${label} is attached to ${stage.title}.`;
 }
 
 export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail> {

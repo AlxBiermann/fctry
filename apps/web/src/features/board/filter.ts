@@ -1,13 +1,13 @@
-import type { BoardColumn, Card } from "@fctry/core";
-import { cardActivity, roleLine } from "../agents/runs.ts";
+import type { BoardColumn, Card, StageDriver } from "@fctry/core";
+import { ACTIVITY_WORDS, cardActivity, roleLine } from "../agents/runs.ts";
 
 /** The words a card's status answers to in the filter: `active`, `paused`, `needs human` … */
-function statusWords(card: Card): string {
+function statusWords(card: Card, driver: StageDriver | null): string {
   const words = [card.status.replace("_", " ")];
   if (card.attention !== null) words.push("needs you");
-  const activity = cardActivity(card);
-  if (activity) words.push(activity);
-  if (card.agent?.run?.approval) words.push("blocked");
+  const activity = cardActivity(card, driver);
+  if (activity) words.push(ACTIVITY_WORDS[activity]);
+  if (activity === "approval") words.push("blocked");
   if (card.stale) words.push("stale");
   return words.join(" ");
 }
@@ -16,7 +16,7 @@ function statusWords(card: Card): string {
  * The text a card is filtered on: id, title, the package and ecosystem of a dependency update,
  * agent label and harness, status words.
  */
-function haystack(card: Card): string {
+function haystack(card: Card, driver: StageDriver | null): string {
   return [
     card.id,
     card.title,
@@ -26,7 +26,7 @@ function haystack(card: Card): string {
     card.agent?.label ?? "",
     card.agent?.harness ?? "",
     card.agent?.run ? roleLine(card.agent.run) : "",
-    statusWords(card),
+    statusWords(card, driver),
   ]
     .join("\n")
     .toLowerCase();
@@ -36,13 +36,13 @@ function haystack(card: Card): string {
  * The card matches the filter: every word of `query` occurs, ignoring case, in its id, title,
  * updated package or its ecosystem, agent or status. An empty query matches every card.
  */
-export function cardMatches(card: Card, query: string): boolean {
+export function cardMatches(card: Card, query: string, driver: StageDriver | null = null): boolean {
   const terms = query
     .toLowerCase()
     .split(/\s+/)
     .filter((term) => term !== "");
   if (terms.length === 0) return true;
-  const text = haystack(card);
+  const text = haystack(card, driver);
   return terms.every((term) => text.includes(term));
 }
 
@@ -54,6 +54,6 @@ export function filterColumns(
   if (query.trim() === "") return columns;
   return columns.map((column) => ({
     ...column,
-    cards: column.cards.filter((card) => cardMatches(card, query)),
+    cards: column.cards.filter((card) => cardMatches(card, query, column.stage.driver)),
   }));
 }

@@ -133,6 +133,10 @@ export const taskAgentSchema = z.strictObject({
       runtime: agentRuntimeIdSchema,
       role: sessionRoleSchema,
       approval: z.boolean(),
+      /** Transitions the terminal's coarser `working` state cannot express. */
+      phase: z.enum(["starting", "pausing"]).optional(),
+      /** When the current activity began, not the last poll or the start of the process. */
+      since: timestampSchema.optional(),
     })
     .optional(),
   herdrName: z.string().optional(),

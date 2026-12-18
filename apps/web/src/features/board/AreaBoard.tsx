@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { TextButton, cx, useScrollEdges } from "../../components/index.ts";
 import { counted, useNow, type CardRenderer, type OnCardAction } from "../cards/index.ts";
 import { cardActivity } from "../agents/runs.ts";
-import { AppLink, runHref, taskHref } from "../cards/link.tsx";
+import { AppLink, cardActivityLink } from "../cards/link.tsx";
 import { NeedsYouList } from "../home/index.ts";
 import { BoardColumn } from "./BoardColumn.tsx";
 import { BoardFilter } from "./BoardFilter.tsx";
@@ -130,15 +130,17 @@ export function AreaBoard({
   for (const { stage, cards } of columns) {
     if (stage.terminal) continue;
     for (const card of cards) {
-      if (cardActivity(card) !== "Working") continue;
-      const run = card.agent?.runId;
+      if (cardActivity(card, stage.driver) !== "working") continue;
+      const link = cardActivityLink(card, board.area);
       working.push(
         <AppLink
           key={card.id}
-          href={run ? runHref(run, card.projectId) : taskHref(board.area, card.id)}
-          title={`${card.projectName}: ${card.title}`}
+          href={link.href}
+          title={`${link.action}: ${card.projectName}, ${stage.title}: ${card.title}`}
         >
-          <span className="mono">{card.id}</span> {stage.title}
+          <span className="mono">{card.id}</span>
+          <span className={styles.workingTitle}>{card.title}</span>
+          <span className={styles.destination}>{link.destination}</span>
         </AppLink>,
       );
     }

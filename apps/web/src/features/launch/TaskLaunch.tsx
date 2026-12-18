@@ -12,7 +12,7 @@ import { TextButton, buttonClassName, textButtonClassName } from "../../componen
 import { useAction } from "../../lib/action.ts";
 import { renderLauncherPrompt } from "../../lib/prompt.ts";
 import { rpc, rpcQuery } from "../../lib/rpc.ts";
-import { AppLink, runHref } from "../cards/link.tsx";
+import { AppLink, runAction, runHref } from "../cards/link.tsx";
 import { usePlugins } from "../plugin-ui/index.ts";
 import type { CopyTarget, ResolveCopy } from "./CopyLaunchDialog.tsx";
 import { viaHerdr } from "./herdrError.tsx";
@@ -42,19 +42,11 @@ export function useResolveCopy(taskId: string, task?: TaskDetail): ResolveCopy {
   );
 }
 
-/**
- * What a board card in a stage with `driver` offers for its agent: `focus` when its agent is live
- * in herdr, `watch` when it runs headless (its run opens on the Agents page), `launch` when no
- * agent is attached to an active task (none yet or its session ended), and nothing while an agent
- * works outside fctry's runtimes or the footer offers to resume it.
- */
-export function cardAgentAction(
-  card: Card,
-  driver: StageDriver | null,
-): "launch" | "focus" | "watch" | null {
+/** The card itself links to the run. Only terminal focus and launch need a control here. */
+export function cardAgentAction(card: Card, driver: StageDriver | null): "launch" | "focus" | null {
   if (card.status !== "active" && card.status !== "paused") return null;
   if (card.agent?.herdrName != null) return "focus";
-  if (card.agent?.runId !== undefined) return "watch";
+  if (card.agent?.runId !== undefined) return null;
   if (driver !== "agent" || card.stale || card.status === "paused") return null;
   return card.agentAttached ? null : "launch";
 }
@@ -89,17 +81,6 @@ function TaskLaunch({ taskId, task, onLaunch, ...rest }: TaskLaunchProps) {
         onLaunch(taskId, launcher);
       }}
     />
-  );
-}
-
-function runLink(runId: string, projectId: string, approval: boolean, primary = false) {
-  return (
-    <AppLink
-      href={runHref(runId, projectId)}
-      className={primary ? buttonClassName : textButtonClassName}
-    >
-      {approval ? "Answer in Agents" : "Open in Agents"}
-    </AppLink>
   );
 }
 
@@ -182,8 +163,6 @@ export function useLaunchControls(): LaunchControls {
   function card(entry: Card, driver: StageDriver | null): ReactNode {
     const offer = cardAgentAction(entry, driver);
     const focus = offer === "focus" && config?.herdr.enabled === true;
-    // A herdr agent whose herdr is off since still has its run on the Agents page.
-    const watch = focus ? undefined : entry.agent?.runId;
     // The bump and pr templates show their plugin actions themselves.
     const actionList = entry.card === "bump" || entry.card === "pr" ? [] : entry.actions;
     const launch =
@@ -202,14 +181,11 @@ export function useLaunchControls(): LaunchControls {
             }),
           )
         : null;
-    if (launch === null && !focus && !watch && actionList.length === 0) return null;
+    if (launch === null && !focus && actionList.length === 0) return null;
     return (
       <>
         {launch}
         {focus ? terminal(entry.id, entry.agent?.runId) : null}
-        {watch === undefined
-          ? null
-          : runLink(watch, entry.projectId, entry.agent?.run?.approval === true)}
         <PluginActionButtons
           taskId={entry.id}
           actions={actionList}
@@ -247,14 +223,14 @@ export function useLaunchControls(): LaunchControls {
             )
           : null}
         {inHerdr && config?.herdr.enabled === true ? terminal(task.id, runId) : null}
-        {runId === undefined
-          ? null
-          : runLink(
-              runId,
-              task.project_id,
-              task.agent?.run?.approval === true,
-              active && launchStage !== null,
-            )}
+        {runId === undefined ? null : (
+          <AppLink
+            href={runHref(runId, task.project_id)}
+            className={active && launchStage !== null ? buttonClassName : textButtonClassName}
+          >
+            {runAction(task.agent?.run?.approval)}
+          </AppLink>
+        )}
       </>
     );
   }
