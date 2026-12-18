@@ -9,6 +9,8 @@ You hold the brief of an improve task in `working`. The class is `brief.task.inp
 
 ## 1. Understand the mistake
 
+Use the examples and constraints supplied with start or continue to identify the rule. Include relevant user examples when proving that the enforcer rejects the mistake.
+
 1. Call `correction_list` with `class` (and `project`: `brief.task.project.id`). Read every `source` and `note`; for a source like `task:B-14/review:2/R2-F1`, call `review_get` with that task's `id` to see the finding in context.
 2. Write down, in one sentence, the rule that every one of these corrections broke. When the corrections do not share one rule, say so with `task_note` (`id`, `text`) and pause with `task_pause`; a human reclassifies them.
 

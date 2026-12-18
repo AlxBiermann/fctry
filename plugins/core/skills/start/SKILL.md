@@ -1,11 +1,13 @@
 ---
 name: start
-description: Start work on a fctry task and follow the skill of its stage. Use when the user runs /fctry:start, optionally with a task id and the word reviewer, or asks you to pick up a task from the factory.
+description: Start work on a fctry task and carry out the user's request in its stage. Use for /fctry:start with an optional task id, reviewer role and instructions, or when asked to pick up a task from the factory.
 ---
 
 # Start a fctry task
 
-Arguments: `<task id> [reviewer]`.
+Usage: `[<task id> [reviewer]] [instructions...]`.
+
+Take a leading task id like `B-14` and only the exact word `reviewer` immediately after it as the optional role. Keep all remaining text, including further lines, as the user's request. No quotes needed. Without an id, keep the whole request through task selection. Do not pass it as a `task_start` argument.
 
 ## With a task id
 
@@ -16,14 +18,15 @@ Arguments: `<task id> [reviewer]`.
    - `cwd`: your current working directory.
 2. Keep the returned brief. `brief.sessionId` identifies your session; pass it as `sessionId` to `task_pause` and, as a reviewer, to `review_submit`.
 3. Read `brief.notes`: each entry (`plugin`, `text`) is an instruction of an enabled plugin, for example a knowledge base to search before you work and to record into. Follow every note while you work the task.
-4. When `brief.skill` is not null, read `brief.skill.uri` with `skill_read` (`{uri}`) and follow that skill to the letter. It is the instruction for this stage. When `brief.run` is not null, first read "When the stage asks for a model" below.
-5. When `brief.skill` is null, the stage is not worked by an agent. Tell the user `brief.next` and stop.
+4. When `brief.skill` is null, no agent works this stage. Report `brief.next` and what prevents the requested work; stop.
+5. Read `brief.skill.uri` with `skill_read` (`{uri}`). When `brief.run` is not null, use "When the stage asks for a model" below. Work the stage now with the original request alongside the brief. Within the role, stage rules and approved scope, act on the request before the default plan in `brief.next` or `brief.handover`. Without instructions, follow the brief as usual.
+6. Before finishing, check the result against the request. Report what you did and verified, or the specific blocker for anything you could not do.
 
 ## When the stage asks for a model
 
 `brief.run` holds the model and effort this stage asks for, keyed by harness program: `claude` for Claude Code, `codex` for Codex, `opencode`, `gemini` and so on. Take the entry of the harness you run in. Without one, ignore `brief.run`.
 
-- When you can start a subagent on that model, with that effort if your harness lets you set one, work the stage in it. Give it the whole brief and tell it to read `brief.skill.uri` with `skill_read`, follow that skill to the letter in `brief.task.worktree.path`, and pass `brief.sessionId` wherever a tool asks for `sessionId`. Wait for its result and check it against `brief.next`. Questions to the user and `task_pause` stay with you.
+- When you can start a subagent on that model, with that effort if your harness lets you set one, work the stage in it. Give it the whole brief **and the user's request verbatim**. Tell it to read `brief.skill.uri` with `skill_read`, carry out the request under that skill's rules in the task's worktree when it has one, and pass `brief.sessionId` wherever a tool asks for `sessionId`. Wait for its result and check it against the request and the applicable steps of `brief.next`. Questions to the user and `task_pause` stay with you.
 - When your harness cannot start a subagent on that model, work the stage yourself. Do not stop or ask because of it.
 
 ## Without a task id
@@ -35,7 +38,7 @@ Arguments: `<task id> [reviewer]`.
 
 ## When `task_start` is refused
 
-- `conflict: Task is paused. Use continue.`: call `task_continue` with the same `id` and follow the continue skill (`skill://core/continue/SKILL.md`) instead.
+- `conflict: Task is paused. Use continue.`: read `skill://core/continue/SKILL.md` with `skill_read` and follow it with the same task id, optional role and original request verbatim. Let that skill call `task_continue`.
 - `conflict` because the task is done, cancelled or needs a human: report the message and stop. A task that needs a human is resolved on its detail page, not by you.
 - `guard_failed`: report every reason verbatim and stop. For a build task in Ready, the usual reason is a spec that is not valid or not frozen.
 - `forbidden_actor`, or the reason `Only a human can take this step.`: the step is a human's decision. Report the message and stop; never retry it another way (the `fctry` CLI from your shell, curl, another tool): fctry counts those calls as an agent's too.

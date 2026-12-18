@@ -9,6 +9,7 @@ You hold the brief of a fix task in `fixing`. The ticket (`brief.task.ticket`) d
 
 ## Rules
 
+- Use the user's instructions and additional evidence from start or continue in the reproduction, repair and verification. Keep them through fix rounds; if they require a wider change, follow section 6.
 - Work only in `brief.task.worktree.path`, on the branch `brief.task.worktree.branch`. Never touch the main checkout at `brief.task.project.repoPath` or another task's worktree.
 - Reproduce before you fix. No fix without a reproduction that fails on the unchanged code.
 - Make the smallest change that fixes the defect. No refactoring, renaming or clean-up beyond it; anything else you find goes into `task_note` (`id`, `text`), not into the diff.

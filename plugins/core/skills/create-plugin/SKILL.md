@@ -8,6 +8,10 @@ description: Create, write, build or change a fctry plugin (processes, skills, g
 Use this for any new plugin and for changes to an existing one. Everything you need is in one
 guide; this skill only says where it is and in which order to work.
 
+Keep the user's full request, including constraints passed by the plugins skill. Apply it when
+choosing the scaffold parts and writing the plugin. Check the result against that request as
+well as the guide; a valid scaffold alone does not deliver the requested behaviour.
+
 1. Scaffold: `plugin_scaffold` with `id` and `with` (any of `process`, `server`, `ui`), or
    `fctry plugin scaffold <id> --with server`. For an existing plugin, `plugin_get` with `id`
    gives its `path`.

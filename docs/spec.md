@@ -392,7 +392,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 `packages/mcp/src/build.ts` exports `buildServer({invoke, skills, entrySkills}): McpServer` with server name `fctry`:
 
 - One tool per definition with `mcp: true`, named by replacing `.` with `_` (`task_start`). The handler calls `invoke(name, input)` and returns the result as one text content block of JSON; an error becomes `isError: true` with `<code>: <message>` and the reasons one per line.
-- Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `gate`, `intake`, `retro`, each with one optional string argument `args`, whose text is the body of the entry skill with the line `Arguments: <args>` appended. Hosts that show MCP prompts as slash commands get the entry points without any install.
+- Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `gate`, `intake`, `retro`, each with one optional string argument `args`. The prompt is the body of the entry skill followed, for non-blank input only, by the verbatim request under `## User request`. Hosts that show MCP prompts as slash commands get the entry points without any install.
 - One more prompt per enabled plugin whose manifest has `entrySkill: true`, named like the plugin, with the body of `run/skills/<id>/<id>/SKILL.md`. The stdio server has none: it carries the core registry only.
 - The Skills extension: a `SkillCatalog` over `run/skills`, attached before connecting.
 
@@ -400,11 +400,13 @@ Daemon: route `apps/web/src/routes/mcp.ts` builds `createMcpHandler(() => buildS
 
 Skill tree: on daemon start and after every plugin change the engine rewrites `run/skills/<pluginId>/<skillName>/` by copying (never symlinking) the `skills/` directories of enabled plugins, then calls `catalog.reload()` and `handler.notify.resourcesChanged()` when `listChanged` is true. URIs are `skill://<pluginId>/<skillName>/SKILL.md`. `skill.list` returns `[{uri, name, description, plugin}]`; `skill.read {uri}` returns the file text and accepts any file URI of a listed skill, else `not_found`.
 
+Every entry skill accepts unquoted instructions and context after its positional arguments, including multiple lines. Apply them within the skill's rules, carrying them through task selection, nested skills and delegation. Start and continue work the request in the current session and check the result against it; opening a session is not enough. Keep the text separate from the tool arguments. Pause records it in the appropriate handover fields instead of doing new work.
+
 Skills shipped in `plugins/core/skills/` (Agent Skills format, frontmatter `name` and `description`):
 
 | Skill | Contract |
 | --- | --- |
-| `start` (entry) | Arguments `<task id> [reviewer]`. Call `task_start`; read `brief.skill.uri` with `skill_read`; follow it, in a subagent on the model of `brief.run` for the agent's own harness when it can start one. Without an id: `task_list` for the project of the current directory, show startable tasks, ask which one. |
+| `start` (entry) | Arguments `[<task id> [reviewer]] [instructions...]`. Call `task_start`; read `brief.skill.uri` with `skill_read`; follow it, in a subagent on the model of `brief.run` for the agent's own harness when it can start one. Without an id: `task_list` for the project of the current directory, show startable tasks, ask which one. Pass the original request verbatim to the subagent or to continue for a paused task. |
 | `pause` (entry) | Write the handover (summary, done, next, open questions, files) from the session, commit nothing, call `task_pause` with the task id or `cwd`. Report the id and `Continue with /fctry:continue <id>`. |
 | `continue` (entry) | Arguments `<task id> [reviewer] [instructions...]`. Call `task_continue` without the instructions; read the handover and the stage skill; verify `handover.git.head` against the worktree and say so when it differs. Within the role and stage rules, apply the instructions before `brief.next` and the handover plan. Pass them verbatim to any stage subagent. |
 | `plugins` (entry) | Sub-commands `list`, `add <path>`, `change <id>`, `remove <id>`, `enable`, `disable`, `run <plugin> <action> [task]`; `change` and writing a new plugin load `core/author-plugin`. |

@@ -1,22 +1,22 @@
 ---
 name: continue
-description: Continue a paused fctry task from its handover. Use when the user runs /fctry:continue with a task id and optional instructions, or when you pick up a task another agent left.
+description: Resume a fctry task and carry out the user's request in its current stage. Use for /fctry:continue with a task id and optional instructions, or when picking up work another agent left.
 ---
 
 # Continue a fctry task
 
-Arguments: `<task id> [reviewer] [instructions...]`.
+Usage: `<task id> [reviewer] [instructions...]`.
 
-Only the exact word `reviewer` immediately after the task id selects the reviewer role. Treat all remaining text as the user's instructions for this session, without requiring quotes. Keep these instructions separate from the `task_continue` arguments.
+Only the exact word `reviewer` immediately after the task id selects the reviewer role. Keep **all remaining text**, including further lines, as the user's request for this session. No quotes needed. If the id is missing, ask for it and keep the request.
 
-1. Call `task_continue` with `id`, `agent` (`{label, harness}` naming yourself) and `role: "reviewer"` only when the second argument is `reviewer`.
-2. Read the handover in `brief.handover.body`: `summary`, `done`, `next`, `openQuestions`, `files`. Tell the user the summary and the open questions in a few lines.
-3. Check the worktree against the snapshot in `brief.handover.git`:
-   - run `git rev-parse HEAD` and `git status --porcelain` in `brief.task.worktree.path`;
-   - when `HEAD` differs from `git.head`, or the worktree is dirty while `git.dirty` was false (or the reverse), say so with both values before you change anything, and take the current tree as the truth.
-4. When `brief.handover` is null, nobody left a handover (`brief.next` begins `No handover was left. Inspect the worktree first.`). Read `git log`, `git status` and `git diff` in the worktree and `brief.feedback` before doing anything else.
-5. Read `brief.notes`: each entry (`plugin`, `text`) is an instruction of an enabled plugin, for example a knowledge base to search before you work and to record into. Follow every note while you work the task.
-6. When `brief.skill` is null, report `brief.next` and stop. Otherwise read the stage skill with `skill_read` (`uri: brief.skill.uri`).
-7. Within the role and stage rules, follow the user's instructions first. They take precedence over the handover's plan. Proceed with `brief.next` and the handover's `next` items only insofar as they still apply. When `brief.run` is not null, follow "When the stage asks for a model" in `skill://core/start/SKILL.md` and pass the user's instructions verbatim alongside the brief to any subagent working the stage.
+**Resuming is not the deliverable.** For example, `B-14 Fix the timeout and test slow responses` means fix and test it now, even if the handover suggests a different next step. Do not stop at a status update or just add the request to a plan.
 
-When `task_continue` is refused with `conflict`, the task needs a human, is done or is cancelled: report the message and stop.
+1. Call `task_continue` once with `id`, `agent` (`{label, harness}` naming yourself) and `role: "reviewer"` only for the explicit role above. The request stays with you, not in the tool arguments. On `conflict`, report the message and what blocks the request; stop.
+2. Recover the current state before editing:
+   - With a handover, read `brief.handover.body` (`summary`, `done`, `next`, `openQuestions`, `files`). Briefly report the summary and any questions the request has not already answered. This is a progress update, not the end of the turn.
+   - With a git snapshot, run `git rev-parse HEAD` and `git status --porcelain` in `brief.task.worktree.path`. Compare with `brief.handover.git.head` and `.dirty`. Report any mismatch with both values before editing; trust the current tree.
+   - Without a handover, read `brief.feedback` and inspect `git log`, `git status` and `git diff` in the worktree if there is one.
+3. Follow the enabled plugins' instructions in `brief.notes`. If `brief.skill` is null, report `brief.next` and why the requested work cannot run in this stage; stop.
+4. Read `brief.skill.uri` with `skill_read`. When `brief.run` is not null, follow "When the stage asks for a model" in `skill://core/start/SKILL.md`. Give any stage subagent the request verbatim with the brief.
+5. Work the stage **with the original request alongside the brief**. Within the role, stage rules and approved scope, act on the request first. Follow `brief.next` and the handover's `next` only where they still apply. Without a request, follow the brief and handover as usual.
+6. Before finishing, check the result against the request. Report what you did, how you verified it and any part blocked by a specific rule or missing decision.

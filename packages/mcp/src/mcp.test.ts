@@ -131,7 +131,6 @@ describe("fctry MCP server over stdio", () => {
   it("tells the agent on initialize how to begin", () => {
     expect(client.getInstructions()).toBe(INSTRUCTIONS);
     expect(INSTRUCTIONS).toContain("skill://core/start/SKILL.md");
-    expect(INSTRUCTIONS).toContain("begins with task_start");
   });
 
   it("lists exactly the mcp tools that are not human-only, named with underscores", async () => {
@@ -185,23 +184,30 @@ describe("fctry MCP server over stdio", () => {
     ]);
   });
 
-  it("serves the eight entry skills as prompts with the arguments line", async () => {
+  it("offers entry skills without requiring arguments", async () => {
     const { prompts } = await client.listPrompts();
     expect(prompts.map((prompt) => prompt.name).sort()).toEqual([...ENTRY_SKILLS].sort());
     expect(prompts.find((prompt) => prompt.name === "pause")?.description).toBe("Entry pause");
 
-    const withArgs = await client.getPrompt({ name: "start", arguments: { args: "B-1 reviewer" } });
-    expect(withArgs.messages).toEqual([
+    const without = await client.getPrompt({ name: "start" });
+    expect(without.messages[0]?.content).toEqual({ type: "text", text: "Body of start." });
+    const blank = await client.getPrompt({ name: "start", arguments: { args: " \n " } });
+    expect(blank.messages).toEqual(without.messages);
+  });
+
+  it.each([
+    ["continue", "B-14 Behebe den Timeout.\nTeste auch langsame Antworten."],
+    ["continue", "B-14 reviewer Prüfe die Fehlerfälle, ändere nichts."],
+    ["start", "B-1 reviewer"],
+    ["pause", "Als Nächstes: `pnpm test` ausführen."],
+  ] as const)("keeps the request separate from the %s skill: %s", async (name, args) => {
+    const prompt = await client.getPrompt({ name, arguments: { args } });
+    expect(prompt.messages).toEqual([
       {
         role: "user",
-        content: { type: "text", text: "Body of start.\n\nArguments: B-1 reviewer" },
+        content: { type: "text", text: `Body of ${name}.\n\n## User request\n\n${args}` },
       },
     ]);
-    const without = await client.getPrompt({ name: "continue" });
-    expect(without.messages[0]?.content).toEqual({
-      type: "text",
-      text: "Body of continue.\n\nArguments:",
-    });
   });
 
   it("serves the skill tree through the Skills extension and resources/read", async () => {

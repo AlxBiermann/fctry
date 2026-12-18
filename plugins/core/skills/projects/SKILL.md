@@ -5,7 +5,9 @@ description: List, add and remove the repositories fctry works on. Use when the 
 
 # Manage fctry projects
 
-Arguments: `<sub-command> [arguments]`. Without a sub-command, run `list`.
+Usage: `[<sub-command> [arguments]] [instructions...]`. Without a sub-command, run `list`.
+
+Use the full request, including any text after the path or id. Apply list filters and project settings the user specifies. A request such as `add Use main as the default branch` names no path: use the current directory. Carry gate instructions into the gate skill. Ask only for missing choices; human-only steps stay with the user.
 
 | Sub-command   | What to do                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

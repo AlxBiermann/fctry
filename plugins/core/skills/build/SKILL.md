@@ -9,6 +9,7 @@ You hold the brief of a build task in `building`. The spec (`brief.task.spec`) i
 
 ## Rules
 
+- Carry out the user's instructions from start or continue within scope, including on a fresh brief after a red gate. Verify the requested behaviour before advancing. Explain any conflict with the frozen spec instead of silently dropping the request.
 - Work only in `brief.task.worktree.path`, on the branch `brief.task.worktree.branch`. Never touch the main checkout at `brief.task.project.repoPath` or another task's worktree.
 - Stay inside the spec's `## Scope`. Anything else you find goes into `task_note` (`id`, `text`), not into the diff.
 - Never change the gate in local project settings or `.fctry/gate.json`. The gate never reads the branch's copy. Changing it is a finding in review.

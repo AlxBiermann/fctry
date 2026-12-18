@@ -11,6 +11,8 @@ When `brief.role` is not `reviewer`, or you wrote or helped write this change in
 
 ## Inputs
 
+Check the concerns the user supplied with start or continue against the change and report the evidence even when you find no defect. This focus does not replace the checklist or change the verdict rules.
+
 1. The ticket: `brief.task.ticket`.
 2. The spec: `brief.task.spec`, especially `## Goal`, `## Scope` and the frozen criteria in `brief.task.criteria`.
 3. The change: in `brief.task.worktree.path`, run `git diff $(git merge-base <baseRef> HEAD)` with `<baseRef>` = `brief.task.worktree.baseRef` (or `brief.task.project.defaultBranch` when null). Include untracked files: `git ls-files --others --exclude-standard`. Read surrounding code wherever the diff alone does not show whether it is right.

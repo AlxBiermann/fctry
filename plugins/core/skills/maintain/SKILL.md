@@ -7,6 +7,8 @@ description: Validate a dependency update pull request with the fctry gate, repa
 
 You hold the brief of a maintain task in `working`. `brief.task.input` holds the pull request (`pr`: `number`, `url`, `headRef`, `author`) and the update (`update`: `ecosystem`, `package`, `from`, `to`, `semver`). Your job is to get the update green with the smallest change, not to improve anything else.
 
+Use the user's compatibility concerns and constraints from start or continue when testing the update and choosing repairs. Report the results for the cases they named without widening the update.
+
 ## 1. Check out the head
 
 The worktree `brief.task.worktree.path` is detached at the default branch. fctry already recorded the pull request's head as its branch and the default branch as its base (`brief.task.worktree.branch`, `brief.task.worktree.baseRef`); never change them (`task_update` refuses a base ref from an agent). In it:

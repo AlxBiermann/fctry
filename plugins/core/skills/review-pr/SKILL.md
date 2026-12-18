@@ -18,6 +18,8 @@ The worktree `brief.task.worktree.path` is detached at the default branch. fctry
 
 ## 2. Review
 
+Investigate the user's specific questions from start or continue and answer them when reporting the verdict. Still complete the checklist; only actual defects belong in the findings.
+
 Inputs: the ticket (`brief.task.ticket`, which holds the pull request's description), the pull request's linked issue when there is one, and the diff `git diff $(git merge-base origin/<baseRef> HEAD)`. Read surrounding code wherever the diff alone does not show whether it is right.
 
 Answer every item of the checklist, `skill_read` with `uri: "skill://core/review/references/checklist.md"`, against the diff. You may run the project's tests and read-only commands in the worktree.
