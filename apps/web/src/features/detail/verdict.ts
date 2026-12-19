@@ -84,7 +84,7 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
     return { ...base, rule: "attention", fill: "neutral", edge: true, text: task.attention.reason };
   }
   const gate = task.gate;
-  if (gate !== null && gate.finishedAt === null) {
+  if (gate?.finishedAt === null) {
     const running =
       gate.checks.find((check) => check.status === "run") ??
       gate.checks.find((check) => check.status === "wait");
@@ -98,7 +98,7 @@ export function verdictOf(task: TaskDetail, now: number): DetailVerdict {
           code: running.id,
         };
   }
-  if (gate !== null && gate.green === false && stage?.driver === "agent") {
+  if (gate?.green === false && stage?.driver === "agent") {
     const failed = gate.checks.filter((check) => check.status === "fail").map((check) => check.id);
     return {
       ...base,
