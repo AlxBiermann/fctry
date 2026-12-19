@@ -7,6 +7,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint and the plugin guide tests need the TypeScript 6 compiler API.
+      - dependency-name: "typescript"
+        versions: ["^7.0.0"]
+      # Keep the types aligned with the Node 24 runtime used for releases.
+      - dependency-name: "@types/node"
+        versions: ["^26.0.0"]
     groups:
       npm-minor-and-patch:
         patterns: ["*"]
