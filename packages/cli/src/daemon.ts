@@ -118,7 +118,7 @@ export async function lookupDaemon(
     const ours =
       answer.home === undefined
         ? // A daemon that does not report its home is ours only as the one this home started.
-          recorded !== null && recorded.pid === answer.pid
+          recorded?.pid === answer.pid
         : realPath(answer.home) === realPath(home);
     if (ours) return { running: { url, health: answer }, foreign: null };
     foreign ??= { url, port: candidatePort, home: answer.home ?? null };
@@ -327,7 +327,7 @@ export async function down(env: Env): Promise<DaemonInfo | null> {
   const info = await readDaemonInfo(home);
   if (info === null) return null;
   const answer = await health(info.url);
-  const running = answer !== null && answer.pid === info.pid;
+  const running = answer?.pid === info.pid;
   if (running) {
     process.kill(info.pid, "SIGTERM");
     const deadline = Date.now() + STOP_TIMEOUT_MS;

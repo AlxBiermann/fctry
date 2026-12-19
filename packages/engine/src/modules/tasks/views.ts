@@ -796,7 +796,7 @@ function humanNext(
     return AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`;
   }
   if (stage.driver === "system") {
-    return gate !== null && gate.green === null ? "Gate running." : "Waiting for the gate.";
+    return gate?.green === null ? "Gate running." : "Waiting for the gate.";
   }
   if (stage.card === "pr") return "Waiting for the pull request to merge.";
   if (stale || !agentAttached(engine, task, stage)) {
