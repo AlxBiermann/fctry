@@ -81,6 +81,7 @@
           <li><a href="#trust">Approval</a></li>
           <li><a href="#author">Write a plugin</a></li>
           <li><a href="#actions">Actions, launchers and hooks</a></li>
+          <li><a href="#feature-map">Feature map</a></li>
           <li><a href="#shipped">Plugins shipped with fctry</a></li>
         </ol>
       </nav>
@@ -527,6 +528,70 @@
           </p>
         </section>
 
+        <section class="dsec" id="feature-map" aria-labelledby="feature-map-title">
+          <h2 id="feature-map-title">Feature map</h2>
+          <p>
+            Approve <code>feature-map</code> on Plugins or run
+            <code>fctry plugin approve feature-map</code>. Run
+            <code>fctry skills install --harness claude</code> again for your harness. Ask
+            <code>/fctry:feature-map map the search flow in my-project</code> to start with one
+            feature. Keep the map, driver and passing record under version control together.
+          </p>
+          <p>
+            A feature key such as <code>verify-store/search</code> names a pair of files under
+            <code>.agents/skills/verify-store/</code>. Use a separate
+            <code>verify-*</code> directory per app. In <code>features/search.md</code>, describe
+            observable behavior:
+          </p>
+          <pre class="term-block"><code>---
+covers:
+  - src/search/**
+last_verified: null
+status: draft
+---
+
+# Product search
+
+## Sub-features
+- Show products matching the query, or an empty result.
+
+## How to get to it (user POV)
+Open Products, enter a name in Search and press Enter.
+
+## Driving it with Node
+Search the fixture catalog for an existing and a missing product. Check the results.
+
+## Gotchas
+Search ignores case but keeps punctuation.</code></pre>
+          <p>
+            In <code>drivers/search.mjs</code>, export a default function that exercises the
+            behavior and throws on failure. The driver can be async. Review the code before running
+            it: it runs locally with your permissions. Open the map and run the displayed command
+            from the checkout root. Without <code>--record</code> it checks only. With it, a pass
+            updates the UTC date and status and writes <code>features/search.fctry.json</code>. A
+            failed recording discards the old pass. For an existing Aletha skill the verifier uses
+            its <code>scripts/drive.mjs</code> harness or, for <code>app.mjs</code>, the installed
+            <code>aletha verify drive</code>.
+          </p>
+          <p>
+            The Feature map page counts distinct Git-visible files matched by repository-relative
+            patterns (<code>*</code>, <code>**</code>, <code>?</code>), excluding the feature and
+            driver folders. This is file coverage, not test coverage. The Features tab compares the
+            task worktree with its base, including untracked files. Changes to a map, driver,
+            harness or covered files make its record stale, even on the day of the last run. A date
+            or <code>status: verified</code> alone is not a passing record.
+          </p>
+          <p>
+            In Settings, Plugins, Feature map, choose per project. <strong>Automatic</strong> leaves
+            projects without maps alone. The gate rejects malformed maps, missing pairs, removal of
+            the last map and affected features without a current pass. Unrelated drafts and
+            uncovered changes do not block it. <strong>Required</strong> also requires maps and
+            coverage of all changed files outside verification metadata. <strong>Off</strong> turns
+            off task instructions and gate checks; you can still browse the map. The gate reads the
+            records, never runs a driver, and does not replace task proofs or independent review.
+          </p>
+        </section>
+
         <section class="dsec" id="shipped" aria-labelledby="shipped-title">
           <h2 id="shipped-title">Plugins shipped with fctry</h2>
           <p>
@@ -545,6 +610,13 @@
                 </tr>
               </thead>
               <tbody>
+                <tr>
+                  <td><a href="#feature-map">Feature map</a>, <code>feature-map</code></td>
+                  <td data-label="What it does">
+                    Shows the user journeys affected by a change. Checks that their drivers passed
+                    against the current files.
+                  </td>
+                </tr>
                 <tr>
                   <td><a href="github.html">GitHub connector</a>, <code>github</code></td>
                   <td data-label="What it does">

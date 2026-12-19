@@ -96,9 +96,19 @@ omp), asks which to set up, writes the entry skills, adds the fctry MCP server a
 daemon. Claude Code gets the fctry plugin, which brings the skills and the MCP server; the others
 read the skills from `~/.agents/skills` and get the MCP server through their own `mcp add` command
 or config file. In a script, `fctry setup --yes --harness codex` takes the defaults without
-asking. In Claude Code the entry skills run as `/fctry:start <task id>`, `/fctry:pause` and
-`/fctry:continue <task id> [reviewer] [instructions...]`. For example:
-`/fctry:continue B-14 Investigate the timeout before changing the retry logic.`
+asking.
+
+Give any entry skill instructions or context directly after its arguments. No quotes needed.
+For example, in Claude Code:
+
+- `/fctry:start B-14 Test slow responses as well.`
+- `/fctry:continue B-14 Fix the timeout before changing the retry logic.`
+- `/fctry:continue B-14 reviewer Check the error cases.`
+- `/fctry:pause B-14 Next time, start with the failing CI job.`
+- `/fctry:retro all 14 Focus on time spent waiting for reviews.`
+
+Start and continue act on the request in the current session, ahead of the handover plan and
+within the role and stage rules. Pause puts the instructions in the handover instead.
 
 By hand, per harness:
 
@@ -201,6 +211,26 @@ Open matching work, confirm a small npm update as a Fix, or plan a migration in 
 agent on the task page. A merged PR is not proof of a fix: GitHub must report the alert as fixed.
 See [GitHub Security](https://alxbiermann.github.io/fctry/github.html#security).
 
+## Feature map
+
+The optional `feature-map` plugin connects user journeys to source files and executable checks.
+The **Feature map** page shows which files each feature covers and when it was verified. The
+**Features** tab on a task shows affected features and changes outside the map.
+
+```sh
+fctry plugin approve feature-map
+fctry skills install --harness claude    # or your harness, to get /fctry:feature-map
+```
+
+Start with `/fctry:feature-map map the search flow in my-project`. Maps live in the repository,
+in `.agents/skills/verify-<app>/features/<id>.md`, with `drivers/<id>.mjs` next to `features/`.
+Refine identifies affected features. Build and Fix update their maps and run the drivers in the
+worktree. Review compares the behavior with the maps. The gate checks the saved records without
+running project code. By default, projects without maps need no changes.
+
+See [Feature map](https://alxbiermann.github.io/fctry/plugins.html#feature-map) for the format,
+how to verify a feature and when the gate blocks a change.
+
 ## Knowledge base
 
 The plugin `knowledge` ships with fctry and is optional. It keeps what agents learn while they
@@ -289,6 +319,7 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 | `packages/plugin-sdk`     | The types of a plugin (`plugin-sdk.d.ts`) and the reference for writing one                              |
 | `apps/web`                | The web UI and the daemon's HTTP server: `/api/rpc`, `/api/events`, `/mcp` and the rest                  |
 | `plugins/core`            | The built-in plugin: the six processes and their skills                                                  |
+| `plugins/feature-map`     | The optional feature map: user journeys, source coverage and driver verification across tasks            |
 | `plugins/github`          | The optional GitHub connector: review requests and Dependabot pull requests from the GitHub API          |
 | `plugins/github-security` | Dependabot alerts across projects and reviewed fixes through the GitHub connector                        |
 | `plugins/knowledge`       | The optional knowledge base: Markdown entries per project and shared, searched and filled by agents      |

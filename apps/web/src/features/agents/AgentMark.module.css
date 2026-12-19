@@ -1,0 +1,33 @@
+.mark {
+  flex: none;
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  border: 2px solid var(--text);
+  transition:
+    background-color var(--lamp-ease),
+    border-color var(--lamp-ease);
+}
+
+.mark[data-activity="working"] {
+  border-color: currentColor;
+  background: currentColor;
+}
+
+.mark:is([data-activity="starting"], [data-activity="pausing"]) {
+  padding: 1px;
+  background: var(--text) content-box;
+}
+
+.mark:is([data-activity="approval"], [data-activity="blocked"], [data-activity="failed"]) {
+  border-color: var(--hold);
+  background: var(--hold);
+}
+
+.mark:is([data-activity="paused"], [data-activity="stopped"]) {
+  border-color: var(--text-faint);
+}
+
+.mark[data-activity="unknown"] {
+  border-style: dashed;
+}

@@ -22,8 +22,9 @@ import {
   type TabItem,
 } from "../../components/index.ts";
 import { errorText, rpc } from "../../lib/rpc.ts";
-import { roleLine } from "../agents/runs.ts";
+import { ACTIVITY_WORDS, liveActivity, roleLine } from "../agents/runs.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
+import { runHref } from "../cards/link.tsx";
 import { ActionError } from "../settings/AdminLayout.tsx";
 import { actionLabel, actionsOf, prRefOf, promptOf, type DetailAction } from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
@@ -296,7 +297,15 @@ function factItems(
       : { key: "branch", value: task.branch, machine: true },
     {
       key: "agent",
-      value: task.stale ? "No agent attached" : agentFact(task.agent),
+      value: task.stale ? (
+        "No agent attached"
+      ) : task.agent?.runId !== undefined ? (
+        <AppLink href={runHref(task.agent.runId, task.project_id)} onOpen={onOpen}>
+          {agentFact(task.agent)}
+        </AppLink>
+      ) : (
+        agentFact(task.agent)
+      ),
     },
     {
       key: "started",
@@ -362,6 +371,8 @@ function agentFact(agent: TaskDetailData["agent"]): string {
     : agent.harness === agent.label
       ? agent.label
       : `${agent.label} on ${agent.harness}`;
+  if (agent.runId !== undefined)
+    return `${name}, ${ACTIVITY_WORDS[liveActivity(agent)].toLowerCase()}`;
   return agent.state === undefined ? name : `${name}, ${agent.state}`;
 }
 

@@ -108,11 +108,12 @@
           </p>
           <p>
             Above the columns of every board is a filter field. Typing narrows the cards to those
-            whose id, title, agent or status holds every word typed; <code>/</code> moves the focus
-            to it, and Escape clears it. The filter is kept in the address
-            (<code>/build?q=claude</code>), so a reload or a shared link shows the same cards. Below
-            the columns, <code>Cancelled (n)</code> opens a list of the cancelled tasks of the shown
-            process, each linking to its task page.
+            whose id, title, agent or status holds every word typed. For example, search for
+            <code>No agent attached</code> to find tasks without an agent in an agent stage.
+            <code>/</code> moves the focus to the filter, and Escape clears it. The filter is kept
+            in the address (<code>/build?q=claude</code>), so a reload or a shared link shows the
+            same cards. Below the columns, <code>Cancelled (n)</code> opens a list of the cancelled
+            tasks of the shown process, each linking to its task page.
           </p>
           <p>
             Open the project switcher at the top of the sidebar and type a project name or ID to
@@ -123,7 +124,10 @@
           </p>
           <p>
             <code>Cmd K</code> or <code>Ctrl K</code> opens Go to, which finds any task by its id or
-            title, done and cancelled ones too, and every page. <code>g</code> followed by
+            title, done and cancelled ones too, and every page. Search by task id to find its live
+            run just below the task. Select <strong>Open in Agents</strong> or
+            <strong>Answer in Agents</strong> to go straight to it. If the selected run ends, its
+            task takes the selection if it matches the search. <code>g</code> followed by
             <code>h</code>, <code>r</code>, <code>f</code>, <code>b</code> or <code>m</code> goes to
             Home, Review, Refine, Build or Maintain, and <code>?</code> lists the shortcuts. None of
             them acts while you type in a field or inside a plugin's element.

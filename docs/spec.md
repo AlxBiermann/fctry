@@ -167,6 +167,7 @@ packages/mcp/       @fctry/mcp      builds an McpServer from the command definit
 packages/cli/       @fctry/cli      bin `fctry`
 apps/web/           @fctry/web      TanStack Start app: UI, /api/rpc, /api/events, /api/artifacts, /api/plugins, /mcp
 plugins/core/                       built-in plugin: processes and skills
+plugins/feature-map/                optional plugin shipped with fctry: user journeys, source coverage and driver verification
 plugins/github/                     optional plugin shipped with fctry: the GitHub connector
 plugins/github-security/            optional plugin shipped with fctry: dependency vulnerabilities and remediation through the GitHub connector
 plugins/knowledge/                  optional plugin shipped with fctry: the knowledge base
@@ -304,7 +305,7 @@ Side effects of transitions (engine, `packages/engine/src/flow.ts`):
 
 - Approving a refine task (`spec` to `approved`) creates a `core/build` task in `ready` with the same project, title, ticket and spec and `parent_task_id` set to the refine task.
 - Entering any stage with driver `system` starts a gate run (trigger `stage`).
-- Removing a passing proof of a criterion or changing frozen criteria invalidates a previous green gate without rewriting its history. Validation runs again before advancing. If an approval following validation no longer has a passing gate, the task needs a human. A red gate that failed only `proofs` may be retried after a criteria change even when no worktree files changed.
+- Removing a passing proof of a criterion or changing frozen criteria invalidates a previous green gate without rewriting its history. Validation runs again before advancing. An approval during a gate rerun waits for the result, including across a pause or daemon restart. Advancing from review requires an approval from this visit, every required finding answered and both the gate and approval covering the current change. A stale approval on a current green gate needs a new review. A red, interrupted or stale gate after approval needs a human. A red gate that failed only `proofs` may be retried after a criteria change even when no worktree files changed.
 - Gate finished while the stage has driver `system`: green and the forward transition's guards pass: advance forward. Otherwise advance back to the agent stage and `red_rounds += 1`; when `red_rounds >= limits.maxRedRounds` or the normalised report hash (durations and clock times replaced by `<t>`) equals `last_red_hash`, set status `needs_human` with reason `Gate is still red after <n> rounds: <ids>` or `Gate report did not change between rounds: <ids>`.
 - `review.submit` on `core/build` in `reviewing`: verdict `approve` advances to `pr` once `review.approved` holds. Verdict `changes-requested`: let `c` be the number of `changes-requested` reviews of this task since the last `task.resolved`, `task.overridden`, `task.reopened` or `feedback.added` event, this one included. `c <= limits.maxFixRounds`: `fix_rounds = c`, advance to `building`. `c > limits.maxFixRounds`: status `needs_human`, reason `Review still requests changes after <c> review rounds`. With the default limit a task gets review, fix, review and then a human.
 - `feedback.add` on a task in `pr`: advance to `building`, set `fix_rounds = 0`, `red_rounds = 0`. The task then runs the full loop again.
@@ -392,7 +393,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 `packages/mcp/src/build.ts` exports `buildServer({invoke, skills, entrySkills}): McpServer` with server name `fctry`:
 
 - One tool per definition with `mcp: true`, named by replacing `.` with `_` (`task_start`). The handler calls `invoke(name, input)` and returns the result as one text content block of JSON; an error becomes `isError: true` with `<code>: <message>` and the reasons one per line.
-- Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `gate`, `intake`, `retro`, each with one optional string argument `args`, whose text is the body of the entry skill with the line `Arguments: <args>` appended. Hosts that show MCP prompts as slash commands get the entry points without any install.
+- Prompts `start`, `pause`, `continue`, `plugins`, `projects`, `gate`, `intake`, `retro`, each with one optional string argument `args`. The prompt is the body of the entry skill followed, for non-blank input only, by the verbatim request under `## User request`. Hosts that show MCP prompts as slash commands get the entry points without any install.
 - One more prompt per enabled plugin whose manifest has `entrySkill: true`, named like the plugin, with the body of `run/skills/<id>/<id>/SKILL.md`. The stdio server has none: it carries the core registry only.
 - The Skills extension: a `SkillCatalog` over `run/skills`, attached before connecting.
 
@@ -400,11 +401,13 @@ Daemon: route `apps/web/src/routes/mcp.ts` builds `createMcpHandler(() => buildS
 
 Skill tree: on daemon start and after every plugin change the engine rewrites `run/skills/<pluginId>/<skillName>/` by copying (never symlinking) the `skills/` directories of enabled plugins, then calls `catalog.reload()` and `handler.notify.resourcesChanged()` when `listChanged` is true. URIs are `skill://<pluginId>/<skillName>/SKILL.md`. `skill.list` returns `[{uri, name, description, plugin}]`; `skill.read {uri}` returns the file text and accepts any file URI of a listed skill, else `not_found`.
 
+Every entry skill accepts unquoted instructions and context after its positional arguments, including multiple lines. Apply them within the skill's rules, carrying them through task selection, nested skills and delegation. Start and continue work the request in the current session and check the result against it; opening a session is not enough. Keep the text separate from the tool arguments. Pause records it in the appropriate handover fields instead of doing new work.
+
 Skills shipped in `plugins/core/skills/` (Agent Skills format, frontmatter `name` and `description`):
 
 | Skill | Contract |
 | --- | --- |
-| `start` (entry) | Arguments `<task id> [reviewer]`. Call `task_start`; read `brief.skill.uri` with `skill_read`; follow it, in a subagent on the model of `brief.run` for the agent's own harness when it can start one. Without an id: `task_list` for the project of the current directory, show startable tasks, ask which one. |
+| `start` (entry) | Arguments `[<task id> [reviewer]] [instructions...]`. Call `task_start`; read `brief.skill.uri` with `skill_read`; follow it, in a subagent on the model of `brief.run` for the agent's own harness when it can start one. Without an id: `task_list` for the project of the current directory, show startable tasks, ask which one. Pass the original request verbatim to the subagent or to continue for a paused task. |
 | `pause` (entry) | Write the handover (summary, done, next, open questions, files) from the session, commit nothing, call `task_pause` with the task id or `cwd`. Report the id and `Continue with /fctry:continue <id>`. |
 | `continue` (entry) | Arguments `<task id> [reviewer] [instructions...]`. Call `task_continue` without the instructions; read the handover and the stage skill; verify `handover.git.head` against the worktree and say so when it differs. Within the role and stage rules, apply the instructions before `brief.next` and the handover plan. Pass them verbatim to any stage subagent. |
 | `plugins` (entry) | Sub-commands `list`, `add <path>`, `change <id>`, `remove <id>`, `enable`, `disable`, `run <plugin> <action> [task]`; `change` and writing a new plugin load `core/author-plugin`. |
@@ -513,7 +516,7 @@ UI module (`ui.mjs`): defines custom elements whose tag starts with `fctry-<plug
 
 ### Agent runs
 
-On a board, `Working now` links to tasks with a running turn, respecting the filter. An attached session without a runtime state is not counted as working. In Agents, model and effort are the last values the runtime reported. The page labels launch settings shown in their place as `configured`. A headless reviewer ends after its last turn once the task has left review. Workers remain available for fix rounds; herdr terminals stay open.
+On a board, `Working now` links to running turns, respecting the filter. Each link names the same destination as the card's agent status: `Agents` for a managed run, `Activity` for an external session, or `Task` if that process has no Activity tab. The age beside the status measures time in that state, not time in the stage. Starting, writing a handover and an attached session without a runtime state are not counted as working. `Go to` lists the current run below its task when searching by id. Selection follows the same result across live updates. When a selected run ends, its matching task is selected instead, never another task. In Agents, model and effort are the last values the runtime reported. The page labels launch settings shown in their place as `configured`. A headless reviewer ends after its last turn once the task has left review. Workers remain available for fix rounds; herdr terminals stay open.
 
 `/agents` shows live runs, pending permissions, recent output and the controls supported by a selected run. The same human-only controls are available as `fctry agent` commands. Pi accepts steering and follow-ups. ACP queues up to 16 follow-ups in memory and sends the next only on `end_turn`, while the same run owns the task. An interrupt cancels a turn, a stop ends the runtime, a pause requests a real `task.pause` handover. No process outcome advances the task.
 

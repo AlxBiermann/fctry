@@ -21,7 +21,7 @@ import {
   type ReportCheck,
   type Task,
 } from "@fctry/core";
-import { ensureWorktree, escalate, load } from "../../flow.ts";
+import { ensureWorktree, escalate, load, settleGate } from "../../flow.ts";
 import * as git from "../../git.ts";
 import type { Actor, Engine } from "../../types.ts";
 import { loadGateConfig } from "./config.ts";
@@ -146,12 +146,17 @@ export class GateRuntime {
     return this.stopped;
   }
 
-  /**
-   * Finishes runs left unfinished by an earlier daemon, then starts a run for every active task
-   * that sits in a system-driven stage with no run going: nothing else would move it.
-   */
-  recover(isSystemStage: (task: Task) => boolean): void {
-    for (const task of this.engine.store.tasks.list({ status: "active" })) {
+  /** A pause or shutdown can interrupt delivery of gate.finished to a waiting reviewer. */
+  async resumeReview(task: Task): Promise<void> {
+    const { store } = this.engine;
+    if (store.events.approvalIdHere(task.id) === null) return;
+    const latest = store.gateRuns.latest(task.id);
+    if (latest?.green != null) await settleGate(this.engine, task.id, latest.id);
+  }
+
+  /** Close abandoned runs, restart active validation and settle interrupted review reruns. */
+  async recover(isSystemStage: (task: Task) => boolean): Promise<void> {
+    for (const task of this.engine.store.tasks.list({ status: ["active", "paused"] })) {
       if (this.live.has(task.id)) continue;
       const stale = this.engine.store.gateRuns.running(task.id);
       if (stale !== null) {
@@ -167,7 +172,16 @@ export class GateRuntime {
           report: formatGateReport(checks as ReportCheck[]),
         });
       }
-      if (!task.automation_held && isSystemStage(task)) this.startDetached(task);
+      if (task.status !== "active" || task.automation_held) continue;
+      if (isSystemStage(task)) {
+        this.startDetached(task);
+        continue;
+      }
+      try {
+        await this.resumeReview(task);
+      } catch (error) {
+        this.recordError(task, error);
+      }
     }
   }
 

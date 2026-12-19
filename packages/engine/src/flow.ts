@@ -449,7 +449,8 @@ function reliesOnGate(process: Process, transition: Transition): boolean {
 
 /**
  * The refusal of a move that needs a gate the task no longer has: the latest green run went stale,
- * or a later run after validation is red or still going. `gate.green` reports those itself. Null
+ * or a later run after validation is red or still going. Check the live gate against the worktree
+ * independently of whether the review transition also checked `gate.green` on a snapshot. Null
  * when the move does not rely on the gate, or when no gate ever ran (a human moved it past one).
  */
 function freshGateRefusal(
@@ -458,9 +459,10 @@ function freshGateRefusal(
   transition: Transition,
   taskId: string,
   gate: GateRun | null,
+  changeKey: string | null,
 ): string | null {
   if (gate === null || !reliesOnGate(process, transition)) return null;
-  if (!transition.guards.includes("gate.green")) {
+  if (transition.guards.includes("review.approved")) {
     if (gate.green === null) return `The gate run ${gate.id} is still going; wait for it.`;
     if (!gate.green) {
       const failed = gate.checks
@@ -468,21 +470,68 @@ function freshGateRefusal(
         .map((check) => check.id);
       return `The gate run ${gate.id} is red: ${failed.join(", ")}. Send the task back, or fix it and run the gate again: fctry gate run ${taskId}.`;
     }
+    if (gate.changeKey !== changeKey) {
+      return `The green gate ran on an earlier change. Run the gate again: fctry gate run ${taskId}.`;
+    }
   }
   return staleGreenReason(engine, taskId, gate);
 }
 
-export function evaluate(
+/** The verdict and, when validation is required, the run the review guards actually checked. */
+interface Approval {
+  reviewId: string;
+  gate: GateRun | null | undefined;
+}
+
+function stillCurrent(engine: Engine, id: string, approval: Approval): boolean {
+  return (
+    engine.store.events.approvalIdHere(id) === approval.reviewId &&
+    (approval.gate === undefined || engine.store.gateRuns.latest(id)?.id === approval.gate?.id)
+  );
+}
+
+export async function evaluate(
   engine: Engine,
   loaded: Loaded,
   transition: Transition,
   actor: Actor,
-): Promise<{ ok: boolean; reasons: string[] }> {
-  return guardContext(engine, loaded, transition, actor).then(async (ctx) => {
-    const result = await engine.guards.evaluate(transition.guards, ctx);
-    const refusal = freshGateRefusal(engine, loaded.process, transition, ctx.task.id, ctx.gate);
-    return refusal === null ? result : { ok: false, reasons: [...result.reasons, refusal] };
-  });
+) {
+  const ctx = await guardContext(engine, loaded, transition, actor);
+  const { reasons } = await engine.guards.evaluate(transition.guards, ctx);
+  const { task, process } = loaded;
+  const reviewing = transition.guards.includes("review.approved");
+  const latest = ctx.reviews.at(-1);
+  let approval: Approval | null = null;
+  if (
+    reviewing &&
+    latest?.verdict === "approve" &&
+    stageOf(process, task.stage)?.role === "reviewer"
+  ) {
+    if (engine.store.events.approvalIdHere(task.id) !== latest.id) {
+      reasons.push("A reviewer must approve the change in the current review round.");
+    } else {
+      approval = {
+        reviewId: latest.id,
+        gate: reliesOnGate(process, transition) ? ctx.gate : undefined,
+      };
+    }
+  }
+
+  // A newer run has its own completion event. Never use an older guard result for it, even
+  // when the transition also has an explicit gate.green guard.
+  const gate = reviewing ? engine.store.gateRuns.latest(task.id) : ctx.gate;
+  const refusal = freshGateRefusal(engine, process, transition, task.id, gate, ctx.changeKey);
+  const replaced = gate?.id !== ctx.gate?.id;
+  if (refusal !== null) {
+    const reported =
+      transition.guards.includes("gate.green") &&
+      !replaced &&
+      (ctx.gate?.green !== true || ctx.gate.changeKey !== ctx.changeKey);
+    if (!reported) reasons.push(refusal);
+  } else if (replaced && reliesOnGate(process, transition)) {
+    reasons.push("The gate changed while the approval was being checked.");
+  }
+  return { ok: reasons.length === 0, reasons, approval, refusal };
 }
 
 /** When the task entered its current stage and the id of the event that says so. */
@@ -644,6 +693,7 @@ export function refuseStatus(task: Task): void {
 
 export interface CommitOptions {
   forced?: boolean;
+  approval?: Approval | null;
   overrideMode?: "move" | "continue";
   /** Further columns to write with the move. */
   patch?: TaskPatch;
@@ -696,6 +746,14 @@ export function commitTransition(
     }
     if (current.automation_held !== loaded.task.automation_held) {
       throw new MovedMeanwhile(`Task ${current.id} changed its automation setting while ${move}.`);
+    }
+    const approval = opts.approval;
+    if (
+      approval &&
+      (!stillCurrent(engine, current.id, approval) ||
+        staleGreenReason(engine, current.id, approval.gate ?? null) !== null)
+    ) {
+      throw new MovedMeanwhile(`Task ${current.id} changed while ${move}.`);
     }
     const target = stageOf(loaded.process, transition.to);
     if (target === null) {
@@ -794,11 +852,31 @@ export async function tryTransition(
   opts: CommitOptions = {},
 ): Promise<Task | null> {
   const current = freezeFor(engine, loaded, transition, actor);
-  const result = await evaluate(engine, current, transition, actor);
-  if (!result.ok) return null;
+  const { ok, approval, refusal } = await evaluate(engine, current, transition, actor);
+  if (!ok) {
+    if (approval && refusal !== null) {
+      // A rerun in this visit picks up the approval on gate.finished. Only a definitive
+      // validation failure needs a human, never an outdated approval on a current green gate.
+      const { gate } = approval;
+      const { id, stage } = current.task;
+      if (gate?.green === null && engine.store.events.gateStartedHere(id, gate.id)) return null;
+      engine.store.transaction(() => {
+        const task = engine.store.tasks.get(id);
+        if (
+          task?.status === "active" &&
+          !task.automation_held &&
+          task.stage === stage &&
+          stillCurrent(engine, id, approval)
+        ) {
+          escalate(engine, task, refusal, actor);
+        }
+      });
+    }
+    return null;
+  }
   let after: Task;
   try {
-    after = commitTransition(engine, current, transition, actor, opts);
+    after = commitTransition(engine, current, transition, actor, { ...opts, approval });
   } catch (error) {
     if (error instanceof MovedMeanwhile) return null;
     throw error;
@@ -818,7 +896,7 @@ export async function planAdvance(
   loaded: Loaded,
   to: string | undefined,
   actor: Actor,
-): Promise<{ transition: Transition; loaded: Loaded }> {
+): Promise<{ transition: Transition; loaded: Loaded; approval: Approval | null }> {
   const { task, process } = loaded;
   const leaving = transitionsFrom(process, task.stage);
   if (to !== undefined) {
@@ -838,7 +916,7 @@ export async function planAdvance(
         result.reasons,
       );
     }
-    return { transition, loaded: current };
+    return { transition, loaded: current, approval: result.approval };
   }
   if (leaving.length === 0) {
     throw new FctryError("conflict", `Stage ${task.stage} of ${process.title} has no transition.`);
@@ -848,7 +926,7 @@ export async function planAdvance(
   for (const transition of leaving) {
     current = freezeFor(engine, current, transition, actor);
     const result = await evaluate(engine, current, transition, actor);
-    if (result.ok) return { transition, loaded: current };
+    if (result.ok) return { transition, loaded: current, approval: result.approval };
     reasons.push(...result.reasons.map((reason) => `${transition.to}: ${reason}`));
   }
   throw new FctryError("guard_failed", `${task.id} cannot leave ${task.stage}.`, reasons);
@@ -892,7 +970,9 @@ export async function advance(
   refuseStatus(loaded.task);
   await refuseUnchangedAfterRed(engine, loaded);
   const planned = await planAdvance(engine, loaded, to, actor);
-  const after = commitTransition(engine, planned.loaded, planned.transition, actor);
+  const after = commitTransition(engine, planned.loaded, planned.transition, actor, {
+    approval: planned.approval,
+  });
   await afterMove(engine, after, actor);
   return { id: after.id, from: planned.transition.from, to: after.stage, status: after.status };
 }
@@ -1266,7 +1346,7 @@ export async function afterReview(
   const back = backTransition(process, task.stage);
   if (verdict === "approve" || back === null) {
     const forward = forwardTransition(process, task.stage);
-    if (forward !== null) await moveApproved(engine, loaded, forward, actor);
+    if (forward !== null) await tryTransition(engine, loaded, forward, actor);
     return;
   }
   const decision = nextAfterReview(reviewCycle(engine, task).changes, process.limits);
@@ -1301,38 +1381,9 @@ export async function afterFindingResolved(
     stageOf(process, task.stage)?.role !== "reviewer"
   )
     return;
-  if (engine.store.reviews.latest(task.id)?.verdict !== "approve") return;
+  if (engine.store.events.approvalIdHere(task.id) === null) return;
   const forward = forwardTransition(process, task.stage);
-  if (forward !== null) await moveApproved(engine, loaded, forward, actor);
-}
-
-/**
- * Moves a reviewed task on once its guards hold. A move refused for want of a fresh gate goes to a
- * human with the way out: nothing else picks the approval up again. Run history stays as it is.
- */
-async function moveApproved(
-  engine: Engine,
-  loaded: Loaded,
-  forward: Transition,
-  actor: Actor,
-): Promise<void> {
-  if ((await tryTransition(engine, loaded, forward, actor)) !== null) return;
-  const { task, process } = loaded;
-  const refusal = freshGateRefusal(
-    engine,
-    process,
-    forward,
-    task.id,
-    engine.store.gateRuns.latest(task.id),
-  );
-  if (refusal === null) return;
-  engine.store.transaction(() => {
-    // A pause, cancel or move that landed meanwhile wins over the escalation.
-    const current = load(engine, task.id).task;
-    if (current.status === "active" && !current.automation_held && current.stage === task.stage) {
-      escalate(engine, current, refusal, actor);
-    }
-  });
+  if (forward !== null) await tryTransition(engine, loaded, forward, actor);
 }
 
 /** After `feedback.add`: a task in its pull request stage goes back to the agent with fresh rounds. */
@@ -1364,9 +1415,7 @@ export async function afterMerged(engine: Engine, id: string, actor: Actor): Pro
 }
 
 /**
- * A finished gate of a task in a `system` stage: green with passing forward guards advances;
- * anything else goes back to the agent stage with one more red round, and to a human when the
- * rounds run out or the report did not change.
+ * A finished gate settles validation or unblocks an approval waiting for a rerun in review.
  */
 export async function afterGate(
   engine: Engine,
@@ -1377,10 +1426,8 @@ export async function afterGate(
 }
 
 /**
- * Applies the finished gate run `runId` to an active task in a `system` stage, when it is still
- * the task's latest run (see `afterGate`). A task paused, cancelled or escalated meanwhile, before
- * or while the guards run, is left as it is and the run stays unapplied: continuing the task in
- * its system stage settles the run again when it judged the current change.
+ * Applies only the latest finished gate of this visit. A task paused, cancelled or escalated
+ * meanwhile is left alone. Continuing a system stage can settle its run again.
  */
 export async function settleGate(engine: Engine, taskId: string, runId: string): Promise<void> {
   const task = engine.store.tasks.get(taskId);
@@ -1389,15 +1436,27 @@ export async function settleGate(engine: Engine, taskId: string, runId: string):
   if (
     latest?.id !== runId ||
     latest.green === null ||
-    !engine.store.events.gateStartedHere(taskId, runId) ||
-    // The gate module runs the stage again for a green run that went stale.
-    staleGreenReason(engine, taskId, latest) !== null
+    !engine.store.events.gateStartedHere(taskId, runId)
   )
     return;
   const loaded = load(engine, task.id);
   const { process } = loaded;
-  if (stageOf(process, task.stage)?.driver !== "system") return;
+  const stage = stageOf(process, task.stage);
   const forward = forwardTransition(process, task.stage);
+  if (stage?.driver !== "system") {
+    if (
+      stage?.role !== "reviewer" ||
+      !forward?.guards.includes("review.approved") ||
+      !reliesOnGate(process, forward)
+    )
+      return;
+    if (engine.store.events.approvalIdHere(taskId) !== null) {
+      await tryTransition(engine, loaded, forward, "system");
+    }
+    return;
+  }
+  // The gate module runs the system stage again for a green run that went stale.
+  if (staleGreenReason(engine, taskId, latest) !== null) return;
   const back = backTransition(process, task.stage);
   const failedGuards: { id: string; reason: string }[] = [];
   if (latest.green && forward !== null) {

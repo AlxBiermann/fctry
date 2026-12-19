@@ -5,7 +5,9 @@ description: Pause the current fctry task and leave a handover for the next agen
 
 # Pause a fctry task
 
-Arguments: `[task id]`.
+Usage: `[<task id>] [instructions...]`.
+
+Only a leading task id like `B-14` selects the task. Use all remaining text, including further lines, in the handover. Record new context in `summary`, requested next work in `next` in the user's order, and unresolved questions in `openQuestions`. Do not perform that work now or mark it as done.
 
 1. Stop editing. Commit nothing and push nothing because of the pause; the worktree stays exactly as it is.
 2. Write the handover from what happened in this session. Every field is required; use an empty list when there is nothing:

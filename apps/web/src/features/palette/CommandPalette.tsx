@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { TextButton, cx } from "../../components/index.ts";
 import { filterItems, type PaletteItem } from "./items.ts";
 import styles from "./CommandPalette.module.css";
@@ -24,11 +24,20 @@ export function CommandPalette({ items, loading = false, onSelect, onClose }: Co
   // Read while rendering the first time: the field takes focus before any effect runs.
   const [before] = useState(() => document.activeElement);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState<PaletteItem | undefined>(items[0]);
   const titleId = useId();
   const listId = useId();
-  const results = filterItems(items, query);
-  const current = Math.min(active, results.length - 1);
+  const results = useMemo(() => filterItems(items, query), [items, query]);
+  const current = active === undefined ? -1 : results.findIndex((item) => item.key === active.key);
+
+  // Pin the first match, even if it arrives after typing. Live changes may move the
+  // selected row or remove it; never send Enter to an unrelated row at the old index.
+  if (active === undefined && results.length > 0) {
+    setActive(results[0]);
+  } else if (current < 0 && active?.fallbackKey !== undefined) {
+    const task = results.find((item) => item.key === active.fallbackKey);
+    if (task !== undefined) setActive(task);
+  }
   const optionId = (index: number) => `${listId}-${String(index)}`;
 
   useEffect(() => {
@@ -105,13 +114,19 @@ export function CommandPalette({ items, loading = false, onSelect, onClose }: Co
           value={query}
           onChange={(event) => {
             setQuery(event.currentTarget.value);
-            setActive(0);
+            setActive(undefined);
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              const step = event.key === "ArrowDown" ? 1 : -1;
-              setActive((current + step + results.length) % Math.max(1, results.length));
+              if (results.length === 0) return;
+              const next =
+                event.key === "ArrowDown"
+                  ? (current + 1) % results.length
+                  : current <= 0
+                    ? results.length - 1
+                    : current - 1;
+              setActive(results[next]);
             } else if (event.key === "Enter") {
               event.preventDefault();
               go(results[current]);
@@ -127,7 +142,7 @@ export function CommandPalette({ items, loading = false, onSelect, onClose }: Co
               aria-selected={index === current}
               className={cx(styles.option, index === current && styles.active)}
               onMouseMove={() => {
-                if (index !== current) setActive(index);
+                if (index !== current) setActive(item);
               }}
               onClick={() => {
                 go(item);

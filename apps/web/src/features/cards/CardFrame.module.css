@@ -1,17 +1,61 @@
 .activity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.2rem 0.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.12rem;
+  margin: 0.15rem 0;
+  padding: 0.45rem 0.5rem;
+  background: var(--bg);
   color: var(--text-quiet);
   font-size: var(--fs-meta);
+  line-height: 1.35;
   overflow-wrap: anywhere;
+  text-decoration: none;
 }
 
-.working {
-  padding: 0.1rem 0.35rem;
+.activity:hover:not(:focus-visible) {
+  background: var(--surface-2);
+}
+
+.state {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.state strong > span {
+  margin-right: 0.4rem;
+}
+
+.state time {
+  display: inline-block;
+  margin-left: 0.4rem;
+  white-space: nowrap;
+}
+
+/* Only a running turn echoes the board's Working now signal. */
+.state[data-working] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: -0.45rem -0.5rem 0.15rem;
+  padding: 0.2rem 0.5rem;
   background: var(--text);
   color: var(--bg);
+}
+
+.hold {
+  color: var(--hold-text);
+}
+
+.request {
+  color: var(--text);
+}
+
+.open {
+  margin-top: 0.15rem;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.2em;
 }
 
 .footerRow {

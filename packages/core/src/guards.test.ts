@@ -300,7 +300,7 @@ describe("built-in guards", () => {
     );
     expect(reason("review.approved", context())).toBe("No review has been submitted.");
     expect(reason("review.approved", context({ reviews: [review(2, "approve", []), fixed] }))).toBe(
-      "The latest review requests changes.",
+      "All required findings are resolved, but a reviewer must still approve the current change.",
     );
     expect(
       reason("review.approved", context({ reviews: [review(1, "approve", [], "older")] })),
@@ -310,6 +310,9 @@ describe("built-in guards", () => {
       finding("R1-F2", "major", null),
       finding("R1-F3", "minor", null),
     ]);
+    expect(reason("review.approved", context({ reviews: [open] }))).toBe(
+      "Findings R1-F1 and R1-F2 have no resolution.",
+    );
     expect(reason("review.approved", context({ reviews: [open, review(2, "approve", [])] }))).toBe(
       "Findings R1-F1 and R1-F2 have no resolution.",
     );

@@ -91,16 +91,24 @@ function reviewApproved(ctx: GuardContext): GuardResult {
   if (ctx.changeKey === null) return fail(NO_WORKTREE_REASON);
   const latest = ctx.reviews.at(-1);
   if (latest === undefined) return fail("No review has been submitted.");
-  if (latest.verdict !== "approve") return fail("The latest review requests changes.");
-  if (latest.changeKey !== ctx.changeKey) return fail("The approval is for an earlier change.");
+  if (latest.verdict === "approve" && latest.changeKey !== ctx.changeKey) {
+    return fail("The approval is for an earlier change.");
+  }
   const open = ctx.reviews
     .flatMap((review) => review.findings)
     .filter((finding) => MUST_RESOLVE.includes(finding.severity) && finding.resolution === null)
     .map((finding) => finding.id);
-  if (open.length === 0) return OK;
-  return fail(
-    `Finding${open.length === 1 ? "" : "s"} ${list(open)} ${open.length === 1 ? "has" : "have"} no resolution.`,
-  );
+  if (open.length > 0) {
+    return fail(
+      `Finding${open.length === 1 ? "" : "s"} ${list(open)} ${open.length === 1 ? "has" : "have"} no resolution.`,
+    );
+  }
+  if (latest.verdict !== "approve") {
+    return fail(
+      "All required findings are resolved, but a reviewer must still approve the current change.",
+    );
+  }
+  return OK;
 }
 
 function openFeedback(ctx: GuardContext): number {

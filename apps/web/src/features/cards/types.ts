@@ -1,4 +1,4 @@
-import type { Card } from "@fctry/core";
+import type { Card, StageDriver } from "@fctry/core";
 import type { ComponentType, ReactNode } from "react";
 
 /**
@@ -21,7 +21,7 @@ export type OnCardAction = (taskId: string, action: CardAction) => void;
 export interface CardViewProps {
   card: Card;
   /** The column the card sits in. */
-  stage: { id: string; title: string };
+  stage: { id: string; title: string; driver?: StageDriver | null };
   /** The area whose board shows the card; it addresses the detail page. */
   area: string;
   /** `All projects` is selected: the project name shows right-aligned on the id line. */

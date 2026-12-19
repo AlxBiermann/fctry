@@ -5,7 +5,9 @@ description: Bring tickets, pull requests to review and dependency update pull r
 
 # Bring work into fctry
 
-Arguments: what to bring in, for example `github issues labelled ready`, `PRs waiting for my review`, `dependabot PRs`, or a list of URLs.
+Usage: `<what to bring in> [instructions...]`, for example `github issues labelled ready`, `PRs waiting for my review`, `dependabot PRs`, or a list of URLs.
+
+Read the full request, including text after the last URL. Apply the user's project, filters, exclusions and limits before importing. If a sync would import more than requested, report that constraint instead of running it. Keep the user's instructions separate from the original ticket text.
 
 fctry never talks to a tracker or a code host. You read them with your own tools (for example `gh`, a Linear or Jira MCP server, a browser) and write what you find into fctry. Read only; do not comment on, label or close anything at the source.
 

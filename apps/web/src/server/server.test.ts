@@ -681,7 +681,7 @@ describe("/mcp", () => {
         jsonrpc: "2.0",
         id: 5,
         method: "prompts/get",
-        params: { name: "handbook", arguments: { args: "chapter 2" } },
+        params: { name: "handbook", arguments: { args: "chapter 2\nSummarise the examples." } },
       });
       expect(await jsonRpc(got)).toMatchObject({
         result: {
@@ -689,7 +689,10 @@ describe("/mcp", () => {
           messages: [
             {
               role: "user",
-              content: { type: "text", text: "# Handbook\n\nOpen it.\n\nArguments: chapter 2" },
+              content: {
+                type: "text",
+                text: "# Handbook\n\nOpen it.\n\n## User request\n\nchapter 2\nSummarise the examples.",
+              },
             },
           ],
         },

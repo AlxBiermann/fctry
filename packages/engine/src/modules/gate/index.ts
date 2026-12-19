@@ -237,7 +237,7 @@ export const gateModule: EngineModule = {
 
   start(engine) {
     const runtime = runtimeOf(engine);
-    runtime.recover((task) => isSystemStage(engine, task));
+    return runtime.recover((task) => isSystemStage(engine, task));
   },
 
   stop() {
@@ -275,10 +275,15 @@ export const gateModule: EngineModule = {
       (event.type === "task.continued" && !event.data.override) ||
       event.type === "task.reopened" ||
       event.type === "task.resolved";
-    if (!resumes || !isSystemStage(engine, task)) return;
+    if (!resumes) return;
     const runtime = runtimeOf(engine);
     const entryId = engine.store.events.stageEntryId(task.id);
-    if (entryId > event.id || runtime.running(task.id)?.entryId === entryId) return;
+    if (entryId > event.id) return;
+    if (!isSystemStage(engine, task)) {
+      if (event.type === "task.continued") await runtime.resumeReview(task);
+      return;
+    }
+    if (runtime.running(task.id)?.entryId === entryId) return;
     // Only settle a gate that ran during this visit and finished while the task was paused, and
     // that still holds: a proof removed or criteria changed since need a fresh run.
     const latest = engine.store.gateRuns.latest(task.id);

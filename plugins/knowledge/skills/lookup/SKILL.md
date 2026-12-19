@@ -5,6 +5,8 @@ description: Find what the fctry knowledge base holds about a project, the user,
 
 # Look something up in the knowledge base
 
+Use the full question and any context supplied directly or through the calling skill. Respect the user's project or space restriction when searching and retrying. Answer the question, not just the keywords.
+
 1. Call `knowledge_search` with `query`: two to four key words, not a sentence. Every word must occur, and a word also matches as the beginning of a longer one (`deploy` finds `deployment`). When you work on a fctry project, pass `project` with its id: the search then covers that project's space and every shared space. `space` limits it to one space instead.
 2. No hit:
    - search again with fewer words, then with a synonym;

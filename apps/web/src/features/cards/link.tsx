@@ -1,9 +1,30 @@
+import type { Card } from "@fctry/core";
 import { createContext, use, type MouseEvent, type ReactNode } from "react";
 import { withProject } from "../../lib/project.ts";
 
 /** Include the task's project so a different sidebar filter cannot hide its run. */
 export function runHref(runId: string, projectId: string): string {
   return withProject(`/agents?run=${encodeURIComponent(runId)}`, projectId);
+}
+
+/** The status panel and Working now must name the same reachable destination. */
+export function cardActivityLink(card: Card, area: string) {
+  const agent = card.agent;
+  if (agent?.runId !== undefined) {
+    return {
+      href: runHref(agent.runId, card.projectId),
+      destination: "Agents",
+      action: runAction(agent.run?.approval),
+    };
+  }
+  const href = taskHref(area, card.id);
+  return card.hasActivityTab
+    ? { href: `${href}?tab=activity`, destination: "Activity", action: "View activity" }
+    : { href, destination: "Task", action: "Open task" };
+}
+
+export function runAction(approval: boolean | undefined): string {
+  return approval ? "Answer in Agents" : "Open in Agents";
 }
 
 /** Client-side navigation to an app path; the route layer provides it, plain links work without. */

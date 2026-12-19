@@ -10,7 +10,7 @@ You hold the brief of a refine task in `grilling`. The task has no worktree; the
 ## 1. Prepare
 
 1. Read the ticket (`brief.task.ticket`) and, when present, the current spec (`brief.task.spec`).
-2. Call `decision_list` with `id`: answers already recorded are settled; do not ask them again.
+2. Call `decision_list` with `id`. Include answers the user supplied with start or continue: record new ones as in section 3, clarify conflicts and ask only about unresolved points. Do not ask for settled answers again.
 3. Read the code the ticket touches, `GLOSSARY.md` and `docs/adr/` in the repository, so you ask only what the code cannot answer.
 
 ## 2. Interview, one question at a time

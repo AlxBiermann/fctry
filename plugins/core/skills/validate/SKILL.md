@@ -16,6 +16,8 @@ The daemon drives this stage: it runs the gate on the task's worktree and moves 
 
 ## What to do
 
+Address the user's questions about specific checks in your report. If you return to the agent stage, carry the original instructions from start or continue verbatim alongside the new brief, including when delegating.
+
 1. Call `gate_get` with `id` and `wait: true`; it returns when the running gate finishes.
 2. Call `task_get` with `id` and look at `stage` and `status`:
    - status `needs_human`: report `needs_human_reason` and stop.

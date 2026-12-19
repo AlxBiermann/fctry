@@ -129,6 +129,8 @@ export interface EventRepo {
   stageEntryId(taskId: string): number;
   /** The latest gate started after the current stage entry or override. */
   gateStartedHere(taskId: string, runId: string): boolean;
+  /** The latest review's id only when it approved during the current stage visit. */
+  approvalIdHere(taskId: string): string | null;
   /**
    * What changed after gate run `runId` started that it did not judge: a passing proof removed
    * (`proofs`), the frozen proof criteria changed (`criteria`). Both false for an unknown run.

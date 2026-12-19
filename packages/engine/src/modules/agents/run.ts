@@ -76,25 +76,35 @@ export class Execution {
     if (active) {
       const terminal = this.handle?.terminal;
       const approval = this.run.permissions.length > 0;
-      const agent: TaskAgent = {
-        run: { runtime: this.run.runtime, role: this.run.role, approval },
-        label: old?.runId === id || old?.herdrName === this.name ? old.label : this.name,
-        harness,
-        ...(next === null ? {} : { runId: id, state: next }),
-        ...(next === null || terminal === undefined
-          ? {}
-          : {
-              herdrName: this.name,
-              herdrWorkspace: terminal.workspace,
-              herdrPane: terminal.pane,
-            }),
-      };
-      if (
+      const phase =
+        next === "working" && (this.run.state === "starting" || this.run.state === "pausing")
+          ? this.run.state
+          : undefined;
+      const changed =
         from !== next ||
-        old?.runId !== agent.runId ||
-        old?.herdrPane !== agent.herdrPane ||
-        old?.run?.approval !== approval
-      ) {
+        old?.runId !== id ||
+        old.run?.phase !== phase ||
+        old.run?.approval !== approval;
+      if (changed || old.herdrPane !== terminal?.pane) {
+        const agent: TaskAgent = {
+          run: {
+            runtime: this.run.runtime,
+            role: this.run.role,
+            approval,
+            ...(phase === undefined ? {} : { phase }),
+            ...(next === null ? {} : { since: changed ? this.run.lastSeenAt : old.run?.since }),
+          },
+          label: old?.runId === id || old?.herdrName === this.name ? old.label : this.name,
+          harness,
+          ...(next === null ? {} : { runId: id, state: next }),
+          ...(next === null || terminal === undefined
+            ? {}
+            : {
+                herdrName: this.name,
+                herdrWorkspace: terminal.workspace,
+                herdrPane: terminal.pane,
+              }),
+        };
         this.engine.store.tasks.update(taskId, { agent });
       }
     }

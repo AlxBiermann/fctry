@@ -5,7 +5,9 @@ description: Set up, extend or repair a project's gate in the repository or in l
 
 # Set up a project's gate
 
-Arguments: `[<project id>]`. Without an id, use the project whose repository holds the current directory.
+Usage: `[<project id>] [instructions...]`. Without an id, use the project whose repository holds the current directory.
+
+Use `project_list` to distinguish a leading project id from free text. Apply the full request to the scope and checks. For an inspection only, report what you find without saving changes. An explicit storage choice answers the setup question, not the final approval to save.
 
 The gate runs the project's checks on a task's worktree before review. Without a configured gate only plugin checks and the built-in `proofs` run. Never add a check for a tool the project does not use.
 
@@ -21,10 +23,10 @@ Only a user's request brings you here: a task's worker never changes the gate, a
 
 Call `gate_config` with `project`. It returns the effective gate. A user gate takes precedence over a repository file.
 
-- `exists` is false: **ask the user where to save this project's gate** and wait for their choice before continuing. Offer **Repository** (`repo`: `.fctry/gate.json` in the main checkout, shared when committed) and **User** (`user`: local fctry project settings, only for this project, no file or commit in the repository). Never infer the choice from the missing file.
+- `exists` is false: before setting up a gate, **ask where to save it** unless the user already chose. Offer **Repository** (`repo`: `.fctry/gate.json` in the main checkout, shared when committed) and **User** (`user`: local fctry project settings, only for this project, no file or commit in the repository). Wait for a choice; never infer it from the missing file.
 - `exists` is true: keep the returned `scope` for edits and repairs. Do not initialize a second gate.
 - `problems` is not empty: the file does not parse, and every gate run is red with the single check `gate-config`. Show each problem, keep the checks that are right, and repair the rest in sections 3 to 6.
-- `config` holds the checks: show each with `id`, `run` and `files`, and ask the user whether to add missing checks or change named ones. Never drop or loosen a check without the user's yes: a weaker gate lets broken work through.
+- `config` holds the checks: show each with `id`, `run` and `files`. Ask which checks to add or change only if the request leaves that open. Never drop or loosen a check without the user's yes: a weaker gate lets broken work through.
 
 ## 3. Find the candidates
 

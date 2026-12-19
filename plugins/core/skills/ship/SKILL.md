@@ -7,6 +7,8 @@ description: Push an approved fctry build or fix task, open its pull request, an
 
 You hold the brief of a build or fix task in `pr`: the gate is green and the review approved. fctry never talks to the code host; you do, with your own `git` and `gh` (or the host's equivalent), and report what you see.
 
+Apply the user's instructions from start or continue before taking any external action. Respect limits such as checking CI only; do not publish private context or infer permission to merge.
+
 ## 1. Open the pull request
 
 When `brief.task.pr` is null:

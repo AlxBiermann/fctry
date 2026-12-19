@@ -2,7 +2,8 @@ import { DEFAULT_LAUNCHERS, type Agents, type Card } from "@fctry/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeCard } from "../cards/fixtures.ts";
+import { CardFrame } from "../cards/CardFrame.tsx";
+import { FIXTURE_NOW, makeCard } from "../cards/fixtures.ts";
 import { DETAIL_FIXTURES } from "../detail/fixtures.ts";
 import { useLaunchControls } from "./TaskLaunch.tsx";
 
@@ -55,7 +56,14 @@ function Board({ cards }: { cards: readonly Card[] }) {
     <>
       {cards.map((card) => (
         <section key={card.id} aria-label={card.id}>
-          {controls.card(card, "agent")}
+          <CardFrame
+            card={card}
+            stage={{ id: card.stage, title: "Building", driver: "agent" }}
+            area="build"
+            now={FIXTURE_NOW}
+            showProject={false}
+            launch={controls.card(card, "agent")}
+          />
         </section>
       ))}
     </>
@@ -109,10 +117,34 @@ describe("useLaunchControls on cards", () => {
     stubDaemon();
     show([running]);
     const card = within(screen.getByRole("region", { name: "B-3" }));
-    const link = await card.findByRole("link", { name: "Open in Agents" });
+    const link = await card.findByRole("link", { name: /Working.*Open in Agents/ });
     // The project travels with the link, so a different project filter cannot hide the run.
     expect(link.getAttribute("href")).toBe("/agents?run=run-3&project=pi-project");
     expect(card.queryByRole("button", { name: "Start agent" })).toBeNull();
+  });
+
+  it("keeps the run link beside terminal focus, including during a resume", async () => {
+    const calls = stubDaemon(true);
+    show([
+      {
+        ...running,
+        status: "paused",
+        agent: {
+          label: "Worker",
+          harness: "claude",
+          herdrName: "fctry-b-3",
+          state: "unknown",
+          runId: "run-3",
+          run: { role: "worker", runtime: "herdr", approval: false },
+        },
+      },
+    ]);
+    fireEvent.click(await screen.findByRole("button", { name: "Show terminal" }));
+    await vi.waitFor(() => {
+      expect(calls).toContainEqual({ name: "herdr.focus", input: { id: "B-3", runId: "run-3" } });
+    });
+    const link = screen.getByRole("link", { name: /State unknown.*Open in Agents/ });
+    expect(link.getAttribute("href")).toBe("/agents?run=run-3&project=pi-project");
   });
 });
 

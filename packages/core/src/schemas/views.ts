@@ -145,6 +145,8 @@ export const cardSchema = z.strictObject({
    * `agent` alone does not say so: it names the last agent, also after its session ended.
    */
   agentAttached: z.boolean(),
+  /** Whether an external session can link to Activity in this task's effective process. */
+  hasActivityTab: z.boolean(),
   paused: z.strictObject({ at: timestampSchema, summary: z.string(), by: z.string() }).nullable(),
   needsHumanReason: z.string().nullable(),
   ticket: z.strictObject({ source: z.string(), title: z.string(), body: z.string() }).nullable(),
@@ -373,7 +375,7 @@ export const taskDetailSchema = taskSchema.extend({
   next: z.string(),
   /**
    * What happens next, for a human (never tool names or skills): the Home sentences in human
-   * stages, `<agent> is working on <stage>.` or `No agent attached.`
+   * stages, the agent's activity, session attachment or `No agent attached.`
    * in agent stages, `Waiting for the pull request to merge.` in a PR stage, `Gate running.` or
    * `Waiting for the gate.` in a system stage.
    */

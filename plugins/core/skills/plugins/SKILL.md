@@ -5,7 +5,9 @@ description: List, create, add, change, enable, disable, remove and run fctry pl
 
 # Manage fctry plugins
 
-Arguments: `<sub-command> [arguments]`. Without a sub-command, run `list`.
+Usage: `[<sub-command> [arguments]] [instructions...]`. Without a sub-command, run `list`.
+
+Take only the named arguments from the request. Use the rest, including further lines, to filter the list, set the requested scope or carry out the requested change. For `create` and `change`, pass the complete description and constraints to the create-plugin skill verbatim. Keep the confirmations and approval rules below.
 
 | Sub-command                    | What to do                                                                                                                                                                                                                                                         |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

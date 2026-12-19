@@ -75,6 +75,38 @@ describe("agent control", () => {
     expect(JSON.stringify(history)).not.toContain("unrelated-option-value");
   });
 
+  it("times the current activity on the board, not the run, its heartbeats or the stage", async () => {
+    const run = await idle();
+    const active = managerOf(f.engine).current(id, "worker");
+    if (active === undefined) throw new Error("no live run");
+    const agent = async () => {
+      const board = await f.call<CommandOutput<"board.get">>("board.get", { area: "build" });
+      return board.columns.flatMap((column) => column.cards).find((card) => card.id === id)?.agent;
+    };
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(run.startedAt) + 60_000 });
+    const working = new Date().toISOString();
+    active.update({ state: "working" });
+    vi.setSystemTime(Date.now() + 60_000);
+    active.update({ state: "working" });
+    expect(await agent()).toMatchObject({
+      runId: run.id,
+      state: "working",
+      run: { since: working },
+    });
+    active.update({ state: "pausing" });
+    expect((await agent())?.run).toMatchObject({
+      phase: "pausing",
+      since: new Date().toISOString(),
+    });
+    await expect(f.call("task.get", { id })).resolves.toMatchObject({
+      humanNext: "Agent writing a handover.",
+    });
+    active.update({ state: "working" });
+    expect((await agent())?.run?.phase).toBeUndefined();
+    await f.call("agent.stop", { id });
+    expect((await agent())?.run?.since).toBeUndefined();
+  });
+
   it("announces a model switch of an idle run once, without its launch command", async () => {
     const run = await idle();
     const active = managerOf(f.engine).current(id, "worker");
@@ -379,6 +411,10 @@ describe("automatic dispatch", () => {
     f.moveTo(id, "reviewing");
     await settled(f.engine);
     const reviewer = (await waitFor("starting")).run;
+    await expect(f.call("task.get", { id })).resolves.toMatchObject({
+      agent: { runId: reviewer.id, run: { phase: "starting", role: "reviewer" } },
+      humanNext: "Agent starting.",
+    });
     f.moveTo(id, "building");
     await settled(f.engine);
     expect((await inspect(id, reviewer.id)).run.state).toBe("stopped");

@@ -87,20 +87,20 @@ async function readEntrySkill(dir: string, name: string): Promise<EntrySkillText
 }
 
 const promptArgs = z.object({
-  args: z.string().optional().describe("The arguments of the entry skill"),
+  args: z.string().optional().describe("Skill arguments followed by any instructions or context"),
 });
 
-/** The text of prompt `name`: the entry skill's body and the line `Arguments: <args>`. */
+/** Keep the actual request distinct from usage examples in the skill, including multiline input. */
 function promptText(body: string, args: string | undefined): string {
-  return `${body}\n\nArguments: ${args ?? ""}`.trimEnd();
+  return args?.trim() ? `${body}\n\n## User request\n\n${args}` : body;
 }
 
 /** What `initialize` tells an agent about fctry and how to begin. */
 export const INSTRUCTIONS = [
   "fctry is the local software factory: work lives in tasks (ids like B-14) that move through the stages of a process when the guards of a transition pass.",
-  "To begin, read the start skill skill://core/start/SKILL.md (as a resource, with skill_read or as the prompt start) and follow it.",
-  "Every work step on a task begins with task_start; it returns the brief with the skill of the stage to follow. Resume paused work with task_continue.",
-  "A failed call answers <code>: <message> and one reason per line: on guard_failed fix the reasons, on invalid_input fix the arguments, on conflict or forbidden_actor stop and report.",
+  "Follow the requested skill. Start new work with skill://core/start/SKILL.md (task_start); resume with skill://core/continue/SKILL.md (task_continue). Read skills with skill_read, as resources or as prompts.",
+  "Use all text after a skill's positional arguments as the user's instructions and context. Keep it alongside the brief and pass it verbatim to any stage subagent. Opening a session is not completing the request.",
+  "A failed call answers <code>: <message> and one reason per line: on guard_failed fix the reasons, on invalid_input fix the arguments, on conflict or forbidden_actor stop and report. For a paused task, follow the continue skill instead of retrying task_start.",
 ].join("\n");
 
 /** A definition offered as a tool: an MCP command that agents may call. */

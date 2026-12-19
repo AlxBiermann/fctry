@@ -89,6 +89,17 @@
   white-space: nowrap;
 }
 
+@media (max-width: 35rem) {
+  .option:has(> :global(.mono)) {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0.1rem;
+  }
+
+  .option:has(> :global(.mono)) .meta {
+    grid-column: 2;
+  }
+}
+
 .status {
   color: var(--text-quiet);
   font-size: var(--fs-meta);

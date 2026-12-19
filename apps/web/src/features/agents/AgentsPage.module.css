@@ -200,37 +200,6 @@
   font-size: inherit;
 }
 
-/* The state square: filled while the agent works, red when it needs you or failed, open while it
-   waits, faint once it ended. Its word always stands beside it. */
-.mark {
-  flex: none;
-  display: inline-block;
-  width: 0.7em;
-  height: 0.7em;
-  border: 2px solid var(--text);
-  transition:
-    background-color var(--lamp-ease),
-    border-color var(--lamp-ease);
-}
-
-.mark[data-tone="on"] {
-  background: var(--text);
-}
-
-.mark[data-tone="hold"] {
-  border-color: var(--hold);
-  background: var(--hold);
-}
-
-.mark[data-tone="off"] {
-  border-color: var(--text-faint);
-}
-
-/* The runtime does not report what the agent does. */
-.mark[data-tone="unknown"] {
-  border-style: dashed;
-}
-
 /* The console of the open run. */
 .console {
   display: grid;

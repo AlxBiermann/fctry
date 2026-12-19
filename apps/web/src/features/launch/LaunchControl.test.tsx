@@ -161,14 +161,14 @@ describe("cardAgentAction", () => {
     expect(cardAgentAction({ ...CARD_FIXTURES.stale, agent: claude }, "agent")).toBeNull();
   });
 
-  it("sends a card with a live headless run to its run, also while paused", () => {
+  it("never relaunches a live run, but still offers an attached terminal", () => {
     const pi = { ...claude, runId: "run-1" };
-    expect(cardAgentAction(makeCard({ ...working, agent: pi, agentAttached: true }), "agent")).toBe(
-      "watch",
-    );
-    expect(cardAgentAction(makeCard({ ...working, status: "paused", agent: pi }), "agent")).toBe(
-      "watch",
-    );
+    expect(
+      cardAgentAction(makeCard({ ...working, agent: pi, agentAttached: true }), "agent"),
+    ).toBeNull();
+    expect(
+      cardAgentAction(makeCard({ ...working, status: "paused", agent: pi }), "agent"),
+    ).toBeNull();
     expect(
       cardAgentAction(makeCard({ ...working, agent: { ...pi, herdrName: "fctry-b-1" } }), "agent"),
     ).toBe("focus");

@@ -417,7 +417,9 @@ Stop work only through `task_pause`, a finished stage, or an error reported with
   stop rule, word for word.
 - Entry skill: with `entrySkill: true`, `skills/<pluginId>/SKILL.md` becomes `/fctry:<pluginId>`
   in the harness after `fctry skills install` and the MCP prompt `<pluginId>`. Its arguments are
-  the text after the command; parse sub-commands from it (see `skill://knowledge/knowledge/SKILL.md`).
+  the text after the command. Parse only the sub-command and its positional arguments. Use the
+  remaining text, including further lines, as the user's instructions and context without requiring
+  quotes (see `skill://knowledge/knowledge/SKILL.md`). Pass it on to any helper or stage subagent.
 
 ## 8. Server API: `server.mjs`
 

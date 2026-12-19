@@ -29,6 +29,7 @@ export function makeCard(input: CardInput): Card {
     agent: null,
     stale: false,
     agentAttached: false,
+    hasActivityTab: true,
     paused: null,
     needsHumanReason: null,
     ticket: null,

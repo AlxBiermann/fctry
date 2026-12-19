@@ -5,7 +5,9 @@ description: Hold a retrospective over the recent work of one fctry project or o
 
 # Hold a retro
 
-Arguments: `[<project id> | all] [<days>]`. Without a project, use the project whose repository holds the current directory. `all` looks at every project together, for what holds for the way of working in general. `<days>` is the period that ends today; 30 without it.
+Usage: `[<project id> | all] [<days>] [instructions...]`. Without a project, use the project whose repository holds the current directory. `all` looks at every project together, for what holds for the way of working in general. `<days>` is the period that ends today; 30 without it.
+
+Use `project_list` to recognise an optional leading project id. Take a day count only in the argument position. Use the rest of the request to focus the investigation. Bring observations the user already gave into section 4 as human evidence, not measured figures.
 
 A retro reads what fctry measured and recorded, asks the user what the records do not show, and ends in changes: a report alone improves nothing. You change no code, no gate file and no setting here; the only file you write is the record of section 6. Every finding leaves through one route of section 5, and only after the user's yes.
 
@@ -57,7 +59,7 @@ Keep at most seven findings, the costliest first. Keep up to three things that w
 
 ## 4. Ask the user
 
-Show the scope and the period, the figures as a table (figure, value, value of the last retro when you have one), then the findings with their evidence and what works well. Then ask, in one message, and wait for the answer:
+Show the scope and the period, the figures as a table (figure, value, value of the last retro when you have one), then the findings with their evidence and what works well. Ask the following questions that the user has not already answered, in one message, and wait for their reply:
 
 1. What cost you the most time or attention in this period that is not listed?
 2. What did you correct by hand that no review, gate or escalation recorded?

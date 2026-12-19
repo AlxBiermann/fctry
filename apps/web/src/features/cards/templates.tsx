@@ -128,7 +128,7 @@ export function WorkingCard(props: CardViewProps) {
       <Line quiet>
         {ageOf(card.enteredStageAt, now)} in {stage.title}
       </Line>
-      {card.diff === null ? null : (
+      {card.diff === null || card.diff.files === 0 ? null : (
         <Line>
           <span className={styles.tabular}>
             +{card.diff.added} -{card.diff.removed}

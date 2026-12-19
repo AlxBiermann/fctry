@@ -1,10 +1,13 @@
-import { AREAS, type TaskStatus } from "@fctry/core";
+import type { TaskAgent, TaskStatus } from "@fctry/core";
 import { withProject } from "../../lib/project.ts";
-import { taskHref } from "../cards/index.ts";
+import { ACTIVITY_WORDS, areaOfKind, liveActivity } from "../agents/runs.ts";
+import { runAction, runHref, taskHref } from "../cards/link.tsx";
 
-/** One place the palette can go to: a page or a task. */
+/** One place the palette can go to: a page, a task or its current run. */
 export interface PaletteItem {
   key: string;
+  /** A run can disappear while selected. Only its own task may replace it. */
+  fallbackKey?: string;
   /** What the row says: the page title or the task title. */
   label: string;
   /** The task id, set in mono before the label. */
@@ -21,6 +24,7 @@ export interface PaletteTask {
   kind: string;
   project_id: string;
   status: TaskStatus;
+  agent?: TaskAgent | null;
 }
 
 export interface PalettePage {
@@ -58,8 +62,8 @@ const STATUS_WORDS: Readonly<Record<TaskStatus, string>> = {
 };
 
 /**
- * The palette rows: pages first, then tasks newest first (`task.list` lists oldest first). Every
- * link keeps the selected project.
+ * Pages, then newest tasks first. Keep the task first for Enter; its live console follows it
+ * and always opens in the run's project, even when searching from another project.
  */
 export function paletteItems({
   pages,
@@ -74,25 +78,37 @@ export function paletteItems({
   /** The selected project, kept on every link; null is `All projects`. */
   project: string | null;
 }): PaletteItem[] {
-  return [
-    ...pages.map((page) => ({
-      key: `page ${page.href}`,
-      label: page.title,
-      meta: "Page",
-      href: withProject(page.href, project),
-    })),
-    ...tasks.toReversed().map((task) => ({
-      key: `task ${task.id}`,
+  const items: PaletteItem[] = pages.map((page) => ({
+    key: `page ${page.href}`,
+    label: page.title,
+    meta: "Page",
+    href: withProject(page.href, project),
+  }));
+  for (let index = tasks.length - 1; index >= 0; index--) {
+    const task = tasks[index];
+    if (task === undefined) continue;
+    const projectName = projectNames[task.project_id] ?? task.project_id;
+    const taskKey = `task ${task.id}`;
+    items.push({
+      key: taskKey,
       label: task.title,
       id: task.id,
-      meta: `${projectNames[task.project_id] ?? task.project_id}, ${STATUS_WORDS[task.status]}`,
-      // A plugin kind has no area; its detail page lives under the Build route.
-      href: withProject(
-        taskHref(AREAS.find((area) => area === task.kind) ?? "build", task.id),
-        project,
-      ),
-    })),
-  ];
+      meta: `${projectName}, ${STATUS_WORDS[task.status]}`,
+      href: withProject(taskHref(areaOfKind(task.kind), task.id), project),
+    });
+    const agent = task.agent;
+    if (agent?.runId !== undefined && task.status !== "done" && task.status !== "cancelled") {
+      items.push({
+        key: `run ${agent.runId}`,
+        fallbackKey: taskKey,
+        label: `${runAction(agent.run?.approval)}: ${task.title}`,
+        id: task.id,
+        meta: `${projectName}, ${ACTIVITY_WORDS[liveActivity(agent)].toLowerCase()}`,
+        href: runHref(agent.runId, task.project_id),
+      });
+    }
+  }
+  return items;
 }
 
 /** How well an item matches the typed words; lower is better, null is no match. */
