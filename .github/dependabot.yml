@@ -1,19 +1,21 @@
-# Weekly dependency updates. Minor and patch updates of an ecosystem arrive together in one pull
-# request; every major update gets its own.
+# Check every three days at 06:00 UTC. Fugit's three-week cycle keeps the spacing across
+# month boundaries: Mon/Thu/Sun, then Wed/Sat, then Tue/Fri. A day-of-month */3 resets on the 1st.
+# Group minor and patch updates per ecosystem; send major updates separately.
 version: 2
 updates:
   # The pnpm workspace: the lockfile and the package.json of every workspace package.
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 6 * * mon%3,thu%3,sun%3,wed%3+1,sat%3+1,tue%3+2,fri%3+2"
     ignore:
       # typescript-eslint and the plugin guide tests need the TypeScript 6 compiler API.
       - dependency-name: "typescript"
         versions: ["^7.0.0"]
       # Keep the types aligned with the Node 24 runtime used for releases.
       - dependency-name: "@types/node"
-        versions: ["^26.0.0"]
+        versions: ["^25.0.0", "^26.0.0"]
     groups:
       npm-minor-and-patch:
         patterns: ["*"]
@@ -25,7 +27,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      cronjob: "0 6 * * mon%3,thu%3,sun%3,wed%3+1,sat%3+1,tue%3+2,fri%3+2"
     groups:
       actions-minor-and-patch:
         patterns: ["*"]
