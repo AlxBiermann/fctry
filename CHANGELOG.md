@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.14](https://github.com/AlxBiermann/fctry/compare/v0.2.13...v0.2.14) (2026-12-19)
+
+
+### Features
+
+* **board:** show agent activity and link directly to task runs ([af5ad78](https://github.com/AlxBiermann/fctry/commit/af5ad7818c6bc6d31824b9f0bc870c7a41bde03d))
+* **plugins:** add feature maps and driver verification ([bb51c70](https://github.com/AlxBiermann/fctry/commit/bb51c7042a3f4d385580eb8c2a373317440eb818))
+
+
+### Bug Fixes
+
+* initialize plugin elements when switching views ([572eba5](https://github.com/AlxBiermann/fctry/commit/572eba5e01236a9796f4d91cec2398df47c0666f))
+* **review:** resume approvals after gate reruns ([013dc66](https://github.com/AlxBiermann/fctry/commit/013dc662495164f56d1d05a792b8ff9db13fb51f))
+* **skills:** carry user instructions through task execution and delegation ([7c485e4](https://github.com/AlxBiermann/fctry/commit/7c485e47b098fd0f0096ed536a45eb4c8ef963dd))
+
 ## [0.2.13](https://github.com/AlxBiermann/fctry/compare/v0.2.12...v0.2.13) (2026-12-14)
 
 
