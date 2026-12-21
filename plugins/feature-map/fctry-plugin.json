@@ -3,7 +3,7 @@
   "id": "feature-map",
   "name": "Feature map",
   "version": "0.2.14",
-  "description": "Connect user-visible behavior to source files and executable drivers. See which features a task touches and check their verification records at the gate.",
+  "description": "Create a project feature map and update it from Git diffs. Connect user journeys to source files and check their verification records at the gate.",
   "entrySkill": true,
   "server": "server.mjs",
   "ui": "ui.mjs",
@@ -13,7 +13,7 @@
       "scope": "project",
       "type": "select",
       "label": "Feature map checks",
-      "help": "Automatic checks affected features where maps exist. Required also rejects missing maps and uncovered changes. Off leaves only the read-only views and tools.",
+      "help": "Automatic checks affected features where maps exist. Required also rejects missing maps and uncovered changes. Off disables task notes and gate checks, not manual mapping.",
       "options": [
         {
           "value": "auto",

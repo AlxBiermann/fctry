@@ -222,7 +222,12 @@ fctry plugin approve feature-map
 fctry skills install --harness claude    # or your harness, to get /fctry:feature-map
 ```
 
-Start with `/fctry:feature-map map the search flow in my-project`. Maps live in the repository,
+On **Feature map**, choose **Create feature map** or **Update feature map** to open a Build task.
+Or run `/fctry:feature-map create my-project` in your agent, then `/fctry:feature-map update my-project`
+for later changes. Commit `.fctry/feature-map.json` with the maps. It keeps the original commit
+and the last processed commit. Updates use only the committed source diff since that point.
+
+For one journey use `/fctry:feature-map map the search flow in my-project`. Maps live in the repository,
 in `.agents/skills/verify-<app>/features/<id>.md`, with `drivers/<id>.mjs` next to `features/`.
 Refine identifies affected features. Build and Fix update their maps and run the drivers in the
 worktree. Review compares the behavior with the maps. The gate checks the saved records without

@@ -13,7 +13,10 @@ const SKILLS = ".agents/skills";
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ARTIFACT =
   /^\.agents\/skills\/(verify-[^/]+)\/(?:features\/(.+)\.(md|fctry\.json)|drivers\/(.+)\.mjs)$/;
+export const CHECKPOINT = ".fctry/feature-map.json";
+export const ARTIFACT_DIRS = ["features", "drivers"].map((dir) => `${SKILLS}/verify-*/${dir}/**`);
 const METADATA = /^\.agents\/skills\/verify-[^/]+\/(?:features|drivers)\//;
+const metadata = /** @param {string} path */ (path) => path === CHECKPOINT || METADATA.test(path);
 
 /** Cheap opt-in check for task briefs and gates. Never traverse a skills symlink. @param {string} root */
 export async function hasMaps(root) {
@@ -38,17 +41,38 @@ export function touchesMaps(paths) {
   return paths.some((path) => ARTIFACT.test(path) && !path.endsWith("/features/README.md"));
 }
 
+/** @param {string} cwd @param {string[]} args @param {AbortSignal} [signal] */
+export async function git(cwd, args, signal) {
+  const { stdout } = await exec(
+    "git",
+    ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args],
+    {
+      cwd,
+      signal,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+        ),
+        GIT_NO_LAZY_FETCH: "1",
+        GIT_OPTIONAL_LOCKS: "0",
+        GIT_TERMINAL_PROMPT: "0",
+      },
+    },
+  );
+  return stdout;
+}
+
 /**
  * Git's -t distinguishes cached (H), deleted (R) and untracked (?) entries. Unstaged
  * deletions have both a cached and a deleted entry. Count each visible path once.
- * @param {string} cwd @param {AbortSignal | undefined} signal
+ * @param {string} cwd @param {AbortSignal | undefined} signal @param {string[]} [paths]
  */
-async function inventory(cwd, signal) {
-  const { stdout } = await exec(
-    "git",
+async function inventory(cwd, signal, paths = []) {
+  const stdout = await git(
+    cwd,
     [
-      "-c",
-      "core.fsmonitor=false",
       "ls-files",
       "-z",
       "-t",
@@ -56,16 +80,10 @@ async function inventory(cwd, signal) {
       "--deleted",
       "--others",
       "--exclude-standard",
+      "--",
+      ...paths,
     ],
-    {
-      cwd,
-      signal,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-      env: Object.fromEntries(
-        Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
-      ),
-    },
+    signal,
   );
   /** @type {Set<string>} */
   const files = new Set();
@@ -103,7 +121,7 @@ function matcher(covers) {
 }
 
 /** @param {string} root @param {string} path */
-async function readText(root, path) {
+export async function readText(root, path) {
   const handle = await open(await regular(root, path), READ_FLAGS);
   try {
     if ((await handle.stat()).size > 1024 * 1024) throw new Error(`${path}: larger than 1 MiB`);
@@ -174,21 +192,14 @@ function matchesRecord(text, expected) {
   }
 }
 
-/**
- * `key` restricts expensive reads to the requested feature. Only a local drive needs hashes
- * without a record; the gate checks structure everywhere but freshness only for affected maps.
- * @param {string} cwd @param {string[]} changed
- * @param {{key?: string, drive?: boolean, gate?: boolean, signal?: AbortSignal}} options
- */
-export async function scan(cwd, changed, options = {}) {
-  const root = await realpath(cwd);
-  const visible = await inventory(root, options.signal);
+/** @param {Set<string>} visible @param {string} [only] */
+function index(visible, only) {
   const problems = [];
   /** @type {Map<string, {dir:string, id:string, path:string}>} */
   const maps = new Map();
   const sources = [];
   for (const path of visible) {
-    if (!METADATA.test(path)) {
+    if (!metadata(path)) {
       sources.push(path);
       continue;
     }
@@ -204,13 +215,53 @@ export async function scan(cwd, changed, options = {}) {
     const dir = `${SKILLS}/${skill}`;
     const map = `${dir}/features/${id}.md`;
     if (!visible.has(map)) problems.push(`${path}: missing ${map}`);
-    else if (path === map && (!options.key || options.key === key))
-      maps.set(key, { dir, id, path });
+    else if (path === map && (!only || only === key)) maps.set(key, { dir, id, path });
   }
+  return { maps, sources, problems };
+}
+
+/** Route a committed diff using just the map index, never the source inventory or evidence hashes.
+ * @param {string} root @param {string[]} changed */
+export async function mapChanges(root, changed) {
+  const visible = await inventory(
+    root,
+    undefined,
+    ARTIFACT_DIRS.map((path) => `:(glob)${path}`),
+  );
+  const { maps, problems } = index(visible);
+  const uncovered = new Set(changed);
+  const affected = [];
+  for (const [key, { path, dir, id }] of maps) {
+    const map = parseMap(await readText(root, path));
+    problems.push(...map.problems.map((issue) => `${path}: ${issue}`));
+    const driver = `${dir}/drivers/${id}.mjs`;
+    if (!visible.has(driver)) problems.push(`Missing driver ${driver}`);
+    else await regular(root, driver);
+    const matches = matcher(map.covers);
+    const files = changed.filter(
+      (file) => file === `${dir}/scripts/drive.mjs` || file === `${dir}/app.mjs` || matches(file),
+    );
+    if (!files.length) continue;
+    affected.push({ key, path, driver, changed: files });
+    for (const file of files) uncovered.delete(file);
+  }
+  return { affected, uncovered: [...uncovered], problems, count: maps.size };
+}
+
+/**
+ * `key` restricts expensive reads to the requested feature. Only a local drive needs hashes
+ * without a record; the gate checks structure everywhere but freshness only for affected maps.
+ * @param {string} cwd @param {string[]} changed
+ * @param {{key?: string, drive?: boolean, gate?: boolean, signal?: AbortSignal}} options
+ */
+export async function scan(cwd, changed, options = {}) {
+  const root = await realpath(cwd);
+  const visible = await inventory(root, options.signal);
+  const { maps, sources, problems } = index(visible, options.key);
   sources.sort();
   const features = [];
   const covered = new Set();
-  const uncovered = new Set(changed.filter((path) => !METADATA.test(path)));
+  const uncovered = new Set(changed.filter((path) => !metadata(path)));
   /** @type {Map<string,string>} */
   const hashes = new Map();
   for (const [key, { dir, id, path }] of maps) {
@@ -234,9 +285,7 @@ export async function scan(cwd, changed, options = {}) {
     const files = sources.filter(matches);
     for (const file of files) covered.add(file);
     if (covers.length && !files.length) issues.push("No Git-visible files match covers");
-    const related = changed.filter(
-      (file) => own.has(file) || (!METADATA.test(file) && matches(file)),
-    );
+    const related = changed.filter((file) => own.has(file) || (!metadata(file) && matches(file)));
     for (const file of related) uncovered.delete(file);
     const affected = related.length > 0;
     const check = !options.gate || affected;

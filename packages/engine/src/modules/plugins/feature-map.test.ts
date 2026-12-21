@@ -267,6 +267,128 @@ describe("feature maps in the task workflow", () => {
   });
 });
 
+describe("project feature map history", () => {
+  const checkpoint = ".fctry/feature-map.json";
+  const plan = (
+    action: "create" | "update",
+    scope: { project: string } | { task: string } = { project: "demo" },
+  ) =>
+    f.call<{ finishCommand: string; diffCommand: string; changed: string[] }>(
+      "feature-map.plan",
+      { ...scope, action },
+      "agent",
+    );
+  const open = (action: "create" | "update") =>
+    f.call<{ id: string }>("feature-map.start", { project: "demo", action }, "ui");
+
+  it("creates a scoped Build task and records the source commit only in its worktree", async () => {
+    await enable();
+    write(f.repo, SOURCE, IMPLEMENTATION);
+    commit(f.repo);
+    const head = gitIn(f.repo, "rev-parse", "HEAD");
+    await expect(plan("update")).rejects.toMatchObject({ code: "conflict" });
+    const { id } = await open("create");
+    expect(await open("create")).toMatchObject({ id, existed: true });
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.notes[0]?.text).toContain("feature-map_plan");
+    const cwd = brief.task.worktree?.path ?? "";
+    const initial = await plan("create", { task: id });
+    expect(initial).toMatchObject({ base: null, head, current: false, diffCommand: null });
+    expect(() => execSync(initial.finishCommand, { cwd, stdio: "pipe" })).toThrow(
+      /at least one map/,
+    );
+    pair(cwd);
+    execSync((await get({ task: id })).command, { cwd });
+    execSync(initial.finishCommand, { cwd });
+    expect(existsSync(join(f.repo, checkpoint))).toBe(false);
+    expect(await list({ task: id })).toMatchObject({
+      checkpoint: { createdCommit: head, lastCommit: head },
+      coverage: { total: 2, covered: 1 },
+      uncovered: [],
+    });
+    expect(await f.call("proof.run", { id, criterion: "P1" }, "agent")).toMatchObject({
+      passed: true,
+    });
+    expect(await gate(id)).toMatchObject({ status: "pass" });
+  });
+
+  it("advances only over the new source diff and keeps both sides of renames", async () => {
+    await enable();
+    const cwd = f.repo;
+    pair(cwd);
+    commit(cwd);
+    const first = gitIn(cwd, "rev-parse", "HEAD");
+    const initial = await plan("create");
+    execSync(initial.finishCommand, { cwd });
+    await expect(plan("create")).rejects.toMatchObject({ code: "conflict" });
+    expect(await plan("update")).toMatchObject({ current: true, finishCommand: null });
+    execSync((await get()).command, { cwd });
+    commit(cwd);
+    expect(await open("update")).toEqual({ current: true });
+    expect(await plan("update")).toMatchObject({ current: true, changed: [], diffCommand: null });
+    write(cwd, SOURCE, `${IMPLEMENTATION}export const suggestions = true;\n`);
+    write(cwd, "src/new page.ts", "new page\n");
+    commit(cwd);
+    const second = gitIn(cwd, "rev-parse", "HEAD");
+    const update = await plan("update");
+    expect(update).toMatchObject({
+      base: first,
+      head: second,
+      current: false,
+      affected: [{ key: KEY, changed: [SOURCE] }],
+      uncovered: ["src/new page.ts"],
+    });
+    const patch = execSync(update.diffCommand, { cwd, encoding: "utf8" });
+    expect(patch).toContain("+export const suggestions");
+    expect(patch).toContain("+new page");
+    expect(patch).not.toContain(checkpoint);
+    expect(patch).not.toContain(MAP);
+    expect(patch).not.toContain("README.md");
+    const { id } = await open("update");
+    const brief = await f.call<Brief>("task.start", { id }, "agent");
+    expect(brief.task.spec).toContain(first);
+    expect(await plan("update", { task: id })).toMatchObject({ base: first, head: second });
+    execSync((await get()).command, { cwd });
+    execSync(update.finishCommand, { cwd });
+    expect(await list()).toMatchObject({
+      checkpoint: { createdCommit: first, lastCommit: second },
+    });
+    gitIn(cwd, "mv", SOURCE, "src/renamed.mjs");
+    commit(cwd);
+    const rename = await plan("update");
+    expect(rename).toMatchObject({
+      base: second,
+      affected: [{ key: KEY, changed: [SOURCE] }],
+      uncovered: ["src/renamed.mjs"],
+    });
+    expect(rename.changed).not.toContain("src/new page.ts");
+    expect(execSync(rename.diffCommand, { cwd, encoding: "utf8" })).not.toContain("new page");
+    write(cwd, "later.txt", "later");
+    commit(cwd);
+    expect(() => execSync(rename.finishCommand, { cwd, stdio: "pipe" })).toThrow(/changed/);
+    expect(await list()).toMatchObject({
+      checkpoint: { createdCommit: first, lastCommit: second },
+    });
+  });
+
+  it("never substitutes a full scan for an invalid, missing or divergent base", async () => {
+    await enable();
+    const cwd = f.repo;
+    const createdCommit = gitIn(cwd, "rev-parse", "HEAD");
+    gitIn(cwd, "switch", "-qc", "other");
+    write(cwd, "other.txt", "other");
+    commit(cwd);
+    const other = gitIn(cwd, "rev-parse", "HEAD");
+    gitIn(cwd, "switch", "-q", "main");
+    for (const lastCommit of ["--help", "f".repeat(40), other]) {
+      const state = JSON.stringify({ schema: 1, createdCommit, lastCommit });
+      write(cwd, checkpoint, state);
+      await expect(plan("update")).rejects.toMatchObject({ code: "conflict" });
+      expect(readFileSync(join(cwd, checkpoint), "utf8")).toBe(state);
+    }
+  });
+});
+
 describe("local verification records", () => {
   it("tracks the exact map, driver and covered file set through additions, deletions and failed reruns", async () => {
     await enable();

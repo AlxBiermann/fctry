@@ -35,6 +35,7 @@ const refund = {
 const listing = {
   project: billing.id,
   mode: "auto",
+  checkpoint: null,
   features: [receipt, refund],
   problems: [],
   coverage: { total: 10, covered: 3 },
@@ -51,9 +52,10 @@ function mount(scope: Scope, rpc: Rpc, render = markdown) {
     task: unknown;
     fctry: PluginFctry;
   };
+  const navigate = vi.fn();
   const host: PluginFctry = {
     rpc,
-    navigate: vi.fn(),
+    navigate,
     styles: new CSSStyleSheet(),
     theme: "paper",
     el,
@@ -65,7 +67,7 @@ function mount(scope: Scope, rpc: Rpc, render = markdown) {
   Object.assign(element, scope, { fctry: host });
   const root = element.shadowRoot;
   if (root === null) throw new Error("Missing shadow root");
-  return { element, root, host };
+  return { element, root, host, navigate };
 }
 
 function button(root: ShadowRoot, text: string) {
@@ -209,6 +211,55 @@ describe("Feature map", () => {
     await vi.waitFor(() => {
       expect(root.textContent).toContain(receipt.title);
     });
+  });
+
+  it("opens a mapping task and shows the saved range and a no-op on later updates", async () => {
+    const checkpoint = { createdCommit: "a".repeat(40), lastCommit: "b".repeat(40) };
+    const rpc = vi
+      .fn<Rpc>()
+      .mockResolvedValueOnce({ ...listing, features: [] })
+      .mockResolvedValueOnce({ id: "B-1" })
+      .mockResolvedValueOnce({ ...listing, checkpoint })
+      .mockResolvedValueOnce({ current: true });
+    const { root, navigate } = mount({ project: billing }, rpc);
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("/fctry:feature-map create billing");
+    });
+    button(root, "Create feature map").click();
+    await vi.waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith("/build/B-1");
+    });
+    button(root, "Refresh").click();
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("/fctry:feature-map update billing");
+    });
+    expect(root.textContent).toContain("Created at aaaaaaaaaaaa. Mapped through bbbbbbbbbbbb.");
+    button(root, "Update feature map").click();
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("No source changes");
+    });
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it("does not navigate to a late mapping task after switching projects", async () => {
+    const late = Promise.withResolvers<unknown>();
+    const rpc = vi
+      .fn<Rpc>()
+      .mockResolvedValueOnce(listing)
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({ ...listing, project: shop.id });
+    const { element, root, navigate } = mount({ project: billing }, rpc);
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("Create feature map");
+    });
+    button(root, "Create feature map").click();
+    element.project = shop;
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain("/fctry:feature-map create shop");
+    });
+    late.resolve({ id: "B-1" });
+    await late.promise;
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it("limits task results to affected features, their changed files and uncovered paths", async () => {

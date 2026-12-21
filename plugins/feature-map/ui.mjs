@@ -21,6 +21,7 @@ const TAB = "fctry-feature-map-task";
  * @typedef {Feature & {markdown: string, files: string[], command: string}} Detail
  * @typedef {object} Listing
  * @property {string} project
+ * @property {{createdCommit: string, lastCommit: string} | null} checkpoint
  * @property {"off" | "auto" | "required"} mode
  * @property {Feature[]} features
  * @property {string[]} problems
@@ -68,6 +69,8 @@ h3 { font-size: var(--fs-card); }
 }
 .notices:empty, .message:empty { display: none; }
 .coverage { font-size: var(--fs-card); gap: 0.5rem 1rem; }
+.mapping { display: grid; gap: 0.5rem; min-width: 0; }
+.mapping code { user-select: all; }
 .track { flex: 1 1 6rem; height: 0.5rem; background: var(--surface-2); }
 .track > span { display: block; height: 100%; background: var(--text); }
 .gaps { display: grid; min-width: 0; gap: 0.5rem; padding: 1rem; background: var(--surface); }
@@ -282,6 +285,78 @@ function featureRow(host, scope, feature, index) {
   return { feature, text, item: el("li", {}, button, panel), panel, toggle };
 }
 
+/** @param {PluginUiHost} host @param {Listing} data */
+function mapping(host, { project, checkpoint, features }) {
+  const { el } = host;
+  const action = checkpoint ? "update" : "create";
+  const message = el("p", { className: "meta message", role: "status" });
+  const error = el("p", { className: "error", role: "alert", hidden: true });
+  const button = el(
+    "button",
+    { type: "button", className: "button" },
+    checkpoint ? "Update feature map" : "Create feature map",
+  );
+  button.onclick = async () => {
+    button.disabled = true;
+    message.textContent = "Opening Build task…";
+    error.hidden = true;
+    try {
+      const result = /** @type {{current: true} | {id: string}} */ (
+        await host.rpc("feature-map.start", { project, action })
+      );
+      if (!button.isConnected) return;
+      if ("id" in result) host.navigate(`/build/${result.id}`);
+      else message.textContent = "No source changes since the last update.";
+    } catch (failure) {
+      message.textContent = "";
+      error.textContent = host.errorText(failure);
+      error.hidden = false;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  /** @param {string} hash */
+  const revision = (hash) => el("code", { className: "mono", title: hash }, hash.slice(0, 12));
+  return el(
+    "div",
+    { className: "mapping" },
+    el(
+      "div",
+      { className: "top" },
+      checkpoint
+        ? el(
+            "p",
+            {},
+            "Created at ",
+            revision(checkpoint.createdCommit),
+            ". Mapped through ",
+            revision(checkpoint.lastCommit),
+            ".",
+          )
+        : el(
+            "p",
+            {},
+            features.length
+              ? "Set a starting commit for the existing maps."
+              : "No feature maps yet.",
+          ),
+      button,
+    ),
+    el(
+      "p",
+      { className: "meta" },
+      checkpoint
+        ? "Opens a Build task for the committed diff only. "
+        : "Opens a Build task for the whole project. ",
+      "Or run ",
+      el("code", { className: "mono" }, `/fctry:feature-map ${action} ${project}`),
+      " in your agent.",
+    ),
+    message,
+    error,
+  );
+}
+
 /** The filters keep their focus and values across a refresh. Filtering never reads the repo.
  * @param {PluginUiHost} host
  */
@@ -348,6 +423,7 @@ function explorer(host) {
   function show(scope, data) {
     const tab = "task" in scope;
     notices.replaceChildren();
+    if (!tab) notices.append(mapping(host, data));
     const { covered, total } = data.coverage;
     if (!tab && total > 0) {
       notices.append(
@@ -391,7 +467,9 @@ function explorer(host) {
     }
     filters.hidden = rows.length === 0;
     filter();
-    if (data.features.length === 0) {
+    if (!tab && !rows.length) {
+      empty.hidden = true;
+    } else if (data.features.length === 0) {
       empty.replaceChildren(
         "No feature maps yet — use ",
         el("code", { className: "mono" }, "/fctry:feature-map"),

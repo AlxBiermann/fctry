@@ -549,9 +549,20 @@
           <p>
             Approve <code>feature-map</code> on Plugins or run
             <code>fctry plugin approve feature-map</code>. Run
-            <code>fctry skills install --harness claude</code> again for your harness. Ask
-            <code>/fctry:feature-map map the search flow in my-project</code> to start with one
-            feature. Keep the map, driver and passing record under version control together.
+            <code>fctry skills install --harness claude</code> again for your harness. On the
+            Feature map page, <strong>Create feature map</strong> opens a Build task from the
+            default branch. Or run <code>/fctry:feature-map create my-project</code> in your agent.
+            This also establishes a baseline for existing maps. Commit
+            <code>.fctry/feature-map.json</code> with the maps, drivers and passing records.
+          </p>
+          <p>
+            <strong>Update feature map</strong> or <code>/fctry:feature-map update my-project</code>
+            uses only the source diff from the last processed commit to HEAD. Commit source changes
+            first. The original creation hash stays fixed. A successful update advances the second
+            hash; changes to the checkpoint, maps, records and drivers alone need no update. If the
+            base is missing or on a different line of history, restore it or switch branches. To map
+            one journey without advancing the project checkpoint, use
+            <code>/fctry:feature-map map the search flow in my-project</code>.
           </p>
           <p>
             A feature key such as <code>verify-store/search</code> names a pair of files under
