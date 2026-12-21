@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.15](https://github.com/AlxBiermann/fctry/compare/v0.2.14...v0.2.15) (2026-12-21)
+
+
+### Features
+
+* **feature-map:** create project maps and update them from committed diffs ([0c514ae](https://github.com/AlxBiermann/fctry/commit/0c514aeded14e9f62a199a4e00c6443a58953eb0))
+
 ## [0.2.14](https://github.com/AlxBiermann/fctry/compare/v0.2.13...v0.2.14) (2026-12-19)
 
 
