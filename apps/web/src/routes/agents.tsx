@@ -62,6 +62,7 @@ function send(run: AgentRun, command: RunCommand): Promise<AgentRun | null> {
         return rpc("agent.resume", {
           ...target,
           ...(command.pausedStage === undefined ? {} : { pausedStage: command.pausedStage }),
+          steering: command.steering,
         });
       case "continue":
         return rpc("agent.resume", { id: run.taskId, pausedStage: command.pausedStage });
@@ -164,15 +165,16 @@ function AgentsRoute() {
               });
               follow(asked, answer.run);
             }}
-            onStart={async (task) => {
+            onStart={async (task, steering) => {
               const asked = view;
               // The task's stage decides, as the dialog showed it: a runtime starts or resumes
               // its role's agent, a role without one opens the copy field, and a task paused in a
               // stage no agent works continues without one. A task changed since is left alone.
-              const run = await launch.start(task.id, {
-                paused: task.status === "paused",
-                stage: task.stage,
-              });
+              const run = await launch.start(
+                task.id,
+                { paused: task.status === "paused", stage: task.stage },
+                steering,
+              );
               follow(asked, run ?? undefined);
             }}
           />

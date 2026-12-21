@@ -27,6 +27,7 @@ import { Modal } from "../../lib/Modal.tsx";
 import { AppLink, taskHref } from "../cards/link.tsx";
 import { useNow } from "../cards/useNow.ts";
 import { ageOf, dateTime } from "../detail/format.ts";
+import { SteeringDialog, SteeringPrompt } from "../launch/SteeringPrompt.tsx";
 import { ActionError, AdminPage, errorMessage } from "../settings/AdminLayout.tsx";
 import { AgentMark } from "./AgentMark.tsx";
 import {
@@ -85,7 +86,7 @@ export interface AgentsPageProps {
    * no agent works without an agent; each only while the task is as `task` shows it. Opens the
    * copy field where the role has no runtime. Rejects with the reason.
    */
-  onStart: (task: TaskSummary) => Promise<unknown>;
+  onStart: (task: TaskSummary, steering: string) => Promise<unknown>;
 }
 
 /**
@@ -463,6 +464,7 @@ function RunConsole({
   const busy = pending !== null || answering;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [stopping, setStopping] = useState(false);
+  const [resuming, setResuming] = useState<Extract<RunCommand, { kind: "resume" }> | null>(null);
   // The draft lives with the run's console, so it outlasts a composer that closes while the agent
   // works and comes back when it is idle again.
   const [draft, setDraft] = useState("");
@@ -583,14 +585,13 @@ function RunConsole({
             {controls.resume ? (
               <TextButton
                 disabled={busy}
-                onClick={() =>
-                  void execute(
+                onClick={() => {
+                  setResuming(
                     task?.status === "paused"
                       ? { kind: "resume", pausedStage: task.stage }
                       : { kind: "resume" },
-                    "controls",
-                  )
-                }
+                  );
+                }}
               >
                 Resume agent
               </TextButton>
@@ -674,6 +675,19 @@ function RunConsole({
 
       <Facts run={run} />
 
+      {resuming && controls.resume ? (
+        <SteeringDialog
+          taskId={run.taskId}
+          title={run.title}
+          resume
+          onClose={() => {
+            setResuming(null);
+          }}
+          onSubmit={(steering) => {
+            void execute(steering ? { ...resuming, steering } : resuming, "controls");
+          }}
+        />
+      ) : null}
       {confirmingStop ? (
         <Modal
           title={`Stop the agent of ${run.taskId}?`}
@@ -1216,6 +1230,7 @@ function StartDialog({
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
+  const [steering, setSteering] = useState("");
   const [submission, setSubmission] = useState<TaskSummary | "done" | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const list = tasks ?? [];
@@ -1246,7 +1261,7 @@ function StartDialog({
     if (task === undefined || submission !== null) return;
     setSubmission(task);
     setFailure(null);
-    onStart(task)
+    onStart(task, pausedWithoutAgent(task) ? "" : steering.trim())
       .then(() => {
         setSubmission("done");
       })
@@ -1297,6 +1312,7 @@ function StartDialog({
               value={task?.id ?? ""}
               onChange={(event) => {
                 setChosen(event.currentTarget.value);
+                setSteering("");
                 setFailure(null);
               }}
             >
@@ -1321,6 +1337,9 @@ function StartDialog({
         </p>
       ) : null}
       {task === undefined ? null : <StartPlan task={task} settingsHref={settingsHref} />}
+      {task !== undefined && !pausedWithoutAgent(task) ? (
+        <SteeringPrompt value={steering} onChange={setSteering} />
+      ) : null}
       <ActionError message={failure} />
     </Modal>
   );

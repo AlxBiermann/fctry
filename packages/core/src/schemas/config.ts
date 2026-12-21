@@ -13,6 +13,12 @@ export const DEFAULT_LAUNCHERS: readonly Launcher[] = [
   { id: "review", title: "Review", prompt: "/fctry:start {task.id} reviewer" },
 ];
 
+/** Append after template expansion. The label also keeps a leading "reviewer" out of the role slot. */
+export function withSteering(prompt: string, steering?: string): string {
+  const text = steering?.trim();
+  return text ? `${prompt}\n\nUser instructions:\n${text}` : prompt;
+}
+
 export const portSchema = z.int().min(1).max(65_535);
 
 /** Includes the initial review, before any fixes. */

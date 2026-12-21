@@ -375,7 +375,7 @@ Review record: `review.submit {id, sessionId, verdict, findings}` with `verdict:
 | skill | `skill.list`, `skill.read {uri}` |
 | improve | `correction.add {project?, task?, class?, source, note}`, `correction.list`, `correction.classify {id, class}`, `correction.report`, `correction.rule {class, rule}`, `error.report {task?, message, detail?}`, `error.list*`, `error.resolve*` |
 | view | `dashboard.get*`, `board.get* {area, project?, process?}`, `stats.get {project?, days?}` |
-| agent | `agent.list* {project?, id?}`, `agent.start* {id, launcher?}`, `agent.resume* {id, runId?, pausedStage?}`, `agent.inspect*`, `agent.interrupt*`, `agent.pause*`, `agent.stop*` take `{id, runId?}`; `agent.prompt*`, `agent.steer*`, `agent.follow-up*` also take `message`; `agent.respond* {id, runId, requestId, optionId}` |
+| agent | `agent.list* {project?, id?}`, `agent.start* {id, launcher?, steering?}`, `agent.resume* {id, runId?, pausedStage?, steering?}`, `agent.inspect*`, `agent.interrupt*`, `agent.pause*`, `agent.stop*` take `{id, runId?}`; `agent.prompt*`, `agent.steer*`, `agent.follow-up*` also take `message`; `agent.respond* {id, runId, requestId, optionId}` |
 | herdr | `herdr.status*`, `herdr.launch* {id, launcher?}`, `herdr.focus* {id, runId?}` |
 | settings | `settings.get*`, `settings.set* {port?, herdr?: {enabled?, client?}, launchers?, projectDefaults?: {harness?, worktrees?, autoLaunch?: {reviewer?, worker?}}, agents?: {<process>: entry \| null}, updateCheck?}` (a key left out keeps its value; an agents entry replaces that process's, null removes it), `settings.agents* {project?}` (the processes visible to the scope with their stages as `{id, title, driver, role, skill}`, `defaults` from `config.json`, `overrides` of the project or null) |
 | release | `release.status* {force?}` (`{current, latest, updateAvailable, checkedAt, checking}`; asks the npm registry at most once a day, at once with `force`; nothing while `updateCheck` is off) |
@@ -525,6 +525,8 @@ After a daemon restart, terminals reconnect by pane id; a lost pipe is a failed 
 `agents[process].runtime[role]` in settings or a project is `{kind, command?}`. `kind: "herdr"` uses the selected terminal client and harness; `kind: "acp"` uses `claude-agent-acp` by default (ACP v1 with fctry MCP); `kind: "pi"` uses `pi --mode rpc`. Headless commands run without a shell in the task's worktree or repository. A role without a runtime uses herdr if enabled, otherwise the task offers the prompt to copy.
 
 `settings.set` accepts `scheduler: {maxConcurrentAgents?, maxRetries?, autoLaunch?}`. At most one live run per task and role. Five simultaneous non-idle runs by default; failed automatic starts have zero retries by default. `autoLaunch` opts into starting new Ready tasks with a valid spec (default false). Separately, the project's `autoLaunch.reviewer` starts a reviewer on entering review. Returning to a worker prompts a live worker, or starts one when `autoLaunch.worker` is on.
+
+`Start agent` and `Resume agent` accept an optional steering prompt. It adds instructions to the first message for this launch only, including when you copy the prompt to start manually. It does not replace the launcher or require live steering support.
 
 ### herdr connector
 

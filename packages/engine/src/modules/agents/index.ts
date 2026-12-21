@@ -25,6 +25,7 @@ async function launch(
   id: string,
   options: {
     launcher?: string | undefined;
+    steering?: string | undefined;
     runId?: string | undefined;
     resume?: boolean;
     pausedStage?: string | undefined;
@@ -55,10 +56,14 @@ export const agentsModule: EngineModule = {
   handlers: Object.fromEntries([
     handle("agent.list", (input, { engine }) => engine.store.agentRuns.list(input)),
     handle("agent.inspect", (input, { engine }) => managerOf(engine).inspect(input)),
-    handle("agent.start", ({ id, launcher }, { engine }) => launch(engine, id, { launcher })),
-    handle("agent.resume", ({ id, runId, pausedStage }, { engine, actor }) => {
-      if (runId === undefined && continueWithoutAgent(engine, id, actor, pausedStage)) return null;
-      return launch(engine, id, { runId, resume: true, pausedStage });
+    handle("agent.start", ({ id, ...options }, { engine }) => launch(engine, id, options)),
+    handle("agent.resume", ({ id, ...options }, { engine, actor }) => {
+      if (
+        options.runId === undefined &&
+        continueWithoutAgent(engine, id, actor, options.pausedStage)
+      )
+        return null;
+      return launch(engine, id, { ...options, resume: true });
     }),
     handle("agent.prompt", (input, { engine }) => send(engine, input, "prompt")),
     handle("agent.steer", (input, { engine }) => send(engine, input, "steer")),

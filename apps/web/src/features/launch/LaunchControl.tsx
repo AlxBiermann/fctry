@@ -1,8 +1,9 @@
-import type { Launcher } from "@fctry/core";
+import { withSteering, type Launcher } from "@fctry/core";
 import { useState } from "react";
 import { ActionMenu, TextButton } from "../../components/index.ts";
 import type { CopyText } from "../settings/AdminLayout.tsx";
 import { CopyLaunchDialog, type ResolveCopy } from "./CopyLaunchDialog.tsx";
+import { SteeringPrompt } from "./SteeringPrompt.tsx";
 import styles from "./LaunchControl.module.css";
 
 export interface LaunchControlProps {
@@ -17,7 +18,7 @@ export interface LaunchControlProps {
   resolveCopy: ResolveCopy;
   /** Writes a prompt to the clipboard; the default is the browser's. */
   copy?: CopyText;
-  onLaunch: (launcher: string) => void;
+  onLaunch: (launcher: string, steering: string) => void;
   disabled?: boolean;
 }
 
@@ -31,12 +32,14 @@ export function LaunchControl(props: LaunchControlProps) {
   /** The launcher the copy field is open with; null while it is closed. */
   const [copying, setCopying] = useState<string | null>(null);
   const [copied, setCopied] = useState("");
+  const [steering, setSteering] = useState("");
   const dialog =
     copying === null ? null : (
       <CopyLaunchDialog
         taskId={taskId}
         launchers={launchers}
         initial={copying}
+        initialSteering={steering}
         resolve={props.resolveCopy}
         managed={managed}
         onClose={() => {
@@ -65,7 +68,7 @@ export function LaunchControl(props: LaunchControlProps) {
   function copyPrompt(launcher: Launcher, close: () => void) {
     props
       .resolveCopy(launcher)
-      .then((target) => copy(target.prompt))
+      .then((target) => copy(withSteering(target.prompt, steering)))
       .then(
         () => {
           setCopied(`Prompt of ${launcher.title} copied.`);
@@ -85,10 +88,20 @@ export function LaunchControl(props: LaunchControlProps) {
         disabled={disabled}
         onOpen={() => {
           setCopied("");
+          setSteering("");
         }}
       >
         {(close) => (
           <ul role="list" className={styles.list} aria-label={`Launchers for ${taskId}`}>
+            <li className={styles.steering}>
+              <SteeringPrompt
+                value={steering}
+                onChange={(value) => {
+                  setSteering(value);
+                  setCopied("");
+                }}
+              />
+            </li>
             {launchers.map((launcher) => (
               <li key={launcher.id} className={styles.row}>
                 <button
@@ -96,7 +109,7 @@ export function LaunchControl(props: LaunchControlProps) {
                   className={styles.item}
                   onClick={() => {
                     close();
-                    props.onLaunch(launcher.id);
+                    props.onLaunch(launcher.id, steering.trim());
                   }}
                 >
                   {launcher.title}

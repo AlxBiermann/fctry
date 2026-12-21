@@ -66,7 +66,7 @@ interface TaskLaunchProps {
   launchers: readonly Launcher[];
   managed: boolean;
   preferred: string;
-  onLaunch: (taskId: string, launcher: string) => void;
+  onLaunch: (taskId: string, launcher: string, steering: string) => void;
   disabled: boolean;
 }
 
@@ -77,8 +77,8 @@ function TaskLaunch({ taskId, task, onLaunch, ...rest }: TaskLaunchProps) {
       {...rest}
       taskId={taskId}
       resolveCopy={resolveCopy}
-      onLaunch={(launcher) => {
-        onLaunch(taskId, launcher);
+      onLaunch={(launcher, steering) => {
+        onLaunch(taskId, launcher, steering);
       }}
     />
   );
@@ -139,8 +139,8 @@ export function useLaunchControls(): LaunchControls {
         launchers={launchersFor(config.launchers, plugins, target.projectId)}
         managed={runtime !== null}
         preferred={preferred}
-        onLaunch={(id, launcher) => {
-          launchAction.run(() => startAgent(id, launcher));
+        onLaunch={(id, launcher, steering) => {
+          launchAction.run(() => startAgent(id, launcher, steering));
         }}
         disabled={disabled}
       />

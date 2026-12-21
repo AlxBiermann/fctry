@@ -22,7 +22,7 @@ const pluginLauncher: Launcher = {
 const launchers: readonly Launcher[] = [...DEFAULT_LAUNCHERS, pluginLauncher];
 
 function control(managed: boolean, copy = vi.fn(() => Promise.resolve())) {
-  const onLaunch = vi.fn<(launcher: string) => void>();
+  const onLaunch = vi.fn<(launcher: string, steering: string) => void>();
   render(
     <LaunchControl
       taskId={task.id}
@@ -69,8 +69,25 @@ describe("LaunchControl", () => {
         .filter((text) => text !== "Copy prompt"),
     ).toEqual(launchers.map((launcher) => launcher.title));
     fireEvent.click(within(menu).getByRole("button", { name: "Start with Codex" }));
-    expect(onLaunch).toHaveBeenCalledWith("start-codex");
+    expect(onLaunch).toHaveBeenCalledWith("start-codex", "");
     expect(screen.queryByRole("list", { name: `Launchers for ${task.id}` })).toBeNull();
+  });
+
+  it("includes the draft in a copy but never reuses it on reopening the menu", async () => {
+    const { copy, onLaunch } = control(true);
+    const toggle = screen.getByRole("button", { name: "Start agent" });
+    fireEvent.click(toggle);
+    const draft = screen.getByRole("textbox", { name: /Steering prompt/ });
+    fireEvent.change(draft, { target: { value: "Check {auth} first." } });
+    fireEvent.click(screen.getByRole("button", { name: "Copy prompt of Review" }));
+    await screen.findByText("Prompt of Review copied.");
+    expect(copy).toHaveBeenCalledWith(
+      `/fctry:start ${task.id} reviewer\n\nUser instructions:\nCheck {auth} first.`,
+    );
+    fireEvent.keyDown(draft, { key: "Escape" });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    expect(onLaunch).toHaveBeenCalledWith("start", "");
   });
 
   it("with a runtime copies a launcher's prompt instead of launching it", async () => {

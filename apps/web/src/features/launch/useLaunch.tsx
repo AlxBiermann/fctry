@@ -18,6 +18,7 @@ import {
   taskRuntime,
   type Seen,
 } from "./runtime.ts";
+import { SteeringDialog } from "./SteeringPrompt.tsx";
 import { copyTarget, useResolveCopy } from "./TaskLaunch.tsx";
 
 /** The launchers behind Start agent and Resume agent. */
@@ -38,7 +39,7 @@ export interface Launch {
    * task's stage. Resolves with the run that started, or null when the copy field opened or the
    * task continued without an agent; rejects with the reason.
    */
-  start: (taskId: string, seen: Seen) => Promise<AgentRun | null>;
+  start: (taskId: string, seen: Seen, steering?: string) => Promise<AgentRun | null>;
   /**
    * `Copy prompt`: starts nothing and puts the launcher's rendered prompt on the clipboard. A
    * prompt that cannot be rendered or copied opens the copy field, which shows why or the text.
@@ -59,17 +60,25 @@ export interface Launch {
   error: string | null;
   /** `Prompt of Start copied.` after the last copy, `Agent started for B-14.` after a launch. */
   status: string | null;
-  /** The copy dialog while it is open; place it once in the page. */
+  /** The launch or copy dialog while open; place it once in the page. */
   dialog: ReactNode;
 }
 
-interface Shown {
+interface CopyPlan {
+  steering?: string | undefined;
   taskId: string;
   /** The launcher chosen when the copy field opens: a button's own, or the stage's default. */
   launcher: string;
   launchers: readonly Launcher[];
   /** The dialog belongs to `Copy prompt` of a task an agent could start for. */
   managed: boolean;
+}
+
+interface StartPlan {
+  taskId: string;
+  title: string;
+  launcher: LauncherId;
+  seen: Seen;
 }
 
 /** `copyText` writes a prompt to the clipboard; the default is the browser's. */
@@ -80,7 +89,7 @@ export function useLaunch(
   const { plugins } = usePlugins();
   const config = useQuery(rpcQuery("settings.get", {})).data?.config;
   const projects = useQuery(rpcQuery("project.list", {})).data;
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [shown, setShown] = useState<CopyPlan | StartPlan | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const action = useAction(LAUNCH_REFRESH);
 
@@ -93,6 +102,7 @@ export function useLaunch(
     taskId: string,
     launcher: LauncherId | undefined,
     seen: Seen,
+    steering?: string,
   ): Promise<AgentRun | null> {
     // The settings and the process decide the runtime, so the task is read fresh; a task that is
     // no longer as the human saw it is not launched in its new state.
@@ -106,21 +116,27 @@ export function useLaunch(
       throw new Error(`Task ${task.id} already has an agent. Open it in Agents.`);
     }
     const runtime = taskRuntime(settings.config, task);
+    // Direct actions have no input field. Recheck the task on submit, even for an empty draft.
+    if (runtime !== null && launcher !== undefined && steering === undefined) {
+      setShown({ taskId, title: task.title, launcher, seen });
+      return null;
+    }
     if (task.status === "paused") {
       if (continuesWithoutAgent(task) || runtime !== null) {
         // The daemon checks the stage again: a task continued or moved since is refused.
-        const run = await continueTask(taskId, task.stage);
+        const run = await continueTask(taskId, task.stage, steering);
         setStatus(run === null ? `Task ${taskId} continued.` : `Agent resumed for ${taskId}.`);
         return run;
       }
     } else if (runtime !== null) {
-      const run = await startAgent(taskId, launcher);
+      const run = await startAgent(taskId, launcher, steering);
       setStatus(`Agent ${launcher === "continue" ? "resumed" : "started"} for ${taskId}.`);
       return run;
     }
     setShown({
       taskId,
       launcher: launcher ?? defaultLauncher(task),
+      steering,
       launchers: launchersFor(settings.config.launchers, plugins, task.project_id),
       managed: false,
     });
@@ -132,11 +148,11 @@ export function useLaunch(
     action.run(() => begin(taskId, launcher, seen));
   }
 
-  async function start(taskId: string, seen: Seen): Promise<AgentRun | null> {
+  async function start(taskId: string, seen: Seen, steering?: string): Promise<AgentRun | null> {
     setStatus(null);
     const answer: { run: AgentRun | null } = { run: null };
     await action.runAsync(async () => {
-      answer.run = await begin(taskId, undefined, seen);
+      answer.run = await begin(taskId, undefined, seen, steering);
     });
     return answer.run;
   }
@@ -163,7 +179,19 @@ export function useLaunch(
   }
 
   const dialog =
-    shown === null ? null : (
+    shown === null ? null : "seen" in shown ? (
+      <SteeringDialog
+        taskId={shown.taskId}
+        title={shown.title}
+        resume={shown.launcher === "continue"}
+        onClose={() => {
+          setShown(null);
+        }}
+        onSubmit={(steering) => {
+          action.run(() => begin(shown.taskId, shown.launcher, shown.seen, steering));
+        }}
+      />
+    ) : (
       <CopyDialog
         shown={shown}
         onClose={() => {
@@ -186,13 +214,14 @@ export function useLaunch(
   };
 }
 
-function CopyDialog({ shown, onClose }: { shown: Shown; onClose: () => void }) {
+function CopyDialog({ shown, onClose }: { shown: CopyPlan; onClose: () => void }) {
   const resolve = useResolveCopy(shown.taskId);
   return (
     <CopyLaunchDialog
       taskId={shown.taskId}
       launchers={shown.launchers}
       initial={shown.launcher}
+      initialSteering={shown.steering}
       resolve={resolve}
       managed={shown.managed}
       onClose={onClose}

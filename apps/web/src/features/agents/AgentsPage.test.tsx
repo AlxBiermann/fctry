@@ -468,11 +468,17 @@ describe("AgentsPage", () => {
     const dialog = screen.getByRole("dialog", { name: "Start an agent" });
     const select = within(dialog).getByRole<HTMLSelectElement>("combobox", { name: "Task" });
     expect([...select.options].map((option) => option.value)).toEqual(["B-20", "B-9"]);
+    const field = within(dialog).getByRole<HTMLTextAreaElement>("textbox", {
+      name: /Steering prompt/,
+    });
+    fireEvent.change(field, { target: { value: "For B-20 only." } });
     fireEvent.change(select, { target: { value: "B-9" } });
+    expect(field.value).toBe("");
     expect(within(dialog).getByRole("button", { name: "Resume agent" })).toBeTruthy();
     fireEvent.change(select, { target: { value: "B-20" } });
+    fireEvent.change(field, { target: { value: "  Read the diff first.  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start agent" }));
-    expect(onStart).toHaveBeenCalledWith(taskById("B-20"));
+    expect(onStart).toHaveBeenCalledWith(taskById("B-20"), "Read the diff first.");
     expect((await within(dialog).findByRole("alert")).textContent).toBe(
       "guard_failed: B-20 waits in a human stage.",
     );
@@ -515,6 +521,9 @@ describe("AgentsPage", () => {
       onCommand: () => resume.promise,
     });
     fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Resume agent" }),
+    );
     expect(onSelect).not.toHaveBeenCalled();
     const next = { ...runById("run-14"), id: "resuming", taskId: "B-9", attachedAt: null };
     rerender(<AgentsPage {...props} runs={[next, ...runsFixture]} />);
@@ -566,6 +575,7 @@ describe("AgentsPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Start agent" }));
     expect(onStart).toHaveBeenCalledWith(
       expect.objectContaining({ id: "B-20", stage: "reviewing" }),
+      "",
     );
   });
 
@@ -613,7 +623,7 @@ describe("AgentsPage", () => {
     expect(select.value).toBe("B-9");
     fireEvent.click(within(dialog).getByRole("button", { name: "Resume agent" }));
     await waitFor(() => {
-      expect(onStart).toHaveBeenCalledWith(taskById("B-9"));
+      expect(onStart).toHaveBeenCalledWith(taskById("B-9"), "");
     });
     expect(onStart).toHaveBeenCalledTimes(1);
   });
@@ -648,7 +658,7 @@ describe("AgentsPage", () => {
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue task" }));
-    expect(onStart).toHaveBeenCalledWith(gate);
+    expect(onStart).toHaveBeenCalledWith(gate, "");
   });
 
   it("continues a review paused in triage from the start dialog without an agent", () => {
@@ -670,7 +680,7 @@ describe("AgentsPage", () => {
     ).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Resume agent" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue task" }));
-    expect(onStart).toHaveBeenCalledWith(triage);
+    expect(onStart).toHaveBeenCalledWith(triage, "");
   });
 
   it("gives an old role's live run stop, interrupt and answers, but no prompt or pause", async () => {
@@ -803,7 +813,16 @@ describe("AgentsPage", () => {
     const onCommand = vi.fn<AgentsPageProps["onCommand"]>().mockResolvedValue(undefined);
     const { rerender, props } = renderPage({ selected: ended, onCommand });
     fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
-    expect(onCommand).toHaveBeenLastCalledWith(ended, { kind: "resume", pausedStage: "building" });
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.change(dialog.getByRole("textbox", { name: /Steering prompt/ }), {
+      target: { value: "Read the latest failure." },
+    });
+    fireEvent.click(dialog.getByRole("button", { name: "Resume agent" }));
+    expect(onCommand).toHaveBeenLastCalledWith(ended, {
+      kind: "resume",
+      pausedStage: "building",
+      steering: "Read the latest failure.",
+    });
     expect(await screen.findByText("Agent resumed.")).toBeTruthy();
 
     // A run whose task is active again (its agent ended) names no paused stage.
@@ -812,6 +831,9 @@ describe("AgentsPage", () => {
     );
     rerender(<AgentsPage {...props} tasks={active} />);
     fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Resume agent" }),
+    );
     expect(onCommand).toHaveBeenLastCalledWith(ended, { kind: "resume" });
   });
 

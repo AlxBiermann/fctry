@@ -184,7 +184,7 @@ export type MessageKind = "prompt" | "steer" | "follow-up";
 export type RunCommand =
   | { kind: MessageKind; message: string }
   | { kind: "interrupt" | "pause" | "stop" | "focus" }
-  | { kind: "resume"; pausedStage?: string }
+  | { kind: "resume"; pausedStage?: string; steering?: string }
   | { kind: "continue"; pausedStage: string }
   | { kind: "respond"; requestId: string; optionId: string };
 

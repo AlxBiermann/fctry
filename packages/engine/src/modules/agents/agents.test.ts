@@ -64,6 +64,21 @@ async function idle() {
 }
 
 describe("agent control", () => {
+  it("sends instructions literally in the first turn without changing the launcher", async () => {
+    await create();
+    const steering = "Check {task.id} literally.\nDo not change the API.";
+    await f.call("agent.start", { id, steering }, "ui");
+    const { logs } = await waitFor("idle");
+    const prompts = logs.filter((line) => line.kind === "prompt");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]?.text).toContain("skill://core/start");
+    expect(prompts[0]?.text).toContain(steering);
+    expect(logs.some((line) => line.kind === "message" && line.text.includes(steering))).toBe(true);
+    await f.call("agent.start", { id, launcher: "start" });
+    const next = await waitFor("idle");
+    expect(next.logs.filter((line) => line.kind === "prompt").at(-1)?.text).not.toContain(steering);
+  });
+
   it("keeps the launched stage and only this ACP session's reported model and effort", async () => {
     const run = await idle();
     expect(run).toMatchObject({ launch: { stage: "building" }, model: "sonnet", effort: null });
@@ -229,8 +244,11 @@ describe("agent control", () => {
     await f.call("task.pause", { id, sessionId: brief.sessionId, handover }, "agent");
     expect((await inspect()).run.state).toBe("paused");
     await expect(f.call("agent.start", { id })).rejects.toMatchObject({ code: "conflict" });
-    await f.call("agent.resume", { id, runId: run.id });
+    await f.call("agent.resume", { id, runId: run.id, steering: "Check the parser first." });
     const next = await waitFor("idle");
+    expect(next.logs.find((line) => line.kind === "prompt")?.text).toContain(
+      "Check the parser first.",
+    );
     expect(next.run.id).not.toBe(run.id);
     expect(next.run.externalSessionId).toBe(run.externalSessionId);
     expect(readFileSync(trace, "utf8")).toContain('"method":"session/load"');

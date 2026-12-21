@@ -175,14 +175,28 @@ afterEach(() => {
 
 const piWorker: Agents = { "core/build": { runtime: { worker: { kind: "pi" } } } };
 
+async function confirmLaunch(verb: "Start agent" | "Resume agent", steering = "") {
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByRole("textbox", { name: /Steering prompt/ }), {
+    target: { value: steering },
+  });
+  fireEvent.click(dialog.getByRole("button", { name: verb }));
+}
+
 describe("useLaunch launch", () => {
   it("starts the agent in herdr through agent.start while herdr is on and no runtime is set", async () => {
     const daemon = stubDaemon({ herdr: true });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await screen.findByRole("dialog");
+    expect(daemon.agentCalls()).toEqual([]);
+    await confirmLaunch("Start agent", "  Check the parser.  ");
     expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
     expect(daemon.agentCalls()).toEqual([
-      { name: "agent.start", input: { id: building.id, launcher: "start" } },
+      {
+        name: "agent.start",
+        input: { id: building.id, launcher: "start", steering: "Check the parser." },
+      },
     ]);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -192,6 +206,7 @@ describe("useLaunch launch", () => {
     show();
     expect(await screen.findByRole("button", { name: "Copy prompt" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await confirmLaunch("Start agent", "   ");
     expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
     expect(daemon.agentCalls()).toEqual([
       { name: "agent.start", input: { id: building.id, launcher: "start" } },
@@ -216,6 +231,7 @@ describe("useLaunch launch", () => {
     });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await confirmLaunch("Start agent");
     expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
     expect(daemon.agentCalls().map((call) => call.name)).toEqual(["agent.start"]);
   });
@@ -224,15 +240,20 @@ describe("useLaunch launch", () => {
     const daemon = stubDaemon({ herdr: false, agents: piWorker, task: buildingPaused });
     show({ task: buildingPaused });
     fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    await confirmLaunch("Resume agent", "Run tests.");
     expect(await screen.findByText(`Agent resumed for ${building.id}.`)).toBeTruthy();
     expect(daemon.agentCalls()).toEqual([
-      { name: "agent.resume", input: { id: building.id, pausedStage: "building" } },
+      {
+        name: "agent.resume",
+        input: { id: building.id, pausedStage: "building", steering: "Run tests." },
+      },
     ]);
 
     cleanup();
     const stale = stubDaemon({ herdr: false, agents: piWorker });
     show();
     fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    await confirmLaunch("Resume agent");
     expect(await screen.findByText(`Agent resumed for ${building.id}.`)).toBeTruthy();
     expect(stale.agentCalls()).toEqual([
       { name: "agent.start", input: { id: building.id, launcher: "continue" } },
@@ -253,6 +274,7 @@ describe("useLaunch launch", () => {
     const reviewing = stubDaemon({ herdr: false, agents: reviewer, task: reviewingTask });
     show({ task: reviewingTask });
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await confirmLaunch("Start agent");
     expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
     expect(reviewing.agentCalls().map((call) => call.name)).toEqual(["agent.start"]);
 
@@ -336,6 +358,7 @@ describe("useLaunch on a task that changed since the human saw it", () => {
     });
     show({ task: buildingPaused });
     fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
+    await confirmLaunch("Resume agent");
     expect(await screen.findByText(refusal)).toBeTruthy();
     expect(daemon.agentCalls()).toEqual([
       { name: "agent.resume", input: { id: building.id, pausedStage: "building" } },

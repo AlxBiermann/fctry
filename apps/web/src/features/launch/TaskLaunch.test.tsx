@@ -91,10 +91,16 @@ describe("useLaunchControls on cards", () => {
     const piCard = within(await screen.findByRole("region", { name: "B-1" }));
     fireEvent.click(await piCard.findByRole("button", { name: "Start agent" }));
     const menu = piCard.getByRole("list", { name: "Launchers for B-1" });
+    fireEvent.change(within(menu).getByRole("textbox", { name: /Steering prompt/ }), {
+      target: { value: "  Diagnose first.  " },
+    });
     fireEvent.click(within(menu).getByRole("button", { name: "Start" }));
     await vi.waitFor(() => {
       expect(calls.filter((call) => call.name.startsWith("agent."))).toEqual([
-        { name: "agent.start", input: { id: "B-1", launcher: "start" } },
+        {
+          name: "agent.start",
+          input: { id: "B-1", launcher: "start", steering: "Diagnose first." },
+        },
       ]);
     });
 

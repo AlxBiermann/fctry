@@ -13,6 +13,7 @@ const target = z.strictObject({
     .describe("Target this run of the task instead of its current role"),
 });
 const message = target.extend({ message: commandTextSchema.describe("Message to the agent") });
+const steering = commandTextSchema.optional().describe("Instructions to add to the first prompt");
 
 function summary(run: AgentRun): string {
   return `${run.taskId} ${run.role} (${run.harness}, ${run.runtime}): ${run.state} [${run.id}]`;
@@ -65,6 +66,7 @@ export const agentCommands = commandGroup(
     input: z.strictObject({
       id,
       launcher: slugSchema.optional().describe("Launcher id, e.g. start or review"),
+      steering,
     }),
   }),
   defineCommand({
@@ -111,6 +113,7 @@ export const agentCommands = commandGroup(
     ...control,
     name: "agent.resume",
     input: target.extend({
+      steering,
       pausedStage: slugSchema
         .optional()
         .describe("Require the task to still be paused in this stage"),

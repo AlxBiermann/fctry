@@ -1,9 +1,10 @@
-import type { Launcher } from "@fctry/core";
+import { withSteering, type Launcher } from "@fctry/core";
 import { useEffect, useState } from "react";
 import { Field, Select } from "../../components/index.ts";
 import { errorText } from "../../lib/rpc.ts";
 import { Modal } from "../../lib/Modal.tsx";
 import { ActionError, CopyBlock } from "../settings/AdminLayout.tsx";
+import { SteeringPrompt } from "./SteeringPrompt.tsx";
 
 /** What an agent needs to start by hand: the rendered prompt and the directory to run it in. */
 export interface CopyTarget {
@@ -26,6 +27,7 @@ export interface CopyLaunchDialogProps {
   launchers: readonly Launcher[];
   /** The launcher chosen when the dialog opens. */
   initial: string;
+  initialSteering?: string | undefined;
   /** Must keep its identity while the dialog is open. */
   resolve: ResolveCopy;
   /** A runtime could start the agent: this is the copy field of `Copy prompt`, not of a launch. */
@@ -43,11 +45,13 @@ export function CopyLaunchDialog({
   taskId,
   launchers,
   initial,
+  initialSteering = "",
   resolve,
   managed = false,
   onClose,
 }: CopyLaunchDialogProps) {
   const [chosen, setChosen] = useState(initial);
+  const [steering, setSteering] = useState(initialSteering);
   const launcher = launchers.find((entry) => entry.id === chosen) ?? launchers[0];
   const [resolved, setResolved] = useState<Resolved | null>(null);
 
@@ -105,7 +109,8 @@ export function CopyLaunchDialog({
         <ActionError message={shown.error} />
       ) : (
         <>
-          <CopyBlock label="Prompt" text={shown.target.prompt} />
+          <SteeringPrompt value={steering} onChange={setSteering} />
+          <CopyBlock label="Prompt" text={withSteering(shown.target.prompt, steering)} />
           <CopyBlock label="Working directory" text={shown.target.cwd} />
         </>
       )}

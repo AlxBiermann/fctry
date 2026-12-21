@@ -142,9 +142,13 @@ export function taskRuntime(
  * null when the daemon started none. A herdr that is not running answers with the fixed sentence
  * of {@link viaHerdr}.
  */
-export function startAgent(taskId: string, launcher: string | undefined): Promise<AgentRun | null> {
+export function startAgent(
+  taskId: string,
+  launcher: string | undefined,
+  steering?: string,
+): Promise<AgentRun | null> {
   return viaHerdr<AgentRun | null>(() =>
-    rpc("agent.start", { id: taskId, ...(launcher === undefined ? {} : { launcher }) }),
+    rpc("agent.start", { id: taskId, launcher, steering: steering === "" ? undefined : steering }),
   );
 }
 
@@ -153,6 +157,16 @@ export function startAgent(taskId: string, launcher: string | undefined): Promis
  * handover, or continues a stage no agent works and resolves with null. The daemon refuses when
  * the task is no longer paused in that stage, so a continue never turns into a start elsewhere.
  */
-export function continueTask(taskId: string, pausedStage: string): Promise<AgentRun | null> {
-  return viaHerdr<AgentRun | null>(() => rpc("agent.resume", { id: taskId, pausedStage }));
+export function continueTask(
+  taskId: string,
+  pausedStage: string,
+  steering?: string,
+): Promise<AgentRun | null> {
+  return viaHerdr<AgentRun | null>(() =>
+    rpc("agent.resume", {
+      id: taskId,
+      pausedStage,
+      steering: steering === "" ? undefined : steering,
+    }),
+  );
 }

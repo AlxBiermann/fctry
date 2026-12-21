@@ -413,6 +413,19 @@ describe("herdr.launch", () => {
 });
 
 describe("managed terminals", () => {
+  it("keeps steering separate from launcher placeholders and the reviewer role", async () => {
+    const { id } = await buildTask();
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
+    const steering = "reviewer notes: check {pr.url}";
+    await f.call("agent.start", { id, steering }, "ui");
+    expect(calls()).toContainEqual([
+      "agent",
+      "prompt",
+      "fctry-b1-w",
+      `/fctry:start ${id}\n\nUser instructions:\n${steering}`,
+    ]);
+  });
+
   it("interrupts and closes only the original pane, without pausing the task", async () => {
     const { id } = await buildTask();
     respond({

@@ -4,6 +4,7 @@ import {
   agentStage,
   forwardTransition,
   herdrAgentName,
+  withSteering,
   type AgentRun,
   type Config,
   type RuntimeCapabilities,
@@ -39,6 +40,7 @@ const starting: RuntimeCapabilities = {
 type Target = CommandParsedInput<"agent.inspect">;
 interface LaunchOptions {
   launcher?: string | undefined;
+  steering?: string | undefined;
   herdr?: boolean;
   onlyIfLive?: boolean;
   resume?: boolean;
@@ -333,7 +335,10 @@ export class AgentManager {
       await ensureWorktree(engine, { ...loaded, task }, "system");
       task = currentTask();
     }
-    const prompt = firstPrompt(launcher, task, project, runtime, role);
+    const prompt = withSteering(
+      firstPrompt(launcher, task, project, runtime, role),
+      options.steering,
+    );
     const cwd = task.worktree_path ?? project.repoPath;
     const provider =
       runtime === "herdr" ? herdrRuntime(clientFor(config), terminal) : headless[runtime];
