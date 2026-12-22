@@ -1,4 +1,5 @@
 import type { TaskSummary } from "@fctry/core";
+import { Disclosure } from "../../components/index.ts";
 import { ageOf, AppLink, taskHref } from "../cards/index.ts";
 import styles from "./CancelledTasks.module.css";
 
@@ -23,8 +24,7 @@ export function CancelledTasks({ tasks, area, limit, now }: CancelledTasksProps)
     .map((task) => ({ task, at: task.finished_at ?? task.updated_at }))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return (
-    <details className={styles.cancelled}>
-      <summary className={styles.summary}>Cancelled ({tasks.length})</summary>
+    <Disclosure summary={`Cancelled (${String(tasks.length)})`}>
       {tasks.length >= limit ? (
         <p className="t-meta">The {limit} most recently cancelled tasks.</p>
       ) : null}
@@ -39,6 +39,6 @@ export function CancelledTasks({ tasks, area, limit, now }: CancelledTasksProps)
           </li>
         ))}
       </ul>
-    </details>
+    </Disclosure>
   );
 }

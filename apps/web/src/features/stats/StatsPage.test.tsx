@@ -44,9 +44,33 @@ describe("StatsPage", () => {
     const lint = row("Red rate per gate check", "lint");
     expect(lint.textContent).toContain("31%");
     expect(within(lint).getByRole("img", { name: "lint red rate: 31%" })).toBeTruthy();
-    const audit = row("Red rate per gate check", "dependabot:audit");
-    expect(within(audit).getAllByText("not measured")).toHaveLength(1);
-    expect(audit.querySelector('[role="img"]')).toBeNull();
+  });
+
+  it("keeps rows with too few samples out of the tables, closed below them with their counts", () => {
+    renderStats();
+    expect(within(table("Red rate per gate check")).queryByText("dependabot:audit")).toBeNull();
+    const audit = row("Red rate per gate check, not measured", "dependabot:audit");
+    expect(Array.from(audit.querySelectorAll("td"), (cell) => cell.textContent)).toEqual([
+      "dependabot:audit",
+      "4",
+    ]);
+    const disclosure = screen.getByText("1 check not measured").closest("details");
+    expect(disclosure?.open).toBe(false);
+    expect(disclosure?.contains(audit)).toBe(true);
+    expect(screen.getByText("1 process not measured")).toBeTruthy();
+    expect(screen.getByText("1 stage not measured")).toBeTruthy();
+  });
+
+  it("says so when no row of a table has enough samples", () => {
+    renderStats({
+      ...statsFixture,
+      stageTime: statsFixture.stageTime.map((stage) => ({ ...stage, n: 2, medianHours: null })),
+    });
+    expect(screen.getByText("No stage had 5 stays in the last 30 days.")).toBeTruthy();
+    expect(screen.getByText("5 stages not measured")).toBeTruthy();
+    expect(row("Median time per stage, not measured", "Building").textContent).toBe(
+      "BuildBuilding2",
+    );
   });
 
   it("names stages by title in body type and falls back to the id", () => {
@@ -61,7 +85,9 @@ describe("StatsPage", () => {
   it("names processes by title and falls back to the id in mono", () => {
     renderStats();
     expect(row("Lead time per process", "Build").textContent).toContain("5.4 h");
-    const maintain = within(table("Lead time per process")).getByText("core/maintain");
+    const maintain = within(table("Lead time per process, not measured")).getByText(
+      "core/maintain",
+    );
     expect(maintain.closest(".mono")).not.toBeNull();
     expect(screen.queryByText("core/build")).toBeNull();
   });

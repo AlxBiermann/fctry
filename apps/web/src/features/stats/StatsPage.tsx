@@ -1,6 +1,13 @@
 import type { Stats } from "@fctry/core";
 import type { ReactNode } from "react";
-import { Field, RateBar, Select, Table } from "../../components/index.ts";
+import {
+  Disclosure,
+  Field,
+  RateBar,
+  Select,
+  Table,
+  type TableProps,
+} from "../../components/index.ts";
 import { AdminPage, AdminSection } from "../settings/AdminLayout.tsx";
 import { formatDay, formatDecimal, formatHours, formatPercent } from "./format.ts";
 import styles from "./StatsPage.module.css";
@@ -45,6 +52,61 @@ function groupStages(rows: Stats["stageTime"]): StageRow[] {
   );
 }
 
+interface MeasuredTableProps<Row> extends Pick<
+  TableProps<Row>,
+  "caption" | "columns" | "rowKey" | "empty"
+> {
+  measured: readonly Row[];
+  /** Rows with too few samples for their figures. */
+  unmeasured: readonly Row[];
+  /** Keys of the columns an unmeasured row has nothing to say in. */
+  figures: readonly string[];
+  /** What a row is, for the line above the unmeasured ones: `stage`, `stages`. */
+  noun: readonly [one: string, many: string];
+  /** Stands in for the table while every row is unmeasured. */
+  none: string;
+}
+
+/**
+ * A table of the rows that were measured. The others follow in a closed disclosure, `19 stages not
+ * measured`, without the columns they could not fill.
+ */
+function MeasuredTable<Row>({
+  measured,
+  unmeasured,
+  figures,
+  noun,
+  none,
+  caption,
+  columns,
+  rowKey,
+  empty,
+}: MeasuredTableProps<Row>) {
+  return (
+    <div className={styles.measure}>
+      <Table
+        caption={caption}
+        rows={measured}
+        rowKey={rowKey}
+        columns={columns}
+        empty={unmeasured.length === 0 ? empty : none}
+      />
+      {unmeasured.length === 0 ? null : (
+        <Disclosure
+          summary={`${String(unmeasured.length)} ${noun[unmeasured.length === 1 ? 0 : 1]} not measured`}
+        >
+          <Table
+            caption={`${caption}, not measured`}
+            rows={unmeasured}
+            rowKey={rowKey}
+            columns={columns.filter((column) => !figures.includes(column.key))}
+          />
+        </Disclosure>
+      )}
+    </div>
+  );
+}
+
 interface Figure {
   label: string;
   value: ReactNode;
@@ -53,7 +115,8 @@ interface Figure {
 
 /**
  * Stats for the project of the global switcher: tables per section, capped at a reading width,
- * rates as plain 60px bars, and a period selector.
+ * rates as plain 60px bars, and a period selector. Processes, stages and checks with too few
+ * samples stay behind a disclosure, so the tables hold figures only.
  */
 export function StatsPage({ stats, onPeriodChange }: StatsPageProps) {
   const period = `the last ${String(stats.days)} days`;
@@ -175,97 +238,103 @@ export function StatsPage({ stats, onPeriodChange }: StatsPageProps) {
       </AdminSection>
 
       <AdminSection title="Lead time" note="From start to finish, per process.">
-        <div className={styles.measure}>
-          <Table
-            caption="Lead time per process"
-            rows={stats.leadTime}
-            rowKey={(row) => row.process}
-            empty={`No task finished in ${period}.`}
-            columns={[
-              {
-                key: "process",
-                header: "Process",
-                cell: (row) => processName(row),
-              },
-              { key: "n", header: "Finished", align: "end", cell: (row) => row.n },
-              {
-                key: "p50",
-                header: "Median",
-                align: "end",
-                cell: (row) => measured(row.p50Hours, formatHours),
-              },
-              {
-                key: "p90",
-                header: "90th percentile",
-                align: "end",
-                cell: (row) => measured(row.p90Hours, formatHours),
-              },
-            ]}
-          />
-        </div>
+        <MeasuredTable
+          caption="Lead time per process"
+          measured={stats.leadTime.filter((row) => row.p50Hours !== null)}
+          unmeasured={stats.leadTime.filter((row) => row.p50Hours === null)}
+          figures={["p50", "p90"]}
+          noun={["process", "processes"]}
+          rowKey={(row) => row.process}
+          empty={`No task finished in ${period}.`}
+          none={`No process finished 5 tasks in ${period}.`}
+          columns={[
+            {
+              key: "process",
+              header: "Process",
+              cell: (row) => processName(row),
+            },
+            { key: "n", header: "Finished", align: "end", cell: (row) => row.n },
+            {
+              key: "p50",
+              header: "Median",
+              align: "end",
+              cell: (row) => measured(row.p50Hours, formatHours),
+            },
+            {
+              key: "p90",
+              header: "90th percentile",
+              align: "end",
+              cell: (row) => measured(row.p90Hours, formatHours),
+            },
+          ]}
+        />
       </AdminSection>
 
       <AdminSection title="Time per stage" note="Median time a task spent in each stage.">
-        <div className={styles.measure}>
-          <Table
-            caption="Median time per stage"
-            rows={groupStages(stats.stageTime)}
-            rowKey={(row) => `${row.process} ${row.stage}`}
-            empty={`No task changed stage in ${period}.`}
-            columns={[
-              {
-                key: "process",
-                header: "Process",
-                // Shown once per group; the later rows keep it for assistive technology.
-                cell: (row) => (
-                  <span className={row.firstOfProcess ? undefined : "visually-hidden"}>
-                    {processName(row)}
-                  </span>
-                ),
-              },
-              {
-                key: "stage",
-                header: "Stage",
-                // A stage name is a label, not machine text; the id stands in for a missing title.
-                cell: (row) => row.stageTitle ?? row.stage,
-              },
-              { key: "n", header: "Stays", align: "end", cell: (row) => row.n },
-              {
-                key: "median",
-                header: "Median",
-                align: "end",
-                cell: (row) => measured(row.medianHours, formatHours),
-              },
-            ]}
-          />
-        </div>
+        <MeasuredTable
+          caption="Median time per stage"
+          measured={groupStages(stats.stageTime.filter((row) => row.medianHours !== null))}
+          unmeasured={groupStages(stats.stageTime.filter((row) => row.medianHours === null))}
+          figures={["median"]}
+          noun={["stage", "stages"]}
+          rowKey={(row) => `${row.process} ${row.stage}`}
+          empty={`No task changed stage in ${period}.`}
+          none={`No stage had 5 stays in ${period}.`}
+          columns={[
+            {
+              key: "process",
+              header: "Process",
+              // Shown once per group; the later rows keep it for assistive technology.
+              cell: (row) => (
+                <span className={row.firstOfProcess ? undefined : "visually-hidden"}>
+                  {processName(row)}
+                </span>
+              ),
+            },
+            {
+              key: "stage",
+              header: "Stage",
+              // A stage name is a label, not machine text; the id stands in for a missing title.
+              cell: (row) => row.stageTitle ?? row.stage,
+            },
+            { key: "n", header: "Stays", align: "end", cell: (row) => row.n },
+            {
+              key: "median",
+              header: "Median",
+              align: "end",
+              cell: (row) => measured(row.medianHours, formatHours),
+            },
+          ]}
+        />
       </AdminSection>
 
       <AdminSection title="Red rate per gate check" note="Runs where the check failed.">
-        <div className={styles.measure}>
-          <Table
-            caption="Red rate per gate check"
-            rows={stats.redRate}
-            rowKey={(row) => row.check}
-            empty={`No gate ran in ${period}.`}
-            columns={[
-              { key: "check", header: "Check", machine: true, cell: (row) => row.check },
-              { key: "runs", header: "Runs", align: "end", cell: (row) => row.runs },
-              {
-                key: "rate",
-                header: "Red rate",
-                align: "end",
-                cell: (row) => measured(row.rate, formatPercent),
-              },
-              {
-                key: "bar",
-                header: <span className="visually-hidden">Bar</span>,
-                width: "60px",
-                cell: (row) => rateBar(row.rate, `${row.check} red rate`),
-              },
-            ]}
-          />
-        </div>
+        <MeasuredTable
+          caption="Red rate per gate check"
+          measured={stats.redRate.filter((row) => row.rate !== null)}
+          unmeasured={stats.redRate.filter((row) => row.rate === null)}
+          figures={["rate", "bar"]}
+          noun={["check", "checks"]}
+          rowKey={(row) => row.check}
+          empty={`No gate ran in ${period}.`}
+          none={`No check ran 5 times in ${period}.`}
+          columns={[
+            { key: "check", header: "Check", machine: true, cell: (row) => row.check },
+            { key: "runs", header: "Runs", align: "end", cell: (row) => row.runs },
+            {
+              key: "rate",
+              header: "Red rate",
+              align: "end",
+              cell: (row) => measured(row.rate, formatPercent),
+            },
+            {
+              key: "bar",
+              header: <span className="visually-hidden">Bar</span>,
+              width: "60px",
+              cell: (row) => rateBar(row.rate, `${row.check} red rate`),
+            },
+          ]}
+        />
       </AdminSection>
     </AdminPage>
   );

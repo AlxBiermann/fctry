@@ -5,6 +5,9 @@
 
 /* Label and value read in one glance: tables stop at a reading width. */
 .measure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
   max-width: 52rem;
 }
 

@@ -1,0 +1,19 @@
+.disclosure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.summary {
+  justify-self: start;
+  min-height: 1.5rem;
+  font-size: var(--fs-card);
+  font-weight: 700;
+  text-decoration: underline 2px;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.summary:hover {
+  text-decoration-thickness: 3px;
+}

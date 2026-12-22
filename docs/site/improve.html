@@ -372,8 +372,9 @@ title               Enforce: undocumented-default
           </div>
           <p class="callout">
             A figure counted over fewer than 5 items is not measured. <code>stats get</code> returns
-            <code>null</code> for it, and the web UI leaves the cell empty and marks it not
-            measured. It never shows a zero in its place.
+            <code>null</code> for it, and the web UI marks it not measured. It never shows a zero in
+            its place. Processes, stages and checks without a measured figure are listed below their
+            table, behind a line such as <code>3 stages not measured</code>.
           </p>
         </section>
 

@@ -3,6 +3,7 @@ export { AttentionList, AttentionRow, type AttentionRowProps } from "./Attention
 export { Button, TextButton, buttonClassName, textButtonClassName } from "./Button.tsx";
 export { Card, type CardProps } from "./Card.tsx";
 export { cx } from "./cx.ts";
+export { Disclosure, type DisclosureProps } from "./Disclosure.tsx";
 export {
   Field,
   Input,
