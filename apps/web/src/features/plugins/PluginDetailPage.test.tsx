@@ -68,6 +68,27 @@ describe("plugin pages", () => {
     );
   });
 
+  it("sets a state in the hold colour for a failure or a withdrawn approval, not for a new plugin", () => {
+    renderList({
+      plugins: [
+        { ...dependabotPluginFixture, id: "fresh", name: "Fresh", approvalReason: null },
+        dependabotPluginFixture,
+        docsPluginFixture,
+        brokenPluginFixture,
+      ],
+    });
+    const states = screen
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => row.querySelector("td:last-child > span"));
+    expect(states.map((state) => [state?.textContent, state?.hasAttribute("data-hold")])).toEqual([
+      ["needs approval", false],
+      ["needs approval", true],
+      ["disabled", false],
+      [`error: ${String(brokenPluginFixture.error)}`, true],
+    ]);
+  });
+
   it("offers the action that fits the state", () => {
     expect(pluginActions(dependabotPluginFixture)).toEqual({ primary: "approve", secondary: [] });
     expect(pluginActions(docsPluginFixture)).toEqual({ primary: "enable", secondary: [] });

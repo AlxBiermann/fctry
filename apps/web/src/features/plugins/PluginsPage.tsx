@@ -10,6 +10,7 @@ import {
   plainLink,
   type RenderLink,
 } from "../settings/AdminLayout.tsx";
+import { pluginHolds } from "./settingsPage.ts";
 import styles from "./PluginsPage.module.css";
 
 export const SCOPE_WORDS: Readonly<Record<PluginScope, string>> = {
@@ -32,13 +33,14 @@ export function pluginStateText(plugin: Pick<PluginSummary, "state" | "error">):
   }
 }
 
-/** A plugin's state; an error or a pending approval needs a human and reads in `--hold-text`. */
-export function PluginState({ plugin }: { plugin: Pick<PluginSummary, "state" | "error"> }) {
+/** A plugin's state, in `--hold-text` when it failed or lost its approval ({@link pluginHolds}). */
+export function PluginState({
+  plugin,
+}: {
+  plugin: Pick<PluginSummary, "state" | "error" | "approvalReason">;
+}) {
   return (
-    <span
-      className={styles.state}
-      data-hold={plugin.state === "error" || plugin.state === "needs_approval" ? "" : undefined}
-    >
+    <span className={styles.state} data-hold={pluginHolds(plugin) ? "" : undefined}>
       {pluginStateText(plugin)}
     </span>
   );

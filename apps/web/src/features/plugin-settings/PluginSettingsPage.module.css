@@ -71,7 +71,7 @@
   font-size: var(--fs-card);
 }
 
-/* Waiting for approval or failed to load needs a human: the attention bar, never a red card. */
+/* A lost approval or a failed load needs a human: the attention bar, never a red card. */
 .notice[data-hold] {
   padding-left: 0.75rem;
   border-left: 4px solid var(--hold);

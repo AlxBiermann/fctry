@@ -58,9 +58,9 @@ describe("PluginSettingsPage", () => {
     renderPage(notifyPluginFixture, {
       plugins: [
         notifyPluginFixture,
-        { id: "docs", name: "Docs upkeep", state: "disabled" },
+        { id: "docs", name: "Docs upkeep", state: "disabled", approvalReason: null },
         dependabotPluginFixture,
-        { id: "release-notes", name: "Release notes", state: "error" },
+        { id: "release-notes", name: "Release notes", state: "error", approvalReason: null },
       ],
       pluginHref: (id) => `/settings/plugins/${id}?project=aletha`,
     });

@@ -14,7 +14,7 @@ import { formatMoment } from "../stats/format.ts";
 import { PluginFiles, type ReadPluginFile } from "./PluginFiles.tsx";
 import { PluginJobs, type RunJob } from "./PluginJobs.tsx";
 import { PluginState, SCOPE_WORDS } from "./PluginsPage.tsx";
-import { hasSettingsPage, pluginSettingsHref } from "./settingsPage.ts";
+import { hasSettingsPage, pluginHolds, pluginSettingsHref } from "./settingsPage.ts";
 import styles from "./PluginDetailPage.module.css";
 
 export type PluginAction = "approve" | "enable" | "disable" | "reload";
@@ -238,7 +238,7 @@ export function PluginDetailPage({
     >
       <div className={styles.top}>
         {waiting ? (
-          <div className={styles.approval}>
+          <div className={styles.approval} data-hold={pluginHolds(plugin) ? "" : undefined}>
             <p>
               This plugin waits for your approval before it runs.
               {plugin.approvalReason === null ? null : <> {plugin.approvalReason}</>}

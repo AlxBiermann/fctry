@@ -1,4 +1,4 @@
-import type { CommandOutput, PluginDetail, PluginManifest } from "@fctry/core";
+import type { CommandOutput, PluginDetail, PluginManifest, PluginSummary } from "@fctry/core";
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { errorText, rpcQuery } from "../../lib/rpc.ts";
@@ -26,6 +26,17 @@ export const PLUGIN_STEPS = {
   disabled: "Enable it on its plugin page",
   error: "It did not load: see why on its plugin page",
 } as const;
+
+/**
+ * Whether a plugin's state asks for the human in the hold colour: it did not load, or a change of
+ * its files withdrew an approval. One that was never approved is an offer, not a problem.
+ */
+export function pluginHolds(plugin: Pick<PluginSummary, "state" | "approvalReason">): boolean {
+  return (
+    plugin.state === "error" ||
+    (plugin.state === "needs_approval" && plugin.approvalReason !== null)
+  );
+}
 
 export interface PluginSettingsList {
   /**

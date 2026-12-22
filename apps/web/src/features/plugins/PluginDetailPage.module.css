@@ -5,13 +5,16 @@
   max-width: 44rem;
 }
 
-/* A plugin waiting for approval needs a human: the attention bar, never a red card. */
 .approval {
   display: grid;
   gap: 0.5rem;
+  font-size: var(--fs-body);
+}
+
+/* A plugin that lost its approval needs a human: the attention bar, never a red card. */
+.approval[data-hold] {
   padding-left: 1rem;
   border-left: 4px solid var(--hold);
-  font-size: var(--fs-body);
 }
 
 .trust {

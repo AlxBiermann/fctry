@@ -4,7 +4,7 @@ import { AppLink } from "../cards/link.tsx";
 import { PluginButtons, type RunButton } from "../plugins/PluginButtons.tsx";
 import { PluginSettingsForm } from "../plugins/PluginSettingsForm.tsx";
 import { ProjectSettings } from "../plugins/ProjectSettings.tsx";
-import { PLUGIN_STEPS, pluginSettingsHref } from "../plugins/settingsPage.ts";
+import { PLUGIN_STEPS, pluginHolds, pluginSettingsHref } from "../plugins/settingsPage.ts";
 import { AdminPage, AdminSection } from "../settings/AdminLayout.tsx";
 import styles from "./PluginSettingsPage.module.css";
 
@@ -24,14 +24,9 @@ const STATE_SENTENCES: Readonly<Record<Exclude<PluginState, "enabled">, string>>
   error: "This plugin did not load.",
 };
 
-/** A state that needs a human: waiting for approval or failed to load. */
-function holds(state: PluginState): boolean {
-  return state === "needs_approval" || state === "error";
-}
-
 export interface PluginSettingsPageProps {
   /** The plugins that offer a settings page, in list order. */
-  plugins: readonly Pick<PluginDetail, "id" | "name" | "state">[];
+  plugins: readonly Pick<PluginDetail, "id" | "name" | "state" | "approvalReason">[];
   /** The chosen plugin; null when the id names none or none exists. */
   plugin: PluginDetail | null;
   /** The id from the URL when it names no listed plugin. */
@@ -95,7 +90,7 @@ export function PluginSettingsPage({
                   >
                     <span>{item.name}</span>
                     {item.state === "enabled" ? null : (
-                      <span className={styles.state} data-hold={holds(item.state) ? "" : undefined}>
+                      <span className={styles.state} data-hold={pluginHolds(item) ? "" : undefined}>
                         {STATE_WORDS[item.state]}
                       </span>
                     )}
@@ -146,7 +141,7 @@ function PluginBody({
   return (
     <>
       {plugin.state === "enabled" ? null : (
-        <div className={styles.notice} data-hold={holds(plugin.state) ? "" : undefined}>
+        <div className={styles.notice} data-hold={pluginHolds(plugin) ? "" : undefined}>
           <p>{STATE_SENTENCES[plugin.state]}</p>
           <p>
             <AppLink href={pluginPage}>{PLUGIN_STEPS[plugin.state]}</AppLink>
