@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.16](https://github.com/AlxBiermann/fctry/compare/v0.2.15...v0.2.16) (2026-12-22)
+
+
+### Features
+
+* **agents:** accept an optional steering prompt on start and resume ([23656e4](https://github.com/AlxBiermann/fctry/commit/23656e43887c7247022ea0313f516ab87283e375))
+* **web:** fold processes, stages and checks without a measured figure on Stats ([519d38d](https://github.com/AlxBiermann/fctry/commit/519d38dd23c4c9a95f6bd6371f1ffba07fafb4d5))
+* **web:** put cards that need you first and open Needs you rows with a click anywhere ([cfb1e59](https://github.com/AlxBiermann/fctry/commit/cfb1e5957d718b823c1e6c807a0ebfa58cc2ff1a))
+* **web:** show the deciding fact, pull request and agent state on board cards ([e1c22bd](https://github.com/AlxBiermann/fctry/commit/e1c22bd9f782178342fb7659dab238fb068bd5da))
+
+
+### Bug Fixes
+
+* **web:** link the failing pull request and hide Start agent while a session is attached ([05b1fd3](https://github.com/AlxBiermann/fctry/commit/05b1fd3be94ce145ac731ce66ff2cff88bd54e52))
+* **web:** mark a plugin in the hold colour only when it failed or lost its approval ([f875673](https://github.com/AlxBiermann/fctry/commit/f8756731bbf4e4ea1626ffbed7d13cc88bb0c78f))
+
 ## [0.2.15](https://github.com/AlxBiermann/fctry/compare/v0.2.14...v0.2.15) (2026-12-21)
 
 

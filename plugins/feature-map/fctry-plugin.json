@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "feature-map",
   "name": "Feature map",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Create a project feature map and update it from Git diffs. Connect user journeys to source files and check their verification records at the gate.",
   "entrySkill": true,
   "server": "server.mjs",
