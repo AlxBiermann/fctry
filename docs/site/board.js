@@ -136,7 +136,9 @@ function createBoard(hero) {
   );
   const nodes = [...hero.querySelectorAll(".stageline li")];
   const lamps = [...card.querySelectorAll("[data-strip] li")];
-  const age = card.querySelector("[data-age]");
+  const ages = [...card.querySelectorAll("[data-age]")];
+  const failed = card.querySelector("[data-failed]");
+  const failedId = card.querySelector("[data-failed-id]");
   const proofs = card.querySelector("[data-proofs]");
   const running = card.querySelector("[data-running]");
   const runningId = card.querySelector("[data-running-id]");
@@ -273,7 +275,10 @@ function createBoard(hero) {
       lamp.dataset.s = frame.lamps[i];
       lamp.toggleAttribute("data-green", frame.green);
     });
-    age.textContent = frame.age;
+    const red = CHECKS.filter((_, i) => frame.lamps[i] === "fail");
+    failed.toggleAttribute("data-on", red.length > 0);
+    if (red.length > 0) failedId.textContent = red.join(", ");
+    for (const age of ages) age.textContent = frame.age;
     proofs.textContent = frame.proofs;
     running.hidden = frame.running === null;
     if (frame.running !== null) runningId.textContent = frame.running;

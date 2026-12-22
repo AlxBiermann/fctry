@@ -265,13 +265,14 @@
                 </h2>
                 <ul>
                   <li class="card">
-                    <p class="card__id"><span class="mono">B-15</span></p>
-                    <h3 class="card__title">Jitter for backoff</h3>
-                    <div class="card__body">
-                      <p>2 proof criteria</p>
-                      <p class="q">1 scope glob</p>
-                      <p class="act">Start agent</p>
+                    <div class="card__main">
+                      <p class="card__id"><span class="mono">B-15</span></p>
+                      <h3 class="card__title">Jitter for backoff</h3>
+                      <div class="card__body">
+                        <p>2 proof criteria</p>
+                      </div>
                     </div>
+                    <p class="card__foot"><span class="act">Start agent</span></p>
                   </li>
                   <li class="card card--rest" style="--a: 62%; --b: 44%; --c: 30%"></li>
                   <li class="card card--rest" style="--a: 48%; --b: 52%; --c: 36%"></li>
@@ -285,13 +286,18 @@
                 </h2>
                 <ul>
                   <li class="card">
-                    <p class="card__id"><span class="mono">B-12</span></p>
-                    <h3 class="card__title">Cap total retry time</h3>
-                    <div class="card__body">
-                      <p class="q">Worker on Pi</p>
-                      <p class="q">2 h in Building</p>
-                      <p><span class="tab">+41 -3</span> in 2 files</p>
+                    <div class="card__main">
+                      <p class="card__id"><span class="mono">B-12</span></p>
+                      <h3 class="card__title">Cap total retry time</h3>
+                      <div class="card__body">
+                        <p>+41 −3 in 2 files</p>
+                        <p class="q">2 h in Building</p>
+                      </div>
                     </div>
+                    <p class="card__foot">
+                      <span class="card__agent">Working</span>
+                      <span>12 min</span>
+                    </p>
                   </li>
                   <li class="card card--rest" style="--a: 54%; --b: 34%; --c: 48%"></li>
                   <li class="card card--rest" style="--a: 72%; --b: 46%; --c: 38%"></li>
@@ -305,67 +311,91 @@
                 </h2>
                 <ul>
                   <li class="card" data-focus data-stage="validating">
-                    <p class="card__id"><span class="mono">B-14</span></p>
-                    <h3 class="card__title">Retry on timeout</h3>
-                    <div class="card__states">
-                      <div data-for="ready">
-                        <p>3 proof criteria</p>
-                        <p class="q">2 scope globs</p>
-                        <p class="act">Start agent</p>
-                      </div>
-                      <div data-for="building">
-                        <p class="q">Worker on ACP</p>
-                        <p class="q"><span data-age>3 min</span> in Building</p>
-                        <p><span class="tab">+86 -9</span> in 4 files</p>
-                      </div>
-                      <div data-for="validating">
-                        <ul class="strip" data-strip>
-                          <li data-s="ok" data-green></li>
-                          <li data-s="ok" data-green></li>
-                          <li data-s="ok" data-green></li>
-                          <li data-s="ok" data-green></li>
-                        </ul>
-                        <p data-proofs>3 of 3 proofs</p>
-                        <p class="q" data-running hidden>
-                          Running <span class="mono" data-running-id>proofs</span>
-                        </p>
-                      </div>
-                      <div data-for="reviewing">
-                        <p>Review round 1 of 3</p>
-                        <p class="sev">
-                          <span class="faint">0 blocker</span> <span class="faint">0 major</span>
-                          <span>1 minor</span> <span>1 nit</span>
-                        </p>
-                      </div>
-                      <div data-for="pr">
-                        <p><span class="mono">#413</span></p>
-                        <p>
-                          <span class="lampline">
+                    <div class="card__main">
+                      <p class="card__id">
+                        <span class="mono">B-14</span>
+                        <span class="mono card__pr" data-for="pr">#413</span>
+                      </p>
+                      <h3 class="card__title">Retry on timeout</h3>
+                      <div class="card__states">
+                        <div class="card__body" data-for="ready">
+                          <p>3 proof criteria</p>
+                        </div>
+                        <div class="card__body" data-for="building">
+                          <p>+86 −9 in 4 files</p>
+                          <p class="q"><span data-age>3 min</span> in Building</p>
+                        </div>
+                        <div class="card__body" data-for="validating">
+                          <div class="gate">
+                            <ul class="strip" data-strip>
+                              <li data-s="ok" data-green></li>
+                              <li data-s="ok" data-green></li>
+                              <li data-s="ok" data-green></li>
+                              <li data-s="ok" data-green></li>
+                            </ul>
+                            <p class="gate__failed" data-failed>
+                              <span class="mono" data-failed-id>lint</span> failed
+                            </p>
+                          </div>
+                          <p class="q" data-proofs>3 of 3 proofs</p>
+                        </div>
+                        <div class="card__body" data-for="reviewing">
+                          <p>1 minor, 1 nit</p>
+                          <p class="q">2 open, round 1 of 3</p>
+                        </div>
+                        <div class="card__body" data-for="pr">
+                          <p class="lampline">
                             <span class="lamp" data-s="ok" data-green></span>
-                            <span>checks passing</span>
-                          </span>
-                        </p>
+                            <span>Checks passing</span>
+                          </p>
+                        </div>
                       </div>
                     </div>
+                    <div class="card__states">
+                      <p class="card__foot" data-for="ready">
+                        <span class="act">Start agent</span>
+                      </p>
+                      <p class="card__foot" data-for="building">
+                        <span class="card__agent">Working</span>
+                        <span data-age>3 min</span>
+                      </p>
+                      <p class="card__foot" data-for="validating" data-running hidden>
+                        <span>Running <span class="mono" data-running-id>proofs</span></span>
+                      </p>
+                      <p class="card__foot" data-for="reviewing">
+                        <span class="card__agent">Working</span>
+                        <span>2 min</span>
+                      </p>
+                      <p class="card__foot" data-for="pr"><span>No agent</span></p>
+                    </div>
                     <div class="row" data-for="merged">
-                      <span class="mono">B-14</span>
-                      <span class="row__title">Retry on timeout</span>
-                      <span>merged 1 min ago</span>
+                      <p class="row__meta">
+                        <span class="mono">B-14</span>
+                        <span>1 min ago</span>
+                        <span class="row__lead">22 min lead</span>
+                      </p>
+                      <p class="row__title">Retry on timeout</p>
                     </div>
                   </li>
                   <li class="card">
-                    <p class="card__id"><span class="mono">B-13</span></p>
-                    <h3 class="card__title">Retry flow end to end</h3>
-                    <div class="card__body">
-                      <ul class="strip">
-                        <li data-s="ok"></li>
-                        <li data-s="ok"></li>
-                        <li data-s="run"></li>
-                        <li data-s="wait"></li>
-                      </ul>
-                      <p>2 of 3 proofs</p>
-                      <p class="q">Running <span class="mono">e2e</span></p>
+                    <div class="card__main">
+                      <p class="card__id"><span class="mono">B-13</span></p>
+                      <h3 class="card__title">Retry flow end to end</h3>
+                      <div class="card__body">
+                        <div class="gate">
+                          <ul class="strip">
+                            <li data-s="ok"></li>
+                            <li data-s="ok"></li>
+                            <li data-s="run"></li>
+                            <li data-s="wait"></li>
+                          </ul>
+                        </div>
+                        <p class="q">2 of 3 proofs</p>
+                      </div>
                     </div>
+                    <p class="card__foot">
+                      <span>Running <span class="mono">e2e</span></span>
+                    </p>
                   </li>
                   <li class="card card--rest" style="--a: 66%; --b: 38%; --c: 44%"></li>
                   <li class="card card--rest" style="--a: 50%; --b: 48%; --c: 32%"></li>
@@ -379,16 +409,18 @@
                 </h2>
                 <ul>
                   <li class="card">
-                    <p class="card__id"><span class="mono">B-11</span></p>
-                    <h3 class="card__title">Abort signal support</h3>
-                    <div class="card__body">
-                      <p>Review round 2 of 3</p>
-                      <p class="sev">
-                        <span class="faint">0 blocker</span> <span>1 major</span>
-                        <span class="faint">0 minor</span> <span>1 nit</span>
-                      </p>
-                      <p class="q">1 of 2 answered</p>
+                    <div class="card__main">
+                      <p class="card__id"><span class="mono">B-11</span></p>
+                      <h3 class="card__title">Abort signal support</h3>
+                      <div class="card__body">
+                        <p>1 major, 1 nit</p>
+                        <p class="q">1 open, round 2 of 3</p>
+                      </div>
                     </div>
+                    <p class="card__foot">
+                      <span class="card__agent">Working</span>
+                      <span>7 min</span>
+                    </p>
                   </li>
                   <li class="card card--rest" style="--a: 46%; --b: 50%; --c: 34%"></li>
                   <li class="card card--rest" style="--a: 68%; --b: 32%; --c: 42%"></li>
@@ -402,17 +434,22 @@
                 </h2>
                 <ul>
                   <li class="card">
-                    <p class="card__id"><span class="mono">B-10</span></p>
-                    <h3 class="card__title">Retry banner in the CLI</h3>
-                    <div class="card__body">
-                      <p><span class="mono">#58</span></p>
-                      <p>
-                        <span class="lampline">
-                          <span class="lamp" data-s="ok" data-green></span>
-                          <span>checks passing</span>
-                        </span>
+                    <div class="card__main">
+                      <p class="card__id">
+                        <span class="mono">B-10</span>
+                        <span class="mono card__pr">#58</span>
                       </p>
+                      <h3 class="card__title">Retry banner in the CLI</h3>
+                      <div class="card__body">
+                        <p class="lampline">
+                          <span class="lamp" data-s="ok" data-green></span>
+                          <span>Checks passing</span>
+                        </p>
+                      </div>
                     </div>
+                    <p class="card__foot">
+                      <span class="card__agent" data-idle>Session attached</span>
+                    </p>
                   </li>
                   <li class="card card--rest" style="--a: 60%; --b: 28%; --c: 46%"></li>
                   <li class="card card--rest" style="--a: 44%; --b: 42%; --c: 34%"></li>
@@ -426,19 +463,28 @@
                 </h2>
                 <ul>
                   <li class="row">
-                    <span class="mono">B-9</span>
-                    <span class="row__title">Exponential backoff</span>
-                    <span>merged 3 h ago</span>
+                    <p class="row__meta">
+                      <span class="mono">B-9</span>
+                      <span>3 h ago</span>
+                      <span class="row__lead">3 h lead</span>
+                    </p>
+                    <p class="row__title">Exponential backoff</p>
                   </li>
                   <li class="row">
-                    <span class="mono">B-8</span>
-                    <span class="row__title">Max delay option</span>
-                    <span>merged 2 d ago</span>
+                    <p class="row__meta">
+                      <span class="mono">B-8</span>
+                      <span>2 d ago</span>
+                      <span class="row__lead">22 h lead</span>
+                    </p>
+                    <p class="row__title">Max delay option</p>
                   </li>
                   <li class="row">
-                    <span class="mono">B-7</span>
-                    <span class="row__title">Retry only idempotent methods</span>
-                    <span>merged 4 d ago</span>
+                    <p class="row__meta">
+                      <span class="mono">B-7</span>
+                      <span>4 d ago</span>
+                      <span class="row__lead">8 h lead</span>
+                    </p>
+                    <p class="row__title">Retry only idempotent methods</p>
                   </li>
                   <li class="row row--rest" style="--a: 40%"></li>
                   <li class="row row--rest" style="--a: 28%"></li>

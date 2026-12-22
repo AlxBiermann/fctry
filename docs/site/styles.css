@@ -827,7 +827,7 @@ h1 span {
 
 .line__cols {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.75rem;
   align-items: start;
   height: 30rem;
@@ -902,21 +902,30 @@ h1 span {
   gap: 0;
 }
 
+/* Id line, title and the deciding fact, then a foot with the agent's state or the next step. */
 .card {
   --card-ink: var(--chalk);
   --card-quiet: var(--ash);
+  --card-foot: var(--slab-2);
   display: grid;
-  align-content: start;
-  gap: 0.35rem;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding: 0.75rem;
   background: var(--slab);
   color: var(--card-ink);
+}
+
+.card__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.75rem;
 }
 
 .card[data-focus] {
   --card-ink: var(--ink);
   --card-quiet: var(--quiet);
+  --card-foot: var(--fog);
   position: relative;
   z-index: 1;
   overflow: hidden;
@@ -929,14 +938,23 @@ h1 span {
   background:
     linear-gradient(var(--slab-2), var(--slab-2)) 0.75rem 0.9rem / 1.6rem 0.45rem no-repeat,
     linear-gradient(var(--slate), var(--slate)) 0.75rem 2.15rem / var(--a) 0.55rem no-repeat,
-    linear-gradient(var(--slab-2), var(--slab-2)) 0.75rem 3.65rem / var(--b) 0.45rem no-repeat,
-    linear-gradient(var(--slab-2), var(--slab-2)) 0.75rem 4.8rem / var(--c) 0.45rem no-repeat,
+    linear-gradient(var(--slab-2), var(--slab-2)) 0.75rem 3.55rem / var(--b) 0.45rem no-repeat,
+    linear-gradient(var(--slate), var(--slate)) 0.75rem calc(100% - 0.775rem) / var(--c) 0.45rem
+      no-repeat,
+    linear-gradient(var(--slab-2), var(--slab-2)) 0 100% / 100% 2rem no-repeat,
     var(--slab);
 }
 
 .card__id {
+  display: flex;
+  gap: 0.6rem;
   color: var(--card-quiet);
   font-size: 0.75rem;
+}
+
+.card__pr {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .card__title {
@@ -953,6 +971,44 @@ h1 span {
 .card__body {
   display: grid;
   gap: 0.25rem;
+  align-content: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.card__foot {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  background: var(--card-foot);
+  color: var(--card-quiet);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The agent's mark and its state: filled while it works, hollow while its session is idle. */
+.card__agent {
+  color: var(--card-ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.card__agent::before {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.5em;
+  border: 1px solid var(--card-ink);
+  background: var(--card-ink);
+  content: "";
+}
+
+.card__agent[data-idle]::before {
+  background: transparent;
 }
 
 .card p {
@@ -960,17 +1016,23 @@ h1 span {
   overflow-wrap: anywhere;
 }
 
-/* The moving card carries one block per stage in one cell, so it keeps the height of the tallest;
-   the block of its stage shows, and the one before it fades out under it. */
+/* The moving card carries one block and one foot per stage, each in one cell, so it keeps the
+   height of the tallest; those of its stage show, and the ones before them fade out under them. */
 .card__states {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .card__states > [data-for] {
-  display: grid;
   grid-area: 1 / 1;
-  gap: 0.25rem;
-  align-content: start;
+}
+
+/* No check runs: the foot is empty, and the card's ground shows in its place. */
+.card__states > .card__foot[hidden] {
+  display: none;
+}
+
+:is(.card__states, .card__id) > [data-for] {
   opacity: 0;
   visibility: hidden;
   transition:
@@ -991,10 +1053,6 @@ h1 span {
 }
 
 /* In Merged the card is a row like the others there, still lit. */
-.card[data-stage="merged"] {
-  padding: 0;
-}
-
 .card[data-stage="merged"] > :not([data-for="merged"]),
 .card:not([data-stage="merged"]) > [data-for="merged"] {
   display: none;
@@ -1005,48 +1063,61 @@ h1 span {
   font-size: 0.75rem;
 }
 
-.card .faint {
-  color: var(--ash);
-}
-
-.tab {
-  font-variant-numeric: tabular-nums;
-}
-
-.sev {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.6em;
-  font-variant-numeric: tabular-nums;
-}
-
-.sev span {
-  white-space: nowrap;
-}
-
 .act {
-  margin-top: 0.25rem;
+  color: var(--card-ink);
   font-weight: 700;
   text-decoration: underline 2px;
   text-underline-offset: 0.25em;
 }
 
 .lampline {
-  display: inline-flex;
+  display: flex;
   gap: 0.5em;
   align-items: baseline;
 }
 
+/* The lamps of a gate and, beside them, the check that failed. Its words keep their place while no
+   check has failed, so the card does not change its height during a run. */
+.gate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  align-items: center;
+  min-height: 1.4em;
+}
+
+.gate__failed > .mono {
+  color: var(--hold-ink);
+}
+
+.gate__failed:not([data-on]) {
+  visibility: hidden;
+}
+
 .row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.6rem;
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
   padding: 0.45rem 0.5rem;
   border-bottom: 1px solid var(--slab-2);
   color: var(--ash);
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+/* One line: in a narrow column the lead time wraps under it, out of sight. */
+.row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+  align-items: baseline;
+  height: 1.4em;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.row__lead {
+  margin-left: auto;
 }
 
 .row__title {
@@ -1069,11 +1140,12 @@ h1 span {
 
 /* A row further down Merged: lines in place of words. */
 .row--rest {
-  height: 2.05rem;
+  height: 3.15rem;
   background:
-    linear-gradient(var(--slab-2), var(--slab-2)) 0.5rem 50% / 1.3rem 0.45rem no-repeat,
-    linear-gradient(var(--slate), var(--slate)) 2.4rem 50% / var(--a) 0.5rem no-repeat,
-    linear-gradient(var(--slab-2), var(--slab-2)) right 0.5rem top 50% / 4.4rem 0.45rem no-repeat;
+    linear-gradient(var(--slab-2), var(--slab-2)) 0.5rem 0.8rem / 1.3rem 0.45rem no-repeat,
+    linear-gradient(var(--slab-2), var(--slab-2)) 2.4rem 0.8rem / 2.4rem 0.45rem no-repeat,
+    linear-gradient(var(--slab-2), var(--slab-2)) right 0.5rem top 0.8rem / 2.6rem 0.45rem no-repeat,
+    linear-gradient(var(--slate), var(--slate)) 0.5rem 2rem / calc(var(--a) + 20%) 0.5rem no-repeat;
 }
 
 /* Lamps: hollow waits, a thick ring runs, filled passed, green when the whole gate is green, red
