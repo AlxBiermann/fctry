@@ -65,25 +65,9 @@
   min-width: 0;
 }
 
-.caption {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.9em;
-  color: var(--text-quiet);
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
 .stage {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.verdict {
-  min-width: 0;
-  color: var(--text-quiet);
   font-size: var(--fs-meta);
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 

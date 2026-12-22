@@ -1,33 +1,44 @@
 import type { ReactNode } from "react";
-import { Card as CardBase, TextButton } from "../../components/index.ts";
+import { ActionMenu, Card as CardBase, TextButton } from "../../components/index.ts";
 import { AgentMark } from "../agents/AgentMark.tsx";
-import { ACTIVITY_WORDS, cardActivity, roleLine, roleName } from "../agents/runs.ts";
-import { CopyPrompt } from "./CopyPrompt.tsx";
-import { ageOf, formatDuration, truncate } from "./format.ts";
+import {
+  ACTIVITY_WORDS,
+  cardActivity,
+  roleLine,
+  roleName,
+  type AgentActivity,
+} from "../agents/runs.ts";
+import { ageOf, formatDuration } from "./format.ts";
 import { AppLink, cardActivityLink, taskHref } from "./link.tsx";
-import type { CardViewProps } from "./types.ts";
+import type { CardButton, CardViewProps } from "./types.ts";
+import { updateTitle, updateVersions } from "./update.ts";
 import styles from "./CardFrame.module.css";
 
-type CardFrameProps = CardViewProps & { children?: ReactNode };
+type CardFrameProps = CardViewProps & {
+  children?: ReactNode;
+  /** What the foot says while neither the task nor an agent has a state to show: `Running test`. */
+  status?: ReactNode;
+  /** The template's actions, the likely next step first; the others go into the card's menu. */
+  buttons?: readonly CardButton[];
+};
 
-/** One target for the status, the agent and its output, separate from the task title. */
-function agentPanel({ card, stage, area, now }: CardViewProps): ReactNode {
-  const activity = cardActivity(card, stage.driver);
-  if (activity === null) {
-    return card.status === "needs_human" ? (
-      <strong className={styles.hold}>Needs you</strong>
-    ) : null;
-  }
-  if (activity === "detached") {
-    return card.stale ? null : <p className="t-meta">{ACTIVITY_WORDS.detached}</p>;
-  }
-
+/** The agent's state and its age, linking to its run or activity. */
+function AgentState({
+  card,
+  area,
+  now,
+  activity,
+  waiting,
+}: Pick<CardViewProps, "card" | "area" | "now"> & {
+  activity: AgentActivity;
+  /** The agent waits for the human. */
+  waiting: boolean;
+}) {
   const link = cardActivityLink(card, area);
   const agent = card.agent;
   const managed = agent?.runId !== undefined;
   const since = managed ? agent.run?.since : undefined;
   const elapsed = since === undefined ? null : now - Date.parse(since);
-  const waiting = activity === "blocked" || activity === "approval";
   const name =
     agent === null || (agent.run && !managed)
       ? roleName(card.agentRole ?? "worker")
@@ -37,99 +48,148 @@ function agentPanel({ card, stage, area, now }: CardViewProps): ReactNode {
           ? agent.label
           : `${agent.label}, ${agent.harness}`;
   return (
-    <AppLink href={link.href} className={styles.activity}>
-      <span className={styles.state} data-working={activity === "working" ? "" : undefined}>
-        <strong className={waiting ? styles.hold : undefined}>
-          <AgentMark activity={activity} />
-          {ACTIVITY_WORDS[activity]}
-        </strong>
-        {elapsed === null ? null : (
-          <time dateTime={since}>
-            <span className="visually-hidden">for </span>
-            {elapsed < 60_000 ? "<1 min" : formatDuration(elapsed)}
-          </time>
-        )}
-      </span>
-      <span>{name}</span>
-      {waiting ? (
-        <span className={styles.request}>
-          {card.attention?.source === "blocked"
-            ? truncate(card.attention.reason, 80)
-            : "Agent is waiting for input"}
-        </span>
-      ) : null}
-      <span className={styles.open}>
-        {link.action}
-        <span className="visually-hidden"> for {card.id}</span>
+    <AppLink href={link.href} className={styles.agent} title={`${name}: ${link.action}`}>
+      <AgentMark activity={activity} />
+      <strong className={waiting ? styles.hold : undefined}>{ACTIVITY_WORDS[activity]}</strong>
+      {elapsed === null ? null : (
+        <time dateTime={since}>
+          <span className="visually-hidden"> for </span>
+          {elapsed < 60_000 ? "<1 min" : formatDuration(elapsed)}
+        </time>
+      )}{" "}
+      <span className="visually-hidden">{name}</span>{" "}
+      <span className="visually-hidden">
+        {link.action} for {card.id}
       </span>
     </AppLink>
   );
 }
 
+/** `Continue task` or `Resume agent` of a paused or stale task. */
+function resumeButtons({ card, copyPrompt }: CardViewProps): CardButton[] {
+  if (card.status !== "paused" && !card.stale) return [];
+  const resume = card.agentRole !== undefined || card.stale;
+  return [
+    {
+      label: resume ? "Resume agent" : "Continue task",
+      action: { type: "continue", paused: card.status === "paused", stage: card.stage },
+    },
+    ...(resume && copyPrompt === true
+      ? [{ label: "Copy prompt", action: { type: "copy-prompt", launcher: "continue" } } as const]
+      : []),
+  ];
+}
+
+/** The state of the task in the foot, beside the agent's. */
+function taskState({ card, now }: CardViewProps, activity: AgentActivity | null): ReactNode {
+  if (card.paused !== null) return `Paused ${ageOf(card.paused.at, now)}`;
+  if (card.status === "paused") return "Paused";
+  if (activity === "detached") return "No agent";
+  if (card.status === "needs_human") return <strong className={styles.hold}>Needs you</strong>;
+  return null;
+}
+
 /**
- * The anatomy every card shares: id line (project right-aligned for `All projects`), the title
- * linking to the detail page, the template's lines, the launch slot, and the state footers. A
- * card under `Needs you` gets the hold bar; its reason is not repeated on the card, the board's
- * `Needs you` list states it. A blocked card keeps the request next to its agent controls.
+ * The anatomy every card shares, always in this order: the id line (task id, pull request,
+ * project for `All projects`), the title linking to the detail page, the template's lines, and a
+ * foot with the state of the task or its agent and the next action. A title that only spells out
+ * a dependency update is cut to its package, with the versions on a line of their own. A card
+ * under `Needs you` gets the hold bar; its reason is not repeated on the card, the board's
+ * `Needs you` list states it. A blocked card keeps the request, a paused one its handover.
  */
 export function CardFrame(props: CardFrameProps) {
-  const { card, area, showProject, now, onAction, copyPrompt, launch, children } = props;
-  const footers: ReactNode[] = [];
-  const activity = agentPanel(props);
-  const resume = card.agentRole !== undefined || card.stale;
-  const continueTask = (
-    <span className={styles.footerActions}>
-      {resume && copyPrompt === true ? (
-        <CopyPrompt taskId={card.id} launcher="continue" onAction={onAction} />
-      ) : null}
-      <TextButton
-        onClick={() =>
-          onAction?.(card.id, {
-            type: "continue",
-            paused: card.status === "paused",
-            stage: card.stage,
-          })
-        }
-      >
-        {resume ? "Resume agent" : "Continue task"}
-      </TextButton>
-    </span>
-  );
-  if (card.paused !== null || card.status === "paused") {
-    footers.push(
-      <p key="paused" className={styles.footerRow}>
-        <span>{card.paused === null ? "Paused" : `Paused ${ageOf(card.paused.at, now)} ago`}</span>
-        {card.status === "paused" ? continueTask : null}
-      </p>,
-    );
-    if (card.paused?.summary.trim()) {
-      footers.push(<p key="summary">{truncate(card.paused.summary, 80)}</p>);
-    }
-  }
-  if (card.stale) {
-    footers.push(
-      <p key="stale" className={styles.footerRow}>
-        <span>{ACTIVITY_WORDS.detached}</span>
-        {continueTask}
-      </p>,
-    );
-  }
+  const { card, stage, area, showProject, now, onAction, launch, children } = props;
+  const { update } = card;
+  const pr = card.pr ?? card.reviewPr;
+  const activity = cardActivity(card, stage.driver);
+  const live = activity !== null && activity !== "detached";
+  const waiting = activity === "blocked" || activity === "approval";
+  const state = taskState(props, activity) ?? (live ? null : props.status) ?? null;
+  const [first, ...more] = [...resumeButtons(props), ...(props.buttons ?? [])];
+  const short = update === null ? null : updateTitle(card.title, update);
+  const versions = update === null ? "" : updateVersions(update);
+  const handover = card.paused?.summary.trim() ?? "";
+
+  const acts = launch !== undefined || first !== undefined;
+  const foot =
+    live || state !== null || acts ? (
+      <>
+        {live ? (
+          <AgentState card={card} area={area} now={now} activity={activity} waiting={waiting} />
+        ) : null}
+        {live && props.status != null ? <span>{props.status}</span> : null}
+        {state === null ? null : <span>{state}</span>}
+        {acts ? (
+          <div className={styles.actions}>
+            {launch}
+            {first === undefined ? null : (
+              <div className={styles.step}>
+                <TextButton onClick={() => onAction?.(card.id, first.action)}>
+                  {first.label}
+                </TextButton>
+                {more.length === 0 ? null : (
+                  <span className={styles.menu}>
+                    <ActionMenu label={`More actions for ${card.id}`} compact>
+                      {more.map((button) => (
+                        <button
+                          type="button"
+                          key={button.label}
+                          onClick={() => onAction?.(card.id, button.action)}
+                        >
+                          {button.label}
+                        </button>
+                      ))}
+                    </ActionMenu>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        ) : null}
+      </>
+    ) : undefined;
 
   return (
     <CardBase
       id={card.id}
+      {...(pr === null
+        ? {}
+        : {
+            reference: (
+              <a className="mono" href={pr.url} target="_blank" rel="noreferrer">
+                #{pr.number}
+              </a>
+            ),
+          })}
       {...(showProject ? { project: card.projectName } : {})}
-      title={<AppLink href={taskHref(area, card.id)}>{card.title}</AppLink>}
+      title={
+        <AppLink href={taskHref(area, card.id)} title={short === null ? undefined : card.title}>
+          {short === null ? (
+            card.title
+          ) : (
+            <>
+              <span aria-hidden="true">{short}</span>
+              <span className="visually-hidden">{card.title}</span>
+            </>
+          )}
+        </AppLink>
+      }
       attention={card.attention !== null}
-      footer={footers.length === 0 ? undefined : footers}
+      footer={foot}
     >
-      {children === undefined && launch === undefined && !activity ? undefined : (
-        <>
-          {activity}
-          {children}
-          {launch === undefined ? null : <div className={styles.launch}>{launch}</div>}
-        </>
+      {update === null || short !== null || card.title.includes(update.package) ? null : (
+        <p className="mono">{update.package}</p>
       )}
+      {versions === "" ? null : <p>{versions}</p>}
+      {waiting ? (
+        <p className={styles.excerpt}>
+          {card.attention?.source === "blocked"
+            ? card.attention.reason
+            : "Agent is waiting for input"}
+        </p>
+      ) : null}
+      {handover === "" ? null : <p className={styles.excerpt}>{handover}</p>}
+      {children}
     </CardBase>
   );
 }

@@ -492,19 +492,13 @@ function Primitives() {
         <Grid>
           <Card id="B-12" title={<a href="#cards">Retry on timeout</a>}>
             <span>3 proof criteria</span>
-            <span>2 scope globs</span>
-            <span>
-              <TextButton>Start build</TextButton>
-            </span>
           </Card>
           <Card
             id="B-14"
             project="aletha"
             title="A long title that wraps onto a second line and is clamped after two lines of text"
           >
-            <span>claude, claude-code</span>
-            <span>41 min</span>
-            <span>+120 -14 in 6 files</span>
+            <span>+120 −14 in 6 files</span>
             <span>Fix round 1 of 2</span>
           </Card>
           <Card id="B-15" title="Validate lamp colours">
@@ -520,15 +514,15 @@ function Primitives() {
             title="Paused task"
             footer={
               <>
-                <span>Paused 2 h ago</span>
-                <span>The lamp board is done; the strip variant and its tests are next.</span>
+                <span>Paused 2 h</span>
+                <TextButton>Resume agent</TextButton>
               </>
             }
           >
-            <span>claude, claude-code</span>
+            <span>The lamp board is done; the strip variant and its tests are next.</span>
           </Card>
-          <Card id="B-18" title="Blocked agent" footer="Agent is waiting for input">
-            <span>claude, claude-code</span>
+          <Card id="B-18" title="Blocked agent" footer="Blocked">
+            <span>Agent is waiting for input</span>
           </Card>
         </Grid>
       </Section>

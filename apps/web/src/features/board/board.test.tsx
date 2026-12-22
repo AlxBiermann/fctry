@@ -79,12 +79,13 @@ describe("board filter", () => {
     expect(screen.queryByText(/the filter\.$/)).toBeNull();
   });
 
-  it("finds detached agent stages and stale cards by the same words shown on the board", () => {
+  it("finds detached agent stages and stale cards by the words shown on the card", () => {
     render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
     fireEvent.change(filterField(), { target: { value: "No agent attached" } });
     expect(idsIn("Building")).toEqual(["B-20"]);
     expect(idsIn("PR")).toEqual(["B-9", "B-8"]);
-    expect(screen.getAllByText("No agent attached")).toHaveLength(3);
+    expect(screen.getAllByText("No agent")).toHaveLength(3);
+    fireEvent.change(filterField(), { target: { value: "No agent" } });
     expect(screen.getByText("3 cards match the filter.")).toBeTruthy();
     fireEvent.change(filterField(), { target: { value: "attached stale" } });
     expect(idsIn("Building")).toEqual(["B-20"]);
@@ -194,7 +195,7 @@ describe("AreaBoard", () => {
     expect(nav.getByRole("link", { name: /B-17.*Task/ }).getAttribute("href")).toBe("/build/B-17");
     const session = within(column("Building")).getByRole("link", { name: /Working.*Open task/ });
     expect(session.getAttribute("href")).toBe("/build/B-17");
-    expect(screen.queryByText("View activity")).toBeNull();
+    expect(screen.queryByText(/View activity/)).toBeNull();
     expect(nav.getByRole("link", { name: /B-12.*Agents/ }).getAttribute("href")).toBe(
       "/agents?run=run-12&project=aletha",
     );

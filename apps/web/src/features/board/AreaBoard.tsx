@@ -1,7 +1,13 @@
 import type { Area, Board, Card, TaskSummary } from "@fctry/core";
 import { useRef, useState, type ReactNode } from "react";
 import { TextButton, cx, useScrollEdges } from "../../components/index.ts";
-import { counted, useNow, type CardRenderer, type OnCardAction } from "../cards/index.ts";
+import {
+  MAINTAIN_PROCESS,
+  counted,
+  useNow,
+  type CardRenderer,
+  type OnCardAction,
+} from "../cards/index.ts";
 import { cardActivity } from "../agents/runs.ts";
 import { AppLink, cardActivityLink } from "../cards/link.tsx";
 import { NeedsYouList } from "../home/index.ts";
@@ -12,12 +18,7 @@ import { DependencyGroups } from "./DependencyGroups.tsx";
 import { emptyColumnText } from "./emptyText.ts";
 import { filterColumns } from "./filter.ts";
 import { MaintainControls, MERGEABLE_RULE } from "./MaintainControls.tsx";
-import {
-  MAINTAIN_PROCESS,
-  groupByDependency,
-  mergeableColumns,
-  type BoardGrouping,
-} from "./maintain.ts";
+import { groupByDependency, mergeableColumns, type BoardGrouping } from "./maintain.ts";
 import { ProcessControl } from "./ProcessControl.tsx";
 import { useFlip } from "./useFlip.ts";
 import styles from "./AreaBoard.module.css";

@@ -6,6 +6,7 @@ import { formatDuration, truncate } from "./format.ts";
 import { rendererFor } from "./renderers.ts";
 import { GenericCard } from "./templates.tsx";
 import type { OnCardAction } from "./types.ts";
+import { updateTitle, updateVersions } from "./update.ts";
 
 afterEach(cleanup);
 
@@ -43,6 +44,24 @@ function text(container: HTMLElement): string {
   return container.textContent.replace(/\s+/g, " ");
 }
 
+/** The dependency update of the fixtures with its pull request changed by `pr`. */
+function bumpWith(pr: Partial<NonNullable<Card["pr"]>>, change: Partial<Card> = {}): Card {
+  const card: Card = CARD_FIXTURES.bump;
+  if (card.pr === null) throw new Error("the bump fixture has a pull request");
+  return { ...card, ...change, pr: { ...card.pr, ...pr } };
+}
+
+/** What the host reports once nothing holds a pull request back. */
+const CLEAR = { checks: [{ name: "test", state: "passing" as const }], mergeable: true };
+
+function openMenu(id: string): void {
+  fireEvent.click(screen.getByRole("button", { name: `More actions for ${id}` }));
+}
+
+function buttonNames(): string[] {
+  return screen.queryAllByRole("button").map((button) => button.textContent);
+}
+
 describe("card fixtures", () => {
   it.each(Object.entries(CARD_FIXTURES))("%s parses with cardSchema", (_name, card) => {
     expect(cardSchema.parse(card)).toEqual(card);
@@ -50,11 +69,10 @@ describe("card fixtures", () => {
 });
 
 describe("card templates", () => {
-  it("ready: criteria, scope globs and Start agent", () => {
+  it("ready: criteria and Start agent", () => {
     const onAction = vi.fn<OnCardAction>();
     const { container } = show(CARD_FIXTURES.ready, { onAction });
     expect(text(container)).toContain("3 proof criteria");
-    expect(text(container)).toContain("2 scope globs");
     fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     expect(onAction).toHaveBeenCalledWith("B-21", { type: "start", stage: "ready" });
   });
@@ -67,7 +85,7 @@ describe("card templates", () => {
     });
     const { container } = show(card);
     expect(text(container)).toContain("1 proof criterion");
-    expect(text(container)).toContain("1 scope glob");
+    expect(text(container)).toContain("Needs you");
     expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
   });
 
@@ -88,6 +106,9 @@ describe("card templates", () => {
         "/agents?run=run-1&project=aletha",
       );
       expect(screen.queryByRole("button", { name: /Start agent|Copy prompt/ })).toBeNull();
+      const menu = screen.queryByRole("button", { name: /^More actions/ });
+      if (menu !== null) fireEvent.click(menu);
+      expect(buttonNames()).not.toContain("Copy prompt");
       cleanup();
     }
     show({ ...CARD_FIXTURES.working, agent, attention });
@@ -140,13 +161,16 @@ describe("card templates", () => {
     expect(screen.queryByRole("link", { name: /View activity|Open in Agents/ })).toBeNull();
   });
 
-  it("working: agent, time in stage, diff and fix round", () => {
+  it("working: agent, time in stage, diff without its empty side, and fix round", () => {
     const { container } = show(CARD_FIXTURES.working);
     const content = text(container);
     expect(content).toContain("claude, claude-code");
     expect(content).toContain("41 min in Building");
-    expect(content).toContain("+120 -14 in 6 files");
+    expect(content).toContain("+120 −14 in 6 files");
     expect(content).toContain("Fix round 1 of 2");
+    cleanup();
+    const added = { ...CARD_FIXTURES.working, diff: { added: 9, removed: 0, files: 1 } };
+    expect(text(show(added).container)).toContain("+9 in 1 file");
   });
 
   it("working: omits an empty diff and keeps a changed file with no line edits", () => {
@@ -156,7 +180,7 @@ describe("card templates", () => {
     expect(text(container)).not.toContain("0 files");
     cleanup();
     show({ ...card, diff: { added: 0, removed: 0, files: 1 } });
-    expect(screen.getByText("in 1 file")).toBeTruthy();
+    expect(screen.getByText("1 file changed")).toBeTruthy();
   });
 
   it("working: names the agent once when label and harness are equal", () => {
@@ -171,10 +195,13 @@ describe("card templates", () => {
     expect(text(container)).not.toContain("claude, claude");
   });
 
-  it("gates: lamp strip, proofs and the running check in mono", () => {
+  it("gates: lamp strip, the failed check by name, proofs and the running check in mono", () => {
     const { container } = show(CARD_FIXTURES.gates);
     expect(screen.getByRole("list", { name: "Gate checks of B-15" }).children).toHaveLength(4);
     expect(text(container)).toContain("2 of 3 proofs");
+    expect(screen.getByText("lint", { selector: ".mono" }).parentElement?.textContent).toBe(
+      "lint failed",
+    );
     const running = screen.getByText("test", { selector: ".mono" });
     expect(running.parentElement?.textContent).toBe("Running test");
   });
@@ -187,26 +214,28 @@ describe("card templates", () => {
     expect(green.container.querySelectorAll("[data-green]")).toHaveLength(4);
   });
 
-  it("findings: round, counts with zero counts quiet, answered", () => {
-    const { container } = show(CARD_FIXTURES.findings);
-    const content = text(container);
-    expect(content).toContain("Review round 2 of 3");
-    expect(content).toContain("3 of 4 answered");
-    const zero = [...container.querySelectorAll("[data-zero]")].map((node) => node.textContent);
-    expect(zero).toEqual(["0 minor"]);
-    for (const label of ["1 blocker", "2 major", "1 nit"]) {
-      expect(screen.getByText(label).hasAttribute("data-zero")).toBe(false);
-    }
+  it("findings: only the severities found, what is still open, and the round", () => {
+    show(CARD_FIXTURES.findings);
+    expect(screen.getByText("1 blocker, 2 major, 1 nit")).toBeTruthy();
+    expect(screen.getByText("1 open, round 2 of 3")).toBeTruthy();
+    cleanup();
+    const counts = { blocker: 0, major: 0, minor: 0, nit: 0 };
+    show({
+      ...CARD_FIXTURES.findings,
+      review: { round: 1, maxRounds: 3, counts, answered: 0, total: 0 },
+    });
+    expect(screen.getByText("No findings")).toBeTruthy();
+    expect(screen.getByText("Round 1 of 3")).toBeTruthy();
   });
 
   it("pr: number in mono, CI word, comments to address", () => {
     const { container } = show(CARD_FIXTURES.pr);
     expect(screen.getByText("#413").className).toContain("mono");
-    expect(text(container)).toContain("checks failing");
+    expect(text(container)).toContain("Checks failing");
     expect(text(container)).toContain("2 comments to address");
     cleanup();
     const passing = show(CARD_FIXTURES.prPassing);
-    expect(text(passing.container)).toContain("checks passing");
+    expect(text(passing.container)).toContain("Checks passing");
     expect(text(passing.container)).not.toContain("to address");
   });
 
@@ -253,7 +282,7 @@ describe("card templates", () => {
     });
     const { container } = show(card);
     expect(screen.getByRole("link", { name: "#421" }).className).toContain("mono");
-    expect(text(container)).toContain("#421 Add the poll interval setting");
+    expect(text(container)).toContain("Add the poll interval setting");
     expect(text(container)).toContain("by octocat");
     expect(screen.queryByText("No ticket.")).toBeNull();
   });
@@ -273,14 +302,19 @@ describe("card templates", () => {
       },
     });
     show(card);
-    expect(screen.getByRole("link", { name: "#41" }).parentElement?.textContent).toBe("#41");
+    expect(screen.getByRole("link", { name: "#41" }).getAttribute("href")).toBe(
+      "https://example.com/pr/41",
+    );
     expect(screen.getAllByText(/Cart totals with discounts/)).toHaveLength(1);
   });
 
   it("grill: decisions, terms and ADRs with the agent", () => {
     const { container } = show(CARD_FIXTURES.grill);
-    expect(text(container)).toContain("7 decisions2 terms1 ADR");
+    expect(text(container)).toContain("7 decisions, 2 terms, 1 ADR");
     expect(text(container)).toContain("claude");
+    cleanup();
+    show({ ...CARD_FIXTURES.grill, decisions: { decisions: 1, terms: 0, adrs: 0 } });
+    expect(screen.getByText("1 decision")).toBeTruthy();
   });
 
   it("spec: goal, criteria and Review spec", () => {
@@ -292,14 +326,16 @@ describe("card templates", () => {
     expect(onAction).toHaveBeenCalledWith("F-2", { type: "review-spec" });
   });
 
-  it("bump: semver, CI, Start and the plugin action; no package or version line the title holds", () => {
+  it("bump: the package as title, versions, the pull request, and the merge first once it is ready", () => {
     const onAction = vi.fn<OnCardAction>();
-    const { container } = show(CARD_FIXTURES.bump, { onAction });
-    const content = text(container);
-    expect(screen.queryByText("vitest")).toBeNull();
-    expect(screen.queryByText("5.1.0 to 5.2.0")).toBeNull();
-    expect(content).toContain("minor");
-    expect(content).toContain("checks passing");
+    const card = bumpWith(CLEAR);
+    show(card, { onAction });
+    expect(screen.getByText("vitest")).toBeTruthy();
+    expect(screen.getByRole("link", { name: card.title }).getAttribute("href")).toBe("/build/M-7");
+    expect(screen.getByText("5.1.0 to 5.2.0, minor")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "#77" }).getAttribute("href")).toBe(card.pr?.url);
+    expect(screen.getByText("Ready to merge")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve and merge" }));
     expect(onAction).toHaveBeenCalledWith("M-7", {
       type: "plugin",
@@ -307,14 +343,33 @@ describe("card templates", () => {
       action: "approve-merge",
       confirm: true,
     });
+    openMenu("M-7");
     fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     expect(onAction).toHaveBeenLastCalledWith("M-7", { type: "start", stage: "inbox" });
   });
 
+  it("bump: Start agent comes first while anything holds the update back", () => {
+    const { container } = show(CARD_FIXTURES.bump);
+    expect(text(container)).not.toContain("Ready to merge");
+    expect(text(container)).toContain("Checks passing");
+    expect(text(container)).toContain("No CI steps reported");
+    expect(buttonNames()[0]).toBe("Start agent");
+    expect(screen.queryByRole("button", { name: "Approve and merge" })).toBeNull();
+    openMenu("M-7");
+    expect(screen.getByRole("button", { name: "Approve and merge" })).toBeTruthy();
+  });
+
+  it("maintain: open feedback holds the merge back, though every check passes", () => {
+    const { container } = show(bumpWith(CLEAR, { stage: "ready", card: "pr", openFeedback: 1 }));
+    expect(text(container)).toContain("1 comment to address");
+    expect(text(container)).not.toMatch(/Ready to merge|Checks passing/);
+  });
+
   it("bump: package and versions when the title does not name them", () => {
     show({ ...CARD_FIXTURES.bump, title: "Update the test runner" });
+    expect(screen.getByRole("link", { name: "Update the test runner" })).toBeTruthy();
     expect(screen.getByText("vitest").className).toContain("mono");
-    expect(screen.getByText("5.1.0 to 5.2.0")).toBeTruthy();
+    expect(screen.getByText("5.1.0 to 5.2.0, minor")).toBeTruthy();
   });
 
   it("bump: one lamp per CI step, the steps not passing named, merge conflicts and staleness", () => {
@@ -337,26 +392,57 @@ describe("card templates", () => {
     });
     const content = text(container);
     expect(screen.getByRole("list", { name: "CI steps of M-7" }).children).toHaveLength(3);
-    expect(content).toContain("failing: test");
-    expect(content).toContain("pending: e2e");
+    expect(content).toContain("test failing, e2e pending");
     expect(content).toContain("Merge conflicts");
-    expect(content).toContain("Stale: 3 commits behind its base");
+    expect(content).toContain("3 commits behind its base");
   });
 
-  it("bump: a clean pull request shows neither problem line", () => {
-    const content = text(show(CARD_FIXTURES.bump).container);
-    expect(content).not.toContain("Merge conflicts");
-    expect(content).not.toContain("Stale");
+  it("bump: a pending step is not called passing, whatever the whole reports", () => {
+    const { container } = show(
+      bumpWith({
+        checks: [
+          { name: "build", state: "passing" },
+          { name: "e2e", state: "pending" },
+        ],
+      }),
+    );
+    expect(text(container)).toContain("e2e pending");
+    expect(text(container)).not.toContain("Checks passing");
+    expect(container.querySelector("[data-green]")).toBeNull();
   });
 });
 
-describe("card footers and id line", () => {
-  it("paused: age, the first 80 characters of the summary and Resume agent", () => {
+describe("update titles", () => {
+  const update = { package: "vitest", from: "5.1.0", to: "5.2.0", semver: "minor" } as const;
+
+  it("cuts only a title that spells out the update, and keeps what follows it", () => {
+    const titles: [string, string | null][] = [
+      ["Bump vitest from 5.1.0 to 5.2.0", "vitest"],
+      ["build(deps-dev): bump vitest from 5.1.0 to 5.2.0 in /apps/web", "vitest in /apps/web"],
+      ["Bump vitest from 5.1.0 to 5.2.0-beta.1", null],
+      ["Bump vitest from 5.0.0 to 5.2.0", null],
+      ["Upgrade vitest to 5.2.0 and migrate the config", null],
+    ];
+    for (const [title, short] of titles) expect(updateTitle(title, update)).toBe(short);
+    const bundle = { package: "dev group", from: "", to: "", semver: "unknown" } as const;
+    expect(updateTitle("Bump dev group from  to ", bundle)).toBeNull();
+  });
+
+  it("leaves out versions and a bump nobody recorded", () => {
+    expect(updateVersions(update)).toBe("5.1.0 to 5.2.0, minor");
+    expect(updateVersions({ ...update, semver: "unknown" })).toBe("5.1.0 to 5.2.0");
+    expect(updateVersions({ ...update, from: "", to: "", semver: "unknown" })).toBe("");
+  });
+});
+
+describe("card foot and id line", () => {
+  it("paused: age, the handover and Resume agent", () => {
     const onAction = vi.fn<OnCardAction>();
     const { container } = show(CARD_FIXTURES.paused, { onAction });
     const summary = CARD_FIXTURES.paused.paused?.summary ?? "";
-    expect(text(container)).toContain("Paused 2 h ago");
-    expect(text(container)).toContain(`${summary.slice(0, 80).trimEnd()}…`);
+    expect(screen.getByText("Paused 2 h")).toBeTruthy();
+    expect(text(container)).toContain(summary);
+    expect(text(container)).not.toContain("in Building");
     fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
     // The stage it was seen paused in travels with it: a task continued or moved since is refused.
     expect(onAction).toHaveBeenCalledWith("B-18", {
@@ -386,7 +472,7 @@ describe("card footers and id line", () => {
   it("stale: no agent attached and Resume agent", () => {
     const onAction = vi.fn<OnCardAction>();
     show(CARD_FIXTURES.stale, { onAction });
-    expect(screen.getByText("No agent attached")).toBeTruthy();
+    expect(screen.getByText("No agent")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Resume agent" }));
     expect(onAction).toHaveBeenCalledWith("B-20", {
       type: "continue",
@@ -395,13 +481,15 @@ describe("card footers and id line", () => {
     });
   });
 
-  it("with herdr on, Start agent and Resume agent come with Copy prompt for their launcher", () => {
+  it("with herdr on, the menu beside Start agent and Resume agent has Copy prompt for their launcher", () => {
     const onAction = vi.fn<OnCardAction>();
     show(CARD_FIXTURES.ready, { onAction, copyPrompt: true });
+    openMenu("B-21");
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
     expect(onAction).toHaveBeenCalledWith("B-21", { type: "copy-prompt", launcher: "start" });
     cleanup();
     show(CARD_FIXTURES.stale, { onAction, copyPrompt: true });
+    openMenu("B-20");
     fireEvent.click(screen.getByRole("button", { name: "Copy prompt" }));
     expect(onAction).toHaveBeenLastCalledWith("B-20", {
       type: "copy-prompt",
@@ -409,12 +497,13 @@ describe("card footers and id line", () => {
     });
     cleanup();
     show(CARD_FIXTURES.ready, { onAction });
-    expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More actions/ })).toBeNull();
   });
 
-  it("an active card has no footer", () => {
+  it("a card with a working agent says only that in its foot", () => {
     const { container } = show(CARD_FIXTURES.working);
-    expect(text(container)).not.toMatch(/Paused|waiting for input|No agent attached|Needs you/);
+    expect(text(container)).not.toMatch(/Paused|waiting for input|No agent|Needs you/);
+    expect(buttonNames()).toEqual([]);
   });
 
   it("shows the project name only when all projects are selected", () => {

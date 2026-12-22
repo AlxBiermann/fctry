@@ -1,8 +1,5 @@
 import type { BoardColumn, Card, SemverBump } from "@fctry/core";
-import { counted } from "../cards/index.ts";
-
-/** The process whose board offers `Mergeable only` and `Group by dependency`. */
-export const MAINTAIN_PROCESS = "core/maintain";
+import { isMergeable } from "../cards/index.ts";
 
 /** How the updates of the Maintain board are laid out: one column per stage, or one group per dependency. */
 export type BoardGrouping = "stage" | "dependency";
@@ -19,56 +16,6 @@ export function maintainSearchOf(search: Record<string, unknown>): MaintainSearc
     ...(search.mergeable === 1 || search.mergeable === "1" ? { mergeable: 1 } : {}),
     ...(search.group === "dependency" ? { group: "dependency" } : {}),
   };
-}
-
-const STATUS_HOLDS: Readonly<Record<Exclude<Card["status"], "active">, string>> = {
-  paused: "Paused",
-  needs_human: "Needs a human",
-  done: "Finished",
-  cancelled: "Cancelled",
-};
-
-/**
- * Why an update cannot be merged as it is, in the words of the board; null when it can. Mergeable
- * means: active in the inbox or `Mergeable`, nothing waits on an agent or the human, an open pull
- * request that its host reported mergeable, CI passing with every step passing, no merge
- * conflicts, not behind its base and no feedback to address. Anything unknown holds it back.
- */
-export function mergeHold(card: Card, stageTitle: string = card.stage): string | null {
-  if (card.status === "needs_human" && card.needsHumanReason !== null) {
-    return card.needsHumanReason;
-  }
-  if (card.status !== "active") return STATUS_HOLDS[card.status];
-  if (card.stage !== "inbox" && card.stage !== "ready") return `In ${stageTitle}`;
-  if (card.paused !== null) return STATUS_HOLDS.paused;
-  if (card.agent?.state === "blocked") return "Agent is waiting for input";
-  if (card.stale) return "No agent attached";
-  if (card.needsHumanReason !== null) return card.needsHumanReason;
-  if (card.attention !== null && !(card.stage === "ready" && card.attention.mergePrompt)) {
-    return card.attention.reason;
-  }
-  if (card.gate !== null && card.gate.green !== true) {
-    return card.gate.green === false ? "Local gate failed" : "Local gate pending";
-  }
-  const { pr } = card;
-  if (pr === null) return "No pull request reported";
-  if (pr.state !== "open") return `Pull request ${pr.state}`;
-  if (pr.conflicts) return "Merge conflicts";
-  if (pr.behind > 0) return `${counted(pr.behind, "commit", "commits")} behind its base`;
-  if (pr.ci !== "passing") return `Checks ${pr.ci}`;
-  if (pr.checks.length === 0) return "No checks reported";
-  const step = pr.checks.find((check) => check.state !== "passing");
-  if (step !== undefined) return `${step.name} ${step.state}`;
-  const feedback = card.openFeedback + (pr.comments ?? 0);
-  if (feedback > 0) return `${counted(feedback, "comment", "comments")} to address`;
-  if (pr.mergeable === false) return "Mergeability not confirmed";
-  if (pr.mergeable !== true) return "Mergeability not reported";
-  return null;
-}
-
-/** The update can be merged as it is: see {@link mergeHold}. */
-export function isMergeable(card: Card): boolean {
-  return mergeHold(card) === null;
 }
 
 /** The columns with only the mergeable updates; terminal columns end up empty. */

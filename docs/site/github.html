@@ -164,8 +164,8 @@
                   <td>Open pull requests of Dependabot.</td>
                   <td data-label="What it creates">
                     A Maintain task with the update (ecosystem, package, versions, semver step). Its
-                    card shows the CI steps, merge conflicts and how far the pull request is behind
-                    its base.
+                    card shows whether the pull request is ready to merge or what holds it back: CI
+                    steps, merge conflicts or a base that moved on.
                   </td>
                 </tr>
               </tbody>
@@ -174,15 +174,16 @@
           <p>
             A pull request comes in once: a task you cancel is not created again while its pull
             request is open. Every sync updates open Maintain tasks, including manually imported
-            updates with a GitHub pull request URL. Cards show one lamp per CI step with the failing
-            and pending steps named, <code>Merge conflicts</code>, and
-            <code>Stale: 3 commits behind its base</code> when the base moved on. The task page
-            lists every CI step with its state and a link to its run, and shows the description of
-            the pull request with its release notes and commits. When a Dependabot pull request is
-            merged on GitHub, its task moves to Merged; a closed one is reported as closed. A Review
-            task whose pull request was merged or closed gets a note. The pull request an agent
-            reported for a Build or Fix task is followed the same way while it is open, so the task
-            moves to Merged when it is merged on GitHub.
+            updates with a GitHub pull request URL. Cards link the pull request and say
+            <code>Ready to merge</code> or what holds the update back: the failing and pending CI
+            steps with one lamp per step, <code>Merge conflicts</code>, or
+            <code>3 commits behind its base</code> when the base moved on. The task page lists every
+            CI step with its state and a link to its run, and shows the description of the pull
+            request with its release notes and commits. When a Dependabot pull request is merged on
+            GitHub, its task moves to Merged; a closed one is reported as closed. A Review task
+            whose pull request was merged or closed gets a note. The pull request an agent reported
+            for a Build or Fix task is followed the same way while it is open, so the task moves to
+            Merged when it is merged on GitHub.
           </p>
         </section>
 

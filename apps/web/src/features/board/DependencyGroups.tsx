@@ -2,7 +2,7 @@ import type { BoardColumn, Card } from "@fctry/core";
 import { useId, type ReactNode } from "react";
 import { cx } from "../../components/index.ts";
 import { counted, rendererFor, type CardRenderer, type OnCardAction } from "../cards/index.ts";
-import { ecosystemTitle, mergeHold, type DependencyGroup } from "./maintain.ts";
+import { ecosystemTitle, type DependencyGroup } from "./maintain.ts";
 import styles from "./DependencyGroups.module.css";
 
 type Stage = BoardColumn["stage"];
@@ -46,9 +46,8 @@ function GroupFacts({ group, showProject }: { group: DependencyGroup; showProjec
 
 /**
  * The Maintain board grouped by dependency: one section per ecosystem and package with its open
- * updates across projects and stages. Each update keeps its card (project, pull request health,
- * actions, link to the task) under a caption with its stage, versions and bump, and whether it
- * is ready to merge or what holds it back.
+ * updates across projects and stages. Each update keeps its card (project, versions, what stands
+ * between it and its merge, actions, link to the task) under the title of its stage.
  */
 export function DependencyGroups({
   groups,
@@ -99,22 +98,9 @@ export function DependencyGroups({
                   const stage = stageOf(card);
                   const Renderer = rendererFor(card.card, renderers);
                   const slot = launch?.(card);
-                  const hold = mergeHold(card, stage.title);
                   return (
                     <li key={card.id} className={styles.item}>
-                      <p className={styles.caption}>
-                        <span className={styles.stage}>{stage.title}</span>
-                        {card.card !== "bump" && card.update?.from && card.update.to ? (
-                          <span>
-                            {card.update.from} to {card.update.to} ({card.update.semver})
-                          </span>
-                        ) : null}
-                        {hold === `In ${stage.title}` ? null : (
-                          <span className={cx(styles.verdict, hold === null && styles.go)}>
-                            {hold ?? "Ready to merge"}
-                          </span>
-                        )}
-                      </p>
+                      <p className={styles.stage}>{stage.title}</p>
                       <Renderer
                         card={card}
                         stage={stage}

@@ -1,22 +1,21 @@
-import { SEVERITIES, type Card, type CiState, type LampState } from "@fctry/core";
+import { SEVERITIES, type Card, type CiState as CiStateName, type LampState } from "@fctry/core";
 import type { ReactNode } from "react";
-import { Lamp, LampBoard, TextButton, cx } from "../../components/index.ts";
+import { Lamp, LampBoard, cx } from "../../components/index.ts";
 import { CardFrame } from "./CardFrame.tsx";
-import { CopyPrompt } from "./CopyPrompt.tsx";
 import { ageOf, counted, truncate } from "./format.ts";
-import type { CardViewProps } from "./types.ts";
+import {
+  CI_LAMP,
+  MAINTAIN_PROCESS,
+  isMergeable,
+  prFacts,
+  updateFacts,
+  type MergeFact,
+} from "./merge.ts";
+import type { CardButton, CardViewProps } from "./types.ts";
 import styles from "./templates.module.css";
 
-/** The lamp of a CI state, of the whole pull request or of one step. */
-export const CI_LAMP: Readonly<Record<CiState, LampState>> = {
-  passing: "ok",
-  failing: "fail",
-  pending: "run",
-  unknown: "wait",
-};
-
 /** CI state as one lamp plus its word: `checks failing`. */
-export function CiState({ ci }: { ci: CiState }) {
+export function CiState({ ci }: { ci: CiStateName }) {
   return (
     <span className={styles.lampLine}>
       <span aria-hidden="true" className={styles.lampBox}>
@@ -31,221 +30,253 @@ function Line({ children, quiet = false }: { children: ReactNode; quiet?: boolea
   return <p className={cx(styles.line, quiet && styles.quiet)}>{children}</p>;
 }
 
-function Actions({ children }: { children: ReactNode }) {
-  return <p className={styles.actions}>{children}</p>;
+/** Quiet facts side by side; they wrap between each other, never inside one. */
+function Facts({ facts }: { facts: readonly (string | null)[] }) {
+  const shown = facts.filter((fact) => fact !== null);
+  if (shown.length === 0) return null;
+  return (
+    <p className={styles.facts}>
+      {shown.map((fact) => (
+        <span key={fact}>{fact}</span>
+      ))}
+    </p>
+  );
 }
 
-/** A card's plugin actions as text buttons. */
-function PluginActions({ card, onAction }: Pick<CardViewProps, "card" | "onAction">) {
-  return card.actions.map((action) => (
-    <TextButton
-      key={`${action.plugin}/${action.id}`}
-      onClick={() =>
-        onAction?.(card.id, {
-          type: "plugin",
-          plugin: action.plugin,
-          action: action.id,
-          confirm: action.confirm,
-        })
-      }
-    >
-      {action.title}
-    </TextButton>
-  ));
+/** One lamp and the fact it stands for. */
+function LampFact({
+  lamp,
+  green = false,
+  tone,
+  children,
+}: {
+  lamp: LampState;
+  green?: boolean;
+  tone?: "go" | "hold";
+  children: ReactNode;
+}) {
+  return (
+    <p className={styles.lampFact}>
+      <span aria-hidden="true" className={styles.lampBox}>
+        <Lamp state={lamp} green={green} />
+      </span>
+      {tone === undefined ? (
+        <span>{children}</span>
+      ) : (
+        <strong className={styles[tone]}>{children}</strong>
+      )}
+    </p>
+  );
+}
+
+/** `Start agent` with its `Copy prompt`, for an active task no run works on or left behind. */
+function startButtons({ card, copyPrompt }: CardViewProps): CardButton[] {
+  if (card.status !== "active" || card.stale || card.agent?.runId !== undefined) return [];
+  return [
+    { label: "Start agent", action: { type: "start", stage: card.stage } },
+    ...(copyPrompt === true
+      ? [{ label: "Copy prompt", action: { type: "copy-prompt", launcher: "start" } } as const]
+      : []),
+  ];
+}
+
+function pluginButtons(card: Card): CardButton[] {
+  return card.actions.map((action) => ({
+    label: action.title,
+    action: {
+      type: "plugin",
+      plugin: action.plugin,
+      action: action.id,
+      confirm: action.confirm,
+    },
+  }));
+}
+
+function MergeFactLine({ id, pr, fact }: { id: string; pr: Card["pr"]; fact: MergeFact }) {
+  if (fact.kind === "unreported") return <Line quiet>{fact.text}</Line>;
+  if (fact.kind === "problem") {
+    return (
+      <LampFact lamp="fail" tone="hold">
+        {fact.text}
+      </LampFact>
+    );
+  }
+  if (fact.kind === "open" || pr === null) return <LampFact lamp="wait">{fact.text}</LampFact>;
+  if (pr.checks.length === 0) return <LampFact lamp={CI_LAMP[pr.ci]}>{fact.text}</LampFact>;
+  return (
+    <div className={styles.strip}>
+      <LampBoard
+        variant="strip"
+        checks={pr.checks.map((check) => ({ id: check.name, state: CI_LAMP[check.state] }))}
+        green={false}
+        label={`CI steps of ${id}`}
+      />
+      <span>{fact.text}</span>
+    </div>
+  );
 }
 
 /**
- * What stands between a pull request and its merge: the CI lamp and word, one lamp per CI step
- * with the steps that are not passing named, merge conflicts, and how far it is behind its base.
+ * What stands between a pull request and its merge, one lamp per fact. An update of the Maintain
+ * process that nothing holds back says `Ready to merge`. Passing checks are named only while
+ * there is no fact to act on. Feedback recorded in fctry counts for Maintain alone: on a Build
+ * task it sends the task back to Building instead of holding its merge.
  */
-function PrHealth({ id, pr }: { id: string; pr: NonNullable<Card["pr"]> }) {
-  const named = (state: CiState) =>
-    pr.checks
-      .filter((check) => check.state === state)
-      .map((check) => check.name)
-      .join(", ");
-  const failing = named("failing");
-  const pending = named("pending");
+function MergeState({ card }: { card: Card }) {
+  const { pr } = card;
+  const maintain = card.process === MAINTAIN_PROCESS;
+  if (pr === null && !maintain) return <Line quiet>No pull request yet.</Line>;
+  if (maintain && isMergeable(card)) {
+    return (
+      <LampFact lamp="ok" green tone="go">
+        Ready to merge
+      </LampFact>
+    );
+  }
+  const facts = maintain ? updateFacts(card) : pr === null ? [] : prFacts(pr, pr.comments ?? 0);
   return (
     <>
-      <Line>
-        <CiState ci={pr.ci} />
-      </Line>
-      {pr.checks.length === 0 ? null : (
-        <LampBoard
-          variant="strip"
-          checks={pr.checks.map((check) => ({ id: check.name, state: CI_LAMP[check.state] }))}
-          green={pr.ci === "passing"}
-          label={`CI steps of ${id}`}
-        />
-      )}
-      {failing === "" ? null : <Line>failing: {failing}</Line>}
-      {pending === "" ? null : <Line quiet>pending: {pending}</Line>}
-      {pr.conflicts ? (
-        <Line>
-          <strong className={styles.hold}>Merge conflicts</strong>
-        </Line>
+      {facts.every((fact) => fact.kind === "unreported") ? (
+        <LampFact lamp="ok" green>
+          Checks passing
+        </LampFact>
       ) : null}
-      {pr.behind > 0 ? (
-        <Line>Stale: {counted(pr.behind, "commit", "commits")} behind its base</Line>
-      ) : null}
+      {facts.map((fact) => (
+        <MergeFactLine key={fact.text} id={card.id} pr={pr} fact={fact} />
+      ))}
     </>
   );
 }
 
-/** Ready (`ready`): proof criteria, scope globs, `Start agent`. */
+/** Ready (`ready`): proof criteria, `Start agent`. */
 export function ReadyCard(props: CardViewProps) {
-  const { card, onAction, copyPrompt } = props;
+  const { spec } = props.card;
   return (
-    <CardFrame {...props}>
-      {card.spec === null ? (
+    <CardFrame {...props} buttons={startButtons(props)}>
+      {spec === null ? (
         <Line quiet>No spec yet.</Line>
       ) : (
-        <>
-          <Line>{counted(card.spec.criteria, "proof criterion", "proof criteria")}</Line>
-          <Line quiet>{counted(card.spec.scopeGlobs, "scope glob", "scope globs")}</Line>
-        </>
+        <Line>{counted(spec.criteria, "proof criterion", "proof criteria")}</Line>
       )}
-      {card.status === "active" && card.agent?.runId === undefined ? (
-        <Actions>
-          <TextButton onClick={() => onAction?.(card.id, { type: "start", stage: card.stage })}>
-            Start agent
-          </TextButton>
-          {copyPrompt === true ? (
-            <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />
-          ) : null}
-        </Actions>
-      ) : null}
     </CardFrame>
   );
 }
 
-/** Building and every agent stage (`working`): agent, time in stage, diff size, fix round. */
+/** `+120 −14 in 6 files`; a side without lines is left out, and so is an empty diff. */
+function diffText(diff: Card["diff"]): string | null {
+  if (diff === null || diff.files === 0) return null;
+  const lines = [
+    ...(diff.added > 0 ? [`+${String(diff.added)}`] : []),
+    ...(diff.removed > 0 ? [`−${String(diff.removed)}`] : []),
+  ];
+  const files = counted(diff.files, "file", "files");
+  return lines.length === 0 ? `${files} changed` : `${lines.join(" ")} in ${files}`;
+}
+
+/** Building and every agent stage (`working`): diff size, time in stage, fix round. */
 export function WorkingCard(props: CardViewProps) {
   const { card, stage, now } = props;
+  const diff = diffText(card.diff);
+  const limit = card.fixRound <= card.maxFixRounds ? ` of ${String(card.maxFixRounds)}` : "";
   return (
     <CardFrame {...props}>
-      <Line quiet>
-        {ageOf(card.enteredStageAt, now)} in {stage.title}
-      </Line>
-      {card.diff === null || card.diff.files === 0 ? null : (
-        <Line>
-          <span className={styles.tabular}>
-            +{card.diff.added} -{card.diff.removed}
-          </span>{" "}
-          in {counted(card.diff.files, "file", "files")}
-        </Line>
+      {diff === null ? null : (
+        <p className={styles.line}>
+          <span className={styles.tabular}>{diff}</span>
+        </p>
       )}
-      {card.fixRound > 0 ? (
-        <Line>
-          Fix round {card.fixRound}
-          {card.fixRound <= card.maxFixRounds ? ` of ${String(card.maxFixRounds)}` : null}
-        </Line>
-      ) : null}
+      <Facts
+        facts={[
+          // The foot of a paused card says since when nothing happens.
+          card.status === "paused" ? null : `${ageOf(card.enteredStageAt, now)} in ${stage.title}`,
+          card.fixRound > 0 ? `Fix round ${String(card.fixRound)}${limit}` : null,
+        ]}
+      />
     </CardFrame>
   );
 }
 
-/** Validating (`gates`): compact lamp strip, proofs, the running check. */
+/** Validating (`gates`): compact lamp strip with the failed checks named, proofs, the running check. */
 export function GatesCard(props: CardViewProps) {
   const { card } = props;
-  const gate = card.gate;
+  const { gate, proofs } = card;
   return (
-    <CardFrame {...props}>
+    <CardFrame
+      {...props}
+      status={
+        gate?.running == null ? null : (
+          <>
+            Running <span className="mono">{gate.running}</span>
+          </>
+        )
+      }
+    >
       {gate === null || gate.lamps.length === 0 ? (
         <Line quiet>No gate has run.</Line>
       ) : (
-        <LampBoard
-          variant="strip"
-          checks={gate.lamps}
-          green={gate.green === true}
-          label={`Gate checks of ${card.id}`}
-        />
+        <div className={styles.strip}>
+          <LampBoard
+            variant="strip"
+            checks={gate.lamps}
+            green={gate.green === true}
+            label={`Gate checks of ${card.id}`}
+          />
+          {gate.failed.length === 0 ? null : (
+            <span>
+              <span className={cx("mono", styles.failed)}>{gate.failed.join(", ")}</span> failed
+            </span>
+          )}
+        </div>
       )}
-      {card.proofs.total > 0 ? (
-        <Line>
-          {card.proofs.passing} of {counted(card.proofs.total, "proof", "proofs")}
-        </Line>
-      ) : null}
-      {gate?.running == null ? null : (
-        <Line quiet>
-          Running <span className="mono">{gate.running}</span>
-        </Line>
-      )}
+      <Facts
+        facts={[
+          proofs.total === 0
+            ? null
+            : `${String(proofs.passing)} of ${counted(proofs.total, "proof", "proofs")}`,
+        ]}
+      />
     </CardFrame>
   );
 }
 
-/** Reviewing and triage (`findings`): round, counts per severity, answered findings. */
+/** Reviewing and triage (`findings`): findings per severity, open findings, round. */
 export function FindingsCard(props: CardViewProps) {
   const { card } = props;
-  const review = card.review;
+  const { review } = card;
+  if (review === null) {
+    return (
+      <CardFrame {...props}>
+        <Line quiet>No review yet.</Line>
+      </CardFrame>
+    );
+  }
+  const found = SEVERITIES.filter((severity) => review.counts[severity] > 0).map(
+    (severity) => `${String(review.counts[severity])} ${severity}`,
+  );
+  const round = `${String(review.round)} of ${String(card.maxFixRounds + 1)}`;
+  const open = review.total - review.answered;
   return (
     <CardFrame {...props}>
-      {review === null ? (
-        <Line quiet>No review yet.</Line>
-      ) : (
-        <>
-          <Line>
-            Review round {review.round} of {card.maxFixRounds + 1}
-          </Line>
-          <p className={styles.severities}>
-            {SEVERITIES.map((severity) => {
-              const count = review.counts[severity];
-              return (
-                <span
-                  key={severity}
-                  className={count === 0 ? styles.zero : undefined}
-                  data-zero={count === 0 ? "" : undefined}
-                >
-                  {count} {severity}
-                </span>
-              );
-            })}
-          </p>
-          {review.total > 0 ? (
-            <Line quiet>
-              {review.answered} of {review.total} answered
-            </Line>
-          ) : null}
-        </>
-      )}
+      <Line>{found.length === 0 ? "No findings" : found.join(", ")}</Line>
+      <Line quiet>
+        {review.total === 0 ? `Round ${round}` : `${String(open)} open, round ${round}`}
+      </Line>
     </CardFrame>
   );
 }
 
-/** PR (`pr`): number, CI and merge state, open comments, plugin actions. */
+/** PR (`pr`): what stands between the pull request and its merge, plugin actions. */
 export function PrCard(props: CardViewProps) {
-  const { card, onAction } = props;
   return (
-    <CardFrame {...props}>
-      {card.pr === null ? (
-        <Line quiet>No pull request yet.</Line>
-      ) : (
-        <>
-          <Line>
-            <a className="mono" href={card.pr.url} target="_blank" rel="noreferrer">
-              #{card.pr.number}
-            </a>
-          </Line>
-          <PrHealth id={card.id} pr={card.pr} />
-        </>
-      )}
-      {card.pr !== null && card.pr.comments !== null && card.pr.comments > 0 ? (
-        <Line>{counted(card.pr.comments, "comment", "comments")} to address</Line>
-      ) : null}
-      {card.actions.length > 0 ? (
-        <Actions>
-          <PluginActions card={card} onAction={onAction} />
-        </Actions>
-      ) : null}
+    <CardFrame {...props} buttons={pluginButtons(props.card)}>
+      <MergeState card={props.card} />
     </CardFrame>
   );
 }
 
 /**
- * Inboxes (`ticket`): for a review task the pull request (number, its title unless the card
- * title already holds it, author); then the ticket source and the start of its body.
+ * Inboxes (`ticket`): for a review task the title of the pull request, unless the card title
+ * already holds it, and its author; then the ticket source and the start of its body.
  */
 export function TicketCard(props: CardViewProps) {
   const { card } = props;
@@ -254,12 +285,7 @@ export function TicketCard(props: CardViewProps) {
     <CardFrame {...props}>
       {pr === null ? null : (
         <>
-          <Line>
-            <a className="mono" href={pr.url} target="_blank" rel="noreferrer">
-              #{pr.number}
-            </a>
-            {card.title.includes(pr.title) ? null : ` ${pr.title}`}
-          </Line>
+          {card.title.includes(pr.title) ? null : <Line>{pr.title}</Line>}
           <Line quiet>by {pr.author}</Line>
         </>
       )}
@@ -279,86 +305,54 @@ export function TicketCard(props: CardViewProps) {
   );
 }
 
-/** Refine grilling (`grill`): recorded decisions, terms and ADRs; the agent. */
+/** Refine grilling (`grill`): recorded decisions, terms and ADRs. */
 export function GrillCard(props: CardViewProps) {
-  const { card } = props;
-  const decisions = card.decisions ?? { decisions: 0, terms: 0, adrs: 0 };
+  const { decisions = 0, terms = 0, adrs = 0 } = props.card.decisions ?? {};
+  const recorded = [
+    ...(decisions > 0 ? [counted(decisions, "decision", "decisions")] : []),
+    ...(terms > 0 ? [counted(terms, "term", "terms")] : []),
+    ...(adrs > 0 ? [counted(adrs, "ADR", "ADRs")] : []),
+  ];
   return (
     <CardFrame {...props}>
-      <p className={styles.counts}>
-        <span>{counted(decisions.decisions, "decision", "decisions")}</span>
-        <span>{counted(decisions.terms, "term", "terms")}</span>
-        <span>{counted(decisions.adrs, "ADR", "ADRs")}</span>
-      </p>
+      <Line quiet={recorded.length === 0}>
+        {recorded.length === 0 ? "No decision yet." : recorded.join(", ")}
+      </Line>
     </CardFrame>
   );
 }
 
 /** Refine spec (`spec`): the goal, proof criteria, `Review spec`. */
 export function SpecCard(props: CardViewProps) {
-  const { card, onAction } = props;
+  const { spec } = props.card;
   return (
-    <CardFrame {...props}>
-      {card.spec === null ? (
+    <CardFrame {...props} buttons={[{ label: "Review spec", action: { type: "review-spec" } }]}>
+      {spec === null ? (
         <Line quiet>No spec yet.</Line>
       ) : (
         <>
-          {card.spec.goal === null ? null : <Line>{truncate(card.spec.goal, 120)}</Line>}
-          <Line quiet>{counted(card.spec.criteria, "proof criterion", "proof criteria")}</Line>
+          {spec.goal === null ? null : <Line>{truncate(spec.goal, 120)}</Line>}
+          <Line quiet>{counted(spec.criteria, "proof criterion", "proof criteria")}</Line>
         </>
       )}
-      <Actions>
-        <TextButton onClick={() => onAction?.(card.id, { type: "review-spec" })}>
-          Review spec
-        </TextButton>
-      </Actions>
     </CardFrame>
   );
 }
 
-/** Maintain inbox (`bump`): package and versions unless the title names both, semver, CI, `Start` and plugin actions. */
+/**
+ * Maintain inbox (`bump`): what stands between the update and its merge. The plugin's merge comes
+ * first once nothing does; until then `Start agent` is the next step.
+ */
 export function BumpCard(props: CardViewProps) {
-  const { card, onAction } = props;
-  const update = card.update;
-  const canStart = card.status === "active" && card.agent?.runId === undefined;
+  const { card } = props;
+  const start = startButtons(props);
+  const plugin = pluginButtons(card);
   return (
-    <CardFrame {...props}>
-      {update === null ? null : (
-        <>
-          {/* The title of a bump usually names both; then the two lines would only repeat it. */}
-          {card.title.includes(update.package) && card.title.includes(update.to) ? null : (
-            <>
-              <Line>
-                <span className="mono">{update.package}</span>
-              </Line>
-              <Line>
-                {update.from} to {update.to}
-              </Line>
-            </>
-          )}
-          <Line quiet>{update.semver}</Line>
-        </>
-      )}
-      {card.pr === null ? (
-        <Line>
-          <CiState ci="unknown" />
-        </Line>
-      ) : (
-        <PrHealth id={card.id} pr={card.pr} />
-      )}
-      {canStart || card.actions.length > 0 ? (
-        <Actions>
-          {canStart ? (
-            <TextButton onClick={() => onAction?.(card.id, { type: "start", stage: card.stage })}>
-              Start agent
-            </TextButton>
-          ) : null}
-          {canStart && props.copyPrompt === true ? (
-            <CopyPrompt taskId={card.id} launcher="start" onAction={onAction} />
-          ) : null}
-          <PluginActions card={card} onAction={onAction} />
-        </Actions>
-      ) : null}
+    <CardFrame
+      {...props}
+      buttons={isMergeable(card) ? [...plugin, ...start] : [...start, ...plugin]}
+    >
+      <MergeState card={card} />
     </CardFrame>
   );
 }

@@ -1,9 +1,10 @@
+/* The mark speaks the language of the gate lamps: hollow waits, a thick border is in motion. */
 .mark {
   flex: none;
   display: inline-block;
   width: 0.7em;
   height: 0.7em;
-  border: 2px solid var(--text);
+  border: 1px solid var(--text);
   transition:
     background-color var(--lamp-ease),
     border-color var(--lamp-ease);
@@ -16,6 +17,7 @@
 
 .mark:is([data-activity="starting"], [data-activity="pausing"]) {
   padding: 1px;
+  border-width: 2px;
   background: var(--text) content-box;
 }
 

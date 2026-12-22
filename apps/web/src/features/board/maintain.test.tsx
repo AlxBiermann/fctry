@@ -2,14 +2,14 @@ import type { Board, Card } from "@fctry/core";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FIXTURE_NOW, makeCard } from "../cards/fixtures.ts";
-import type { OnCardAction } from "../cards/index.ts";
+import { mergeHold, type OnCardAction } from "../cards/index.ts";
 import { AreaBoard } from "./AreaBoard.tsx";
 import {
   BUILD_BOARD_FIXTURE,
   MAINTAIN_BOARD_FIXTURE,
   MAINTAIN_CANCELLED_FIXTURE,
 } from "./fixtures.ts";
-import { groupByDependency, mergeHold } from "./maintain.ts";
+import { groupByDependency } from "./maintain.ts";
 
 afterEach(cleanup);
 
@@ -88,7 +88,7 @@ describe("mergeHold", () => {
         "1 question waits for your answer",
       ]),
       [mergeable({}, { mergeable: false }), "Mergeability not confirmed"],
-      [mergeable({}, { checks: [] }), "No checks reported"],
+      [mergeable({}, { checks: [] }), "No CI steps reported"],
       [
         mergeable({
           gate: {
@@ -298,6 +298,7 @@ describe("Maintain board", () => {
     expect(within(vitest).getByText("3 commits behind its base")).toBeTruthy();
     expect(within(group("actions/checkout")).getByText("GitHub Actions")).toBeTruthy();
     expect(within(group("actions/checkout")).getByText("Mergeability not reported")).toBeTruthy();
+    expect(within(vitest).getAllByText("Ready to merge")).toHaveLength(2);
 
     const zod = group("zod");
     expect(cardIds(zod)).toEqual(["M-4", "M-18", "M-23"]);

@@ -1,77 +1,91 @@
-.activity {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.12rem;
-  margin: 0.15rem 0;
-  padding: 0.45rem 0.5rem;
-  background: var(--bg);
-  color: var(--text-quiet);
-  font-size: var(--fs-meta);
-  line-height: 1.35;
+/* A request or a handover: enough to recognise it, the task page has the rest. */
+.excerpt {
+  display: -webkit-box;
+  overflow: hidden;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The agent's state is one target across the free width of the foot. */
+.agent {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 0.45rem;
+  align-items: center;
+  min-height: 1.75rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
   text-decoration: none;
 }
 
-.activity:hover:not(:focus-visible) {
-  background: var(--surface-2);
+.agent strong {
+  text-decoration: underline 1px;
+  text-underline-offset: 0.25em;
 }
 
-.state {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+.agent:hover strong {
+  text-decoration-thickness: 2px;
 }
 
-.state strong > span {
-  margin-right: 0.4rem;
-}
-
-.state time {
-  display: inline-block;
-  margin-left: 0.4rem;
+.agent time {
+  margin-left: auto;
+  color: var(--text-quiet);
   white-space: nowrap;
 }
 
-/* Only a running turn echoes the board's Working now signal. */
-.state[data-working] {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  margin: -0.45rem -0.5rem 0.15rem;
-  padding: 0.2rem 0.5rem;
-  background: var(--text);
-  color: var(--bg);
+strong.hold {
+  color: var(--text);
 }
 
-.hold {
+/* `--hold-text` reaches 4.5:1 on the foot's `--surface-2` in ink only; in paper the bar and the
+   mark carry the signal. */
+:global(:root[data-theme="ink"]) strong.hold {
   color: var(--hold-text);
 }
 
-.request {
-  color: var(--text);
-}
-
-.open {
-  margin-top: 0.15rem;
-  color: var(--text);
-  font-weight: 700;
-  text-decoration: underline 2px;
-  text-underline-offset: 0.2em;
-}
-
-.footerRow {
+.actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  align-items: baseline;
-  justify-content: space-between;
+  gap: 0 0.9rem;
+  align-items: center;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text);
+  font-size: var(--fs-card);
 }
 
-.footerActions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+.step {
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  min-width: 0;
 }
 
-.launch {
-  margin-top: 0.25rem;
+/* Without a state the next action starts at the left edge, like every other line of the card. */
+.actions:only-child {
+  flex: 1 1 auto;
+  margin-left: 0;
+}
+
+.actions:only-child > .step {
+  flex: 1 1 auto;
+}
+
+/* The foot's own buttons: the launch slot's triggers and the first action, not what they open. */
+.actions > button,
+.actions > div > button {
+  min-width: 0;
+  min-height: 1.75rem;
+  font-size: var(--fs-meta);
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+.menu {
+  flex: none;
+  margin-right: -0.5rem;
+  margin-left: auto;
 }

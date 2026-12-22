@@ -8,31 +8,22 @@
   font-size: var(--fs-meta);
 }
 
-.zero {
-  color: var(--text-quiet);
-}
-
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-.counts {
+.facts {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.9em;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 
-/* Count groups wrap between each other in a narrow column, never inside one. */
-.severities {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.6em;
-  font-variant-numeric: tabular-nums;
-}
-
-.severities > span {
-  white-space: nowrap;
+.facts > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lampLine {
@@ -43,25 +34,40 @@
 
 .lampBox {
   display: inline-flex;
+  flex: none;
+}
+
+.lampFact {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.lampFact > :last-child,
+.strip > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The strip and its words share a line while both fit; else the words go below it. A strip alone
+   is as high as a line of text, so it keeps the rhythm of the card. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.5rem;
+  align-items: center;
+  min-height: 1.5em;
+}
+
+.failed {
+  color: var(--hold-text);
 }
 
 /* A fact that holds a merge back. */
 .hold {
   color: var(--hold-text);
-  font-weight: 700;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
-  margin-top: 0.25rem;
-}
-
-/* A long action label wraps inside the card instead of widening it. */
-.actions > button {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
+.go {
+  color: var(--go-text);
 }

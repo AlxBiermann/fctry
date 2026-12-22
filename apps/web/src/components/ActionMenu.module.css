@@ -18,6 +18,11 @@
   cursor: pointer;
 }
 
+.dots[data-compact] {
+  width: 2.25rem;
+  height: 1.75rem;
+}
+
 .dots:is(:hover, [aria-expanded="true"]):enabled {
   background: var(--surface-2);
   color: var(--text);

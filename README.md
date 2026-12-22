@@ -184,9 +184,9 @@ review and on return to a worker.
 The plugin `github` ships with fctry and is optional. With a personal access token it reads the
 GitHub API for every project whose `origin` is a github.com repository: a pull request that waits
 for your review becomes a Review task, a Dependabot pull request becomes a Maintain task whose
-card shows the CI steps, merge conflicts and how far it is behind its base. It syncs every 15
-minutes and reads only, unless you switch on Approve and merge: then a Maintain card can approve
-and merge its pull request.
+card says whether it is ready to merge or what holds it back: CI steps, merge conflicts or a base
+that moved on. It syncs every 15 minutes and reads only, unless you switch on Approve and merge:
+then a Maintain card can approve and merge its pull request.
 
 On Maintain, group by dependency to compare the same package across projects. **Mergeable only**
 shows open, up-to-date pull requests with passing checks and a positive merge report, including

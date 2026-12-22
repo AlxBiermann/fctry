@@ -7,12 +7,21 @@ interface ActionMenuProps {
   disabled?: boolean;
   /** The launcher has a named trigger and can keep the list open while copying. */
   trigger?: string;
+  /** A lower three-dot button for a menu inside a card's foot. */
+  compact?: boolean;
   onOpen?: () => void;
   children: ReactNode | ((close: () => void) => ReactNode);
 }
 
 /** A disclosure of ordinary buttons: Tab visits the actions, Escape returns to the trigger. */
-export function ActionMenu({ label, disabled, trigger, onOpen, children }: ActionMenuProps) {
+export function ActionMenu({
+  label,
+  disabled,
+  trigger,
+  compact = false,
+  onOpen,
+  children,
+}: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -74,6 +83,7 @@ export function ActionMenu({ label, disabled, trigger, onOpen, children }: Actio
         type="button"
         ref={toggle}
         className={trigger ? textButtonClassName : styles.dots}
+        data-compact={compact ? "" : undefined}
         aria-label={trigger ? undefined : label}
         title={trigger ? undefined : label}
         disabled={disabled}

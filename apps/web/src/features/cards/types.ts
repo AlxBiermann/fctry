@@ -18,6 +18,12 @@ export type CardAction =
 
 export type OnCardAction = (taskId: string, action: CardAction) => void;
 
+/** A text button in the foot of a card; `label` is unique on its card. */
+export interface CardButton {
+  label: string;
+  action: CardAction;
+}
+
 export interface CardViewProps {
   card: Card;
   /** The column the card sits in. */
