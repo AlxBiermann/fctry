@@ -1,3 +1,4 @@
+import { DEFAULT_PRIORITY } from "@fctry/core";
 import type { ReactNode } from "react";
 import { ActionMenu, Card as CardBase, TextButton } from "../../components/index.ts";
 import { AgentMark } from "../agents/AgentMark.tsx";
@@ -95,7 +96,8 @@ function taskState({ card, now }: CardViewProps, activity: AgentActivity | null)
  * foot with the state of the task or its agent and the next action. A title that only spells out
  * a dependency update is cut to its package, with the versions on a line of their own. A card
  * under `Needs you` gets the hold bar; its reason is not repeated on the card, the board's
- * `Needs you` list states it. A blocked card keeps the request, a paused one its handover.
+ * `Needs you` list states it. A blocked card keeps the request, a paused one its handover. A
+ * priority other than the default closes the lines: it explains the card's place in its column.
  */
 export function CardFrame(props: CardFrameProps) {
   const { card, stage, area, showProject, now, onAction, launch, children } = props;
@@ -190,6 +192,9 @@ export function CardFrame(props: CardFrameProps) {
       ) : null}
       {handover === "" ? null : <p className={styles.excerpt}>{handover}</p>}
       {children}
+      {card.priority === DEFAULT_PRIORITY ? null : (
+        <p className="t-meta">Priority {card.priority}</p>
+      )}
     </CardBase>
   );
 }

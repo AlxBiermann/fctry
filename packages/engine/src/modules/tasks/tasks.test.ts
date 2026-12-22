@@ -1604,6 +1604,32 @@ describe("read models", () => {
     expect(await card()).toMatchObject({ agentAttached: false, agent: { label: "claude-1" } });
   });
 
+  it("orders a column by what needs the human, then priority, then age", async () => {
+    await addProject();
+    const start = async (title: string, priority?: number) => {
+      const { id } = await f.call<{ id: string }>("task.create", {
+        project: "demo",
+        kind: "build",
+        title,
+        spec: SPEC,
+        ...(priority === undefined ? {} : { priority }),
+      });
+      await f.call("task.start", { id }, "agent");
+      return id;
+    };
+    const usual = await start("Usual");
+    const urgent = await start("Urgent", 1);
+    const paused = await start("Paused", 3);
+    const building = async () =>
+      boardSchema
+        .parse(await f.call("board.get", { area: "build" }))
+        .columns.find((column) => column.stage.id === "building")
+        ?.cards.map((card) => card.id);
+    expect(await building()).toEqual([urgent, usual, paused]);
+    await f.call("task.pause", { id: paused, handover }, "agent");
+    expect(await building()).toEqual([paused, urgent, usual]);
+  });
+
   it("does not offer an activity timeline for a process with only the ticket tab", async () => {
     await addProject();
     f.engine.processes.add("example", {

@@ -77,6 +77,12 @@ describe("HomeView", () => {
       paused: true,
       stage: "building",
     });
+    // The other rows open through their `Open` link; this one through its title.
+    expect(
+      screen
+        .getByRole("link", { name: "Board columns scroll on small screens" })
+        .getAttribute("href"),
+    ).toBe("/build/B-18");
     const open = screen.getAllByRole("link", { name: /^Open [A-Z]-/ });
     expect(open.map((a) => a.getAttribute("href"))).toEqual([
       "/build/B-14",

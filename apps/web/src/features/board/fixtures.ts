@@ -4,10 +4,16 @@ import { DASHBOARD_FIXTURE } from "../home/fixtures.ts";
 
 type StageInput = [id: string, title: string, card: string, driver: StageDriver | null];
 
+/** Columns in the order of `board.get`: what needs the human first, then by priority. */
 function columns(stages: readonly StageInput[], cards: readonly Card[]): BoardColumn[] {
   return stages.map(([id, title, card, driver]) => ({
     stage: { id, title, card, driver, terminal: driver === null },
-    cards: cards.filter((item) => item.stage === id),
+    cards: cards
+      .filter((item) => item.stage === id)
+      .sort(
+        (a, b) =>
+          Number(b.attention !== null) - Number(a.attention !== null) || a.priority - b.priority,
+      ),
   }));
 }
 
@@ -32,7 +38,7 @@ const MERGED_TITLES = [
   "Gate config from the main checkout",
 ];
 
-/** 23 merged rows, newest first, so the Merged column shows 20 and `Show all`. */
+/** 23 merged rows, newest first, so the Merged column shows 8 and `Show all`. */
 const MERGED: Card[] = Array.from({ length: 23 }, (_, index) =>
   makeCard({
     id: `B-${String(52 - index)}`,
@@ -61,6 +67,7 @@ export const BUILD_BOARD_FIXTURE: Board = {
     makeCard({
       id: "B-22",
       title: "Plugin views in the sidebar",
+      priority: 1,
       process: "core/build",
       stage: "ready",
       card: "ready",

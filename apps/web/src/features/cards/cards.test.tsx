@@ -251,6 +251,14 @@ describe("card templates", () => {
     });
   });
 
+  it("names a priority only when it is not the default", () => {
+    show(CARD_FIXTURES.ready);
+    expect(screen.queryByText(/^Priority/)).toBeNull();
+    cleanup();
+    show({ ...CARD_FIXTURES.ready, priority: 1 });
+    expect(screen.getByText("Priority 1")).toBeTruthy();
+  });
+
   it("done: a single row with the terminal verb and lead time", () => {
     const { container } = show(CARD_FIXTURES.done);
     expect(container.querySelector("h3")).toBeNull();

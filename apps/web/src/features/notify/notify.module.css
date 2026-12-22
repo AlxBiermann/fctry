@@ -15,10 +15,12 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 1rem;
-  color: var(--text-quiet);
-  font-size: var(--fs-meta);
 }
 
-.hint a {
-  color: inherit;
+/* The way out stays quieter than the link it stands beside. */
+.hint .dismiss {
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  text-decoration-thickness: 1px;
 }

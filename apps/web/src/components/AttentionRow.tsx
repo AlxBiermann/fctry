@@ -6,15 +6,18 @@ export interface AttentionRowProps {
   id: string;
   /** Project name; shown when the view spans several projects. */
   project?: string;
-  /** Task title; may be a link to the task. */
+  /** Task title; a link to the task when the action is a button. */
   title: ReactNode;
   /** One sentence saying why the human is needed. */
   reason: string;
-  /** One text button, e.g. `Open` or `Continue task`. */
+  /** What to do next, e.g. an `Open` link or the button `Continue task`. */
   action: ReactNode;
 }
 
-/** A list of rows that need the human. Attention is the 4px `--hold` bar, never a red card. */
+/**
+ * A list of rows that need the human. Attention is the 4px `--hold` bar, never a red card. The
+ * rows share the columns of the list, so they stay aligned whatever a row's action says.
+ */
 export function AttentionList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul role="list" aria-label={label} className={styles.list}>
@@ -23,7 +26,7 @@ export function AttentionList({ label, children }: { label: string; children: Re
   );
 }
 
-/** One row of an {@link AttentionList}. */
+/** One row of an {@link AttentionList}. Its link covers the row; buttons stay on top of it. */
 export function AttentionRow({ id, project, title, reason, action }: AttentionRowProps) {
   return (
     <li className={styles.row}>

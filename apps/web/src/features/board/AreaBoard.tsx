@@ -161,13 +161,7 @@ export function AreaBoard({
       ? board.needsYou
       : board.needsYou.filter((row) => mergeableIds.has(row.taskId));
   const hiddenNeedsYou = board.needsYou.length - needsYou.length;
-  const template = board.columns
-    .map((column) =>
-      column.stage.terminal
-        ? "minmax(var(--terminal-min), 1.4fr)"
-        : "minmax(var(--column-min), 1fr)",
-    )
-    .join(" ");
+  const template = `repeat(${String(board.columns.length)}, minmax(var(--column-min), 1fr))`;
 
   function scrollColumns(direction: 1 | -1) {
     const element = columnsRef.current;

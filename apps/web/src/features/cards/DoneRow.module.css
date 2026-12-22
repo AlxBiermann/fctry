@@ -1,68 +1,41 @@
-/* Id and title share the first line, the title taking all the width left and truncating last.
-   The two figures sit beside them only while the title keeps 14rem; otherwise they wrap below. */
+/* Laid out like a card, without its ground: the id line, then the title. */
 .row {
-  /* Holds the visually hidden lead time inside the board's scroll box. */
+  /* Holds the visually hidden verb inside the board's scroll box. */
   position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.6rem;
-  align-items: baseline;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--line);
-  color: var(--text-quiet);
-  font-size: var(--fs-meta);
-  white-space: nowrap;
-}
-
-.head {
-  display: flex;
-  /* 14rem of title plus the id and the gap after it. */
-  flex: 1 1 calc(14rem + 4rem);
-  gap: 0.6rem;
-  align-items: baseline;
-  min-width: 0;
-}
-
-.title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--fs-card);
-  font-weight: 700;
-  text-decoration: none;
-  text-overflow: ellipsis;
-}
-
-.title:hover {
-  text-decoration: underline;
 }
 
 .meta {
   display: flex;
   gap: 0.6rem;
-  min-width: 0;
+  align-items: baseline;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* The finish age truncates before it can widen the row; the lead time keeps its text. */
-.meta > :first-child {
-  min-width: 0;
+.lead {
+  margin-left: auto;
+}
+
+.title {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--fs-card);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.meta > :not(:first-child) {
-  flex: none;
-}
-
-/* Below 1300 px, where the board scrolls sideways, the lead time is hidden from sight only; it stays
-   in the accessible text and in the title's tooltip. */
-@media (max-width: 1299.98px) {
-  .lead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
+.title:hover {
+  text-decoration: underline;
 }

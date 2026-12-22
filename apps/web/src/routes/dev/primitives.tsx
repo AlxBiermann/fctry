@@ -21,6 +21,7 @@ import {
   TextButton,
   Textarea,
   VerdictBar,
+  textButtonClassName,
   type LampCheck,
   type VerdictFill,
 } from "../../components/index.ts";
@@ -323,18 +324,26 @@ function Primitives() {
             project="aletha"
             title="Retry on timeout"
             reason="Review still requests changes after 2 fix rounds"
-            action={<TextButton>Open</TextButton>}
+            action={
+              <a href="#attention" className={textButtonClassName}>
+                Open
+              </a>
+            }
           />
           <AttentionRow
             id="F-3"
             title="Plugin approval flow"
             reason="Spec is ready for your approval"
-            action={<TextButton>Open</TextButton>}
+            action={
+              <a href="#attention" className={textButtonClassName}>
+                Open
+              </a>
+            }
           />
           <AttentionRow
             id="B-9"
             project="fctry"
-            title="Lamp colours on the machine panel"
+            title={<a href="#attention">Lamp colours on the machine panel</a>}
             reason="Paused 2 h ago: the lamp board is done, the strip variant is next"
             action={<TextButton>Continue task</TextButton>}
           />

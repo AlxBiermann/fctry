@@ -594,8 +594,11 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
   };
 }
 
-/** Non-terminal cards by priority then age; terminal ones newest first. */
-function columnOrder(terminal: boolean) {
+/**
+ * Non-terminal cards: those that need the human (`waiting`) first, then by priority, then by age;
+ * terminal ones newest first.
+ */
+function columnOrder(terminal: boolean, waiting: ReadonlySet<string>) {
   return (a: Task, b: Task): number => {
     if (terminal) {
       const at = a.finished_at ?? a.updated_at;
@@ -603,6 +606,7 @@ function columnOrder(terminal: boolean) {
       return at < bt ? 1 : at > bt ? -1 : 0;
     }
     return (
+      Number(waiting.has(b.id)) - Number(waiting.has(a.id)) ||
       a.priority - b.priority ||
       (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)
     );
@@ -650,12 +654,15 @@ export async function boardOf(
       engine.processes.effective(view.project(projectId), chosen.ref),
     ),
   ]);
+  // The rail and the summary both cover the selected process (the area's first by default).
+  const needsYou = attentionRows(view, processTasks);
+  const waiting = new Set(needsYou.map((row) => row.taskId));
   const columns: Board["columns"] = [];
   for (const stage of stages) {
     const terminal = stage.terminal === true;
     const tasks = processTasks
       .filter((task) => task.stage === stage.id)
-      .sort(columnOrder(terminal));
+      .sort(columnOrder(terminal, waiting));
     const cards = await Promise.all(tasks.map((task) => cardOf(view, task)));
     columns.push({
       stage: {
@@ -668,8 +675,6 @@ export async function boardOf(
       cards,
     });
   }
-  // The rail and the summary both cover the selected process (the area's first by default).
-  const needsYou = attentionRows(view, processTasks);
   return {
     area: input.area,
     projectId: input.project ?? null,

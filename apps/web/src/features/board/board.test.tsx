@@ -238,10 +238,10 @@ describe("AreaBoard", () => {
     expect(within(column("Building")).getAllByRole("listitem")).toHaveLength(4);
   });
 
-  it("shows 20 terminal rows until Show all", () => {
+  it("shows 8 terminal rows until Show all", () => {
     render(<AreaBoard board={BUILD_BOARD_FIXTURE} now={FIXTURE_NOW} />);
     const merged = column("Merged");
-    expect(within(merged).getAllByRole("listitem")).toHaveLength(20);
+    expect(within(merged).getAllByRole("listitem")).toHaveLength(8);
     fireEvent.click(within(merged).getByRole("button", { name: "Show all" }));
     expect(within(merged).getAllByRole("listitem")).toHaveLength(23);
     expect(within(merged).queryByRole("button", { name: "Show all" })).toBeNull();

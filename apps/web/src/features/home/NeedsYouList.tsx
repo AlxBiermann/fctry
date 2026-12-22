@@ -4,12 +4,10 @@ import {
   AttentionList,
   AttentionRow,
   TextButton,
-  cx,
   textButtonClassName,
 } from "../../components/index.ts";
 import { AppLink, CopyPrompt, ageOf, taskHref, type OnCardAction } from "../cards/index.ts";
 import { runHref } from "../cards/link.tsx";
-import styles from "./NeedsYouList.module.css";
 
 /** Rows in the order Home lists them: needs human, blocked, awaiting a human, paused. */
 export function orderNeedsYou(rows: readonly Row[]): Row[] {
@@ -56,7 +54,9 @@ export interface NeedsYouListProps {
 /**
  * The `Needs you` rows of Home and of an area board, and a polite live region that announces
  * rows arriving while the page is open. Render it also when there are no rows, so the region
- * exists before the first row arrives; the caller says `Nothing needs you.` beside it.
+ * exists before the first row arrives; the caller says `Nothing needs you.` beside it. A click
+ * anywhere on a row opens its task or run: through the `Open` link, or through the title of a row
+ * whose action is a button.
  */
 export function NeedsYouList({ rows, showProject, now, onAction, copyPrompt }: NeedsYouListProps) {
   const arrivals = useArrivals(rows);
@@ -73,49 +73,47 @@ export function NeedsYouList({ rows, showProject, now, onAction, copyPrompt }: N
               row.runId === undefined
                 ? taskHref(row.area ?? "build", row.taskId)
                 : runHref(row.runId, row.projectId);
+            const continues = row.action === "continue" || row.action === "resume";
             return (
               <AttentionRow
                 key={row.taskId}
                 id={row.taskId}
                 {...(showProject ? { project: row.projectName } : {})}
-                title={row.title}
+                title={continues ? <AppLink href={href}>{row.title}</AppLink> : row.title}
                 reason={
                   row.source === "paused"
                     ? `Paused ${ageOf(row.since, now)} ago${row.reason.trim() ? `: ${row.reason}` : ""}`
                     : row.reason
                 }
-                // A fixed-width action cell keeps every row's columns aligned, whatever its button says.
                 action={
-                  <span className={cx(styles.action, copyPrompt === true && styles.pair)}>
-                    {row.action === "continue" || row.action === "resume" ? (
-                      <>
-                        {row.action === "resume" && copyPrompt === true ? (
-                          <CopyPrompt taskId={row.taskId} launcher="continue" onAction={onAction} />
-                        ) : null}
-                        <TextButton
-                          onClick={() =>
-                            onAction?.(row.taskId, {
-                              type: "continue",
-                              paused: true,
-                              stage: row.stage,
-                            })
-                          }
-                        >
-                          {row.action === "resume" ? "Resume agent" : "Continue task"}
-                          <span className="visually-hidden">{` ${row.taskId} ${row.title}`}</span>
-                        </TextButton>
-                      </>
-                    ) : (
-                      <AppLink href={href} className={textButtonClassName}>
-                        {row.action === "answer"
-                          ? "Answer in Agents"
-                          : row.runId === undefined
-                            ? "Open"
-                            : "Open in Agents"}
+                  continues ? (
+                    <>
+                      {row.action === "resume" && copyPrompt === true ? (
+                        <CopyPrompt taskId={row.taskId} launcher="continue" onAction={onAction} />
+                      ) : null}
+                      <TextButton
+                        onClick={() =>
+                          onAction?.(row.taskId, {
+                            type: "continue",
+                            paused: true,
+                            stage: row.stage,
+                          })
+                        }
+                      >
+                        {row.action === "resume" ? "Resume agent" : "Continue task"}
                         <span className="visually-hidden">{` ${row.taskId} ${row.title}`}</span>
-                      </AppLink>
-                    )}
-                  </span>
+                      </TextButton>
+                    </>
+                  ) : (
+                    <AppLink href={href} className={textButtonClassName}>
+                      {row.action === "answer"
+                        ? "Answer in Agents"
+                        : row.runId === undefined
+                          ? "Open"
+                          : "Open in Agents"}
+                      <span className="visually-hidden">{` ${row.taskId} ${row.title}`}</span>
+                    </AppLink>
+                  )
                 }
               />
             );

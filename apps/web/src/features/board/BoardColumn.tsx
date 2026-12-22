@@ -5,7 +5,7 @@ import { rendererFor, type CardRenderer, type OnCardAction } from "../cards/inde
 import styles from "./BoardColumn.module.css";
 
 /** A terminal column shows this many rows until `Show all`. */
-export const TERMINAL_ROWS = 20;
+export const TERMINAL_ROWS = 8;
 
 export interface BoardColumnProps {
   column: Column;
