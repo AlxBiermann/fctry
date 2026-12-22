@@ -26,7 +26,14 @@ import { ACTIVITY_WORDS, liveActivity, roleLine } from "../agents/runs.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { runHref } from "../cards/link.tsx";
 import { ActionError } from "../settings/AdminLayout.tsx";
-import { actionLabel, actionsOf, prRefOf, promptOf, type DetailAction } from "./actions.ts";
+import {
+  actionLabel,
+  actionsOf,
+  prRefOf,
+  promptOf,
+  type DetailAction,
+  type PrRef,
+} from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { DecisionsTab } from "./DecisionsTab.tsx";
@@ -376,6 +383,23 @@ function agentFact(agent: TaskDetailData["agent"]): string {
   return agent.state === undefined ? name : `${name}, ${agent.state}`;
 }
 
+/** The verdict sentence; where it names the task's pull request, the number links to it. */
+function verdictText(text: string, pr: PrRef | null): ReactNode {
+  if (pr === null) return text;
+  const name = `#${String(pr.number)}`;
+  const at = text.search(new RegExp(`${name}(?!\\d)`));
+  if (at === -1) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <a href={pr.url} target="_blank" rel="noreferrer">
+        {name}
+      </a>
+      {text.slice(at + name.length)}
+    </>
+  );
+}
+
 /** The task detail page: header, verdict bar, tabs and the fact rail. */
 export function TaskDetail(props: TaskDetailProps) {
   const { task, data, onTabChange, onAction, onBack, tabRenderers = {} } = props;
@@ -688,7 +712,7 @@ export function TaskDetail(props: TaskDetailProps) {
               verdict={`${verdict.text}${verdict.code ?? ""}`}
               {...(verdict.aside === null ? {} : { aside: verdict.aside })}
             >
-              {verdict.text}
+              {verdictText(verdict.text, prRefOf(task))}
               {verdict.code === null ? null : <span className={styles.code}>{verdict.code}</span>}
             </VerdictBar>
           </div>

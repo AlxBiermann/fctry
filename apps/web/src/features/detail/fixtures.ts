@@ -644,6 +644,7 @@ function task(init: TaskInit, more: Partial<TaskDetail> = {}): TaskDetail {
     reviewRound: 0,
     enteredStageAt: ago(init.enteredStageMinutesAgo),
     stale: false,
+    agentAttached: false,
     next: `Follow the skill of the ${init.stage} stage, then call task_advance.`,
     humanNext: init.next,
     actions: [],

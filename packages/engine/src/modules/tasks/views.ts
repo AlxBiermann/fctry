@@ -51,14 +51,18 @@ export function areaOf(kind: string): Area | null {
   return (AREAS as readonly string[]).includes(kind) ? (kind as Area) : null;
 }
 
-/** A stopped run does not close a task session, but no longer counts as attached. */
-function agentAttached(engine: Engine, task: Task, stage: Stage): boolean {
+/**
+ * An agent works the agent stage `stage`. A stopped run does not close a task session, but no
+ * longer counts as attached.
+ */
+function agentAttached(engine: Engine, task: Task, stage: Stage | null): boolean {
   return (
-    task.agent?.runId !== undefined ||
-    task.agent?.herdrName !== undefined ||
-    engine.store.sessions
-      .listOpen(task.id, stage.role ?? "worker")
-      .some((session) => !engine.store.agentRuns.endedSession(session.id))
+    stage?.driver === "agent" &&
+    (task.agent?.runId !== undefined ||
+      task.agent?.herdrName !== undefined ||
+      engine.store.sessions
+        .listOpen(task.id, stage.role ?? "worker")
+        .some((session) => !engine.store.agentRuns.endedSession(session.id)))
   );
 }
 
@@ -510,7 +514,7 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             ...(task.agent.run === undefined ? {} : { run: task.agent.run }),
           },
     stale: view.stale(task),
-    agentAttached: stage?.driver === "agent" && agentAttached(engine, task, stage),
+    agentAttached: agentAttached(engine, task, stage),
     hasActivityTab: process.detailTabs.includes("activity"),
     paused:
       handover === null
@@ -840,6 +844,7 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     reviewRound: reviewRound(engine, task, process),
     enteredStageAt: view.facts(task).enteredStageAt,
     stale: view.stale(task),
+    agentAttached: agentAttached(engine, task, stageOf(process, task.stage)),
     next: nextFor(engine, loaded, role, false),
     humanNext: humanNext(engine, loaded, gate, view.stale(task), attention),
     actions: availableActions(view.manifests, task, "detail", view.herdrEnabled, engine.commands),

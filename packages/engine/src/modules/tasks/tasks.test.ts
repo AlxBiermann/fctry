@@ -1509,6 +1509,8 @@ describe("read models", () => {
     expect(await say()).toBe("Waiting for you in Ready");
     await f.call("task.start", { id, agent: { label: "claude-1", harness: "claude" } }, "agent");
     expect(await say()).toBe("claude-1 is attached to Building.");
+    // The page offers no second agent beside the session, like the card.
+    expect(detail(await f.call("task.get", { id })).agentAttached).toBe(true);
     // Half an hour without an event and no herdr agent: stale, like the card says.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 31 * 60_000 });
     try {
@@ -1521,6 +1523,7 @@ describe("read models", () => {
     expect(await say()).toBe("Waiting for the gate.");
     f.moveTo(id, "reviewing");
     expect(await say()).toBe("No agent attached.");
+    expect(detail(await f.call("task.get", { id })).agentAttached).toBe(false);
     f.moveTo(id, "pr");
     expect(await say()).toBe("Waiting for the pull request to merge.");
     await f.call("task.pause", { id, handover }, "ui");

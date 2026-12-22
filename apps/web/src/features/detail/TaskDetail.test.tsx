@@ -383,6 +383,19 @@ describe("TaskDetail", () => {
     expect(within(rail).queryByRole("link", { name: "lint" })).toBeNull();
   });
 
+  it("links the pull request its verdict names, also on Changes where the fact rail is left out", () => {
+    const { task } = fixtureProps("maintain-ready", {});
+    const url = "https://github.com/acme/aletha/pull/52";
+    renderFixture("maintain-ready", {
+      task: { ...task, pr: { number: 52, url, state: "open", ci: "failing" } },
+      tab: "changes",
+    });
+    expect(screen.queryByRole("complementary", { name: "Facts" })).toBeNull();
+    const verdict = screen.getByText(/^Checks failing on pull request/);
+    expect(verdict.textContent).toBe("Checks failing on pull request #52");
+    expect(within(verdict).getByRole("link", { name: "#52" }).getAttribute("href")).toBe(url);
+  });
+
   it("renders the HTML of a pull request description without scripts, handlers or script links", async () => {
     const fixture = DETAIL_FIXTURES.find((entry) => entry.id === "maintain-ready");
     if (fixture === undefined) throw new Error("no fixture maintain-ready");

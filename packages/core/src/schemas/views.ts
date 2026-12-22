@@ -371,6 +371,8 @@ export const taskDetailSchema = taskSchema.extend({
   /** When the task entered its current stage. */
   enteredStageAt: timestampSchema,
   stale: z.boolean(),
+  /** The same as on the task's card: an agent works the stage, so none is started beside it. */
+  agentAttached: z.boolean(),
   /** The same sentence as `brief.next`. */
   next: z.string(),
   /**

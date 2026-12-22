@@ -201,7 +201,7 @@ export function useLaunchControls(): LaunchControls {
     const runId = task.agent?.runId;
     const inHerdr = task.agent?.herdrName !== undefined;
     const active = task.status === "active" && stage?.terminal !== true;
-    const open = agent && active && runId === undefined && !inHerdr;
+    const open = agent && active && !task.agentAttached && runId === undefined && !inHerdr;
     const launchStage = agentStage(task.process, task);
     const role = launchStage?.role ?? "worker";
     return (

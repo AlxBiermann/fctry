@@ -195,6 +195,36 @@ describe("useLaunchControls on the detail page", () => {
     );
   });
 
+  it("offers no start beside an attached session, as on the task's card", async () => {
+    function Attached({ agentAttached }: { agentAttached: boolean }) {
+      const controls = useLaunchControls();
+      return (
+        <>
+          <section aria-label="Header">
+            {controls.detail({ ...task, agent: null, agentAttached })}
+          </section>
+          <section aria-label="Other task">{controls.card(headless, "agent")}</section>
+        </>
+      );
+    }
+    for (const agentAttached of [false, true]) {
+      stubDaemon();
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Attached agentAttached={agentAttached} />
+        </QueryClientProvider>,
+      );
+      // The other card's control shows that the launch settings have loaded.
+      const other = within(screen.getByRole("region", { name: "Other task" }));
+      await other.findByRole("button", { name: "Start agent" });
+      const header = within(screen.getByRole("region", { name: "Header" }));
+      expect(header.queryAllByRole("button", { name: "Start agent" })).toHaveLength(
+        agentAttached ? 0 : 1,
+      );
+      cleanup();
+    }
+  });
+
   it("can still focus the exact herdr terminal without offering another start", async () => {
     const calls = stubDaemon(true);
     render(
