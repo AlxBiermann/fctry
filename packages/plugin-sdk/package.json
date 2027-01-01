@@ -1,6 +1,6 @@
 {
   "name": "@fctry/plugin-sdk",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "private": true,
   "type": "module",
   "description": "The types of a fctry plugin, as one self-contained declaration file",
