@@ -18,6 +18,7 @@ import {
 } from "./common.ts";
 import { gateCheckConfigSchema } from "./gate.ts";
 import { processPatchSchema } from "./process.ts";
+import { runtimeContributionSchema } from "./agents.ts";
 
 export const PLUGIN_MANIFEST_FILE = "fctry-plugin.json";
 /**
@@ -55,7 +56,7 @@ export const pluginActionSchema = z.strictObject({
    * A shell command with `{task.id}`-style placeholders, shell-quoted when inserted. With
    * `via: "command"` the name of a command of this plugin (`<pluginId>.<verb>`), called with
    * `{ id: <task id> }` (a board action with `{ project? }`); the action is offered only while
-   * that command is registered.
+   * that command is registered. For `via: "agent"`, the id of a launcher of this plugin.
    */
   run: commandTextSchema,
   via: actionViaSchema,
@@ -257,6 +258,8 @@ export const pluginManifestSchema = z
     hooks: z.array(pluginHookSchema).optional(),
     /** Always `server.mjs` at the plugin root; it may import other files of the plugin. */
     server: z.literal("server.mjs").optional(),
+    /** One managed role provider, implemented in server.mjs with agents.register. */
+    agentRuntime: runtimeContributionSchema.optional(),
     /** Always `ui.mjs` at the plugin root. */
     ui: z.literal("ui.mjs").optional(),
     settings: z.array(pluginSettingSchema).optional(),
@@ -269,6 +272,13 @@ export const pluginManifestSchema = z
     entrySkill: z.literal(true).optional(),
   })
   .superRefine((manifest, ctx) => {
+    if (manifest.agentRuntime && manifest.server === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["agentRuntime"],
+        message: "an agent runtime requires server.mjs",
+      });
+    }
     const prefix = `fctry-${manifest.id}-`;
     const check = (element: string, path: (string | number)[]) => {
       if (!element.startsWith(prefix)) {
@@ -301,6 +311,12 @@ export const pluginManifestSchema = z
       }
       if (new Set(action.placement).size !== (action.placement?.length ?? 0)) {
         issue("placement", "names a place twice");
+      }
+      if (action.via === "agent") {
+        if (manifest.launchers?.filter((item) => item.id === action.run).length !== 1)
+          issue("run", "an agent action must name exactly one launcher in this plugin");
+        if (action.onSuccess !== undefined)
+          issue("onSuccess", "launching a turn cannot change PR state");
       }
       if (action.via !== "command") return;
       if (PLUGIN_COMMAND_PATTERN.exec(action.run)?.[1] !== manifest.id) {

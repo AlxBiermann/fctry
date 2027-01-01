@@ -1,8 +1,14 @@
-import { agentsViewSchema, type ProcessAgents } from "@fctry/core";
+import {
+  MAX_AGENT_GUIDANCE,
+  agentsViewSchema,
+  type AgentRuntimeInfo,
+  type ProcessAgents,
+} from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentsPage, type AgentsPageProps } from "./AgentsPage.tsx";
 import { agentsFixture, agentsProjectFixture, settingsFixture } from "./fixtures.ts";
+import { T3Connection } from "./T3Connection.tsx";
 
 afterEach(cleanup);
 
@@ -19,11 +25,11 @@ function edit(process: string) {
   fireEvent.click(screen.getByRole("button", { name: `Edit ${process}` }));
 }
 
-/** The summary of one role of a process: where its agent runs and what that starts. */
-function summaryOf(process: string, role: "Worker" | "Reviewer") {
+/** A row in the summary of a folded process. */
+function summaryOf(process: string, title: "Worker" | "Reviewer" | "Preferences") {
   const region = within(screen.getByRole("region", { name: process }));
-  const dd = region.getByText(role, { selector: "dt" }).nextElementSibling;
-  if (!(dd instanceof HTMLElement)) throw new Error(`no summary of ${role} in ${process}`);
+  const dd = region.getByText(title, { selector: "dt" }).nextElementSibling;
+  if (!(dd instanceof HTMLElement)) throw new Error(`no summary of ${title} in ${process}`);
   return within(dd);
 }
 
@@ -37,6 +43,71 @@ describe("AgentsPage", () => {
   it("the fixtures parse with the core schema", () => {
     agentsViewSchema.parse(agentsFixture);
     agentsViewSchema.parse(agentsProjectFixture);
+  });
+
+  it("saves bounded working preferences for one process and clears a preferences-only entry", async () => {
+    const onSave = vi.fn<AgentsPageProps["onSave"]>();
+    const view = { ...agentsFixture, defaults: {} };
+    const { rerender } = renderPage({ view, onSave });
+    edit("Build");
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Working preferences" });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save Build" });
+    const guidance = "Compare two options.\nAsk in German.";
+    expect(field.maxLength).toBe(MAX_AGENT_GUIDANCE);
+    expect(hintOf(field)).toContain("start or resume");
+    fireEvent.change(field, { target: { value: "  " } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: `  ${guidance}  ` } });
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledWith("core/build", { guidance });
+    rerender(
+      <AgentsPage view={{ ...view, defaults: { "core/build": { guidance } } }} onSave={onSave} />,
+    );
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "" } });
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenLastCalledWith("core/build", null);
+  });
+
+  it("shows inherited preferences, replaces them for a project and restores them without losing T3", async () => {
+    const onSave = vi.fn<AgentsPageProps["onSave"]>();
+    const guidance = "Ask before changing a public API.";
+    const own = "Ask in German.";
+    const runtime = {
+      worker: { kind: "t3", modelSelection: { instanceId: "local", model: "agent-1" } },
+    } as const;
+    const view = {
+      ...agentsProjectFixture,
+      defaults: { "core/build": { guidance } },
+      overrides: { "core/build": { runtime } },
+    };
+    const { rerender } = renderPage({ view, onSave });
+    expect(summaryOf("Build", "Preferences").getByText(guidance)).toBeTruthy();
+    edit("Build");
+    const field = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Working preferences" });
+    const save = screen.getByRole<HTMLButtonElement>("button", { name: "Save Build" });
+    expect(field.value).toBe("");
+    expect(hintOf(field)).toContain("Using the default");
+    expect(hintOf(field)).toContain(guidance);
+    fireEvent.change(field, { target: { value: own } });
+    fireEvent.click(screen.getByRole("button", { name: "Close Build" }));
+    expect(summaryOf("Build", "Preferences").getByText(own)).toBeTruthy();
+    edit("Build");
+    expect(field.value).toBe(own);
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledWith("core/build", { runtime, guidance: own });
+    rerender(
+      <AgentsPage
+        view={{ ...view, overrides: { "core/build": { runtime, guidance: own } } }}
+        onSave={onSave}
+      />,
+    );
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "" } });
+    expect(hintOf(field)).toContain("Using the default");
+    expect(hintOf(field)).toContain(guidance);
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenLastCalledWith("core/build", { runtime });
   });
 
   it("saves the role harnesses and stage models of one process as its new entry", async () => {
@@ -191,6 +262,202 @@ describe("AgentsPage", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert").textContent).toBe("invalid_input: nope");
     });
+  });
+});
+
+describe("Agent plugins", () => {
+  const herdr: AgentRuntimeInfo = {
+    id: "herdr",
+    pluginId: "herdr",
+    name: "herdr",
+    description: null,
+    enabled: true,
+    fields: [],
+  };
+  const t3: AgentRuntimeInfo = {
+    id: "t3",
+    pluginId: "t3",
+    name: "T3 Code",
+    description: "Follow supervised threads.",
+    enabled: false,
+    fields: [],
+  };
+  const custom: AgentRuntimeInfo = {
+    id: "plugin/desk",
+    pluginId: "desk",
+    name: "Workbench",
+    description: null,
+    enabled: true,
+    fields: [
+      {
+        key: "team",
+        label: "Team",
+        required: true,
+        help: "Choose your team.",
+        placeholder: "Backend",
+      },
+      { key: "region", label: "Region" },
+    ],
+  };
+  const build = () => within(screen.getByRole("region", { name: "Build" }));
+
+  it("only offers active plugins, mounts no T3 client while inactive and uses herdr explicitly with its default off", () => {
+    const onSave = vi.fn();
+    const view = agentsViewSchema.parse({ ...agentsFixture, defaults: {}, runtimes: [herdr, t3] });
+    // Deliberately no query provider. Mounting the sign-in component would make a request.
+    renderPage({ view, onSave, t3Connection: <T3Connection /> });
+    expect(screen.getByRole("link", { name: "Review T3 Code plugin" }).getAttribute("href")).toBe(
+      "/plugins/t3",
+    );
+    expect(screen.getByRole("link", { name: "Manage herdr plugin" }).getAttribute("href")).toBe(
+      "/plugins/herdr",
+    );
+    expect(screen.queryByText("Connect T3 Code")).toBeNull();
+    expect(screen.getByText("Follow supervised threads.")).toBeTruthy();
+    edit("Build");
+    const field = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect([...field.options].map((opt) => opt.value)).toEqual(["", "acp", "pi", "herdr"]);
+    expect(build().queryByLabelText("Worker harness")).toBeNull();
+    fireEvent.change(field, { target: { value: "herdr" } });
+    expect(build().getByLabelText("Worker harness")).toBeTruthy();
+    expect(summaryOf("Build", "Worker").getByText("herdr terminal")).toBeTruthy();
+    expect(summaryOf("Build", "Reviewer").getByText("Copy the prompt")).toBeTruthy();
+    fireEvent.click(build().getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith("core/build", { runtime: { worker: { kind: "herdr" } } });
+  });
+
+  it("keeps a disabled plugin and its options when saving other settings, even with a different default", () => {
+    const onSave = vi.fn();
+    const worker = { kind: "plugin/desk", options: { team: " Ops " } } as const;
+    const reviewer = {
+      kind: "t3",
+      modelSelection: { instanceId: "provider", model: "mobile" },
+    } as const;
+    const view = {
+      ...agentsFixture,
+      defaults: { "core/build": { runtime: { worker, reviewer } } },
+      runtimes: [herdr, t3, { ...custom, enabled: false }],
+    };
+    renderPage({ view, onSave, herdrEnabled: true });
+    expect(summaryOf("Build", "Worker").getByText("Workbench")).toBeTruthy();
+    expect(summaryOf("Build", "Worker").getByText(/Plugin inactive/)).toBeTruthy();
+    edit("Build");
+    const field = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect(field.value).toBe("plugin/desk");
+    expect(
+      within(field).getByRole<HTMLOptionElement>("option", { name: /Workbench.*inactive/ })
+        .disabled,
+    ).toBe(true);
+    expect(build().queryByLabelText("Worker Team")).toBeNull();
+    expect(build().queryByText("Edit provider and model")).toBeNull();
+    const guidance = "Review on mobile.";
+    fireEvent.change(build().getByLabelText("Working preferences"), {
+      target: { value: guidance },
+    });
+    fireEvent.click(build().getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith("core/build", { guidance, runtime: { worker, reviewer } });
+  });
+
+  it("blocks unsaved option changes when the runtime was disabled during editing", () => {
+    const onSave = vi.fn();
+    const worker = { kind: "plugin/desk", options: { team: "Ops" } } as const;
+    const view = {
+      ...agentsFixture,
+      defaults: { "core/build": { runtime: { worker } } },
+      runtimes: [custom],
+    };
+    const { rerender } = renderPage({ view, onSave });
+    edit("Build");
+    fireEvent.change(build().getByLabelText("Worker Team"), { target: { value: "QA" } });
+    rerender(
+      <AgentsPage view={{ ...view, runtimes: [{ ...custom, enabled: false }] }} onSave={onSave} />,
+    );
+    fireEvent.click(build().getByRole("button", { name: "Save Build" }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(build().getByText(/The worker plugin is inactive/)).toBeTruthy();
+  });
+
+  it("lets a role keep its current values while removing options retired in a plugin update", () => {
+    const onSave = vi.fn();
+    const worker = { kind: "plugin/desk", options: { team: "Ops", oldFlag: "private" } } as const;
+    renderPage({
+      view: {
+        ...agentsFixture,
+        defaults: { "core/build": { runtime: { worker } } },
+        runtimes: [custom],
+      },
+      onSave,
+    });
+    edit("Build");
+    expect(build().getByText("oldFlag")).toBeTruthy();
+    expect(build().queryByText("private")).toBeNull();
+    fireEvent.click(build().getByRole("button", { name: "Remove unused options" }));
+    fireEvent.click(build().getByRole("button", { name: "Save Build" }));
+    expect(onSave).toHaveBeenCalledWith("core/build", {
+      runtime: { worker: { kind: "plugin/desk", options: { team: "Ops" } } },
+    });
+  });
+
+  it("validates the manifest fields and scopes drafts to the selected provider and role", () => {
+    const onSave = vi.fn();
+    const second: AgentRuntimeInfo = {
+      ...custom,
+      id: "plugin/other",
+      pluginId: "other",
+      name: "Other",
+    };
+    const view = { ...agentsFixture, defaults: {}, runtimes: [custom, second] };
+    renderPage({ view, onSave });
+    edit("Build");
+    const field = build().getByLabelText("Worker runs in");
+    fireEvent.change(field, { target: { value: "plugin/desk" } });
+    const team = build().getByLabelText<HTMLInputElement>("Worker Team");
+    expect(team.placeholder).toBe("Backend");
+    expect(team.required).toBe(true);
+    expect(hintOf(team)).toContain("Choose your team.");
+    expect(build().queryByLabelText("Reviewer Team")).toBeNull();
+    expect(build().queryByLabelText("Worker command")).toBeNull();
+    fireEvent.change(build().getByLabelText("Worker Region"), { target: { value: " EU " } });
+    const save = build().getByRole("button", { name: "Save Build" });
+    fireEvent.click(save);
+    expect(build().getByRole("alert").textContent).toContain("Team");
+    expect(onSave).not.toHaveBeenCalled();
+    fireEvent.change(team, { target: { value: " Backend " } });
+    fireEvent.change(field, { target: { value: "plugin/other" } });
+    expect(build().getByLabelText<HTMLInputElement>("Worker Team").value).toBe("");
+    fireEvent.change(field, { target: { value: "plugin/desk" } });
+    expect(build().getByLabelText<HTMLInputElement>("Worker Team").value).toBe(" Backend ");
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledWith("core/build", {
+      runtime: { worker: { kind: "plugin/desk", options: { team: "Backend", region: "EU" } } },
+    });
+  });
+
+  it("names a disabled inherited plugin, and offers its role fields after reactivation", () => {
+    const view = {
+      ...agentsProjectFixture,
+      defaults: {
+        "core/build": {
+          runtime: { worker: { kind: "plugin/desk" as const, options: { team: "design" } } },
+        },
+      },
+      overrides: {},
+      runtimes: [{ ...custom, enabled: false }],
+    };
+    const { rerender } = renderPage({ view });
+    edit("Build");
+    const field = build().getByLabelText<HTMLSelectElement>("Worker runs in");
+    expect(field.value).toBe("");
+    expect(
+      within(field).getByRole("option", { name: /As for all projects: Workbench .*inactive/ }),
+    ).toBeTruthy();
+    expect(
+      build().getByRole("link", { name: "Review Workbench plugin" }).getAttribute("href"),
+    ).toBe("/plugins/desk");
+    rerender(<AgentsPage view={{ ...view, runtimes: [custom] }} onSave={() => undefined} />);
+    expect(hintOf(field)).toContain("Inherits the Workbench setup");
+    fireEvent.change(field, { target: { value: "plugin/desk" } });
+    expect(build().getByLabelText<HTMLInputElement>("Worker Team").value).toBe("");
   });
 });
 

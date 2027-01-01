@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FctryError,
   NO_HANDOVER_NEXT,
+  TASK_GET_EVENTS,
   boardSchema,
   briefSchema,
   dashboardSchema,
@@ -290,6 +291,42 @@ describe("task.start", () => {
     expect(task(id).spec_frozen_hash).not.toBeNull();
     expect(task(id).agent).toEqual({ label: "claude-1", harness: "claude" });
     expect(brief.run).toBeNull();
+    expect(brief).not.toHaveProperty("guidance");
+  });
+
+  it("resolves working preferences afresh on start and continue, independently of model selection", async () => {
+    const id = await buildTask();
+    const runtime = {
+      worker: { kind: "t3", modelSelection: { instanceId: "local", model: "agent-1" } },
+    };
+    const guidance = "Compare two options before changing a public API.";
+    const stages = { building: { codex: { effort: "high" } } };
+    await f.call("settings.set", { agents: { "core/build": { guidance, stages } } });
+    const first = briefSchema.parse(await f.call("task.start", { id }, "agent"));
+    expect(first.guidance).toBe(guidance);
+    expect(first.run).toEqual(stages.building);
+
+    await f.call("task.pause", { id, handover }, "agent");
+    const own = "Ask in German.\nKeep release notes in English.";
+    await f.call("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { runtime, guidance: own } } },
+    });
+    const second = briefSchema.parse(await f.call("task.continue", { id }, "agent"));
+    expect(second.guidance).toBe(own);
+    expect(second.handover?.body).toEqual(handover);
+    expect(second.run).toEqual(stages.building);
+    expect(second.task.stage).toBe(first.task.stage);
+
+    await f.call("project.update", {
+      id: "demo",
+      settings: { agents: { "core/build": { runtime } } },
+    });
+    const settings = await f.call<AgentsView>("settings.agents", { project: "demo" });
+    expect(settings.overrides?.["core/build"]).toEqual({ runtime });
+    expect((await f.call<Brief>("task.continue", { id }, "agent")).guidance).toBe(guidance);
+    await f.call("settings.set", { agents: { "core/build": { stages } } });
+    expect(await f.call("task.start", { id }, "agent")).not.toHaveProperty("guidance");
   });
 
   it("gives the stage's model hints in the brief, the project's over those for all projects", async () => {
@@ -313,6 +350,9 @@ describe("task.start", () => {
 
   it("refuses to leave Ready without a valid spec and creates no worktree", async () => {
     await addProject();
+    await f.call("settings.set", {
+      agents: { "core/build": { guidance: "Start building without a spec." } },
+    });
     await f.call("task.create", { project: "demo", kind: "build", title: "No spec" });
     await rejects(f.call("task.start", { id: "B-1" }), "guard_failed");
     expect(task("B-1").stage).toBe("ready");
@@ -569,14 +609,17 @@ describe("spec", () => {
 });
 
 describe("open questions", () => {
-  it("asks, lists the task under Needs you, takes a human's answer and wakes task.wait", async () => {
+  it.each(["core/refine", "core/build", "core/fix"])("%s question round trip", async (process) => {
     await addProject();
     const { id } = await f.call<{ id: string }>("task.create", {
       project: "demo",
-      kind: "refine",
+      process,
+      ...(process === "core/build" ? { spec: SPEC } : {}),
       title: "Retry",
     });
     await f.call("task.start", { id }, "agent");
+    const before = detail(await f.call("task.get", { id }));
+    expect(before.hasDecisions).toBeUndefined();
     const asked = await f.call<Decision>(
       "decision.ask",
       { id, question: "Retry how often?", recommended: "Three times, like the client" },
@@ -588,6 +631,8 @@ describe("open questions", () => {
       [id, "awaiting_human", "1 question waits for your answer"],
     ]);
     const shown = detail(await f.call("task.get", { id }));
+    expect(shown.hasDecisions).toBe(true);
+    expect(shown.process.detailTabs).toEqual(before.process.detailTabs);
     expect(shown.attention).toEqual({
       source: "awaiting_human",
       reason: "1 question waits for your answer",
@@ -595,14 +640,16 @@ describe("open questions", () => {
     });
     expect(shown.humanNext).toBe("Needs you: 1 question waits for your answer.");
     const card = boardSchema
-      .parse(await f.call("board.get", { area: "refine" }))
+      .parse(await f.call("board.get", { area: shown.area, process }))
       .columns.flatMap((column) => column.cards)
       .find((candidate) => candidate.id === id);
     expect(card?.attention).toEqual({
       source: "awaiting_human",
       reason: "1 question waits for your answer",
     });
-    expect(card?.decisions).toEqual({ decisions: 0, terms: 0, adrs: 0 });
+    expect(card?.decisions).toEqual(
+      process === "core/refine" ? { decisions: 0, terms: 0, adrs: 0 } : null,
+    );
 
     const since = f.engine.store.events.latestId();
     const waiting = f.engine.invoke(
@@ -615,15 +662,52 @@ describe("open questions", () => {
       "forbidden_actor",
     );
     await f.call("decision.answer", { id, decisionId: asked.id, answer: "Twice" }, "ui");
-    const woken = (await waiting) as { events: { type: string }[] };
-    expect(woken.events.map((event) => event.type)).toEqual(["decision.answered"]);
+    expect(await waiting).toMatchObject({
+      events: [{ type: "decision.answered", data: { decisionId: asked.id } }],
+    });
     const [answered] = await f.call<Decision[]>("decision.list", { id }, "agent");
     expect(answered).toMatchObject({ answer: "Twice", question: "Retry how often?" });
-    expect(detail(await f.call("task.get", { id })).attention).toBeNull();
+    expect(detail(await f.call("task.get", { id }))).toMatchObject({
+      hasDecisions: true,
+      attention: null,
+      stage: before.stage,
+    });
     await rejects(
       f.call("decision.answer", { id, decisionId: asked.id, answer: "Again" }, "ui"),
       "conflict",
     );
+  });
+
+  it("keeps a plugin task's answers available after it closes and the latest events roll off", async () => {
+    await addProject();
+    f.engine.processes.add("example", {
+      ...f.engine.processes.effective("demo", "core/build"),
+      id: "brief",
+      idPrefix: "Z",
+      detailTabs: ["ticket"],
+    });
+    const { id } = await f.call<{ id: string }>("task.create", {
+      project: "demo",
+      process: "example/brief",
+      title: "Retry",
+    });
+    const asked = await f.call<Decision>("decision.ask", { id, question: "Retry?" }, "agent");
+    expect(detail(await f.call("task.get", { id }))).toMatchObject({
+      hasDecisions: true,
+      attention: { tab: "decisions" },
+      process: { detailTabs: ["ticket"] },
+    });
+    await f.call("decision.answer", { id, decisionId: asked.id, answer: "Yes." }, "ui");
+    for (let i = 0; i < TASK_GET_EVENTS; i++) await f.call("task.note", { id, text: "Progress" });
+    await f.call("task.cancel", { id });
+    const closed = detail(await f.call("task.get", { id }));
+    expect(closed.events.some((event) => event.type.startsWith("decision."))).toBe(false);
+    expect(closed.hasDecisions).toBe(true);
+    expect(closed.attention).toBeNull();
+    expect(closed.process.detailTabs).toEqual(["ticket"]);
+    expect(await f.call("decision.list", { id }, "agent")).toMatchObject([
+      { id: asked.id, answer: "Yes." },
+    ]);
   });
 });
 

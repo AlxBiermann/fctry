@@ -77,7 +77,7 @@ export const specCommands = commandGroup(
   defineCommand({
     name: "decision.add",
     description:
-      "Record a resolved question of a refine interview: a decision, a glossary term, or an ADR with its path as ref.",
+      "Record a decision, glossary term or ADR for a task. For an ADR, provide its path as ref.",
     input: z.strictObject({
       id: taskId,
       kind: decisionKindSchema.describe("decision, term (a glossary entry) or adr."),
@@ -98,7 +98,7 @@ export const specCommands = commandGroup(
   defineCommand({
     name: "decision.ask",
     description:
-      "Ask a human one open question of a refine interview. The task shows it under Needs you until a human answers; wait with task.wait and read the answer with decision.list.",
+      "Ask a human a question on any open task. It appears in Decisions. Wait for decision.answered with task.wait, then read the matching answer with decision.list.",
     input: z.strictObject({
       id: taskId,
       question: nonBlankSchema.describe("The question, one or two sentences."),

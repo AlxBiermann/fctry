@@ -1,5 +1,6 @@
 import type { ZodType, output } from "zod";
 import type * as zodV4 from "zod/v4";
+import type { AgentRegistration } from "./agent-provider.ts";
 import type { CheckResult, SessionRole, Theme } from "./enums.ts";
 import type { EventSubscription, FactoryEvent, PluginSignal, SignalName } from "./events.ts";
 import type { Actor } from "./ids.ts";
@@ -157,6 +158,12 @@ export interface PluginServerApi {
   log(message: string, detail?: unknown): void;
   guards: { register(id: string, fn: GuardFn): void };
   gate: { register(check: PluginGateCheck): void };
+  /** One agent runtime per server plugin, published only once loading succeeds. */
+  agents: {
+    register(provider: AgentRegistration): void;
+    /** Includes in-progress starts and runs waiting to reconnect. */
+    hasOpen(): boolean;
+  };
   commands: {
     register<S extends ZodType>(def: PluginCommand<S>): void;
     /**

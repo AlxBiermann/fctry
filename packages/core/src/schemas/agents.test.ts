@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { harnessArgv } from "../command-line.ts";
 import {
+  MAX_AGENT_GUIDANCE,
   applyAgentsPatch,
   processAgentsSchema,
   resolveAgents,
@@ -26,6 +27,36 @@ describe("applyAgentsPatch", () => {
 });
 
 describe("resolveAgents", () => {
+  it("uses a project's preferences in full, then inherits again without changing the T3 model", () => {
+    const ref = "core/build";
+    const runtime = {
+      worker: { kind: "t3", modelSelection: { instanceId: "local", model: "agent-1" } },
+    } as const;
+    const defaults = applyAgentsPatch({}, { [ref]: { guidance: "  Offer alternatives.  " } });
+    expect(defaults).toEqual({ [ref]: { guidance: "Offer alternatives." } });
+    const own = applyAgentsPatch({}, { [ref]: { runtime, guidance: "Ask in German." } });
+    expect(resolveAgents(defaults, own, ref)).toMatchObject({
+      runtime,
+      guidance: "Ask in German.",
+    });
+    const reset = applyAgentsPatch(own, { [ref]: { runtime } });
+    expect(resolveAgents(defaults, reset, ref)).toMatchObject({
+      runtime,
+      guidance: "Offer alternatives.",
+    });
+    expect(resolveAgents(defaults, reset, "core/fix")).not.toHaveProperty("guidance");
+    expect(applyAgentsPatch(defaults, { [ref]: null })).toEqual({});
+  });
+
+  it("accepts bounded multiline guidance and rejects blank or invalid text", () => {
+    const accepted = (guidance: string) => processAgentsSchema.safeParse({ guidance }).success;
+    expect(accepted("Ask first.\nUse German.")).toBe(true);
+    expect(accepted("x".repeat(MAX_AGENT_GUIDANCE))).toBe(true);
+    expect(accepted("x".repeat(MAX_AGENT_GUIDANCE + 1))).toBe(false);
+    expect(accepted(" ")).toBe(false);
+    expect(accepted("Hello\0")).toBe(false);
+  });
+
   it("takes the project's role harness and per-program stage hints over those for all projects", () => {
     const resolved = resolveAgents(
       {

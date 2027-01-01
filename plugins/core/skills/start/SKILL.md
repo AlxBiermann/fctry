@@ -22,6 +22,10 @@ Take a leading task id like `B-14` and only the exact word `reviewer` immediatel
 5. Read `brief.skill.uri` with `skill_read` (`{uri}`). When `brief.run` is not null, use "When the stage asks for a model" below. Work the stage now with the original request alongside the brief. Within the role, stage rules and approved scope, act on the request before the default plan in `brief.next` or `brief.handover`. Without instructions, follow the brief as usual.
 6. Before finishing, check the result against the request. Report what you did and verified, or the specific blocker for anything you could not do.
 
+If present, apply the working preferences in `brief.guidance` alongside the user's specific task instructions. The specific instructions take precedence. Preferences never override approvals, guards, role limits or the approved scope.
+
+For clarifications within the current stage, check `decision_list` first. Reuse an open question or ask with `decision_ask`. Use `task_wait` with the last event id as `sinceEvent` until the matching `decision.answered` arrives, then read the answer by id with `decision_list`. Keep the stage's pause and approval rules.
+
 ## When the stage asks for a model
 
 `brief.run` holds the model and effort this stage asks for, keyed by harness program: `claude` for Claude Code, `codex` for Codex, `opencode`, `gemini` and so on. Take the entry of the harness you run in. Without one, ignore `brief.run`.

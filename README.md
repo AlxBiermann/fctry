@@ -144,16 +144,50 @@ Over stdio, which starts the daemon when needed and needs a `fctry` command on y
 }
 ```
 
+## Start with a task
+
+On **Home**, add a Git repository and choose **New task**. A title is enough to save the task.
+
+- **Plan an idea** starts an interview in Refine. You can group independent questions and
+  still review the spec before creating a Build.
+- **Fix a bug** starts with a report. Give the agent the symptoms and reproduction steps you have.
+- **Build from a spec** accepts Markdown or fields for the goal, scope and proof criteria.
+  You can finish the spec later. Only include proof commands you trust, as the gate runs them.
+  With automatic launch enabled, **Skip automatic start for this task** keeps this Build in Ready
+  until you start it yourself, even after editing its spec.
+
+The preview shows the project's stages and what happens next. In **Settings → Agents**, add
+**Working preferences** for each process, such as which browsers to check. A project can replace
+the default instructions. The agent receives them on start and continue. Specific task instructions
+take precedence, and the same gates and human approvals still apply.
+
 ## Start and control agents
 
-In **Settings → Agents**, choose a runtime for a process and role. A project can override the
-defaults. Pick **ACP** for `claude-agent-acp` or another ACP v1 command, **Pi** for
-`pi --mode rpc`, or **herdr** for the configured terminal harness. Install and authenticate the
-chosen program first. Keep it and `fctry` on the daemon's PATH. ACP gets the fctry MCP server;
-an agent without MCP uses the CLI. Without a runtime, task launchers still offer a prompt to copy.
+In **Settings → Agents**, choose a runtime per process and role. A project can override the
+defaults. **ACP** (e.g. `claude-agent-acp`) and **Pi** (`pi --mode rpc`) are built in. Install
+and authenticate the chosen program on the daemon's PATH. ACP gets the fctry MCP server.
+An agent without MCP uses the CLI. You can also copy the task prompt without a runtime.
 
-Open **Agents** to start a task, read its live output, answer permission requests and send
-instructions. You can also use the CLI:
+**T3 Code** and **herdr** ship as independent plugins. Under **Agent plugins**, choose
+**Review** for each one you want, inspect its server code and choose **Approve and enable**.
+Then assign it under **Processes**. For herdr, choose the client in **Settings → General**.
+**Use herdr for unassigned roles** is optional. Turning off that fallback keeps explicit
+herdr assignments working. Finish open runs before disabling a plugin. Your saved choices
+survive deactivation and upgrades. A role assigned to an inactive plugin waits for you to
+enable it or choose another runtime.
+
+To add another provider, run `fctry plugin scaffold lab --with agent`. The [plugin guide](plugins/core/skills/create-plugin/guide.md#812-agent-runtimes)
+covers role fields, ACP and Pi presets, custom transports and task buttons that start a run.
+
+Open **Agents** to start a task, read its live output and respond to requests. On the task,
+**Message agent** addresses the current run. In **Changes**, choose **Comment** on a file or
+the plus beside an added or removed line. Collect comments across files and choose **Review
+message** to edit and send them together. You can also copy the draft for another agent.
+Drafts last until you leave the task. This action never posts a review to a pull request.
+
+Follow **Needs you** to answer a task question in **Decisions** or a runtime question in
+**Agents**. A task note stays in Activity. Use task feedback for work the next session should
+pick up. The CLI also supports agent control.
 
 ```sh
 fctry agent start B-14
@@ -165,9 +199,10 @@ fctry agent pause B-14
 fctry agent resume B-14
 ```
 
-With Pi or ACP, `fctry agent follow-up B-14 "Run the integration tests"` queues work for
-after the current turn. Pi also supports `steer` to redirect a turn in progress. ACP follow-ups
-stay in memory and are discarded on interruption, error, refusal or a change of owner.
+With Pi, ACP or T3 Code, `fctry agent follow-up B-14 "Run the integration tests"` queues work for
+after the current turn. Pi and T3 Code also support `steer` to redirect a turn in progress.
+ACP and T3 Code follow-ups stay in memory and can be discarded on interruption, error, a change
+of owner or daemon restart.
 
 `interrupt` cancels a turn; `stop` ends a run. Neither saves a handover or advances the task.
 `pause` asks the agent to save one first. If the task paused during a gate, `resume` continues
@@ -175,9 +210,42 @@ the gate without starting an agent. The harness keeps its own conversation; the 
 gates and review stay in fctry. The daemon stores recent prompts and output locally, so don't
 put secrets in prompts.
 
-Starting new Ready tasks automatically is **off by default**. Enable it only for trusted work:
-the agents use your local tools and accounts. Project settings separately control dispatch on
-review and on return to a worker.
+### T3 Code
+
+After enabling the T3 Code plugin, connect the local daemon once.
+
+1. Open the same repository in fctry and T3 Code. Copy the local MCP URL from T3 Code under
+   **Settings → Sharing & access**, or run `t3 mcp url` on a host with its CLI.
+2. In fctry, open **Settings → Agents → Connect T3 Code**, enter the URL and open the sign-in
+   link. Choose **Supervised** in T3 Code. Sign in on the same machine as the fctry daemon.
+3. Use **Check projects and models** to verify the folder match without starting an agent. Under
+   **Processes**, edit the worker or reviewer and choose **T3 Code**. Set a provider ID and model
+   when the T3 project has no default, then save.
+4. Choose **Start agent** on a task. The supervised thread uses the task's existing worktree or
+   the project root for a process without a worktree. Follow the run in **Agents**. Answer
+   questions there and use **Open in T3 Code** for command and edit approvals.
+
+The daemon keeps the login in a private file under `FCTRY_HOME/secrets`. Reconnect to the same
+endpoint after access expires. A restart reconnects to the saved thread without resending the
+prompt. A lost connection temporarily blocks messages. If the original server is permanently
+unavailable, **More agent actions → Detach locally** releases the local run. Check the original
+thread before starting new work because it may still be running.
+
+The CLI offers `fctry t3 connect <url>`, `fctry t3 status`, `fctry t3 check` and
+`fctry t3 disconnect`. Use `fctry agent inspect B-14` for current run and request IDs.
+`fctry agent answer B-14 <run-id> <request-id> --answers '{"view":"Timeline"}'` answers
+a question whose ID is `view`. Use a JSON array for a multiple-choice selection.
+
+Each fctry task and role can have its own T3 thread. The
+[external T3 API](https://t3.codes/docs/outside-agents) reserves direct subagent delegation for
+agents running inside T3 Code. This integration accepts loopback servers only. The agent provider
+configured in T3 Code receives the task instructions and any messages you send.
+
+### Automatic start
+
+Starting new Ready tasks automatically is **off by default**. Agents use your local tools and
+accounts, so enable automatic starts only for trusted work. Project settings separately control
+dispatch on review and on return to a worker.
 
 ## GitHub connector
 
@@ -318,7 +386,7 @@ home's port: when another fctry daemon already runs on 4780, start the demo on i
 | Path                      | Contents                                                                                                 |
 | ------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `packages/core`           | Pure logic: schemas, ids, processes, the spec parser, the gate report, stats and the command definitions |
-| `packages/engine`         | The daemon's engine: store, command handlers, git, the gate runner, plugins, herdr and the improve loop  |
+| `packages/engine`         | The daemon's engine: store, command handlers, git, the gate runner, plugins, agents and the improve loop |
 | `packages/mcp`            | The MCP server built from the command definitions, prompts and skills                                    |
 | `packages/cli`            | The `fctry` command                                                                                      |
 | `packages/plugin-sdk`     | The types of a plugin (`plugin-sdk.d.ts`) and the reference for writing one                              |

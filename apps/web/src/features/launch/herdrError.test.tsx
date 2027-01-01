@@ -87,6 +87,9 @@ describe("herdr failures", () => {
     ).catch((error: unknown) => (error as Error).message);
     expect(errorSentence(herdr)).toBe(HERDR_UNREACHABLE);
 
+    const inactive = new RpcError("herdr_unavailable", "Enable the herdr plugin in Plugins.");
+    await expect(viaHerdr(() => Promise.reject(inactive))).rejects.toBe(inactive);
+
     const other = new RpcError("not_found", "Task B-9 not found");
     await expect(viaHerdr(() => Promise.reject(other))).rejects.toBe(other);
     expect(errorSentence("Task B-9 not found")).toBe("Task B-9 not found");

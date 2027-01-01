@@ -101,7 +101,7 @@ export function paletteItems({
       items.push({
         key: `run ${agent.runId}`,
         fallbackKey: taskKey,
-        label: `${runAction(agent.run?.approval)}: ${task.title}`,
+        label: `${runAction(agent)}: ${task.title}`,
         id: task.id,
         meta: `${projectName}, ${ACTIVITY_WORDS[liveActivity(agent)].toLowerCase()}`,
         href: runHref(agent.runId, task.project_id),

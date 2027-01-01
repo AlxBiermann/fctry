@@ -1,7 +1,5 @@
-import type { AgentState, Config, TaskAgent } from "@fctry/core";
-import { appClient } from "./app.ts";
+import type { AgentState, TaskAgent } from "@fctry/core";
 import type { ClientVersion } from "./connector.ts";
-import { tuiClient } from "./tui.ts";
 
 /** How long a plugin action may run before its terminal is left open. */
 export const ACTION_WAIT_MS = 120_000;
@@ -73,9 +71,4 @@ export interface HerdrClient {
   focus: (agent: TaskAgent) => Promise<string | null>;
   /** Runs a plugin action in a terminal of its own and waits up to {@link ACTION_WAIT_MS}. */
   runAction: (opts: ActionRun) => Promise<HerdrActionResult>;
-}
-
-/** The client `config.json` selects with `herdr.client`. */
-export function clientFor(config: Config): HerdrClient {
-  return config.herdr.client === "herdr-app" ? appClient : tuiClient;
 }

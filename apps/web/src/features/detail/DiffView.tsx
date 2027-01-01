@@ -1,6 +1,7 @@
 import { DIFF_PREVIEW_LINES } from "@fctry/core";
 import { useMemo, useState } from "react";
 import { TextButton } from "../../components/index.ts";
+import type { CommentOnChange } from "./ChangeComments.tsx";
 import styles from "./DiffView.module.css";
 
 export interface DiffViewProps {
@@ -8,6 +9,7 @@ export interface DiffViewProps {
   path: string;
   /** The whole unified diff text. */
   diff: string;
+  onComment?: CommentOnChange | undefined;
 }
 
 export type LineKind = "add" | "del" | "hunk" | "meta" | "ctx";
@@ -85,7 +87,7 @@ export function diffLines(diff: string): string[] {
  * `--hold`, each with its old and new line number in a gutter drawn from `data-o` and `data-n`. Over 2000
  * shown lines it shows the first 2000 and `Show whole diff`.
  */
-export function DiffView({ path, diff }: DiffViewProps) {
+export function DiffView({ path, diff, onComment }: DiffViewProps) {
   const [whole, setWhole] = useState(false);
   const rows = useMemo(() => diffRows(diffLines(diff)), [diff]);
   const cut = !whole && rows.length > DIFF_PREVIEW_LINES;
@@ -104,6 +106,24 @@ export function DiffView({ path, diff }: DiffViewProps) {
             >
               {row.kind === "add" || row.kind === "del" ? (
                 <>
+                  {onComment && (row.new ?? row.old) !== undefined ? (
+                    // The file caption offers the same action by keyboard, with a line input.
+                    // A long diff must not insert thousands of stops in the tab order.
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      className={styles.comment}
+                      aria-label={`Comment on ${row.kind === "add" ? "added" : "removed"} line ${String(row.new ?? row.old)} in ${path}`}
+                      title="Comment on this line"
+                      onClick={() => {
+                        onComment({
+                          path,
+                          side: row.kind === "del" ? "before" : "after",
+                          line: String(row.new ?? row.old),
+                        });
+                      }}
+                    />
+                  ) : null}
                   <span className="visually-hidden">
                     {row.kind === "add" ? "added: " : "removed: "}
                   </span>

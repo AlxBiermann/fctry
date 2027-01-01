@@ -108,9 +108,18 @@ export function postCount(review: ReviewView): { selected: number; total: number
   return { selected: choice.filter((entry) => entry.post).length, total: choice.length };
 }
 
-/** Where `Add note for the agent` goes: feedback in an agent stage, a note in the activity else. */
+/** The two saved records are separate from messages sent directly to a run. */
 export function noteKind(task: TaskDetail): "feedback" | "note" {
   return stageOf(task.process, task.stage)?.driver === "agent" ? "feedback" : "note";
+}
+
+/** Mirrors afterFeedback: only an active PR with automation enabled attempts a return. */
+function feedbackTarget(task: TaskDetail): Stage | null {
+  return task.status === "active" &&
+    !task.automation_held &&
+    stageOf(task.process, task.stage)?.card === "pr"
+    ? backStage(task)
+    : null;
 }
 
 export function actionLabel(action: DetailAction, task: TaskDetail): string {
@@ -137,8 +146,13 @@ export function actionLabel(action: DetailAction, task: TaskDetail): string {
       return `Send back to ${stageName(firstAgentStageAtOrBefore(task.process, task.stage), "the agent")}`;
     case "override":
       return `Override and advance to ${stageName(forwardStage(task), "the next stage")}`;
-    case "note":
-      return "Add note for the agent";
+    case "note": {
+      if (noteKind(task) === "note") return "Add activity note";
+      const target = feedbackTarget(task);
+      return target === null
+        ? "Add task feedback"
+        : `Return to ${stageName(target, "the previous stage")} with feedback`;
+    }
     case "cancel":
       return "Cancel task";
     case "reopen":
@@ -213,19 +227,19 @@ export function promptOf(
         note: { label: "Note (optional)", required: false },
       };
     case "note": {
-      const stage = stageOf(task.process, task.stage);
       if (noteKind(task) === "note") {
         return {
-          sentence: "The note is kept in the task's activity, where the next agent reads it.",
+          sentence: "This saves a note in Activity. No message goes to the agent.",
           note: { label: "Note", required: true },
         };
       }
+      const target = feedbackTarget(task);
       return {
         sentence:
-          stage?.card === "pr"
-            ? `The task goes back to ${stageName(backStage(task), "its agent stage")} with your note as feedback, like a comment on its pull request.`
-            : "The agent reads your note as feedback the next time it checks the task.",
-        note: forAgent,
+          target === null
+            ? "The agent can read this feedback when it next checks the task. No live message is sent."
+            : `Saving feedback asks fctry to move the task back to ${stageName(target, "the previous stage")}. The feedback stays in fctry and adds no pull request comment.`,
+        note: { label: "Feedback", required: true },
       };
     }
     case "post-review": {

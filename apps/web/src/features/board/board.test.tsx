@@ -33,6 +33,26 @@ function filterField(): HTMLInputElement {
 }
 
 describe("board filter", () => {
+  it("finds workers by the runtime name displayed by a plugin", () => {
+    expect(
+      cardMatches(
+        {
+          ...CARD_FIXTURES.working,
+          agent: {
+            label: "agent",
+            harness: "node",
+            herdrName: null,
+            state: null,
+            run: { role: "worker", runtime: "plugin/desk", approval: false },
+          },
+        },
+        "Worker on Workbench",
+        "agent",
+        [{ id: "plugin/desk", name: "Workbench" }],
+      ),
+    ).toBe(true);
+  });
+
   it("matches id, title, agent and status, every word, ignoring case", () => {
     expect(cardMatches(CARD_FIXTURES.working, "b-17")).toBe(true);
     expect(cardMatches(CARD_FIXTURES.working, "machine LAMP")).toBe(true);

@@ -2,6 +2,10 @@
   max-width: 44rem;
 }
 
+.terminal {
+  scroll-margin-top: calc(var(--topbar) + 1rem);
+}
+
 .herdr {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RpcError } from "../../lib/rpc.ts";
 import { Sidebar } from "../../shell/Sidebar.tsx";
-import { callsOf, promptOf } from "./actions.ts";
+import { actionLabel, callsOf, promptOf } from "./actions.ts";
 import { DETAIL_FIXTURES, FIXTURE_NOW } from "./fixtures.ts";
 import type { SaveSpec } from "./SpecTab.tsx";
 import { TaskDetail, type TaskDetailProps } from "./TaskDetail.tsx";
@@ -708,18 +708,50 @@ describe("TaskDetail actions", () => {
     expect(props.onAction).toHaveBeenCalledWith("start", null);
   });
 
-  it("lets a human pause, note or cancel a task an agent works on", () => {
+  it("distinguishes stored task feedback from a live message", () => {
     const props = renderFixture("many-files");
     expect(screen.getByRole("button", { name: "Pause task" })).toBeTruthy();
     openTaskActions();
     expect(screen.getByRole("button", { name: "Cancel task" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Add note for the agent" }));
-    const dialog = screen.getByRole("dialog", { name: "Add note for the agent" });
-    fireEvent.change(within(dialog).getByLabelText("Note for the agent"), {
+    fireEvent.click(screen.getByRole("button", { name: "Add task feedback" }));
+    const dialog = screen.getByRole("dialog", { name: "Add task feedback" });
+    expect(dialog.textContent).toContain("No live message is sent.");
+    fireEvent.change(within(dialog).getByLabelText("Feedback"), {
       target: { value: "Keep the old signature." },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Add note for the agent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add task feedback" }));
     expect(props.onAction).toHaveBeenCalledWith("note", "Keep the old signature.");
+  });
+
+  it("keeps activity notes local and prevents a draft from turning into a PR return", () => {
+    const props = fixtureProps("ready", {});
+    const view = render(<TaskDetail {...props} />);
+    openTaskActions();
+    fireEvent.click(screen.getByRole("button", { name: "Add activity note" }));
+    const dialog = screen.getByRole("dialog", { name: "Add activity note" });
+    expect(dialog.textContent).toContain("No message goes to the agent.");
+    fireEvent.change(within(dialog).getByLabelText("Note"), { target: { value: "For later." } });
+    view.rerender(<TaskDetail {...props} task={{ ...props.task, stage: "pr" }} />);
+    expect(dialog.textContent).toContain("The task changed.");
+    expect(within(dialog).getByDisplayValue("For later.")).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Close"]);
+    expect(props.onAction).not.toHaveBeenCalled();
+  });
+
+  it("explains the PR return only where feedback triggers a transition", () => {
+    const task = { ...fixtureTask("many-files"), stage: "pr" };
+    expect(actionLabel("note", task)).toBe("Return to building with feedback");
+    expect(promptOf("note", task)?.sentence).toContain("move the task back to building");
+    expect(promptOf("note", task)?.sentence).toContain("no pull request comment");
+    expect(actionLabel("note", { ...task, automation_held: true })).toBe("Add task feedback");
+    expect(actionLabel("note", { ...task, status: "paused" })).toBe("Add task feedback");
+    expect(actionLabel("note", { ...task, process: { ...task.process, transitions: [] } })).toBe(
+      "Add task feedback",
+    );
   });
 
   it("disables Approve spec while the spec is invalid, and sends it back to grilling with a note", () => {
@@ -870,7 +902,8 @@ describe("TaskDetail tabs and facts", () => {
 
   it("answers an open question with the recommended answer", async () => {
     const onAnswerDecision = vi.fn(() => Promise.resolve());
-    renderFixture("refine-question", { onAnswerDecision });
+    const { task } = fixtureProps("refine-question", {});
+    renderFixture("refine-question", { task: { ...task, hasDecisions: true }, onAnswerDecision });
     expect(screen.getByRole("tab", { name: "Decisions" }).getAttribute("aria-selected")).toBe(
       "true",
     );
@@ -882,6 +915,91 @@ describe("TaskDetail tabs and facts", () => {
       "d5",
       "Yes. Approval resets only when the sha256 of a code file changes.",
     );
+  });
+
+  it("adds Decisions to a build with a question and keeps the answer on the task", async () => {
+    const onAnswerDecision = vi.fn(() => Promise.resolve());
+    const props = fixtureProps("ready", { onAnswerDecision });
+    const { task, data } = props;
+    const question = {
+      id: "q4",
+      taskId: task.id,
+      kind: "decision" as const,
+      question: "How many retries?",
+      recommended: null,
+      answer: null,
+      ref: null,
+      createdAt: task.created_at,
+      answeredAt: null,
+    };
+    const open: TaskDetailData = {
+      ...task,
+      hasDecisions: true,
+      attention: {
+        source: "awaiting_human",
+        reason: "1 question waits for your answer",
+        tab: "decisions",
+      },
+    };
+    const { rerender } = render(<TaskDetail {...props} />);
+    expect(screen.queryByRole("tab", { name: "Decisions" })).toBeNull();
+    rerender(<TaskDetail {...props} task={open} data={{ ...data, decisions: [question] }} />);
+    expect(screen.getByRole("tab", { name: "Decisions" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(task.process.detailTabs).not.toContain("decisions");
+    expect(screen.getByText(question.question)).toBeTruthy();
+    expect(screen.queryByText(/refine interview/i)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    expect(await screen.findByText("Write an answer before submitting.")).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Your answer" }), {
+      target: { value: "  Two retries.  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+    expect(onAnswerDecision).toHaveBeenCalledWith(question.id, "Two retries.");
+    const answered = { ...question, answer: "Two retries.", answeredAt: task.updated_at };
+    rerender(
+      <TaskDetail
+        {...props}
+        task={{ ...open, attention: null }}
+        tab="decisions"
+        data={{ ...data, decisions: [answered] }}
+      />,
+    );
+    expect(screen.getByText("Two retries.")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Your answer" })).toBeNull();
+  });
+
+  it("keeps the selected plugin tab when a question arrives and links to the answer form", () => {
+    const props = fixtureProps("ready", {
+      tab: "features",
+      tabRenderers: { features: { label: "Features", render: () => "Feature map" } },
+    });
+    const { task } = props;
+    const { rerender } = render(<TaskDetail {...props} />);
+    rerender(
+      <TaskDetail
+        {...props}
+        task={{
+          ...task,
+          hasDecisions: true,
+          attention: {
+            source: "awaiting_human",
+            reason: "1 question waits for your answer",
+            tab: "decisions",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByRole("tabpanel").textContent).toBe("Feature map");
+    expect(
+      screen
+        .getAllByRole("tab")
+        .slice(0, 2)
+        .map((tab) => tab.textContent),
+    ).toEqual(["Ticket", "Decisions"]);
+    fireEvent.click(screen.getByRole("button", { name: "View questions" }));
+    expect(props.onTabChange).toHaveBeenCalledWith("decisions");
   });
 });
 

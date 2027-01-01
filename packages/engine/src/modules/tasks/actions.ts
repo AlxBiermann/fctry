@@ -48,13 +48,18 @@ export async function enabledManifests(engine: Engine): Promise<LoadedManifest[]
   return loaded;
 }
 
-function offered(pluginId: string, action: PluginAction): AvailableAction {
+function offered(
+  pluginId: string,
+  action: PluginAction,
+  agent?: AvailableAction["agent"],
+): AvailableAction {
   return {
     plugin: pluginId,
     id: action.id,
     title: action.title,
     via: action.via,
-    confirm: action.confirm ?? false,
+    confirm: action.via === "agent" || (action.confirm ?? false),
+    ...(action.via === "agent" && agent && { agent }),
   };
 }
 
@@ -69,6 +74,7 @@ export function availableActions(
   place: "card" | "detail",
   herdrEnabled: boolean,
   commands: Pick<CommandRegistry, "get">,
+  agent?: AvailableAction["agent"],
 ): AvailableAction[] {
   return manifests
     .filter((entry) => entry.projectId === null || entry.projectId === task.project_id)
@@ -80,9 +86,10 @@ export function availableActions(
             action.appliesTo.process === task.process_id &&
             (action.appliesTo.stages?.includes(task.stage) ?? true) &&
             (action.via !== "herdr" || herdrEnabled) &&
+            (action.via !== "agent" || agent !== undefined) &&
             (action.via !== "command" || commands.get(action.run) !== null),
         )
-        .map((action) => offered(entry.pluginId, action)),
+        .map((action) => offered(entry.pluginId, action, agent)),
     );
 }
 

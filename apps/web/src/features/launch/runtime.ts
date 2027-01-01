@@ -2,22 +2,50 @@ import {
   agentStage,
   resolveAgents,
   runtimeFor,
+  runtimePluginId,
   SESSION_ROLES,
   stageOf,
   type AgentRun,
   type Agents,
   type AgentRuntimeId,
+  type AgentRuntimeInfo,
   type SessionRole,
   type TaskDetail,
 } from "@fctry/core";
 import type { KeyPrefix } from "../../lib/events.ts";
 import { rpc } from "../../lib/rpc.ts";
+import { runtimeName } from "../agents/runs.ts";
 import { viaHerdr } from "./herdrError.tsx";
 
 /** The parts of `config.json` that decide where an agent starts. */
 export interface RuntimeConfig {
   herdr: { enabled: boolean };
   agents: Agents;
+  runtimes?: readonly AgentRuntimeInfo[] | undefined;
+}
+
+export interface InactiveRuntime {
+  name: string;
+  href: string;
+}
+
+/** An explicit inactive choice keeps its place. The copy field explains where to restore it. */
+export function inactiveRuntime(
+  config: RuntimeConfig,
+  projectAgents: Agents | undefined,
+  processRef: string,
+  role: SessionRole,
+): InactiveRuntime | undefined {
+  if (!config.runtimes) return undefined;
+  const kind = resolveAgents(config.agents, projectAgents ?? {}, processRef).runtime[role]?.kind;
+  if (!kind || config.runtimes.some((entry) => entry.id === kind && entry.enabled))
+    return undefined;
+  const pluginId = runtimePluginId(kind);
+  if (pluginId === null) return undefined;
+  return {
+    name: runtimeName(kind, config.runtimes),
+    href: `/plugins/${encodeURIComponent(pluginId)}`,
+  };
 }
 
 /**
@@ -88,7 +116,7 @@ export function launchRuntime(
   role: SessionRole,
 ): AgentRuntimeId | null {
   const resolved = resolveAgents(config.agents, projectAgents ?? {}, processRef);
-  return runtimeFor(resolved, role, config.herdr.enabled)?.kind ?? null;
+  return runtimeFor(resolved, role, config.herdr.enabled, config.runtimes)?.kind ?? null;
 }
 
 /**
@@ -100,12 +128,23 @@ export function anyRuntime(
   config: RuntimeConfig,
   projects: readonly { settings: { agents: Agents } }[],
 ): boolean {
-  if (config.herdr.enabled) return true;
+  if (
+    config.herdr.enabled &&
+    (config.runtimes === undefined ||
+      config.runtimes.some((runtime) => runtime.id === "herdr" && runtime.enabled))
+  )
+    return true;
   return [config.agents, ...projects.map((project) => project.settings.agents)].some((agents) =>
     Object.values(agents).some((entry) =>
       SESSION_ROLES.some((role) => {
         const kind = entry.runtime?.[role]?.kind;
-        return kind !== undefined && kind !== "herdr";
+        if (kind === undefined) return false;
+        if (!config.runtimes) return kind !== "herdr";
+        return (
+          kind === "acp" ||
+          kind === "pi" ||
+          config.runtimes.some((runtime) => runtime.id === kind && runtime.enabled)
+        );
       }),
     ),
   );

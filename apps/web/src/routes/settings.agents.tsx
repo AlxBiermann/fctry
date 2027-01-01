@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AgentsPage } from "../features/settings/AgentsPage.tsx";
 import { SettingsNav } from "../features/settings/SettingsNav.tsx";
+import { T3Connection } from "../features/settings/T3Connection.tsx";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
@@ -38,6 +39,7 @@ function AgentsRoute() {
             <AgentsPage
               view={view}
               nav={<SettingsNav current="agents" project={project} />}
+              t3Connection={<T3Connection />}
               herdrEnabled={config.herdr.enabled}
               scheduler={config.scheduler}
               onSchedulerSave={(scheduler) =>

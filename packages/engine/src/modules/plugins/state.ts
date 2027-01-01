@@ -1,4 +1,5 @@
-import { chmodSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { FctryError, checkSettingValue } from "@fctry/core";
 import type {
@@ -8,7 +9,7 @@ import type {
   PluginSettingsView,
 } from "@fctry/core";
 import { z } from "zod";
-import { ensurePrivateDir, restrictPrivateFile } from "../../private-files.ts";
+import { ensurePrivateDir, requirePrivateFile, restrictPrivateFile } from "../../private-files.ts";
 
 // Defaults are functions: zod hands out a default object itself, and these objects are mutated.
 /** Values by key, and project-scoped values by project id, then key. */
@@ -62,10 +63,13 @@ function without<T>(record: Readonly<Record<string, T>>, key: string): Record<st
 /** Writes through a temporary file and a rename, so a reader never sees half a file. */
 function writeJson(file: string, value: unknown): void {
   ensurePrivateDir(dirname(file));
-  const temporary = `${file}.${String(process.pid)}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(temporary, 0o600);
-  renameSync(temporary, file);
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }
 
 /** Repair files from older releases at startup, even for plugins that stay disabled. */
@@ -106,17 +110,29 @@ export class PluginStateFiles {
     return this.state;
   }
 
-  private saveState(): void {
-    writeJson(this.stateFile, this.loadState());
+  private saveState(next: State): void {
+    writeJson(this.stateFile, next);
+    this.state = next;
   }
 
   private loadSecrets(): Secrets {
+    if (!this.secretsData) requirePrivateFile(this.secretsFile);
     this.secretsData ??= readJson(this.secretsFile, secretsSchema, secretsSchema.parse({}));
     return this.secretsData;
   }
 
-  private saveSecrets(): void {
-    writeJson(this.secretsFile, this.loadSecrets());
+  private saveSecrets(next: Secrets): void {
+    requirePrivateFile(this.secretsFile);
+    if (
+      !Object.keys(next.secrets).length &&
+      !Object.keys(next.settings.global).length &&
+      Object.values(next.settings.projects).every((values) => !Object.keys(values).length)
+    ) {
+      rmSync(this.secretsFile, { force: true });
+    } else {
+      writeJson(this.secretsFile, next);
+    }
+    this.secretsData = next;
   }
 
   // --- secrets -------------------------------------------------------------------------------
@@ -127,15 +143,14 @@ export class PluginStateFiles {
 
   setSecret(key: string, value: string): void {
     if (typeof value !== "string") throw new FctryError("invalid_input", "A secret is a string");
-    this.loadSecrets().secrets[key] = value;
-    this.saveSecrets();
+    const data = this.loadSecrets();
+    this.saveSecrets({ ...data, secrets: { ...data.secrets, [key]: value } });
   }
 
   deleteSecret(key: string): void {
     const data = this.loadSecrets();
     if (!Object.hasOwn(data.secrets, key)) return;
-    data.secrets = without(data.secrets, key);
-    this.saveSecrets();
+    this.saveSecrets({ ...data, secrets: without(data.secrets, key) });
   }
 
   secretKeys(): string[] {
@@ -149,8 +164,8 @@ export class PluginStateFiles {
   }
 
   setJob(id: string, history: JobHistory): void {
-    this.loadState().jobs[id] = history;
-    this.saveState();
+    const state = this.loadState();
+    this.saveState({ ...state, jobs: { ...state.jobs, [id]: history } });
   }
 
   // --- settings ------------------------------------------------------------------------------
@@ -241,21 +256,22 @@ export class PluginStateFiles {
     if (problems.length > 0) {
       throw new FctryError("invalid_input", problems.join("\n"));
     }
-    let secrets = false;
-    let plain = false;
+    // Keep failed writes out of the cache. A retry must see the last persisted values.
+    let secrets: Secrets | undefined;
+    let plain: State | undefined;
     for (const [setting, value] of accepted) {
-      const values =
-        setting.type === "secret" ? this.loadSecrets().settings : this.loadState().settings;
+      const { settings: values } =
+        setting.type === "secret"
+          ? (secrets ??= structuredClone(this.loadSecrets()))
+          : (plain ??= structuredClone(this.loadState()));
       const bucket = projectId === null ? values.global : (values.projects[projectId] ?? {});
       const next =
         value === null ? without(bucket, setting.key) : { ...bucket, [setting.key]: value };
       if (projectId === null) values.global = next;
       else values.projects[projectId] = next;
-      if (setting.type === "secret") secrets = true;
-      else plain = true;
     }
-    if (secrets) this.saveSecrets();
-    if (plain) this.saveState();
+    if (secrets) this.saveSecrets(secrets);
+    if (plain) this.saveState(plain);
     return accepted.map(([setting]) => setting.key);
   }
 
@@ -263,13 +279,17 @@ export class PluginStateFiles {
   forgetProject(projectId: string): void {
     const state = this.loadState();
     if (Object.hasOwn(state.settings.projects, projectId)) {
-      state.settings.projects = without(state.settings.projects, projectId);
-      this.saveState();
+      this.saveState({
+        ...state,
+        settings: { ...state.settings, projects: without(state.settings.projects, projectId) },
+      });
     }
     const secrets = this.loadSecrets();
     if (Object.hasOwn(secrets.settings.projects, projectId)) {
-      secrets.settings.projects = without(secrets.settings.projects, projectId);
-      this.saveSecrets();
+      this.saveSecrets({
+        ...secrets,
+        settings: { ...secrets.settings, projects: without(secrets.settings.projects, projectId) },
+      });
     }
   }
 

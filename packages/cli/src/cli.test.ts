@@ -189,6 +189,21 @@ describe("generated registry commands", () => {
       },
     ]);
   });
+  it("keeps local and plugin-qualified launchers as ordinary CLI strings", async () => {
+    for (const launcher of ["start", "core/continue", "lab/check"]) {
+      await run(["agent", "start", "B-14", "--launcher", launcher], { person: true });
+    }
+    expect(calls.map((call) => call.body)).toEqual([
+      { id: "B-14", launcher: "start" },
+      { id: "B-14", launcher: "core/continue" },
+      { id: "B-14", launcher: "lab/check" },
+    ]);
+    expect(
+      (await run(["agent", "start", "B-14", "--launcher", "lab/../check"], { person: true })).code,
+    ).toBe(2);
+    expect(calls).toHaveLength(3);
+  });
+
   it("maps positional arguments, kebab options, JSON objects and local paths", async () => {
     const result = await run(
       [
@@ -938,6 +953,34 @@ describe("doctor", () => {
       '- 1 open error. See "fctry error list"; mark one handled with "fctry error resolve <id>".',
     );
     expect(lines).toContain('- No project yet. Add a repository: "fctry project add <path>".');
+  });
+
+  it("checks the selected terminal client only through an active herdr plugin", async () => {
+    const plugin = (state: string) =>
+      replies.set("plugin.list", {
+        status: 200,
+        body: { ok: true, result: [{ id: "herdr", state, error: null }] },
+      });
+    plugin("disabled");
+    const disabled = await doctor();
+    expect(disabled.stdout).not.toContain("herdr");
+    expect(calls.some((call) => call.name === "herdr.status")).toBe(false);
+    plugin("enabled");
+    replies.set("herdr.status", {
+      status: 200,
+      body: {
+        ok: true,
+        result: {
+          available: true,
+          enabled: true,
+          client: "herdr-app",
+          version: "herdr-app 0.1 with hc 0.2",
+        },
+      },
+    });
+    const enabled = await doctor();
+    expect(enabled.stdout).toContain("✔ herdr-app 0.1 with hc 0.2");
+    expect(calls.filter((call) => call.name === "herdr.status")).toHaveLength(1);
   });
 
   it("fails when no harness is set up for fctry", async () => {

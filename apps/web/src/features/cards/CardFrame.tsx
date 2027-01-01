@@ -9,6 +9,7 @@ import {
   roleName,
   type AgentActivity,
 } from "../agents/runs.ts";
+import { usePluginRuntimes } from "../plugin-ui/context.tsx";
 import { ageOf, formatDuration } from "./format.ts";
 import { AppLink, cardActivityLink, taskHref } from "./link.tsx";
 import type { CardButton, CardViewProps } from "./types.ts";
@@ -36,6 +37,7 @@ function AgentState({
   waiting: boolean;
 }) {
   const link = cardActivityLink(card, area);
+  const runtimes = usePluginRuntimes(card.projectId);
   const agent = card.agent;
   const managed = agent?.runId !== undefined;
   const since = managed ? agent.run?.since : undefined;
@@ -44,7 +46,7 @@ function AgentState({
     agent === null || (agent.run && !managed)
       ? roleName(card.agentRole ?? "worker")
       : agent.run
-        ? roleLine(agent.run)
+        ? roleLine(agent.run, runtimes)
         : agent.label === agent.harness
           ? agent.label
           : `${agent.label}, ${agent.harness}`;

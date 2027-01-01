@@ -308,6 +308,48 @@
   gap: 0.5rem 1.5rem;
 }
 
+.question {
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0.75rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.question legend {
+  max-width: 100%;
+  padding: 0;
+  white-space: pre-wrap;
+}
+
+.choice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-height: var(--target);
+  padding: 0.5rem 0;
+  font-size: var(--fs-card);
+  cursor: pointer;
+}
+
+.choice .status,
+.choice code {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.choice code {
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  background: var(--bg);
+}
+
+.question textarea.reply {
+  margin-top: 0.5rem;
+  min-height: 5rem;
+}
+
 /* Answers that may outlast the request, set apart under their warning. */
 .lasting {
   display: grid;

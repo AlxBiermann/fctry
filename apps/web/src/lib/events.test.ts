@@ -67,6 +67,23 @@ function stale(client: QueryClient, key: QueryKey): boolean {
 }
 
 describe("invalidationKeys", () => {
+  it("refreshes the task, its decisions and Needs you when a question arrives or is answered", () => {
+    for (const change of [
+      event("decision.asked", { decisionId: "q1", question: "How many retries?" }),
+      event("decision.answered", { decisionId: "q1" }),
+      event("decision.added", { decisionId: "q2", kind: "decision" }),
+    ]) {
+      expect(invalidationKeys(change)).toEqual(
+        expect.arrayContaining([
+          ["task.get", { id: "B-3" }],
+          ["decision.list", { id: "B-3" }],
+          ["board.get"],
+          ["dashboard.get"],
+        ]),
+      );
+    }
+  });
+
   it("marks the boards, Home, the task and the tab the event changes", () => {
     const keys = invalidationKeys(
       event("review.submitted", {
@@ -97,6 +114,9 @@ describe("invalidationKeys", () => {
       event("plugin.loaded", { pluginId: "dependabot", version: "0.1.0" }, null),
     );
     expect(keys).toContainEqual(["plugin.get", { id: "dependabot" }]);
+    expect(keys).toContainEqual(["settings.agents"]);
+    expect(keys).toContainEqual(["settings.get"]);
+    expect(keys).toContainEqual(["task.list"]);
     expect(keys).toContainEqual(["task.get"]);
     expect(keys).toContainEqual(["plugin.list"]);
   });

@@ -139,10 +139,20 @@ describe("SettingsPage", () => {
     expect(onUpdateCheckChange).toHaveBeenCalledWith(false);
   });
 
+  it("links to the inactive herdr plugin without showing a second activation switch or probing a client", () => {
+    renderSettings({ ...settingsFixture, herdrPlugin: false });
+    expect(screen.queryByRole("switch", { name: /herdr/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Client" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Review herdr plugin" }).getAttribute("href")).toBe(
+      "/plugins/herdr",
+    );
+    expect(screen.queryByText(HERDR_MISSING)).toBeNull();
+  });
+
   it("disables the herdr toggle with its sentence when herdr is not on PATH", () => {
     const onHerdrChange = vi.fn();
     renderSettings(noHerdrSettingsFixture, { onHerdrChange });
-    const toggle = screen.getByRole("switch", { name: "Use herdr to launch agents" });
+    const toggle = screen.getByRole("switch", { name: "Use herdr for unassigned roles" });
     expect((toggle as HTMLInputElement).disabled).toBe(true);
     expect((toggle as HTMLInputElement).checked).toBe(false);
     const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");
@@ -154,9 +164,24 @@ describe("SettingsPage", () => {
   it("turns herdr off through the toggle when herdr is available", () => {
     const onHerdrChange = vi.fn();
     renderSettings(settingsFixture, { onHerdrChange });
-    const toggle = screen.getByRole("switch", { name: "Use herdr to launch agents" });
+    const toggle = screen.getByRole("switch", { name: "Use herdr for unassigned roles" });
     expect((toggle as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByText(HERDR_MISSING)).toBeNull();
+    fireEvent.click(toggle);
+    expect(onHerdrChange).toHaveBeenCalledWith(false);
+  });
+
+  it("can clear a saved default if the herdr client was removed", () => {
+    const onHerdrChange = vi.fn();
+    renderSettings(
+      { ...settingsFixture, herdrPlugin: true, herdr: { available: false, version: null } },
+      { onHerdrChange },
+    );
+    const toggle = screen.getByRole<HTMLInputElement>("switch", {
+      name: "Use herdr for unassigned roles",
+    });
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
     fireEvent.click(toggle);
     expect(onHerdrChange).toHaveBeenCalledWith(false);
   });
@@ -183,7 +208,7 @@ describe("SettingsPage", () => {
       herdrApp: { available: false, version: null },
     });
     const toggle = screen.getByRole<HTMLInputElement>("switch", {
-      name: "Use herdr to launch agents",
+      name: "Use herdr for unassigned roles",
     });
     expect(toggle.disabled).toBe(true);
     const hint = document.getElementById(toggle.getAttribute("aria-describedby") ?? "");

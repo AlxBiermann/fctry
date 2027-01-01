@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import buildJson from "../../../../../plugins/core/processes/build.json" with { type: "json" };
 import refineJson from "../../../../../plugins/core/processes/refine.json" with { type: "json" };
 import reviewJson from "../../../../../plugins/core/processes/review.json" with { type: "json" };
+import { activeRuntimes } from "../plugin-ui/context.tsx";
 import {
   anyRuntime,
   continuesWithoutAgent,
@@ -56,6 +57,38 @@ describe("taskRuntime", () => {
 
 describe("launchRuntime", () => {
   const pi: Agents = { "core/build": { runtime: { worker: { kind: "pi" } } } };
+
+  it("only lets the plugin's project select its approved runtime and never substitutes herdr", () => {
+    const plugin = {
+      id: "desk",
+      version: "1.0.0",
+      projectId: "alpha",
+      approved: true,
+      manifest: {
+        schema: 1 as const,
+        id: "desk",
+        name: "Workbench",
+        version: "1.0.0",
+        server: "server.mjs" as const,
+        agentRuntime: {},
+      },
+    };
+    const role: Agents = { "core/build": { runtime: { worker: { kind: "plugin/desk" } } } };
+    const runtimes = activeRuntimes([plugin], "alpha");
+    const other = activeRuntimes([plugin], "beta");
+    expect(activeRuntimes([{ ...plugin, approved: false }], "alpha")).toEqual([]);
+    expect(other).toEqual([]);
+    expect(launchRuntime({ ...config(true), runtimes }, role, "core/build", "worker")).toBe(
+      "plugin/desk",
+    );
+    expect(
+      launchRuntime({ ...config(true), runtimes: other }, role, "core/build", "worker"),
+    ).toBeNull();
+    expect(anyRuntime({ ...config(true), runtimes: other }, [{ settings: { agents: role } }])).toBe(
+      false,
+    );
+    expect(anyRuntime({ ...config(false), runtimes }, [{ settings: { agents: role } }])).toBe(true);
+  });
 
   it("without a runtime starts in herdr while it is enabled and gives the copy field otherwise", () => {
     expect(launchRuntime(config(true), undefined, "core/build", "worker")).toBe("herdr");

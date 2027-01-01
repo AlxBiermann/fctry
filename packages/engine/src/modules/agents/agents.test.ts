@@ -372,6 +372,28 @@ describe("automatic dispatch", () => {
       { role: "reviewer", state: "stopped" },
     ]);
   });
+  it("keeps a manually started Build out of the automatic queue through spec edits", async () => {
+    await f.call("settings.set", { scheduler: { autoLaunch: true } });
+    await f.call("task.create", {
+      project: "demo",
+      kind: "build",
+      title: "Check with design",
+      spec: SPEC,
+      input: { manualStart: true },
+    });
+    expect(await f.call("agent.list", { id })).toEqual([]);
+    await f.call("spec.set", { id, markdown: SPEC + "\n" });
+    expect(await f.call("agent.list", { id })).toEqual([]);
+    expect((await f.call<CommandOutput<"task.get">>("task.get", { id })).humanNext).toContain(
+      "Automatic start is off",
+    );
+    await create();
+    await waitFor("idle", "B-2");
+    expect(await f.call("agent.list", { id })).toEqual([]);
+    await f.call("agent.start", { id });
+    await waitFor("idle", id);
+  });
+
   it("skips invalid Ready specs, enforces slots and starts queued work on release", async () => {
     await idle();
     await f.call("agent.prompt", { id, message: "wait" });

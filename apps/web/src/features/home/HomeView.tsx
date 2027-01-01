@@ -1,6 +1,7 @@
 import { AREAS, type Area, type Dashboard } from "@fctry/core";
 import type { ReactNode } from "react";
-import { Table, cx, textButtonClassName } from "../../components/index.ts";
+import { Table, buttonClassName, cx, textButtonClassName } from "../../components/index.ts";
+import { withProject } from "../../lib/project.ts";
 import {
   AppLink,
   areaHref,
@@ -34,64 +35,6 @@ export interface HomeViewProps {
 
 type InFlightRow = Dashboard["inFlight"][number];
 
-interface SetupStep {
-  title: string;
-  sentence: ReactNode;
-  href: string;
-  link: string;
-  done: boolean;
-}
-
-/**
- * The first steps on an installation without a project or without a task, each with the page
- * where it is done. Only adding a project and creating a task can be seen from the dashboard.
- */
-export function setupSteps(dashboard: Dashboard): SetupStep[] | null {
-  const hasProject = dashboard.inFlight.length > 0;
-  const hasTask =
-    dashboard.needsYou.length > 0 ||
-    dashboard.lastDays.merged > 0 ||
-    dashboard.inFlight.some((row) =>
-      AREAS.some((area) => row.cells[area].inFlight + row.cells[area].waiting > 0),
-    );
-  if (hasProject && hasTask) return null;
-  return [
-    {
-      title: "Add a project",
-      sentence: "Register a git repository by its absolute path.",
-      href: "/projects",
-      link: "Open Projects",
-      done: hasProject,
-    },
-    {
-      title: "Set up a gate",
-      sentence: (
-        <>
-          Run <code>/fctry:gate</code> in your agent. Save the checks every task must pass in the
-          repository or only in your local project settings.
-        </>
-      ),
-      href: "/projects",
-      link: "Open Projects",
-      done: false,
-    },
-    {
-      title: "Connect an agent",
-      sentence: "Install the skills and add the MCP config to your agent.",
-      href: "/settings",
-      link: "Open Settings",
-      done: false,
-    },
-    {
-      title: "Create a task",
-      sentence: "Use New task on a board, for example Build.",
-      href: "/build",
-      link: "Open Build",
-      done: hasTask,
-    },
-  ];
-}
-
 function Figure({ value, label }: { value: string | null; label: string }) {
   return (
     <AppLink href="/stats" className={styles.figure}>
@@ -122,11 +65,41 @@ export function HomeView({ dashboard, now: nowProp, onAction, copyPrompt }: Home
   const now = nowProp ?? clock;
   const showProject = dashboard.projectId === null;
   const { lastDays } = dashboard;
-  const steps = setupSteps(dashboard);
+  const hasProject = dashboard.inFlight.length > 0;
+  const hasWork =
+    dashboard.needsYou.length > 0 ||
+    lastDays.merged > 0 ||
+    dashboard.inFlight.some((row) =>
+      AREAS.some((area) => row.cells[area].inFlight + row.cells[area].waiting > 0),
+    );
 
   return (
     <div className={styles.home}>
-      <h1 className="t-view">Home</h1>
+      <header className={styles.header}>
+        <h1 className="t-view">Home</h1>
+        <AppLink
+          href={hasProject ? withProject("/?new=1", dashboard.projectId) : "/projects"}
+          className={buttonClassName}
+        >
+          {hasProject ? "New task" : "Add a project"}
+        </AppLink>
+      </header>
+
+      {hasWork ? null : (
+        <Region id="home-setup" title="Get started">
+          <p className={styles.guide}>
+            {hasProject
+              ? "Choose New task to plan an idea, fix a bug or build from a spec. A title is enough to save a task."
+              : "Add a project with the path to your Git repository. Then you can save a task with just a title."}
+          </p>
+          <p className={styles.guide}>
+            You can set up{" "}
+            <AppLink href={withProject("/settings/agents", dashboard.projectId)}>agents</AppLink>{" "}
+            later or copy a prompt into your own agent. Before validation, check the{" "}
+            <AppLink href={withProject("/projects", dashboard.projectId)}>project gate</AppLink>.
+          </p>
+        </Region>
+      )}
 
       <Region id="home-needs-you" title="Needs you">
         <NotifyHint count={dashboard.needsYou.length} />
@@ -141,27 +114,6 @@ export function HomeView({ dashboard, now: nowProp, onAction, copyPrompt }: Home
           copyPrompt={copyPrompt}
         />
       </Region>
-
-      {steps === null ? null : (
-        <Region id="home-setup" title="Get started">
-          <ol className={styles.steps}>
-            {steps.map((step) => (
-              <li key={step.title} className={styles.step} data-done={step.done ? "" : undefined}>
-                <p className={styles.stepTitle}>
-                  {step.title}
-                  {step.done ? <span className={styles.stepDone}>Done.</span> : null}
-                </p>
-                <p className={styles.stepSentence}>{step.sentence}</p>
-                {step.done ? null : (
-                  <AppLink href={step.href} className={textButtonClassName}>
-                    {step.link}
-                  </AppLink>
-                )}
-              </li>
-            ))}
-          </ol>
-        </Region>
-      )}
 
       {dashboard.inFlight.length === 0 ? null : (
         <Region id="home-in-flight" title="In flight">

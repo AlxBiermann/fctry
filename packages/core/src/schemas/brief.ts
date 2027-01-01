@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { sessionRoleSchema, severitySchema, taskStatusSchema } from "../enums.ts";
-import { stageHintsSchema } from "./agents.ts";
+import { agentGuidanceSchema, stageHintsSchema } from "./agents.ts";
 import { positiveIntSchema } from "./common.ts";
 import { handoverSchema } from "./session.ts";
 import { proofCriterionSchema } from "./spec.ts";
@@ -64,6 +64,8 @@ export const briefSchema = z.strictObject({
    * agent that can start a subagent on them works the stage there. Null when none is set.
    */
   run: stageHintsSchema.nullable(),
+  /** Working preferences for this process. They grant no additional permissions. */
+  guidance: agentGuidanceSchema.optional(),
   handover: handoverSchema.nullable(),
   feedback: z.array(briefFeedbackSchema),
   /** Instructions of enabled plugins for the agent, in registration order. */

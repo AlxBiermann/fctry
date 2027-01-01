@@ -22,9 +22,10 @@ import {
   type TabItem,
 } from "../../components/index.ts";
 import { errorText, rpc } from "../../lib/rpc.ts";
-import { ACTIVITY_WORDS, liveActivity, roleLine } from "../agents/runs.ts";
+import { ACTIVITY_WORDS, liveActivity, roleLine, type RuntimeNames } from "../agents/runs.ts";
 import { CI_LAMP, CiState, counted } from "../cards/index.ts";
 import { runHref } from "../cards/link.tsx";
+import { usePluginRuntimes } from "../plugin-ui/context.tsx";
 import { ActionError } from "../settings/AdminLayout.tsx";
 import {
   actionLabel,
@@ -35,6 +36,7 @@ import {
   type PrRef,
 } from "./actions.ts";
 import { ActivityTab } from "./ActivityTab.tsx";
+import { useChangeComments } from "./ChangeComments.tsx";
 import { ChangesTab } from "./ChangesTab.tsx";
 import { DecisionsTab } from "./DecisionsTab.tsx";
 import { ageOf, apiFileUrl, areaTitle, statusWord } from "./format.ts";
@@ -133,6 +135,21 @@ export interface TaskDetailProps {
 
 function isBuiltinTab(id: string): id is DetailTab {
   return (DETAIL_TABS as readonly string[]).includes(id);
+}
+
+/** The route and the tab bar must agree on which panels can be opened and loaded. */
+export function detailTabs(task: TaskDetailData, renderers: TabRenderers): TabItem[] {
+  const ids = [...task.process.detailTabs];
+  // Keep the process's first tab and put questions within reach on narrow screens.
+  if (task.hasDecisions && !ids.includes("decisions")) ids.splice(1, 0, "decisions");
+  const tabs: TabItem[] = ids.map((id) => ({
+    id,
+    label: renderers[id]?.label ?? TAB_LABELS[id],
+  }));
+  for (const [id, renderer] of Object.entries(renderers)) {
+    if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
+  }
+  return tabs;
 }
 
 /** The tab a page opens: the one asked for, else the one that shows the reason, else the first. */
@@ -291,6 +308,7 @@ function factItems(
   task: TaskDetailData,
   now: number,
   onOpen: ((href: string) => void) | undefined,
+  runtimes: RuntimeNames,
 ): KvItem[] {
   return [
     { key: "project", value: task.project.name },
@@ -308,10 +326,10 @@ function factItems(
         "No agent attached"
       ) : task.agent?.runId !== undefined ? (
         <AppLink href={runHref(task.agent.runId, task.project_id)} onOpen={onOpen}>
-          {agentFact(task.agent)}
+          {agentFact(task.agent, runtimes)}
         </AppLink>
       ) : (
-        agentFact(task.agent)
+        agentFact(task.agent, runtimes)
       ),
     },
     {
@@ -370,11 +388,11 @@ function triageIndex(task: TaskDetailData): number {
   );
 }
 
-function agentFact(agent: TaskDetailData["agent"]): string {
+function agentFact(agent: TaskDetailData["agent"], runtimes: RuntimeNames): string {
   if (agent === null) return "none";
-  if (agent.run && agent.runId === undefined) return `Last: ${roleLine(agent.run)}`;
+  if (agent.run && agent.runId === undefined) return `Last: ${roleLine(agent.run, runtimes)}`;
   const name = agent.run
-    ? roleLine(agent.run)
+    ? roleLine(agent.run, runtimes)
     : agent.harness === agent.label
       ? agent.label
       : `${agent.label} on ${agent.harness}`;
@@ -403,10 +421,17 @@ function verdictText(text: string, pr: PrRef | null): ReactNode {
 /** The task detail page: header, verdict bar, tabs and the fact rail. */
 export function TaskDetail(props: TaskDetailProps) {
   const { task, data, onTabChange, onAction, onBack, tabRenderers = {} } = props;
+  const runtimes = usePluginRuntimes(task.project_id);
   const clock = useClock();
   const now = props.now ?? clock;
   const files = props.files ?? DAEMON_FILES;
-  const [prompting, setPrompting] = useState<DetailAction | null>(null);
+  const comments = useChangeComments(task, data.diffFiles?.changeKey ?? null);
+  const [dialog, setDialog] = useState<{
+    action: DetailAction;
+    title: string;
+    stage: string;
+  } | null>(null);
+  const prompting = dialog?.action ?? null;
   /** The open move dialog: a free move, or the resume of a held stage. */
   const [moving, setMoving] = useState<"move" | "resume" | null>(null);
   const [editingSpec, setEditingSpec] = useState(false);
@@ -427,13 +452,7 @@ export function TaskDetail(props: TaskDetailProps) {
     task.status === "cancelled" ||
     stageOf(task.process, task.stage)?.terminal === true;
 
-  const tabs: TabItem[] = task.process.detailTabs.map((id) => ({
-    id,
-    label: tabRenderers[id]?.label ?? TAB_LABELS[id],
-  }));
-  for (const [id, renderer] of Object.entries(tabRenderers)) {
-    if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: renderer.label });
-  }
+  const tabs = detailTabs(task, tabRenderers);
   // The built-in editor holds a draft: it stays mounted on other tabs and blocks approval.
   const specDraft =
     editingSpec &&
@@ -475,7 +494,7 @@ export function TaskDetail(props: TaskDetailProps) {
       return;
     }
     if (promptOf(action, task, { review: data.review }) === null) void onAction(action, null);
-    else setPrompting(action);
+    else setDialog({ action, title: actionLabel(action, task), stage: task.stage });
   }
 
   async function confirm(runAction: () => Promise<void> | void) {
@@ -492,7 +511,7 @@ export function TaskDetail(props: TaskDetailProps) {
     // Only a dialog that failed dismisses its failure; closing another keeps that dismissal.
     if (dialogError.current !== null) setDismissedError(dialogError.current);
     dialogError.current = null;
-    setPrompting(null);
+    setDialog(null);
     setMoving(null);
   }
 
@@ -526,12 +545,16 @@ export function TaskDetail(props: TaskDetailProps) {
         );
       case "changes":
         return (
-          <ChangesTab
-            taskId={task.id}
-            files={data.diffFiles}
-            finished={task.status === "done" || task.status === "cancelled"}
-            access={files}
-          />
+          <>
+            {comments.panel}
+            <ChangesTab
+              taskId={task.id}
+              files={data.diffFiles}
+              finished={task.status === "done" || task.status === "cancelled"}
+              onComment={closed ? undefined : comments.onComment}
+              access={files}
+            />
+          </>
         );
       case "gates":
         return <GatesTab gate={data.gate} onSelectRun={props.onSelectRun} />;
@@ -564,6 +587,12 @@ export function TaskDetail(props: TaskDetailProps) {
   }
 
   const prompt = prompting === null ? null : promptOf(prompting, task, { review: data.review });
+  // A note drafted before a stage change must never turn into a PR return on submit.
+  const noteChanged =
+    dialog?.action === "note" &&
+    (dialog.stage !== task.stage ||
+      dialog.title !== actionLabel("note", task) ||
+      !actions.others.includes("note"));
   const disabled = props.pending === true;
   const held = isHeld(task);
   const mergeHint =
@@ -593,6 +622,15 @@ export function TaskDetail(props: TaskDetailProps) {
             {task.title}
           </h1>
           <div className={styles.actions}>
+            {task.attention?.tab === "decisions" && selected !== "decisions" ? (
+              <TextButton
+                onClick={() => {
+                  onTabChange("decisions");
+                }}
+              >
+                View questions
+              </TextButton>
+            ) : null}
             {actions.openPr === null ? null : (
               <a
                 className={textButtonClassName}
@@ -731,14 +769,19 @@ export function TaskDetail(props: TaskDetailProps) {
         </div>
         {wide ? null : (
           <aside className={styles.rail} aria-label="Facts">
-            <Kv items={factItems(task, now, props.onOpenTask)} />
+            <Kv items={factItems(task, now, props.onOpenTask, runtimes)} />
           </aside>
         )}
       </div>
       {prompting === null || prompt === null ? null : (
         <NoteDialog
-          title={actionLabel(prompting, task)}
-          sentence={prompt.sentence}
+          title={noteChanged ? dialog.title : actionLabel(prompting, task)}
+          confirmLabel={noteChanged ? null : actionLabel(prompting, task)}
+          sentence={
+            noteChanged
+              ? "The task changed. Copy your draft and reopen the action to check what it will do."
+              : prompt.sentence
+          }
           note={prompt.note}
           onConfirm={(note) => confirm(() => onAction(prompting, note))}
           onClose={closeDialog}

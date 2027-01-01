@@ -1,15 +1,14 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FctryError } from "@fctry/core";
-import type { Config, Task } from "@fctry/core";
+import type { Config, PluginAgentStart, Task } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tasksModule } from "../tasks/index.ts";
 import { SPEC, fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
-import { appClient } from "./app.ts";
+import { pluginsModule } from "../plugins/index.ts";
 import { agentsModule, pollAgents } from "../agents/index.ts";
-import { herdrRuntime } from "../agents/runtimes/herdr.ts";
-import { herdrModule, runHerdrAction } from "./index.ts";
+import { herdrModule, requireHerdr, runHerdrAction, type HerdrClient } from "./index.ts";
 
 /**
  * A canned answer of `hc` or `herdr-app`, keyed `<bin> <first argument>`: JSON or text on stdout,
@@ -57,6 +56,7 @@ function terminal(state: string, status: string | null): Canned {
 }
 
 let f: Fixture;
+let appClient: HerdrClient;
 let fakeDir: string;
 const savedPath = process.env.PATH;
 
@@ -83,7 +83,7 @@ async function buildTask(): Promise<Task> {
 }
 
 beforeEach(async () => {
-  f = await fixture([tasksModule, herdrModule, agentsModule]);
+  f = await fixture([tasksModule, pluginsModule, herdrModule, agentsModule]);
   fakeDir = join(f.root, "fake-herdr-app");
   mkdirSync(fakeDir);
   writeFileSync(join(fakeDir, "fake.mjs"), FAKE);
@@ -102,6 +102,8 @@ beforeEach(async () => {
     join(f.home, "config.json"),
     JSON.stringify({ herdr: { enabled: true, client: "herdr-app" } }),
   );
+  await f.call("plugin.approve", { id: "herdr" });
+  appClient = requireHerdr(f.engine).client("herdr-app");
 });
 
 afterEach(async () => {
@@ -189,8 +191,15 @@ describe("herdr.launch with herdr-app", () => {
 });
 
 describe("cancelled starts with herdr-app", () => {
-  function start(signal: AbortSignal, beforePrompt?: () => void) {
+  function start(signal: AbortSignal, beforePrompt?: () => void): PluginAgentStart {
     return {
+      cli: ["fctry"],
+      projectId: "demo",
+      repoPath: f.repo,
+      runId: "run",
+      stage: "building",
+      role: "worker",
+      options: { client: "herdr-app" },
       name: "fctry-b1-w",
       command: ["claude"] as const,
       cwd: f.repo,
@@ -214,11 +223,17 @@ describe("cancelled starts with herdr-app", () => {
       "hc kill": { json: {} },
     });
     const launching = f.call("herdr.launch", { id }).catch((e: unknown) => e);
-    await vi.waitFor(() => {
-      expect(calls().some((args) => args[1] === "run")).toBe(true);
-    });
-    await f.call("agent.stop", { id });
-    writeFileSync(join(fakeDir, "release"), "");
+    try {
+      await vi.waitFor(
+        () => {
+          expect(calls().some((args) => args[1] === "run")).toBe(true);
+        },
+        { timeout: 10_000 },
+      );
+      await f.call("agent.stop", { id });
+    } finally {
+      writeFileSync(join(fakeDir, "release"), "");
+    }
     expect(await launching).toMatchObject({ code: "conflict" });
     expect(calls().slice(2)).toEqual([["hc", "kill", "--json", "t7"]]);
     expect(f.engine.store.agentRuns.latest(id)?.state).toBe("stopped");
@@ -241,11 +256,14 @@ describe("cancelled starts with herdr-app", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      herdrRuntime(appClient, live).start(start(controller.signal), () => undefined),
+      requireHerdr(f.engine).start(
+        { ...start(controller.signal), terminal: live },
+        () => undefined,
+      ),
     ).rejects.toMatchObject({ name: "AbortError" });
     await expect(
-      herdrRuntime(appClient, live).start(
-        start(new AbortController().signal, stale),
+      requireHerdr(f.engine).start(
+        { ...start(new AbortController().signal, stale), terminal: live },
         () => undefined,
       ),
     ).rejects.toMatchObject({ code: "conflict" });
@@ -327,6 +345,24 @@ describe("herdr.focus, herdr.status and settings.set with herdr-app", () => {
       enabled: true,
       client: "herdr-app",
     });
+  });
+
+  it("avoids probing both binaries while disabled and retains the selected client", async () => {
+    await f.call("plugin.disable", { id: "herdr" });
+    expect(await f.call("herdr.status", {})).toEqual({
+      enabled: false,
+      available: false,
+      version: null,
+      client: "herdr-app",
+    });
+    await f.call("settings.get", {});
+    expect(calls()).toEqual([]);
+    await f.call("plugin.enable", { id: "herdr" });
+    await f.call("herdr.status", {});
+    expect(calls().sort()).toEqual([
+      ["hc", "--version"],
+      ["herdr-app", "--version"],
+    ]);
   });
 
   it("keeps the client when only the toggle changes, and the toggle when only the client changes", async () => {

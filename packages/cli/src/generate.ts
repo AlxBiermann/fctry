@@ -53,6 +53,7 @@ const GROUP_DESCRIPTIONS: Readonly<Record<GroupOf<CommandName>, string>> = {
   board: "One area's board with its columns and cards",
   stats: "Flow statistics: throughput, lead time, review and gate rates",
   agent: "Start, inspect and control task agents",
+  t3: "Connect this daemon to T3 Code on the same machine",
   herdr: "Launch and focus task agents in herdr",
   release: "The running fctry version and the newest release",
   settings: "Read and change the daemon settings",

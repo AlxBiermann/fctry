@@ -1,17 +1,81 @@
-.lead {
-  max-width: 62ch;
-  color: var(--text-quiet);
-  font-size: var(--fs-card);
-}
-
 .quiet {
   color: var(--text-quiet);
   font-size: var(--fs-card);
 }
 
+.providers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.provider {
+  display: grid;
+  grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) auto;
+  gap: 0.25rem 2rem;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-card);
+  overflow-wrap: anywhere;
+}
+
+.providerLabel {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.providerSummary {
+  max-width: 64ch;
+  color: var(--text-quiet);
+  font-size: var(--fs-meta);
+  line-height: 1.5;
+}
+
+.providerActions {
+  grid-column: 3;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.providerActions a {
+  display: inline-block;
+  line-height: var(--target);
+}
+
+@media (max-width: 55rem) {
+  .provider {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+
+  .providerLabel {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+  }
+
+  .providerActions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+.modelChoice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  padding-top: 0.75rem;
+}
+
 /* A part the unsaved bar jumps to clears the topbar above and the bar itself below. */
 .anchor :is(input, select, button),
-.process :is(input, select, button) {
+.process :is(input, textarea, select, button) {
   scroll-margin: calc(var(--topbar) + 1rem) 0 6rem;
 }
 
@@ -100,6 +164,7 @@
 .summaryRuntime {
   font-size: var(--fs-card);
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .summaryDetail {
@@ -140,6 +205,35 @@
 
 .body[hidden] {
   display: none;
+}
+
+.guidanceSummary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-card);
+}
+
+.body textarea.guidance {
+  max-width: 48rem;
+  min-height: 5rem;
+}
+
+.guidanceCount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.defaultGuidance {
+  display: grid;
+  gap: 0.125rem;
+  margin-top: 0.5rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .roles {

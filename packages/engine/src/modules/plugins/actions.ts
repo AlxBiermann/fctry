@@ -6,7 +6,14 @@ import {
   isHuman,
   placementOf,
 } from "@fctry/core";
-import type { Actor, PluginAction, PluginActionResult, Project, Task } from "@fctry/core";
+import type {
+  Actor,
+  CommandParsedInput,
+  PluginAction,
+  PluginActionResult,
+  Project,
+  Task,
+} from "@fctry/core";
 import { z } from "zod";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
@@ -165,13 +172,7 @@ function runDaemon(command: string, cwd: string): Promise<Outcome> {
   return promise;
 }
 
-export interface ActionInput {
-  plugin: string;
-  action: string;
-  task?: string | undefined;
-  /** The board's project, for a board action. */
-  project?: string | undefined;
-}
+export type ActionInput = CommandParsedInput<"plugin.action">;
 
 /**
  * `plugin.action`: renders the action's command for the task, runs it in the daemon or through
@@ -203,6 +204,15 @@ export async function runAction(
   const action = manifest.actions?.find((candidate) => candidate.id === input.action);
   if (action === undefined) {
     throw new FctryError("not_found", `Plugin ${record.id} has no action ${input.action}`);
+  }
+  if (
+    action.via !== "agent" &&
+    (input.steering !== undefined || input.expectedAgent !== undefined)
+  ) {
+    throw new FctryError(
+      "invalid_input",
+      "Only an agent action accepts launch instructions or a role confirmation.",
+    );
   }
   if (placementOf(action).includes("board")) {
     if (input.task !== undefined) {
@@ -257,6 +267,27 @@ export async function runAction(
       "conflict",
       `${action.title} does not apply to ${task.id} in stage ${task.stage}.`,
     );
+  }
+  if (action.via === "agent") {
+    // Keep the initiating human actor. No plugin gets permission to invoke agent.start itself.
+    await engine.invoke(
+      "agent.start",
+      {
+        id: task.id,
+        launcher: `${record.id}/${action.run}`,
+        ...(input.steering && { steering: input.steering }),
+        ...(input.expectedAgent && { expectedAgent: input.expectedAgent }),
+      },
+      actor,
+    );
+    return {
+      plugin: record.id,
+      action: action.id,
+      via: action.via,
+      exitCode: 0,
+      lines: [`Sent ${action.title} to the agent for ${task.id}.`],
+      message: null,
+    };
   }
   let outcome: Outcome;
   if (action.via === "command") {

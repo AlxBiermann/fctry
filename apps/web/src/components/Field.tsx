@@ -1,10 +1,4 @@
-import {
-  useId,
-  type ComponentProps,
-  type ReactNode,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from "react";
+import { useId, type ComponentProps, type ReactNode, type TextareaHTMLAttributes } from "react";
 import { cx } from "./cx.ts";
 import styles from "./Field.module.css";
 
@@ -87,7 +81,7 @@ export function Textarea({
   );
 }
 
-export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({ className, ...rest }: ComponentProps<"select">) {
   return (
     <span className={styles.selectWrap}>
       <select {...rest} className={cx(styles.control, styles.select, className)} />

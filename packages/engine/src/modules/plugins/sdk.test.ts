@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { FctryError, boardSchema, pluginApprovedShaKey, taskDetailSchema } from "@fctry/core";
 import type {
@@ -232,6 +240,28 @@ describe("secrets and settings", () => {
     expect(await f.call("vault.read", { key: "token" })).toMatchObject({ secret: "s3cret-value" });
     await f.call("plugin.remove", { id: "vault" });
     expect(() => statSync(file)).toThrow();
+  });
+
+  it("does not cache a failed credentials write and removes only an empty secrets file", () => {
+    const vault = hostOf(f.engine).stateOf("credentials");
+    const file = join(f.home, "secrets", "credentials.json");
+    const fields = [{ key: "token", label: "Token", type: "secret" as const }];
+    expect(vault.secret("connection")).toBeUndefined();
+    mkdirSync(file, { recursive: true });
+    expect(() => {
+      vault.setSecret("connection", "rejected");
+    }).toThrow();
+    expect(() => vault.configure(fields, { token: "rejected" }, null)).toThrow();
+    expect(vault.secretKeys()).toEqual([]);
+    expect(vault.values(fields, null)).toEqual({ token: null });
+    rmdirSync(file);
+    vault.configure(fields, { token: "accepted" }, null);
+    vault.setSecret("connection", "saved");
+    vault.deleteSecret("connection");
+    expect(existsSync(file)).toBe(true);
+    expect(vault.values(fields, null)).toEqual({ token: "accepted" });
+    vault.configure(fields, { token: null }, null);
+    expect(existsSync(file)).toBe(false);
   });
 
   it.each(["plugin.reload", "plugin.remove"])(

@@ -1,0 +1,69 @@
+.panel,
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  font-size: var(--fs-card);
+}
+
+.panel,
+.receipt {
+  margin-bottom: 1.25rem;
+  padding: 1rem;
+  border-left: 2px solid var(--text);
+  background: var(--surface);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.item p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin-top: 0.25rem;
+}
+
+.head,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+}
+
+.head strong {
+  margin-right: auto;
+}
+.line > * {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.line input,
+.line select {
+  max-width: none;
+}
+
+.path {
+  flex: 1 1 10rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: var(--fs-machine);
+}
+
+.panel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.panel details[open] summary {
+  margin-bottom: 0.75rem;
+}

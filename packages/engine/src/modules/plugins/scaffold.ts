@@ -124,7 +124,28 @@ function processFile(engine: Engine, id: string, parts: ReadonlySet<ScaffoldPart
   };
 }
 
-function serverFile(id: string): string {
+/** The basic integration uses fctry's managed Pi transport, with one optional role field. */
+const AGENT_PRESET = `  fctry.agents.register({
+    configure({ options }) {
+      return {
+        kind: "pi",
+        command: ["pi", "--mode", "rpc", ...(options.model ? ["--model", options.model] : [])],
+      };
+    },
+  });`;
+
+function agentFile(): string {
+  return `// @ts-check
+/** @import { PluginServerApi } from "@fctry/plugin-sdk" */
+
+/** @param {PluginServerApi} fctry */
+export default function register(fctry) {
+${AGENT_PRESET}
+}
+`;
+}
+
+function serverFile(id: string, agent: boolean): string {
   return `// @ts-check
 /** @import { PluginServerApi } from "@fctry/plugin-sdk" */
 
@@ -134,7 +155,7 @@ function serverFile(id: string): string {
  * @param {PluginServerApi} fctry
  */
 export default function register(fctry) {
-  const { z } = fctry;
+${agent ? AGENT_PRESET + "\n" : ""}  const { z } = fctry;
   fctry.guards.register("ready", (ctx) =>
     fctry.settings.get().requireReady === false || fctry.kv.get(\`ready:\${ctx.task.id}\`) === true
       ? { ok: true }
@@ -235,14 +256,21 @@ export async function writeScaffold(
         default: true,
       },
     ];
-    files["server.mjs"] = serverFile(id);
+    files["server.mjs"] = serverFile(id, parts.has("agent"));
+  }
+  if (parts.has("agent")) {
+    manifest.agentRuntime = {
+      fields: [{ key: "model", label: "Model", help: "Leave empty to use Pi’s default model." }],
+    };
+    manifest.server = "server.mjs";
+    files["server.mjs"] ??= agentFile();
   }
   if (parts.has("ui")) {
     manifest.ui = "ui.mjs";
     manifest.cards = { card: `fctry-${id}-card` };
     files["ui.mjs"] = uiFile(id);
   }
-  if (parts.has("server") || parts.has("ui")) {
+  if (manifest.server || manifest.ui) {
     files[SDK_TYPES_FILE] = await readFile(await sdkTypesPath(engine), "utf8");
     files["jsconfig.json"] = `${JSON.stringify(JSCONFIG, null, 2)}\n`;
   }

@@ -8,7 +8,8 @@ import {
   slugSchema,
   taskIdSchema,
 } from "../ids.ts";
-import { nonBlankSchema, nonNegativeIntSchema } from "../schemas/common.ts";
+import { agentDestinationSchema } from "../schemas/agent-run.ts";
+import { commandTextSchema, nonBlankSchema, nonNegativeIntSchema } from "../schemas/common.ts";
 import {
   pluginActionResultSchema,
   pluginDetailSchema,
@@ -66,7 +67,7 @@ export const pluginCommands = commandGroup(
   defineCommand({
     name: "plugin.scaffold",
     description:
-      "Write a working plugin skeleton (manifest, one skill and the SDK types, plus a process, a typed server.mjs with one command and one setting, or ui.mjs per with).",
+      "Write a working plugin skeleton with a skill and optional process, server, UI or agent runtime.",
     input: z.strictObject({
       id: pluginId,
       scope,
@@ -74,7 +75,9 @@ export const pluginCommands = commandGroup(
       with: z
         .array(scaffoldPartSchema)
         .optional()
-        .describe("The optional parts to write: process, server and ui"),
+        .describe(
+          "Optional parts include process, server, ui and agent. Repeat --with to combine them.",
+        ),
     }),
     output: z.strictObject({ id: pluginIdSchema, path: z.string(), files: z.array(z.string()) }),
     mcp: true,
@@ -145,6 +148,10 @@ export const pluginCommands = commandGroup(
       action: slugSchema.describe(
         "The action id from the plugin's manifest, like approve-merge, as the task card or the board offers it",
       ),
+      steering: commandTextSchema.optional().describe("Instructions for this agent launch only"),
+      expectedAgent: agentDestinationSchema
+        .optional()
+        .describe("Reject a changed agent role or runtime"),
       task: taskIdSchema
         .optional()
         .describe(

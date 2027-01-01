@@ -111,7 +111,8 @@ export const projectHandlers: [string, Handler][] = [
   }),
   handle("project.update", ({ id, settings, ...fields }, { engine }) => {
     const project = getProject(engine, id);
-    if (settings?.agents !== undefined) checkAgentsPatch(engine, id, settings.agents);
+    if (settings?.agents !== undefined)
+      checkAgentsPatch(engine, id, settings.agents, project.settings.agents);
     const gate = settings?.gate === undefined ? project.settings.gate : settings.gate;
     const reviewRounds =
       settings?.reviewRounds === undefined ? project.settings.reviewRounds : settings.reviewRounds;

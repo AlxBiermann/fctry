@@ -1,0 +1,52 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 1rem;
+}
+
+.fields input {
+  max-width: none;
+}
+
+.ticket textarea.body {
+  min-height: 5.5rem;
+}
+
+.preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  font-size: var(--fs-card);
+}
+
+.preview p + p {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 36rem) {
+  .choices > div {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .choices button {
+    padding: 0.25rem 0;
+    text-wrap: balance;
+  }
+
+  .preview ol {
+    flex-wrap: wrap;
+    gap: 0.5rem 0;
+  }
+
+  .preview ol > li,
+  .preview ol > li:last-child {
+    flex: 1 1 4.5rem;
+  }
+
+  .preview ol > li > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

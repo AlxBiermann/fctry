@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Input, TextButton } from "../../components/index.ts";
 import { rpcKey } from "../../lib/rpc.ts";
+import type { CommentOnChange } from "./ChangeComments.tsx";
 import { DiffView } from "./DiffView.tsx";
 import { FileTree, STATUS_WORDS } from "./FileTree.tsx";
 import { buildTree, filesOf } from "./fileTree.ts";
@@ -22,6 +23,7 @@ import type { DiffFiles, FileAccess } from "./types.ts";
 import { holdScroll, nearWatcher, topbarHeight, type NearWatcher } from "./viewport.ts";
 
 export interface ChangesTabProps {
+  onComment?: CommentOnChange | undefined;
   taskId: string;
   files: DiffFiles | undefined;
   /** The task is done or cancelled: a missing worktree was removed, not yet to be created. */
@@ -45,6 +47,7 @@ function estimatedHeight(entry: DiffFileEntry): string {
 }
 
 interface FileDiffProps {
+  onComment?: CommentOnChange | undefined;
   taskId: string;
   path: string;
   /** The change key the file list was read at; a diff read at a key never goes stale. */
@@ -54,7 +57,7 @@ interface FileDiffProps {
 }
 
 /** The diff of one file, read when its section comes near the viewport. */
-function FileDiff({ taskId, path, version, access, estimate }: FileDiffProps) {
+function FileDiff({ taskId, path, version, access, estimate, onComment }: FileDiffProps) {
   const diff = useQuery({
     queryKey: [...rpcKey("diff.file", { id: taskId, path }), version],
     queryFn: ({ signal }) => access.loadDiff(taskId, path, signal),
@@ -62,7 +65,14 @@ function FileDiff({ taskId, path, version, access, estimate }: FileDiffProps) {
     placeholderData: keepPreviousData,
     ...(version === null ? {} : { staleTime: Infinity }),
   });
-  if (diff.data !== undefined) return <DiffView path={path} diff={diff.data.diff} />;
+  if (diff.data !== undefined)
+    return (
+      <DiffView
+        path={path}
+        diff={diff.data.diff}
+        onComment={diff.isPlaceholderData ? undefined : onComment}
+      />
+    );
   if (diff.isError) {
     return (
       <p className={styles.note}>
@@ -85,6 +95,7 @@ function FileDiff({ taskId, path, version, access, estimate }: FileDiffProps) {
 }
 
 interface FileSectionProps {
+  onComment?: CommentOnChange | undefined;
   taskId: string;
   entry: DiffFileEntry;
   version: string | null;
@@ -152,6 +163,22 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
           <span className={styles.caret} data-open={open ? "" : undefined} aria-hidden="true" />
           <span className={styles.path}>{path}</span>
         </button>
+        {props.onComment ? (
+          <button
+            type="button"
+            className={styles.switch}
+            aria-label={`Comment on ${path}`}
+            onClick={() => {
+              props.onComment?.({
+                path,
+                side: entry.binary ? "file" : entry.status === "D" ? "before" : "after",
+                line: "",
+              });
+            }}
+          >
+            Comment
+          </button>
+        ) : null}
         {imageType !== null && !entry.binary ? (
           <button
             type="button"
@@ -190,6 +217,7 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
             />
           ) : (
             <FileDiff
+              onComment={props.onComment}
               taskId={taskId}
               path={path}
               version={version}
@@ -204,13 +232,14 @@ const FileSection = memo(function FileSection(props: FileSectionProps) {
 });
 
 interface ChangesProps {
+  onComment?: CommentOnChange | undefined;
   taskId: string;
   files: DiffFiles;
   access: FileAccess;
 }
 
 /** The tree of changed files beside their diffs, stacked in the tree's order. */
-function Changes({ taskId, files, access }: ChangesProps) {
+function Changes({ taskId, files, access, onComment }: ChangesProps) {
   const filterId = useId();
   const [filter, setFilter] = useState("");
   const [current, setCurrent] = useState<string | null>(null);
@@ -362,6 +391,7 @@ function Changes({ taskId, files, access }: ChangesProps) {
             ordered.map((entry) => (
               <FileSection
                 key={entry.path}
+                onComment={onComment}
                 taskId={taskId}
                 entry={entry}
                 version={files.changeKey}
@@ -385,7 +415,7 @@ function Changes({ taskId, files, access }: ChangesProps) {
  * The files a task changed: a directory tree, and beside it every file's diff in one scrolling
  * column. Diffs load as they come near the viewport.
  */
-export function ChangesTab({ taskId, files, finished, access }: ChangesTabProps) {
+export function ChangesTab({ taskId, files, finished, access, onComment }: ChangesTabProps) {
   if (files === undefined) return <p className={styles.quiet}>Loading changes.</p>;
   if (!files.worktree) {
     return (
@@ -399,5 +429,5 @@ export function ChangesTab({ taskId, files, finished, access }: ChangesTabProps)
   if (files.files.length === 0) {
     return <p className={styles.quiet}>No file has changed against the merge base yet.</p>;
   }
-  return <Changes taskId={taskId} files={files} access={access} />;
+  return <Changes taskId={taskId} files={files} access={access} onComment={onComment} />;
 }

@@ -47,6 +47,7 @@ Where this file is:
 | A token the plugin obtains itself                                             | `fctry.secrets`                                        | yes (server)   | 8.8     |
 | A button a human clicks on a task                                             | action (`actions`)                                     | yes            | 5.4     |
 | A button on the plugin's settings page (send a test, sync now)                | button (`buttons`) and a `human: true` command         | yes (server)   | 5.7     |
+| A new runtime or a preset for an existing agent protocol                      | `agentRuntime` with `server`                           | yes            | 8.12    |
 | A way to start an agent on a task with a prompt                               | launcher (`launchers`)                                 | yes            | 5.5     |
 | A board card, a tab on the task page, a page in the sidebar                   | card / tab / view (`cards`, `tabs`, `views`, `ui.mjs`) | yes (ui)       | 10      |
 | Settings UI a form cannot do (connect an account with a check, show a status) | settings page element (`settingsPage`, `ui.mjs`)       | yes (ui)       | 5.8     |
@@ -66,7 +67,7 @@ settings page element all show on its settings page (5.8).
 
 1. **Scaffold.** MCP: `plugin_scaffold` with `id` (kebab-case, starting with a letter, not the
    id of an existing plugin), optional `scope` (`global`, the default, or `project` with
-   `project`), and `with`: any of `process`, `server`, `ui`. CLI:
+   `project`), and `with`: any of `process`, `server`, `ui`, `agent`. CLI:
    `fctry plugin scaffold <id> --with server --with ui` (`--with` repeats). It writes the plugin
    to `~/.fctry/plugins/<id>/` (or `<repo>/.fctry/plugins/<id>/`), registers it (state
    `disabled` or `needs_approval`) and returns `path` and `files`. With `server` or `ui` it also
@@ -140,6 +141,7 @@ Strict JSON; an unknown key is an error. Paths are relative and stay inside the 
 | `patches`         | object[]                             | no       | Changes to processes of other plugins (6.3).                                                                                                                    | yes      |
 | `gateChecks`      | `{id, run, fix?, files?}[]`          | no       | Shell gate checks (5.3).                                                                                                                                        | yes      |
 | `actions`         | object[]                             | no       | Human-triggered commands on a task (5.4).                                                                                                                       | yes      |
+| `agentRuntime`    | `{ fields? }`                        | no       | A runtime for a process role. Requires `server` (8.12).                                                                                                         | yes      |
 | `launchers`       | `{id, title, harness?, prompt}[]`    | no       | Ways to start an agent (5.5).                                                                                                                                   | yes      |
 | `hooks`           | `{on, run}[]`                        | no       | Shell commands per event (5.6).                                                                                                                                 | yes      |
 | `server`          | `"server.mjs"`                       | no       | Exactly this value; the file must exist.                                                                                                                        | yes      |
@@ -216,13 +218,14 @@ stands alone, `via` must be `command`, `stages` and `onSuccess` are refused, and
 result is not stored as a note; `fctry plugin action <plugin> <action> --project <id>` runs it
 from a terminal. A project plugin's board action shows on its project's board only.
 
-| `via`     | `run` is                                      | Runs                                                                                                                                                                            |
-| --------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `daemon`  | a shell command with placeholders             | In the task's worktree, else the repository; stopped after 120 s.                                                                                                               |
-| `herdr`   | a shell command with placeholders             | In a herdr terminal.                                                                                                                                                            |
-| `command` | a command of this plugin, `<pluginId>.<verb>` | The daemon calls it with `{ id: <task id> }` as the human; it returns `{ ok: true, lines? }` or `{ ok: false, message, lines? }`. Offered only while the command is registered. |
+| `via`     | `run` is                                        | Runs                                                                                                                                                                            |
+| --------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `daemon`  | a shell command with placeholders               | In the task's worktree, else the repository; stopped after 120 s.                                                                                                               |
+| `agent`   | the local id of a launcher in the same manifest | Starts the role’s configured agent for this task with the launcher prompt (5.5).                                                                                                |
+| `herdr`   | a shell command with placeholders               | In a herdr terminal.                                                                                                                                                            |
+| `command` | a command of this plugin, `<pluginId>.<verb>`   | The daemon calls it with `{ id: <task id> }` as the human; it returns `{ ok: true, lines? }` or `{ ok: false, message, lines? }`. Offered only while the command is registered. |
 
-The exit code and the last 40 output lines are stored as a `task.note`. On success,
+For shell actions the exit code and the last 40 output lines are stored as a `task.note`. On success,
 `onSuccess.prState` (`open`, `merged`, `closed`) is reported for the task's pull request. After a
 `via: "command"` action the page shows the `lines` the command answered, else the exit code.
 Actions are taken from the manifest the plugin was approved and loaded with, never from a file
@@ -230,9 +233,38 @@ changed since.
 
 ### 5.5 Launchers
 
-`{ id, title, harness?, prompt }`. Launch agent on a task offers them: with herdr it starts the
-agent with `prompt` (placeholders filled), without herdr it shows the prompt to copy. `harness`
-is the agent's command line (`codex --model o3`); the project's harness without it.
+A launcher supplies `{ id, title, harness?, prompt }`. The role determines the runtime. The host
+fills the placeholders in `prompt`. With herdr, `harness` can override the command in the terminal.
+A task without a runtime still offers the prompt to copy.
+
+For a dedicated start button, put the following entries in the same manifest. A launcher works
+with the user's chosen runtime, including one supplied by a different plugin.
+
+```json
+{
+  "launchers": [
+    { "id": "inspect", "title": "Inspect", "prompt": "Find edge cases for {task.id}." }
+  ],
+  "actions": [
+    {
+      "id": "check",
+      "title": "Find edge cases",
+      "appliesTo": { "process": "core/build", "stages": ["ready"] },
+      "via": "agent",
+      "run": "inspect"
+    }
+  ]
+}
+```
+
+A `via: "agent"` action requires a human and a task. The dialog names the role and runtime
+and accepts optional instructions for this run. A changed assignment requires a fresh confirmation.
+The CLI accepts the same instructions with `fctry plugin action lab check B-14 --steering "Focus on the migration."`.
+The host resolves the launcher from the approved manifest, applies task placeholders, then appends
+the person's instructions as literal text. It runs the normal `agent.start` checks.
+The result reports whether the run started. Follow the conversation in **Agents**. There is
+no shell command, board placement or `onSuccess` transition. A plugin cannot grant itself
+permission to start arbitrary tasks from a hook or server command.
 
 ### 5.6 Hooks
 
@@ -457,6 +489,7 @@ export default function register(fctry) {
 
 | Member                | Signature                                                                 | Behaviour, limits, errors                                                                                                                                                                                                                        |
 | --------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `agents`              | `{ register, hasOpen }`                                                   | Register one managed agent runtime and check for open runs (8.12).                                                                                                                                                                               |
 | `z`                   | zod v4                                                                    | For command inputs.                                                                                                                                                                                                                              |
 | `plugin`              | `{ id, version, dir }`                                                    | `plugin.id`, `plugin.version`, `plugin.dir` (the plugin directory). Read only; never write into it.                                                                                                                                              |
 | `home`                | `string`                                                                  | The fctry home (`~/.fctry`). Keep the plugin's own files below `<home>/<plugin id>`.                                                                                                                                                             |
@@ -633,6 +666,83 @@ fctry.onSignal("task.opened", async ({ taskId }) => {
   if (taskId !== null) await refreshFromTracker(taskId); // read the outside state now
 });
 ```
+
+### 8.12 Agent runtimes
+
+Run `fctry plugin scaffold lab --with agent` for a working Pi preset and SDK types. The
+`agent` part includes `server.mjs`. To offer just a task prompt, use a launcher (5.5).
+To provide the runtime itself, declare `agentRuntime` in the manifest and call
+`agents.register` once during server registration. A missing or duplicate registration
+fails loading. A human reviews the plugin in **Plugins**, then chooses it for a worker or
+reviewer in **Settings → Agents → Processes** or in a project's overrides. Enabling a
+runtime by itself starts no work.
+
+```json
+{
+  "schema": 1,
+  "id": "lab",
+  "name": "Lab",
+  "version": "1.0.0",
+  "server": "server.mjs",
+  "agentRuntime": {
+    "fields": [{ "key": "model", "label": "Model", "help": "Leave empty for Pi's default." }]
+  }
+}
+```
+
+`agentRuntime.fields` is optional. Give each field a unique camelCase `key` and a `label`.
+The form also supports `required`, `placeholder` and `help`. Use up to 32 fields with plain
+string values of up to 2,000 characters each. Use secret settings or `secrets` for credentials.
+fctry validates fields at assignment and at launch. It passes only the selected role's
+non-empty values to the provider as `options`. A saved role for this example looks like
+`{ "kind": "plugin/lab", "options": { "model": "my-model" } }`. A project-scoped plugin
+can only be chosen in its project. The bundled T3 Code and herdr plugins keep their existing
+runtime ids `t3` and `herdr`.
+
+**For ACP and Pi**, register a synchronous `configure` function (`PluginAgentAdapter`).
+It receives `taskId`, `projectId`, `repoPath`, `stage`, `role` and `options`. Return a
+non-empty argument array. fctry runs the command directly in the correct working directory
+and manages sessions, permissions, messages and shutdown. Keep each argument separate.
+
+```js
+// @ts-check
+/** @import { PluginServerApi } from "@fctry/plugin-sdk" */
+
+/** @param {PluginServerApi} fctry */
+export default function register(fctry) {
+  fctry.agents.register({
+    configure({ options }) {
+      return {
+        kind: "pi",
+        command: ["pi", "--mode", "rpc", ...(options.model ? ["--model", options.model] : [])],
+      };
+    },
+  });
+}
+```
+
+**For another protocol**, register `async start(input, emit)` (`PluginAgentProvider`).
+Supply exactly one of `start` and `configure`. Each call represents one managed run.
+
+1. Use the same context plus `runId`, `cwd`, `name`, `label`, `home`, `cli` and `prompt`.
+   Reopen a previous conversation only when fctry supplies `sessionId`. Respect
+   `input.signal` while connecting and call `input.beforePrompt?.()` immediately before
+   sending the first prompt. Release resources if startup fails.
+2. Return an `AgentHandle` once the first prompt is submitted. Include `sessionId` (or
+   `null`), `capabilities`, `prompt`, `interrupt` and `stop`. Support stop, leave
+   `terminalAttach` false and implement each advertised feature. Use `steer` for an
+   interruption-free steering message. If implementing `followUp`, recheck
+   `input.canFollowUp?.()` before sending a queued turn.
+3. Call `emit` with a typed `RuntimeEvent` to report a `log`, `model` or `state` change.
+   Report `working`, `blocked`, `idle` or `unknown`. Emit a `permission` with a unique
+   request id and named options, accept the chosen id via `respond`, then emit `resolved`.
+   Register `input.onResponder?.(respond)` if permission can be required during startup.
+   Emit `exit` with an error string or `null` when the session ends. Completing a turn
+   leaves task progress to the normal process.
+4. Release resources in `stop` and remove shared listeners in `onUnload`. Use
+   `agents.hasOpen()` before changing shared connection settings. Finish open runs before
+   disabling, reloading or removing their provider. A disabled assignment stays saved and
+   cannot silently switch to another runtime.
 
 ## 9. Tasks from a plugin
 

@@ -1,7 +1,7 @@
+import type { ActionRun, HerdrActionResult } from "../../../../../plugins/herdr/plugin.ts";
 import type { Engine } from "../../types.ts";
-import { clientFor } from "./client.ts";
-import type { ActionRun, HerdrActionResult } from "./client.ts";
-import { requireEnabled } from "./connector.ts";
+import { readConfig } from "../tasks/config.ts";
+import { requireHerdr, rethrow } from "./provider.ts";
 
 /** The UI line for a failed action whose terminal stays open. */
 export const ACTION_FAILED_OPEN = "The command failed. Its terminal is still open in herdr.";
@@ -11,5 +11,6 @@ export const ACTION_FAILED_OPEN = "The command failed. Its terminal is still ope
  * `command` is the rendered, shell-quoted `run` of the action.
  */
 export async function runHerdrAction(engine: Engine, opts: ActionRun): Promise<HerdrActionResult> {
-  return clientFor(await requireEnabled(engine.home)).runAction(opts);
+  const { client } = (await readConfig(engine.home)).herdr;
+  return requireHerdr(engine).client(client).runAction(opts).catch(rethrow);
 }

@@ -20,6 +20,7 @@ import {
 import { builtinModules, createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { PLUGIN_APPROVAL_FILE_CAP_BYTES } from "@fctry/core";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist", "fctry");
@@ -75,10 +76,53 @@ chmodSync(binFile, 0o755);
 step("copying the daemon, the plugins and the migrations");
 cpSync(join(webOutput, "server"), join(out, "server"), { recursive: true });
 cpSync(join(webOutput, "public"), join(out, "public"), { recursive: true });
+const agentPlugins = ["herdr", "t3"];
 cpSync(join(root, "plugins"), join(out, "plugins"), {
   recursive: true,
-  filter: (source) => !/\.test\.[cm]?[jt]s$/.test(source) && !source.includes("node_modules"),
+  filter: (source) =>
+    !/\.test\.[cm]?[jt]s$/.test(source) &&
+    !source.includes("node_modules") &&
+    !agentPlugins.some((id) => source === join(root, "plugins", id)),
 });
+// Each runtime must be usable without workspace packages or TypeScript support in node_modules.
+// Keep every dependency under its own plugin directory so approval covers the entire module graph.
+for (const id of agentPlugins) {
+  step(`bundling the optional ${id} plugin`);
+  const dir = join(out, "plugins", id);
+  mkdirSync(dir, { recursive: true });
+  cpSync(join(root, "plugins", id, "fctry-plugin.json"), join(dir, "fctry-plugin.json"));
+  const result = await build({
+    input: join(root, "plugins", id, "server.mjs"),
+    platform: "node",
+    external: (name) => builtins.has(name) || name.startsWith("node:"),
+    logLevel: "warn",
+    output: {
+      dir,
+      format: "esm",
+      entryFileNames: "server.mjs",
+      chunkFileNames: "lib/[name]-[hash].mjs",
+      // Keep each library together. Arbitrarily splitting a circular module graph (e.g. Zod)
+      // can move a top-level initializer before the value it reads.
+      codeSplitting: {
+        groups: [
+          { name: "zod", test: /node_modules[\\/]zod[\\/]/, priority: 30 },
+          { name: "mcp", test: /node_modules[\\/]@modelcontextprotocol[\\/]/, priority: 20 },
+          { name: "dependencies", test: /node_modules/, priority: 10 },
+          { name: "shared", test: /packages[\\/](core|engine)[\\/]/ },
+        ],
+      },
+    },
+  });
+  for (const chunk of result.output) {
+    if (chunk.type === "chunk" && Buffer.byteLength(chunk.code) > PLUGIN_APPROVAL_FILE_CAP_BYTES) {
+      throw new Error(`${id}/${chunk.fileName} is too large for plugin approval`);
+    }
+  }
+  // Exercise the generated module graph now. Circular chunk initialization can fail at import
+  // time even when every TypeScript source test passes. Registration still belongs to the host.
+  const entry = await import(pathToFileURL(join(dir, "server.mjs")).href);
+  if (typeof entry.default !== "function") throw new Error(`${id} has no server registration`);
+}
 cpSync(join(root, "packages", "engine", "migrations"), join(out, "migrations"), {
   recursive: true,
 });

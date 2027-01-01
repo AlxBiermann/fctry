@@ -2,9 +2,9 @@ import { pluginRefSchema, type Area } from "@fctry/core";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { ActionMenu, Button } from "../components/index.ts";
+import { ActionMenu, Button, buttonClassName } from "../components/index.ts";
 import { AreaBoard, maintainSearchOf, type MaintainSearch } from "../features/board/index.ts";
-import { taskHref, type CardAction } from "../features/cards/index.ts";
+import { AppLink, taskHref, type CardAction } from "../features/cards/index.ts";
 import { LaunchError, useLaunch, useLaunchControls } from "../features/launch/index.ts";
 import { usePlugins } from "../features/plugin-ui/index.ts";
 import { Loaded } from "./Loaded.tsx";
@@ -24,7 +24,7 @@ export interface AreaSearch extends MaintainSearch {
   process?: string;
   /** The board's filter text. */
   q?: string;
-  /** Open the same creation dialog from an empty Agents page or the board. */
+  /** Open the board's creation dialog. */
   new?: 1;
 }
 
@@ -128,15 +128,10 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
         const entry = board.data?.columns
           .flatMap((column) => column.cards)
           .find((candidate) => candidate.id === taskId);
-        const title =
-          entry?.actions.find((item) => item.plugin === card.plugin && item.id === card.action)
-            ?.title ?? card.action;
-        controls.requestAction(taskId, {
-          plugin: card.plugin,
-          id: card.action,
-          title,
-          confirm: card.confirm,
-        });
+        const action = entry?.actions.find(
+          (item) => item.plugin === card.plugin && item.id === card.action,
+        );
+        if (action !== undefined) controls.requestAction(taskId, action);
         return;
       }
     }
@@ -206,13 +201,19 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
                     {agent.status ?? controls.status}
                   </span>
                 )}
-                <Button
-                  onClick={() => {
-                    setCreating(true);
-                  }}
-                >
-                  New task
-                </Button>
+                {projects.data?.length === 0 ? (
+                  <AppLink href="/projects" className={buttonClassName}>
+                    Add a project
+                  </AppLink>
+                ) : (
+                  <Button
+                    onClick={() => {
+                      setCreating(true);
+                    }}
+                  >
+                    New task
+                  </Button>
+                )}
                 {data.actions.length > 0 ? (
                   <ActionMenu label="More board actions" disabled={controls.pending}>
                     {data.actions.map((action) => (
@@ -233,9 +234,8 @@ export function AreaPage({ area, project, process }: AreaPageProps) {
           />
           {agent.dialog}
           {controls.dialog}
-          {creating ? (
+          {creating && projects.data?.length !== 0 ? (
             <NewTaskDialog
-              area={area}
               board={data}
               projects={projects.data ?? []}
               project={project}

@@ -12,14 +12,22 @@ import { TextButton, buttonClassName, textButtonClassName } from "../../componen
 import { useAction } from "../../lib/action.ts";
 import { renderLauncherPrompt } from "../../lib/prompt.ts";
 import { rpc, rpcQuery } from "../../lib/rpc.ts";
+import { roleLine } from "../agents/runs.ts";
 import { AppLink, runAction, runHref } from "../cards/link.tsx";
-import { usePlugins } from "../plugin-ui/index.ts";
+import { activeRuntimes, usePlugins } from "../plugin-ui/context.tsx";
 import type { CopyTarget, ResolveCopy } from "./CopyLaunchDialog.tsx";
 import { viaHerdr } from "./herdrError.tsx";
 import { LaunchControl } from "./LaunchControl.tsx";
 import { launchersFor, preferredLauncher } from "./launchers.ts";
 import { PluginActionButtons, usePluginActions, type PluginActions } from "./PluginActions.tsx";
-import { LAUNCH_REFRESH, launchRuntime, startAgent, type RuntimeConfig } from "./runtime.ts";
+import {
+  LAUNCH_REFRESH,
+  inactiveRuntime,
+  launchRuntime,
+  startAgent,
+  type InactiveRuntime,
+  type RuntimeConfig,
+} from "./runtime.ts";
 
 /** The prompt and working directory of a launcher for a task, for the copy field. */
 export function copyTarget(launcher: Launcher, task: TaskDetail): CopyTarget {
@@ -65,6 +73,8 @@ interface TaskLaunchProps {
   task?: TaskDetail;
   launchers: readonly Launcher[];
   managed: boolean;
+  inactive?: InactiveRuntime | undefined;
+  destination?: string | undefined;
   preferred: string;
   onLaunch: (taskId: string, launcher: string, steering: string) => void;
   disabled: boolean;
@@ -112,12 +122,16 @@ export interface LaunchControls {
 export function useLaunchControls(): LaunchControls {
   const settings = useQuery(rpcQuery("settings.get", {}));
   const projects = useQuery(rpcQuery("project.list", {}));
-  const { plugins } = usePlugins();
+  const { plugins, ready: pluginsReady } = usePlugins();
   const launchAction = useAction(LAUNCH_REFRESH);
   const actions = usePluginActions(LAUNCH_REFRESH);
   const config = settings.data?.config;
+  const herdrActive = settings.data?.herdrPlugin ?? config?.herdr.enabled ?? false;
   const disabled = launchAction.pending || actions.pending;
-  const ready = config !== undefined && !settling(projects);
+  const ready =
+    config !== undefined &&
+    !settling(projects) &&
+    (settings.data?.herdrPlugin === undefined || pluginsReady);
 
   function launchControl(
     config: RuntimeConfig & { launchers: readonly Launcher[] },
@@ -125,19 +139,27 @@ export function useLaunchControls(): LaunchControls {
     preferred: string,
     task?: TaskDetail,
   ): ReactNode {
-    const runtime = launchRuntime(
-      config,
+    const projectAgents =
       task?.project.settings.agents ??
-        projects.data?.find((project) => project.id === target.projectId)?.settings.agents,
-      target.processRef,
-      target.role,
-    );
+      projects.data?.find((project) => project.id === target.projectId)?.settings.agents;
+    const runtimes =
+      settings.data?.herdrPlugin === undefined
+        ? undefined
+        : activeRuntimes(plugins, target.projectId);
+    const scoped = { ...config, runtimes };
+    const runtime = launchRuntime(scoped, projectAgents, target.processRef, target.role);
     return (
       <TaskLaunch
         taskId={target.taskId}
         {...(task === undefined ? {} : { task })}
         launchers={launchersFor(config.launchers, plugins, target.projectId)}
         managed={runtime !== null}
+        inactive={
+          runtime === null
+            ? inactiveRuntime(scoped, projectAgents, target.processRef, target.role)
+            : undefined
+        }
+        destination={runtime ? roleLine({ role: target.role, runtime }, runtimes) : undefined}
         preferred={preferred}
         onLaunch={(id, launcher, steering) => {
           launchAction.run(() => startAgent(id, launcher, steering));
@@ -162,7 +184,7 @@ export function useLaunchControls(): LaunchControls {
 
   function card(entry: Card, driver: StageDriver | null): ReactNode {
     const offer = cardAgentAction(entry, driver);
-    const focus = offer === "focus" && config?.herdr.enabled === true;
+    const focus = offer === "focus" && herdrActive;
     // The bump and pr templates show their plugin actions themselves.
     const actionList = entry.card === "bump" || entry.card === "pr" ? [] : entry.actions;
     const launch =
@@ -222,13 +244,13 @@ export function useLaunchControls(): LaunchControls {
               task,
             )
           : null}
-        {inHerdr && config?.herdr.enabled === true ? terminal(task.id, runId) : null}
+        {inHerdr && herdrActive ? terminal(task.id, runId) : null}
         {runId === undefined ? null : (
           <AppLink
             href={runHref(runId, task.project_id)}
             className={active && launchStage !== null ? buttonClassName : textButtonClassName}
           >
-            {runAction(task.agent?.run?.approval)}
+            {runAction(task.agent)}
           </AppLink>
         )}
       </>

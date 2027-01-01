@@ -111,6 +111,8 @@ export const settingsViewSchema = z.strictObject({
   skillsRoot: z.string(),
   /** The directory holding the eight entry skills (`<skillsRoot>/core`). */
   entrySkillsDir: z.string(),
+  /** Whether the terminal plugin is loaded. The separate default applies only to unset roles. */
+  herdrPlugin: z.boolean().optional(),
   herdr: z.strictObject({
     /** `herdr --version` succeeded. */
     available: z.boolean(),

@@ -445,9 +445,18 @@
           <p>
             <code>fctry plugin scaffold &lt;id&gt; --with server</code> writes a working skeleton
             with the plugin's types (<code>--with</code> takes <code>process</code>,
-            <code>server</code> or <code>ui</code> and can repeat),
+            <code>agent</code>, <code>server</code> or <code>ui</code> and can repeat),
             <code>fctry plugin validate &lt;path&gt;</code> checks a plugin directory, and
             <code>fctry plugin reload &lt;id&gt;</code> loads it again after an edit.
+          </p>
+          <h3 id="agent-runtimes">Agent runtimes</h3>
+          <p>
+            <code>fctry plugin scaffold lab --with agent</code> creates a Pi preset with a model
+            field. Declare role options in <code>agentRuntime.fields</code> and register one
+            provider with <code>fctry.agents.register</code>. Use <code>configure</code> for an ACP
+            or Pi argument array, or <code>start</code> for your own protocol. A human reviews the
+            plugin and assigns it to a role in <a href="agents.html#runtimes">Agents</a>. See
+            <a href="create-plugin.md#812-agent-runtimes">the SDK guide</a>.
           </p>
         </section>
 
@@ -455,8 +464,8 @@
           <h2 id="actions-title">Actions, launchers and hooks</h2>
           <h3>Actions</h3>
           <p>
-            An action is a shell command a human runs on a task, such as Approve and merge of the
-            core plugin. Actions run only for a human caller.
+            A human can run a shell command, call a plugin command or start a task agent through an
+            action.
           </p>
           <div class="table-wrap">
             <table class="dtable">
@@ -485,8 +494,10 @@
                 <tr>
                   <td><code>run</code></td>
                   <td data-label="What it sets">
-                    The command, with placeholders. With <code>via: "command"</code> the name of a
-                    command of the plugin, <code>&lt;pluginId&gt;.&lt;verb&gt;</code>.
+                    Use a shell command with placeholders for <code>daemon</code> or
+                    <code>herdr</code>, a plugin command name such as
+                    <code>&lt;pluginId&gt;.&lt;verb&gt;</code> for <code>command</code>, or a
+                    launcher id for <code>agent</code>.
                   </td>
                 </tr>
                 <tr>
@@ -497,12 +508,18 @@
                     terminal. <code>command</code>: the daemon calls the plugin's command with
                     <code>{ id: &lt;task id&gt; }</code>; it answers
                     <code>{ ok, message?, lines? }</code>, and the action is offered only while the
-                    command is registered.
+                    command is registered. With <code>agent</code>, <code>run</code> names a
+                    launcher in the same manifest. The dialog shows the role and runtime. You can
+                    add instructions for this run before confirming. The assigned runtime receives
+                    the approved prompt after the usual task checks. This action cannot run on a
+                    board or set a pull request state.
                   </td>
                 </tr>
                 <tr>
                   <td><code>confirm</code></td>
-                  <td data-label="What it sets">Ask before running.</td>
+                  <td data-label="What it sets">
+                    Ask before running. Agent actions always show a confirmation dialog in the UI.
+                  </td>
                 </tr>
                 <tr>
                   <td><code>onSuccess</code></td>
@@ -517,9 +534,10 @@
           <p>
             The placeholders are <code>{task.id}</code>, <code>{task.title}</code>,
             <code>{task.branch}</code>, <code>{task.worktree}</code>, <code>{project.id}</code>,
-            <code>{project.repoPath}</code>, <code>{pr.number}</code> and <code>{pr.url}</code>. In
-            an action each value is shell-quoted. A placeholder without a value refuses the run. The
-            exit code and the last 40 lines of output are stored as a note on the task.
+            <code>{project.repoPath}</code>, <code>{pr.number}</code> and <code>{pr.url}</code>. A
+            missing value prevents the run. Shell actions quote each value and record the exit code
+            and the last 40 lines of output in a task note. Agent actions substitute values as plain
+            text in the prompt. Any extra instructions you enter are sent literally.
           </p>
           <h3>Launchers</h3>
           <p>

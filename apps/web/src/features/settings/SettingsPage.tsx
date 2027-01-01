@@ -9,6 +9,7 @@ import {
 } from "@fctry/core";
 import { useId, useState, type ReactNode } from "react";
 import { ActionMenu, Field, Input, Kv, Select, TextButton } from "../../components/index.ts";
+import { AppLink } from "../cards/link.tsx";
 import {
   ActionError,
   AdminPage,
@@ -154,28 +155,44 @@ export function SettingsPage({
         />
       </AdminSection>
 
-      <AdminSection
-        title="herdr"
-        note="herdr runs agents in terminals that stay alive. Use Show terminal to take over a running agent."
-      >
-        <div className={styles.herdr}>
-          <HerdrClientField
-            client={config.herdr.client}
-            available={{
-              herdr: clients.herdr.available,
-              "herdr-app": clients["herdr-app"].available,
-            }}
-            onChange={onHerdrClientChange}
-          />
-          <HerdrToggle
-            client={config.herdr.client}
-            available={client.available}
-            version={client.version}
-            enabled={config.herdr.enabled}
-            onChange={onHerdrChange}
-          />
-        </div>
-      </AdminSection>
+      <div id="herdr" className={styles.terminal}>
+        <AdminSection
+          title="herdr"
+          note={
+            settings.herdrPlugin === false
+              ? "The plugin is inactive. Your client and default are saved."
+              : "Choose the terminal client. You can assign herdr to individual roles in Agent settings."
+          }
+        >
+          {settings.herdrPlugin === false ? (
+            <p className="t-card">
+              <AppLink href="/plugins/herdr">Review herdr plugin</AppLink>
+            </p>
+          ) : (
+            <div className={styles.herdr}>
+              <HerdrClientField
+                client={config.herdr.client}
+                available={{
+                  herdr: clients.herdr.available,
+                  "herdr-app": clients["herdr-app"].available,
+                }}
+                onChange={onHerdrClientChange}
+              />
+              <HerdrToggle
+                client={config.herdr.client}
+                available={client.available}
+                version={client.version}
+                enabled={config.herdr.enabled}
+                allowClear={settings.herdrPlugin === true}
+                onChange={onHerdrChange}
+              />
+              <p className="t-card">
+                <AppLink href="/settings/agents">Agent settings</AppLink>
+              </p>
+            </div>
+          )}
+        </AdminSection>
+      </div>
 
       <LaunchersEditor launchers={config.launchers} onSave={onLaunchersChange} />
 
@@ -308,30 +325,41 @@ export interface HerdrToggleProps {
   available: boolean;
   version: string | null;
   enabled: boolean;
+  /** A plugin default can be cleared even after the client was uninstalled. */
+  allowClear?: boolean;
   onChange: (enabled: boolean) => void | Promise<void>;
 }
 
-/** The herdr switch; disabled with `herdr was not found on PATH` when the client is missing. */
-export function HerdrToggle({ client, available, version, enabled, onChange }: HerdrToggleProps) {
+/** Selecting a default needs an installed client. Clearing one only updates settings. */
+export function HerdrToggle({
+  client,
+  available,
+  version,
+  enabled,
+  allowClear,
+  onChange,
+}: HerdrToggleProps) {
   const { busy, failure, save } = useSaving();
   // `herdr --version` prints `herdr 0.9.3`; a bare number still gets the name.
   const named =
     version === null ? client : version.startsWith(client) ? version : `${client} ${version}`;
   const found = `${named} is on PATH.`;
+  const canChange = available || (allowClear === true && enabled);
+  const missing = client === "herdr" ? HERDR_MISSING : HERDR_APP_MISSING;
   const status = available
-    ? `${found} ${enabled ? "Launch controls are shown on tasks." : "Tasks show a copy field with the launcher prompt instead."}`
-    : client === "herdr"
-      ? HERDR_MISSING
-      : HERDR_APP_MISSING;
+    ? `${found} ${enabled ? "Unassigned roles use this client." : "Unassigned roles show a prompt to copy."} Explicit role assignments still apply.`
+    : canChange
+      ? `${missing}. Turn this off to copy the prompt for unassigned roles.`
+      : missing;
 
   return (
     <>
       <Checkbox
         switchRole
-        label="Use herdr to launch agents"
+        label="Use herdr for unassigned roles"
         hint={status}
-        checked={available && enabled}
-        disabled={!available || busy}
+        checked={canChange && enabled}
+        disabled={!canChange || busy}
         onChange={(event) => {
           save(onChange(event.currentTarget.checked));
         }}

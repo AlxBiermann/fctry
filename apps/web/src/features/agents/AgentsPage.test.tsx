@@ -1,4 +1,10 @@
-import { agentLogSchema, agentRunSchema, taskSummarySchema, type AgentRun } from "@fctry/core";
+import {
+  agentLogSchema,
+  agentRunSchema,
+  taskSummarySchema,
+  type AgentRun,
+  type T3Run,
+} from "@fctry/core";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentsPage, type AgentsPageProps } from "./AgentsPage.tsx";
@@ -10,7 +16,9 @@ import {
   groupOf,
   roleLine,
   selectRun,
+  shouldRefresh,
   startableTasks,
+  threadHref,
 } from "./runs.ts";
 
 afterEach(cleanup);
@@ -47,7 +55,7 @@ function renderPage(props: Partial<AgentsPageProps> = {}) {
     tasksError: null,
     scope: "aletha",
     settingsHref: "/settings/agents?project=aletha",
-    newTaskHref: "/build?new=1&project=aletha",
+    newTaskHref: "/?new=1&project=aletha",
     onSelect: () => undefined,
     onCommand: () => Promise.resolve(),
     onStart: () => Promise.resolve(),
@@ -860,7 +868,7 @@ describe("AgentsPage", () => {
       "/settings/agents?project=aletha",
     );
     expect(screen.getByRole("link", { name: "Create a task" }).getAttribute("href")).toBe(
-      "/build?new=1&project=aletha",
+      "/?new=1&project=aletha",
     );
     expect(screen.getByRole("button", { name: "Start agent" })).toBeTruthy();
   });
@@ -931,9 +939,305 @@ describe("AgentsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start agent" }));
     const dialog = screen.getByRole("dialog", { name: "Start an agent" });
     expect(within(dialog).getByRole("link", { name: "Create a task" }).getAttribute("href")).toBe(
-      "/build?new=1&project=aletha",
+      "/?new=1&project=aletha",
     );
     expect(within(dialog).queryByRole("combobox")).toBeNull();
+  });
+});
+
+describe("T3 Code", () => {
+  const ask = {
+    requestId: "request-1",
+    questions: [{ id: "why", header: "Rationale", question: "Why?", options: [] }],
+  };
+  const thread: T3Run = {
+    threadId: "thread-7",
+    projectId: "project-1",
+    runId: "turn-3",
+    link: "https://app.t3.codes/threads/local/thread-7",
+    question: ask,
+  };
+  function t3Run(t3: T3Run = thread): AgentRun {
+    return runFixture({
+      id: "run-14",
+      taskId: "B-14",
+      runtime: "t3",
+      harness: "T3 Code",
+      state: "blocked",
+      t3,
+    });
+  }
+
+  it("requires confirmation to detach an unreachable T3 run without stopping the thread", async () => {
+    const run = { ...t3Run(), state: "unknown" as const };
+    const onCommand = vi.fn<AgentsPageProps["onCommand"]>().mockResolvedValue(undefined);
+    renderPage({ runs: [run], selected: run, onCommand });
+    fireEvent.click(screen.getByRole("button", { name: "More agent actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Detach locally" }));
+    const dialog = screen.getByRole("dialog", { name: "Detach B-14 locally?" });
+    expect(dialog.textContent).toContain("may still be working in T3 Code");
+    expect(onCommand).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Detach locally" }));
+    expect(onCommand).toHaveBeenCalledWith(run, { kind: "detach" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("sends a complete, explicit reply for this run with exact question ids and option values", async () => {
+    const run = t3Run({
+      ...thread,
+      question: {
+        requestId: ask.requestId,
+        questions: [
+          {
+            id: " scope ",
+            header: "Coverage",
+            question: "Where should this apply?",
+            multiSelect: true,
+            minSelections: 2,
+            allowCustomAnswer: false,
+            options: [
+              {
+                label: "Mobile",
+                value: " mobile ",
+                description: "iOS and Android",
+                preview: "<b>All devices</b>",
+              },
+              { label: "Web", description: "" },
+            ],
+          },
+          {
+            id: "target",
+            header: "Target",
+            question: "Which release?",
+            options: [{ label: "Current", value: "v1", description: "" }],
+          },
+          ...ask.questions,
+          { id: "notes", header: "", question: "Notes?", options: [], required: false },
+        ],
+      },
+    });
+    const onCommand = vi.fn<AgentsPageProps["onCommand"]>().mockResolvedValue(undefined);
+    renderPage({ runs: [run], selected: run, onCommand });
+    const form = screen.getByRole("form", { name: "T3 Code questions" });
+    const send = within(form).getByRole<HTMLButtonElement>("button", { name: "Send answers" });
+    expect(screen.getByRole("button", { current: true }).textContent).toContain(
+      "Waiting for input",
+    );
+    expect(screen.getByText("<b>All devices</b>")).toBeTruthy();
+    expect(within(form).getAllByLabelText("Write your own")).toHaveLength(1);
+    fireEvent.click(screen.getByLabelText(/Mobile/));
+    fireEvent.click(screen.getByLabelText("Current"));
+    fireEvent.change(screen.getByLabelText("Why?"), { target: { value: "  Lower latency  " } });
+    expect(send.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("Web"));
+    expect(send.disabled).toBe(false);
+    fireEvent.submit(form);
+    expect(onCommand).not.toHaveBeenCalled();
+    fireEvent.click(send);
+    expect(await screen.findByText("Reply sent to T3 Code.")).toBeTruthy();
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith(run, {
+      kind: "answer",
+      requestId: ask.requestId,
+      answers: { " scope ": [" mobile ", "Web"], target: "v1", why: "Lower latency" },
+    });
+    expect(send.disabled).toBe(true);
+  });
+
+  it("allows custom and multiple selections without duplicates and keeps the draft after refusal", async () => {
+    const run = t3Run({
+      ...thread,
+      question: {
+        requestId: ask.requestId,
+        questions: [
+          {
+            id: "paths",
+            header: "Files",
+            question: "Which paths?",
+            options: [{ label: "src/", description: "" }],
+            minSelections: 2,
+            initialAnswer: "src/",
+            multiSelect: true,
+          },
+        ],
+      },
+    });
+    const onCommand = vi
+      .fn<AgentsPageProps["onCommand"]>()
+      .mockRejectedValueOnce(new Error("Thread unavailable."))
+      .mockResolvedValue(undefined);
+    renderPage({ runs: [run], selected: run, onCommand });
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send answer" });
+    expect(onCommand).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText("Write your own"));
+    const text = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Custom answer" });
+    fireEvent.change(text, { target: { value: "src/" } });
+    expect(screen.getByRole("alert").textContent).toContain("only once");
+    expect(send.disabled).toBe(true);
+    fireEvent.change(text, { target: { value: "  lib/  \n tests/" } });
+    fireEvent.click(send);
+    expect(await screen.findByText("Thread unavailable.")).toBeTruthy();
+    expect(text.value).toBe("  lib/  \n tests/");
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    expect(await screen.findByText("Reply sent to T3 Code.")).toBeTruthy();
+    expect(onCommand).toHaveBeenLastCalledWith(run, {
+      kind: "answer",
+      requestId: ask.requestId,
+      answers: { paths: ["src/", "lib/", "tests/"] },
+    });
+  });
+
+  it("keeps a draft on refresh, but never reuses it on a replacement request or another run", async () => {
+    const run = t3Run();
+    const answer = Promise.withResolvers<undefined>();
+    const onCommand = vi
+      .fn<AgentsPageProps["onCommand"]>()
+      .mockReturnValueOnce(answer.promise)
+      .mockResolvedValue(undefined);
+    const { rerender, props } = renderPage({ runs: [run], selected: run, onCommand });
+    const field = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Why?" });
+    const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send answer" });
+    fireEvent.change(field(), { target: { value: "First draft" } });
+    rerender(<AgentsPage {...props} selected={t3Run()} />);
+    expect(field().value).toBe("First draft");
+    fireEvent.click(send());
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Sending…" }).disabled).toBe(true);
+    const next = t3Run({ ...thread, question: { ...ask, requestId: "request-2" } });
+    rerender(<AgentsPage {...props} runs={[next]} selected={next} />);
+    expect(field().value).toBe("");
+    answer.reject(new Error("First request expired."));
+    await waitFor(() => {
+      expect(send().disabled).toBe(true);
+    });
+    expect(screen.queryByText("First request expired.")).toBeNull();
+    fireEvent.change(field(), { target: { value: "Second draft" } });
+    const other = { ...next, id: "run-12", taskId: "B-12" };
+    rerender(<AgentsPage {...props} runs={[other, next]} selected={other} />);
+    expect(field().value).toBe("");
+    expect(send().disabled).toBe(true);
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith(run, {
+      kind: "answer",
+      requestId: "request-1",
+      answers: { why: "First draft" },
+    });
+    fireEvent.change(field(), { target: { value: "Third draft" } });
+    fireEvent.click(send());
+    expect(await screen.findByText("Reply sent to T3 Code.")).toBeTruthy();
+    expect(onCommand).toHaveBeenLastCalledWith(other, {
+      kind: "answer",
+      requestId: "request-2",
+      answers: { why: "Third draft" },
+    });
+  });
+
+  it("keeps permissions in T3 even with stale questions and permission options", () => {
+    const run = {
+      ...t3Run({ ...thread, approval: true }),
+      permissions: runById("run-14").permissions,
+    };
+    const onCommand = vi.fn<AgentsPageProps["onCommand"]>();
+    renderPage({ runs: [run], selected: run, onCommand });
+    expect(screen.getByText("Review this permission request in T3 Code.")).toBeTruthy();
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Allow once|Send answer/ })).toBeNull();
+    const link = screen.getByRole("link", { name: "Open in T3 Code" });
+    expect(link.getAttribute("href")).toBe(thread.link);
+    expect(link.getAttribute("rel")).toBe("noreferrer");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(onCommand).not.toHaveBeenCalled();
+  });
+
+  it("can answer an independent question while a permission stays pending in T3", async () => {
+    const run = t3Run({ ...thread, approval: true });
+    const onCommand = vi.fn<AgentsPageProps["onCommand"]>().mockResolvedValue(undefined);
+    renderPage({ runs: [run], selected: run, onCommand });
+    expect(screen.getByText("Review this permission request in T3 Code.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Allow|Approve/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Why?"), { target: { value: "Only for mobile" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+    expect(await screen.findByText("Reply sent to T3 Code.")).toBeTruthy();
+    expect(onCommand).toHaveBeenCalledExactlyOnceWith(run, {
+      kind: "answer",
+      requestId: "request-1",
+      answers: { why: "Only for mobile" },
+    });
+  });
+
+  it("retains but blocks a draft while ownership cannot be checked", () => {
+    const run = t3Run();
+    const { props, rerender } = renderPage({ runs: [run], selected: run });
+    const send = screen.getByRole<HTMLButtonElement>("button", { name: "Send answer" });
+    fireEvent.change(screen.getByLabelText("Why?"), { target: { value: "A draft" } });
+    expect(send.disabled).toBe(false);
+    rerender(<AgentsPage {...props} tasksError="Unavailable" />);
+    expect(send.disabled).toBe(true);
+    expect(screen.getByText(/Could not verify the current task/)).toBeTruthy();
+    rerender(<AgentsPage {...props} />);
+    expect(screen.getByDisplayValue("A draft")).toBeTruthy();
+    expect(send.disabled).toBe(false);
+  });
+
+  it("does not invent a free text field for a request without valid options", () => {
+    const run = t3Run({
+      ...thread,
+      question: {
+        requestId: ask.requestId,
+        questions: ask.questions.map((q) => ({ ...q, allowCustomAnswer: false })),
+      },
+    });
+    renderPage({ runs: [run], selected: run });
+    expect(screen.getByText(/Open the thread in T3 Code to answer/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
+  });
+
+  it("allows no replies after the run ends or loses ownership, and no blind prompts during a refresh", () => {
+    const run = t3Run();
+    const task = taskById("B-14");
+    for (const other of [
+      undefined,
+      { ...task, agent: null },
+      { ...task, agent: { label: "Worker", harness: "T3 Code", runId: "other" } },
+      { ...task, automation_held: true },
+      taskById("B-12"),
+      { ...task, status: "paused" as const },
+      { ...task, agentRole: "reviewer" as const },
+    ]) {
+      expect(controlsOf(run, accessOf([run], run, other)).answer).toBe(false);
+    }
+    const unknown = { ...run, state: "unknown" as const };
+    const ended = { ...run, endedAt: AT };
+    const { props, rerender } = renderPage({ runs: [unknown], selected: unknown });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(shouldRefresh(unknown)).toBe(true);
+    expect(shouldRefresh(run)).toBe(true);
+    expect(shouldRefresh(ended)).toBe(false);
+    expect(shouldRefresh(runById("run-14"))).toBe(false);
+    rerender(<AgentsPage {...props} runs={[ended]} selected={ended} />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send answer" })).toBeNull();
+  });
+
+  it("restricts the thread link to the hosted app or loopback and the displayed thread", () => {
+    for (const link of [
+      "http://localhost:3773/threads/local/thread-7",
+      "http://127.0.0.1:3773/local/thread-7",
+      "https://[::1]:3773/threads/local/thread-7",
+    ])
+      expect(threadHref({ ...thread, link })).toBe(link);
+    for (const link of [
+      "http://app.t3.codes/threads/local/thread-7",
+      "https://app.t3.codes.example.org/threads/local/thread-7",
+      "https://app.t3.codes/threads/local/other",
+      "https://app.t3.codes/thread-7",
+      "https://me:password@app.t3.codes/threads/local/thread-7",
+      "https://app.t3.codes/threads/local/thread-7?token=secret",
+      "http://127.0.0.1:3773/local/thread-7#",
+      "javascript:alert(1)",
+    ])
+      expect(threadHref({ ...thread, link })).toBeNull();
   });
 });
 
@@ -954,6 +1258,11 @@ describe("runs", () => {
 
   it("labels a role with its runtime from either a run or a task's role and runtime", () => {
     expect(roleLine({ role: "reviewer", runtime: "acp" })).toBe("Reviewer on ACP");
+    const worker = { role: "worker", runtime: "plugin/desk-worker" } as const;
+    expect(roleLine(worker, [{ id: worker.runtime, name: "Workbench" }])).toBe(
+      "Worker on Workbench",
+    );
+    expect(roleLine(worker)).toBe("Worker on Desk worker");
   });
 
   it("opens no other run when the one in the address is not listed", () => {
@@ -972,6 +1281,7 @@ describe("runs", () => {
       continue: false,
       focus: false,
       respond: false,
+      answer: false,
     });
   });
 
@@ -1000,6 +1310,7 @@ describe("runs", () => {
 
     const stopped = { ...worker, state: "stopped" as const, endedAt: AT };
     expect(accessOf([stopped], stopped, task).resume).toBe(true);
+    expect(accessOf([stopped], stopped, { ...task, agentRuntime: null }).resume).toBe(false);
     expect(accessOf([stopped], stopped, { ...task, agentRole: "reviewer" }).resume).toBe(false);
     expect(
       accessOf([stopped], stopped, {

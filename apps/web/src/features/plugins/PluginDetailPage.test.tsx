@@ -49,6 +49,60 @@ function renderList(props: Partial<PluginsPageProps> = {}) {
 }
 
 describe("plugin pages", () => {
+  it("identifies manual agent actions by their launcher", () => {
+    renderDetail(
+      pluginDetailSchema.parse({
+        ...corePluginFixture,
+        manifest: {
+          ...corePluginFixture.manifest,
+          actions: [
+            {
+              id: "review-changes",
+              title: "Review changes",
+              appliesTo: { process: "core/build", stages: ["reviewing"] },
+              run: "review",
+              via: "agent",
+            },
+          ],
+        },
+      }),
+    );
+    const table = screen.getByRole("table", { name: "Actions" });
+    expect(within(table).getByText("Agent runtime")).toBeTruthy();
+    expect(within(table).getByText("review")).toBeTruthy();
+    expect(screen.getByText("1 action starts an agent on a task after you confirm.")).toBeTruthy();
+    expect(screen.queryByText(/1 action runs a command/)).toBeNull();
+    expect(screen.getByText(/You confirm each start on the task/)).toBeTruthy();
+  });
+
+  it("explains an agent runtime before approval and links to roles for its project when enabled", () => {
+    const plugin = pluginDetailSchema.parse({
+      ...notifyPluginFixture,
+      projectId: "demo",
+      scope: "project",
+      state: "needs_approval",
+      enabled: false,
+      approved: false,
+      manifest: {
+        ...notifyPluginFixture.manifest,
+        server: "server.mjs",
+        agentRuntime: { fields: [{ key: "lane", label: "Lane" }] },
+      },
+    });
+    renderDetail(plugin);
+    expect(screen.getByText(/Adds an agent runtime/)).toBeTruthy();
+    expect(screen.getByText(/Role settings include Lane/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Assign roles/ })).toBeNull();
+    cleanup();
+    const onAction = vi.fn();
+    renderDetail({ ...plugin, state: "enabled", enabled: true, approved: true }, { onAction });
+    expect(screen.getByRole("link", { name: /Assign roles/ }).getAttribute("href")).toBe(
+      "/settings/agents?project=demo",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Disable plugin" }));
+    expect(onAction).toHaveBeenCalledWith("disable");
+  });
+
   it("the fixtures parse with the core schemas", () => {
     for (const plugin of pluginDetailFixtures) pluginDetailSchema.parse(plugin);
     for (const plugin of pluginListFixture) pluginSummarySchema.parse(plugin);

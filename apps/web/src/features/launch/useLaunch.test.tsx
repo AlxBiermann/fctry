@@ -1,7 +1,14 @@
-import { DEFAULT_LAUNCHERS, type Agents, type TaskDetail } from "@fctry/core";
+import {
+  DEFAULT_LAUNCHERS,
+  type AgentRun,
+  type AgentRuntimeInfo,
+  type Agents,
+  type TaskDetail,
+} from "@fctry/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { runFixture } from "../agents/fixtures.ts";
 import { DETAIL_FIXTURES } from "../detail/fixtures.ts";
 import type { CopyText } from "../settings/AdminLayout.tsx";
 import { COPY_LAUNCH_SENTENCE } from "./CopyLaunchDialog.tsx";
@@ -23,32 +30,47 @@ const fixture = DETAIL_FIXTURES.find(
 if (fixture === undefined) throw new Error("no building fixture with a worktree");
 const building: TaskDetail = { ...fixture.task, status: "active" };
 
+type StartAnswer = { id: string } | { refuse: string };
+
 interface Daemon {
   herdr: boolean;
+  runtimes?: AgentRuntimeInfo[];
   agents?: Agents;
   /** The task's project's `settings.agents`. */
   project?: Agents;
   task?: TaskDetail;
   /** What `agent.resume` answers: a run, null for a stage no agent works, or a refusal. */
-  resume?: { id: string } | null | { refuse: string };
+  resume?: StartAnswer | null;
+  start?: StartAnswer | Promise<StartAnswer>;
+  runs?: AgentRun[];
 }
 
 /** The daemon; records each command it is asked for with its input. */
 function stubDaemon({
   herdr,
+  runtimes,
   agents = {},
   project = {},
   task = building,
+  start = { id: "run-1" },
+  runs = [],
   resume = { id: "run-1" },
 }: Daemon) {
   const calls: { name: string; input: unknown }[] = [];
-  vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const name = url.replace("/api/rpc/", "");
     const input: unknown = JSON.parse(init.body as string);
     calls.push({ name, input });
+    if (name === "agent.list") return Response.json({ ok: true, result: runs });
+    if (name === "settings.agents")
+      return Response.json({
+        ok: true,
+        result: { runtimes, defaults: agents, overrides: project },
+      });
     const result =
       name === "settings.get"
         ? {
+            herdrPlugin: runtimes?.some((runtime) => runtime.enabled && runtime.id === "herdr"),
             config: { port: 4780, herdr: { enabled: herdr }, launchers: DEFAULT_LAUNCHERS, agents },
           }
         : name === "project.list"
@@ -66,20 +88,21 @@ function stubDaemon({
               }
             : name === "agent.resume"
               ? resume
-              : { id: "run-1" };
+              : name === "agent.start"
+                ? await start
+                : { id: "run-1" };
     const body =
       result !== null && typeof result === "object" && "refuse" in result
         ? { ok: false, error: { code: "conflict", message: result.refuse } }
         : { ok: true, result };
-    return Promise.resolve(
-      new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      }),
-    );
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
   });
   return {
-    agentCalls: () => calls.filter((call) => /^(agent|herdr)\./.test(call.name)),
+    agentCalls: () =>
+      calls.filter((call) => call.name !== "agent.list" && /^(agent|herdr)\./.test(call.name)),
     taskCalls: () =>
       calls.filter((call) => call.name.startsWith("task.") && call.name !== "task.get"),
   };
@@ -174,6 +197,54 @@ afterEach(() => {
 });
 
 const piWorker: Agents = { "core/build": { runtime: { worker: { kind: "pi" } } } };
+const t3Worker: Agents = { "core/build": { runtime: { worker: { kind: "t3" } } } };
+
+describe("provider availability at launch", () => {
+  const project: Agents = { "core/build": { runtime: { worker: { kind: "plugin/desk" } } } };
+  const plugin: AgentRuntimeInfo = {
+    id: "plugin/desk",
+    pluginId: "desk",
+    enabled: true,
+    name: "Workbench",
+    description: null,
+    fields: [],
+  };
+
+  it("uses the provider's display name and preserves steering in copy mode if disabled before confirmation", async () => {
+    const first = stubDaemon({ herdr: true, project, runtimes: [plugin] });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText(/Worker on Workbench/)).toBeTruthy();
+    const disabled = stubDaemon({
+      herdr: true,
+      project,
+      runtimes: [{ ...plugin, enabled: false }],
+    });
+    await confirmLaunch("Start agent", "Check imports.");
+    const manual = within(await screen.findByRole("dialog", { name: /Copy prompt for/ }));
+    expect(manual.getByText(/Workbench plugin is inactive/)).toBeTruthy();
+    expect(manual.getByRole("link").getAttribute("href")).toBe("/plugins/desk");
+    expect(await manual.findByDisplayValue("Check imports.")).toBeTruthy();
+    expect([...first.agentCalls(), ...disabled.agentCalls()]).toEqual([]);
+  });
+
+  it("keeps an explicit herdr role launchable when unassigned roles use copy mode", async () => {
+    const daemon = stubDaemon({
+      herdr: false,
+      project: { "core/build": { runtime: { worker: { kind: "herdr" } } } },
+      runtimes: [{ ...plugin, id: "herdr", pluginId: "herdr", name: "herdr" }],
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await confirmLaunch("Start agent");
+    await waitFor(() => {
+      expect(daemon.agentCalls()).toEqual([
+        { name: "agent.start", input: { id: building.id, launcher: "start" } },
+      ]);
+    });
+  });
+});
 
 async function confirmLaunch(verb: "Start agent" | "Resume agent", steering = "") {
   const dialog = within(await screen.findByRole("dialog"));
@@ -184,6 +255,140 @@ async function confirmLaunch(verb: "Start agent" | "Resume agent", steering = ""
 }
 
 describe("useLaunch launch", () => {
+  it("keeps the form busy through the task recheck and a slow start, sending exactly once", async () => {
+    const settings = Promise.withResolvers<undefined>();
+    const reply = Promise.withResolvers<StartAnswer>();
+    const daemon = stubDaemon({ herdr: false, project: t3Worker, start: reply.promise });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    const modal = await screen.findByRole("dialog");
+    const dialog = within(modal);
+    expect(dialog.getByText(/^Worker on T3 Code/)).toBeTruthy();
+    const request = window.fetch.bind(window);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url === "/api/rpc/settings.get") await settings.promise;
+      return request(url, init);
+    });
+    await confirmLaunch("Start agent", "Run tests first.");
+    expect(dialog.getByRole("status").textContent).toContain("Keep this page open");
+    expect(dialog.getByRole("textbox").hasAttribute("readonly")).toBe(true);
+    expect(dialog.getByRole("button", { name: "Starting…" }).hasAttribute("disabled")).toBe(true);
+    expect(dialog.getByRole("button", { name: "Close" }).hasAttribute("disabled")).toBe(true);
+    expect(modal.dispatchEvent(new Event("cancel", { cancelable: true }))).toBe(false);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    const form = modal.querySelector("form");
+    if (!form) throw new Error("Missing launch form");
+    fireEvent.submit(form);
+    expect(daemon.agentCalls()).toHaveLength(0);
+    settings.resolve(undefined);
+    await waitFor(() => {
+      expect(daemon.agentCalls()).toHaveLength(1);
+    });
+    fireEvent.submit(form);
+    expect(screen.getByRole("dialog")).toBe(modal);
+    reply.resolve({ id: "run-1" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    expect(daemon.agentCalls()).toEqual([
+      {
+        name: "agent.start",
+        input: { id: building.id, launcher: "start", steering: "Run tests first." },
+      },
+    ]);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+  });
+
+  it.each(["Connect T3 Code in Settings → Agents.", "Choose a T3 Code model."])(
+    "keeps the draft and links to this project's settings after a refusal: %s",
+    async (refuse) => {
+      stubDaemon({ herdr: false, project: t3Worker, start: { refuse } });
+      show();
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      await confirmLaunch("Start agent", "  Diagnose the parser.  ");
+      const dialog = within(screen.getByRole("dialog"));
+      expect(await dialog.findByText(refuse)).toBeTruthy();
+      expect(screen.getAllByText(refuse)).toHaveLength(1);
+      const field = dialog.getByRole<HTMLTextAreaElement>("textbox");
+      expect(field.value).toBe("  Diagnose the parser.  ");
+      expect(field.readOnly).toBe(false);
+      expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+      const link = dialog.getByRole("link", { name: /Agent settings/ });
+      expect(link.getAttribute("href")).toBe(`/settings/agents?project=${building.project_id}`);
+      expect(link.getAttribute("target")).toBe("_blank");
+      const retry = stubDaemon({ herdr: false, project: t3Worker });
+      fireEvent.click(dialog.getByRole("button", { name: "Start agent" }));
+      expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
+      expect(retry.agentCalls()).toEqual([
+        {
+          name: "agent.start",
+          input: { id: building.id, launcher: "start", steering: "Diagnose the parser." },
+        },
+      ]);
+    },
+  );
+
+  it("leaves an early request reachable in a second tab while the start is waiting", async () => {
+    const reply = Promise.withResolvers<StartAnswer>();
+    const blocked = runFixture({
+      id: "run/1",
+      taskId: building.id,
+      projectId: building.project_id,
+      runtime: "t3",
+      state: "blocked",
+    });
+    stubDaemon({
+      herdr: false,
+      project: t3Worker,
+      start: reply.promise,
+      runs: [{ ...blocked, id: "old-reviewer", role: "reviewer" }, blocked],
+    });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await confirmLaunch("Start agent", "Inspect only.");
+    const link = await screen.findByRole("link", { name: /View request in Agents/ });
+    expect(link.getAttribute("href")).toBe(`/agents?run=run%2F1&project=${building.project_id}`);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByDisplayValue("Inspect only.")).toBeTruthy();
+    reply.resolve({ id: blocked.id });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+  });
+
+  it("requires another confirmation when the draft would go to a different runtime", async () => {
+    stubDaemon({ herdr: false, project: t3Worker });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await screen.findByText(/^Worker on T3 Code/);
+    const changed = stubDaemon({ herdr: false, project: piWorker });
+    await confirmLaunch("Start agent", "Review dependencies.");
+    expect(await screen.findByText(/The agent settings changed/)).toBeTruthy();
+    expect(screen.getByText(/^Worker on Pi/)).toBeTruthy();
+    expect(screen.getByDisplayValue("Review dependencies.")).toBeTruthy();
+    expect(changed.agentCalls()).toEqual([]);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Start agent" }),
+    );
+    expect(await screen.findByText(`Agent started for ${building.id}.`)).toBeTruthy();
+    expect(changed.agentCalls()).toHaveLength(1);
+  });
+
+  it("keeps the copy field and steering if this role switches to manual before submit", async () => {
+    stubDaemon({ herdr: false, project: t3Worker });
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    await screen.findByText(/^Worker on T3 Code/);
+    const changed = stubDaemon({ herdr: false });
+    await confirmLaunch("Start agent", "Review dependencies.");
+    const manual = within(
+      await screen.findByRole("dialog", { name: `Copy prompt for ${building.id}` }),
+    );
+    expect(await manual.findByDisplayValue("Review dependencies.")).toBeTruthy();
+    expect(manual.getByText(COPY_LAUNCH_SENTENCE)).toBeTruthy();
+    expect(changed.agentCalls()).toEqual([]);
+  });
+
   it("starts the agent in herdr through agent.start while herdr is on and no runtime is set", async () => {
     const daemon = stubDaemon({ herdr: true });
     show();
@@ -358,10 +563,16 @@ describe("useLaunch on a task that changed since the human saw it", () => {
     });
     show({ task: buildingPaused });
     fireEvent.click(screen.getByRole("button", { name: "Continue task" }));
-    await confirmLaunch("Resume agent");
-    expect(await screen.findByText(refusal)).toBeTruthy();
+    await confirmLaunch("Resume agent", "Keep the branch.");
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText(refusal)).toBeTruthy();
+    expect(dialog.getByDisplayValue("Keep the branch.")).toBeTruthy();
+    expect(dialog.queryByRole("link")).toBeNull();
     expect(daemon.agentCalls()).toEqual([
-      { name: "agent.resume", input: { id: building.id, pausedStage: "building" } },
+      {
+        name: "agent.resume",
+        input: { id: building.id, pausedStage: "building", steering: "Keep the branch." },
+      },
     ]);
     expect(screen.getByRole("status").textContent).toBe("");
   });

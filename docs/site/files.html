@@ -233,8 +233,8 @@
                   <td><code>herdr.enabled</code></td>
                   <td data-label="Default"><code>false</code></td>
                   <td data-label="What it sets">
-                    Whether herdr can run agents. A role without a runtime of its own runs in herdr
-                    while this is on. See <a href="#herdr">herdr</a>.
+                    Use the active herdr plugin for roles without a runtime of their own. Explicit
+                    assignments work with this fallback off. See <a href="#herdr">herdr</a>.
                   </td>
                 </tr>
                 <tr>
@@ -302,8 +302,11 @@
                     Per process, the harness and runtime of each role and the model each stage asks
                     for. A project's own values win. Set <code>runtime.worker</code> or
                     <code>runtime.reviewer</code> to an object with <code>kind</code> set to
-                    <code>herdr</code>, <code>acp</code> or <code>pi</code>. The last two take an
-                    optional <code>command</code> (defaults: <code>claude-agent-acp</code> and
+                    <code>herdr</code>, <code>t3</code>, <code>plugin/&lt;id&gt;</code>,
+                    <code>acp</code> or <code>pi</code>. T3 Code accepts an optional
+                    <code>modelSelection</code> with <code>instanceId</code> and <code>model</code>.
+                    Other plugins can declare non-secret role <code>options</code>. ACP and Pi take
+                    an optional <code>command</code> (defaults: <code>claude-agent-acp</code> and
                     <code>pi --mode rpc</code>). See <a href="#agents">Agent settings</a>.
                   </td>
                 </tr>
@@ -613,9 +616,10 @@
         <section class="dsec" id="herdr" aria-labelledby="herdr-title">
           <h2 id="herdr-title">herdr</h2>
           <p>
-            herdr runs agents in terminals that stay alive. fctry works without it. With herdr on
-            <code>PATH</code>, the switch <code>Use herdr to launch agents</code> on the Settings
-            page sets <code>herdr.enabled</code>.
+            herdr runs agents in terminals that stay alive. Approve the herdr plugin in Settings →
+            Agents and put its client on the daemon's <code>PATH</code>. The optional
+            <strong>Use herdr for unassigned roles</strong> switch in Settings → General sets
+            <code>herdr.enabled</code>.
           </p>
           <p>
             <code>Client</code> on the same page sets <code>herdr.client</code>:

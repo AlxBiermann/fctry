@@ -89,6 +89,33 @@ describe("card templates", () => {
     expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
   });
 
+  it("offers an answer for T3 questions and a link for T3 approvals", () => {
+    for (const approval of [true, false]) {
+      const agent: NonNullable<Card["agent"]> = {
+        label: "Worker",
+        harness: "t3",
+        state: "blocked",
+        herdrName: null,
+        runId: "run-1",
+        run: { role: "worker", runtime: "t3", approval },
+      };
+      show({
+        ...CARD_FIXTURES.working,
+        agent,
+        attention: {
+          source: "blocked",
+          reason: approval ? "Approval requested in T3 Code" : "Which page?",
+        },
+      });
+      expect(
+        screen
+          .getByRole("link", { name: approval ? /Open in Agents/ : /Answer in Agents/ })
+          .getAttribute("href"),
+      ).toBe("/agents?run=run-1&project=aletha");
+      cleanup();
+    }
+  });
+
   it("shows a first-prompt approval instead of a duplicate start or raw command", () => {
     const agent: NonNullable<Card["agent"]> = {
       label: "Worker",

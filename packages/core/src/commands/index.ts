@@ -16,6 +16,7 @@ import { settingsCommands } from "./settings.ts";
 import { skillCommands } from "./skill.ts";
 import { specCommands } from "./spec.ts";
 import { taskCommands } from "./task.ts";
+import { t3Commands } from "./t3.ts";
 import { viewCommands } from "./view.ts";
 
 export * from "./define.ts";
@@ -41,6 +42,7 @@ export const definitions = {
   ...improveCommands,
   ...viewCommands,
   ...agentCommands,
+  ...t3Commands,
   ...herdrCommands,
   ...settingsCommands,
   ...releaseCommands,

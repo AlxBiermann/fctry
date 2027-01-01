@@ -11,6 +11,7 @@ import {
 import { cardActivity } from "../agents/runs.ts";
 import { AppLink, cardActivityLink } from "../cards/link.tsx";
 import { NeedsYouList } from "../home/index.ts";
+import { usePluginRuntimes } from "../plugin-ui/context.tsx";
 import { BoardColumn } from "./BoardColumn.tsx";
 import { BoardFilter } from "./BoardFilter.tsx";
 import { CancelledTasks } from "./CancelledTasks.tsx";
@@ -124,7 +125,8 @@ export function AreaBoard({
   const finishedWord = terminal === undefined ? "finished" : terminal.stage.title.toLowerCase();
   const { summary } = board;
   const stages = board.columns.map((column) => column.stage);
-  const searched = filterColumns(board.columns, filter);
+  const runtimes = usePluginRuntimes(board.projectId ?? undefined);
+  const searched = filterColumns(board.columns, filter, runtimes);
   const columns = onlyMergeable ? mergeableColumns(searched) : searched;
   const filtering = columns !== board.columns;
   const working: ReactNode[] = [];

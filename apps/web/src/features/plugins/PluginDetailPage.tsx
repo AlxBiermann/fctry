@@ -1,7 +1,8 @@
 import { type PluginDetail, type PluginManifest, type ProcessPatch } from "@fctry/core";
 import { useState, type ReactNode } from "react";
-import { ActionMenu, Button, Kv, Table } from "../../components/index.ts";
+import { ActionMenu, Button, Kv, Table, TextButton } from "../../components/index.ts";
 import { Modal } from "../../lib/Modal.tsx";
+import { withProject } from "../../lib/project.ts";
 import {
   ActionError,
   AdminPage,
@@ -71,7 +72,7 @@ export interface PluginDetailPageProps {
 
 /** What approving a plugin means; shown wherever a plugin waits for approval. */
 export const TRUST_SENTENCE =
-  "Its server code runs inside the fctry daemon with the daemon's rights: it can read and change your files, start programs and reach the network. Its hooks, gate checks, actions and launchers run as shell commands on this machine.";
+  "Its server code runs with the fctry daemon’s permissions. It can read and change files, start programs and access the network. Hooks, gate checks and shell actions can run commands on this machine. Agent launches can send prompts and task details to an external service.";
 
 function plural(count: number, one: string, many: string): string {
   return `${String(count)} ${count === 1 ? one : many}`;
@@ -81,6 +82,15 @@ function plural(count: number, one: string, many: string): string {
 export function declarations(manifest: PluginManifest, skills: number): string[] {
   const lines: string[] = [];
   if (manifest.server !== undefined) lines.push("Server code: server.mjs runs in the daemon.");
+  if (manifest.agentRuntime) {
+    const fields = manifest.agentRuntime.fields ?? [];
+    lines.push(
+      "Adds an agent runtime. Assigned roles can send it task instructions and use it for automatic starts.",
+    );
+    if (fields.length) {
+      lines.push(`Role settings include ${fields.map((field) => field.label).join(", ")}.`);
+    }
+  }
   if (manifest.ui !== undefined) {
     lines.push("Interface code: ui.mjs runs in this page and draws the plugin's elements.");
   }
@@ -99,7 +109,13 @@ export function declarations(manifest: PluginManifest, skills: number): string[]
       `${plural(checks, "gate check runs", "gate checks run")} a command on every gate run.`,
     );
   }
-  const actions = count(manifest.actions);
+  const starts = count(manifest.actions?.filter((action) => action.via === "agent"));
+  if (starts > 0) {
+    lines.push(
+      `${plural(starts, "action starts", "actions start")} an agent on a task after you confirm.`,
+    );
+  }
+  const actions = count(manifest.actions) - starts;
   if (actions > 0) {
     lines.push(
       `${plural(actions, "action runs", "actions run")} a command when a person starts it.`,
@@ -191,6 +207,7 @@ export function PluginDetailPage({
 
   const elements = manifest === null ? [] : interfaceRows(manifest);
   const declared = manifest === null ? [] : declarations(manifest, plugin.skills.length);
+  const showDisable = manifest?.agentRuntime && primary === null && secondary.includes("disable");
 
   return (
     <AdminPage
@@ -209,18 +226,30 @@ export function PluginDetailPage({
               {pluginActionLabel(primary, plugin)}
             </Button>
           )}
+          {showDisable && (
+            <TextButton
+              disabled={busy !== null}
+              onClick={() => {
+                run("disable");
+              }}
+            >
+              {pluginActionLabel("disable", plugin)}
+            </TextButton>
+          )}
           <ActionMenu label="More plugin actions" disabled={busy !== null}>
-            {secondary.map((action) => (
-              <button
-                type="button"
-                key={action}
-                onClick={() => {
-                  run(action);
-                }}
-              >
-                {pluginActionLabel(action, plugin)}
-              </button>
-            ))}
+            {secondary
+              .filter((action) => !showDisable || action !== "disable")
+              .map((action) => (
+                <button
+                  type="button"
+                  key={action}
+                  onClick={() => {
+                    run(action);
+                  }}
+                >
+                  {pluginActionLabel(action, plugin)}
+                </button>
+              ))}
             {plugin.scope === "builtin" ? null : (
               <button
                 type="button"
@@ -274,6 +303,20 @@ export function PluginDetailPage({
                   {
                     key: "settings",
                     value: renderLink(pluginSettingsHref(plugin.id), "Open in Settings"),
+                  },
+                ]
+              : []),
+            ...(manifest?.agentRuntime
+              ? [
+                  {
+                    key: "agent runtime",
+                    value:
+                      plugin.enabled && plugin.state === "enabled"
+                        ? renderLink(
+                            withProject("/settings/agents", plugin.projectId),
+                            "Assign roles in Agent settings",
+                          )
+                        : "Enable this plugin to assign it to a worker or reviewer.",
                   },
                 ]
               : []),
@@ -377,7 +420,11 @@ export function PluginDetailPage({
 
           <AdminSection
             title="Actions"
-            note="Actions run only when a human starts them from a task."
+            note={
+              manifest.actions?.some((action) => action.via === "agent") === true
+                ? "Agent actions use a launcher from this plugin and the runtime assigned to its role. You confirm each start on the task."
+                : "Actions run only when you choose them on a task or board."
+            }
           >
             <Table
               caption="Actions"
@@ -395,8 +442,17 @@ export function PluginDetailPage({
                       ? row.appliesTo.process
                       : `${row.appliesTo.process} ${row.appliesTo.stages.join(", ")}`,
                 },
-                { key: "via", header: "Runs in", cell: (row) => row.via },
-                { key: "run", header: "Command", machine: true, cell: (row) => row.run },
+                {
+                  key: "via",
+                  header: "Runs in",
+                  cell: (row) => (row.via === "agent" ? "Agent runtime" : row.via),
+                },
+                {
+                  key: "run",
+                  header: "Command or launcher",
+                  machine: true,
+                  cell: (row) => row.run,
+                },
               ]}
             />
           </AdminSection>

@@ -1,7 +1,10 @@
-import { FctryError, stageOf } from "@fctry/core";
-import type { AgentsPatch, AgentsView, Process } from "@fctry/core";
+import { isDeepStrictEqual } from "node:util";
+import { FctryError, SESSION_ROLES, stageOf } from "@fctry/core";
+import type { Agents, AgentsPatch, AgentsView, Process } from "@fctry/core";
 import { getProject } from "../../flow.ts";
 import type { Engine, Handler } from "../../types.ts";
+import { pluginOptions } from "../agents/providers.ts";
+import { hostOf } from "../plugins/index.ts";
 import { readConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 
@@ -18,10 +21,24 @@ function processFor(engine: Engine, projectId: string, ref: string): Process {
 }
 
 /** Refuses an entry for an unknown process or a model hint for a stage no agent works. */
-export function checkAgentsPatch(engine: Engine, projectId: string, patch: AgentsPatch): void {
+export function checkAgentsPatch(
+  engine: Engine,
+  projectId: string,
+  patch: AgentsPatch,
+  previous: Agents,
+): void {
   for (const [ref, entry] of Object.entries(patch)) {
     if (entry === null) continue;
     const process = processFor(engine, projectId, ref);
+    for (const role of SESSION_ROLES) {
+      const choice = entry.runtime?.[role];
+      // Editing the other role or guidance must not erase a temporarily unavailable assignment.
+      if (
+        choice?.kind.startsWith("plugin/") &&
+        !isDeepStrictEqual(choice, previous[ref]?.runtime?.[role])
+      )
+        pluginOptions(engine, projectId, choice);
+    }
     for (const stage of Object.keys(entry.stages ?? {})) {
       if (stageOf(process, stage)?.driver !== "agent") {
         throw new FctryError(
@@ -52,6 +69,7 @@ async function agentsView(engine: Engine, projectId: string | undefined): Promis
     };
   });
   return {
+    runtimes: await hostOf(engine).agentCatalog(projectId ?? ""),
     project:
       project === null ? null : { id: project.id, name: project.name, harness: project.harness },
     processes,

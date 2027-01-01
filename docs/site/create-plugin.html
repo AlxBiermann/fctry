@@ -117,12 +117,32 @@
             <li>bring in tasks from another tool on a schedule, with a token you enter once</li>
             <li>react to what happens: a task created, a stage changed, a gate finished</li>
             <li>give agents new MCP tools and a note in every brief</li>
-            <li>add buttons to task cards, and ways to start an agent on a task</li>
+            <li>add a task button that starts the selected agent with a prompt you can extend</li>
+            <li>provide a runtime with a model or profile field for each worker and reviewer</li>
             <li>add a card, a tab on the task page or a page in the sidebar</li>
             <li>declare settings, which its settings page in Settings, Plugins shows as a form</li>
             <li>add buttons to its settings page, such as Send test or Sync now</li>
           </ul>
           <p>The parts and their limits are on <a href="plugins.html">Plugins</a>.</p>
+          <h3>Choose how to start an agent</h3>
+          <p>
+            To run a particular check with the agent you already use, ask for a
+            <a href="plugins.html#actions">launcher and a task action</a> with
+            <code>via: "agent"</code>. You can add instructions in the confirmation dialog. fctry
+            uses the role and runtime assigned to the task.
+          </p>
+          <p>
+            To add a runtime to the role picker, start with a working Pi example. It includes a
+            model field and the SDK types.
+          </p>
+          <pre
+            class="term-block"
+          ><code><span class="prompt">$ </span>fctry plugin scaffold lab --with agent</code></pre>
+          <p>
+            Use <code>configure</code> for a Pi or ACP command, or implement <code>start</code> to
+            handle your own protocol, status updates, messages and cancellation. The
+            <a href="plugins.html#agent-runtimes">runtime guide</a> explains how to register it.
+          </p>
         </section>
 
         <section class="dsec" id="ask" aria-labelledby="ask-title">
@@ -150,7 +170,7 @@
             <li>
               Open the plugin's page, <code>/plugins/&lt;id&gt;</code> in the web UI. It says why
               the plugin waits, lists what it declares (server code, interface code, hooks, process
-              changes, gate checks, actions, launchers, settings, buttons, scheduled jobs) and every
+              changes, gate checks, actions, launchers, runtimes, settings, buttons, jobs) and every
               file with Show file.
             </li>
             <li>
@@ -159,6 +179,10 @@
             </li>
             <li>
               Approve and enable, or in the terminal <code>fctry plugin approve &lt;id&gt;</code>.
+            </li>
+            <li>
+              For an agent runtime, open <a href="agents.html#runtimes">Settings → Agents</a> and
+              assign it to a process and role. A project can override the default.
             </li>
             <li>
               Fill in its settings on its settings page, linked from the plugin's page as Open in
@@ -217,6 +241,14 @@
               <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/knowledge"
                 ><code>knowledge</code></a
               >: storage, MCP tools, skills and a page with search
+            </li>
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/t3">T3 Code</a>
+              connects a supervised thread and reports the agent's questions back to fctry.
+            </li>
+            <li>
+              <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/herdr">herdr</a>
+              starts an agent in a local terminal and can bring that terminal into focus.
             </li>
             <li>
               <a href="https://github.com/AlxBiermann/fctry/tree/main/plugins/core"

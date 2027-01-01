@@ -32,12 +32,16 @@ function OpenQuestion({
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    if (sending || onAnswer === undefined) return;
     const text = answer.trim();
     if (text === "") {
-      setFieldError("Write an answer, or use the recommended one, then answer again.");
+      setFieldError(
+        question.recommended === null
+          ? "Write an answer before submitting."
+          : "Write an answer or use the recommended one.",
+      );
       return;
     }
-    if (onAnswer === undefined) return;
     setSending(true);
     setError(null);
     try {
@@ -65,6 +69,7 @@ function OpenQuestion({
                 <Textarea
                   {...control}
                   rows={3}
+                  readOnly={sending}
                   value={answer}
                   onChange={(event) => {
                     setAnswer(event.target.value);
@@ -80,6 +85,7 @@ function OpenQuestion({
               </Button>
               {question.recommended === null ? null : (
                 <TextButton
+                  disabled={sending}
                   onClick={() => {
                     setAnswer(question.recommended ?? "");
                     setFieldError(null);
@@ -97,7 +103,7 @@ function OpenQuestion({
 }
 
 /**
- * The questions of a refine interview: the open ones first, each to answer, then the decisions,
+ * The questions on a task: the open ones first, each to answer, then the decisions,
  * terms and ADRs, newest first.
  */
 export function DecisionsTab({ decisions, onAnswer }: DecisionsTabProps) {
@@ -130,7 +136,7 @@ export function DecisionsTab({ decisions, onAnswer }: DecisionsTabProps) {
         caption="Decisions"
         rows={rows}
         rowKey={(decision) => decision.id}
-        empty="No decision yet. The refine interview records each resolved question here."
+        empty="Answers and decisions will appear here."
         columns={[
           { key: "kind", header: "Kind", cell: (decision) => KIND_WORDS[decision.kind] },
           { key: "question", header: "Question", cell: (decision) => decision.question ?? "none" },

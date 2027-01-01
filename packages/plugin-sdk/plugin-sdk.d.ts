@@ -262,9 +262,9 @@ declare module "@fctry/plugin-sdk" {
     id: string;
     title: string;
     appliesTo: { process: string; stages?: string[] | undefined };
-    /** A shell command with `{task.id}`-style placeholders, or with `via: "command"` a command name. */
+    /** A shell command, a registered command name or the plugin's own launcher id for via agent. */
     run: string;
-    via: "daemon" | "herdr" | "command";
+    via: "daemon" | "herdr" | "command" | "agent";
     confirm?: boolean | undefined;
     onSuccess?: { prState?: PrState | undefined } | undefined;
     /**
@@ -305,6 +305,8 @@ declare module "@fctry/plugin-sdk" {
       { id: string; title: string; harness?: string | undefined; prompt: string }[] | undefined;
     hooks?: { on: EventSubscription; run: string }[] | undefined;
     server?: "server.mjs" | undefined;
+    /** One managed runtime per plugin. These fields are public, per process and role. */
+    agentRuntime?: { fields?: AgentOptionField[] | undefined } | undefined;
     ui?: "ui.mjs" | undefined;
     settings?: PluginSetting[] | undefined;
     buttons?: PluginButton[] | undefined;
@@ -397,10 +399,103 @@ declare module "@fctry/plugin-sdk" {
     trigger: "schedule" | "manual";
   }
 
+  export interface AgentOptionField {
+    key: string;
+    label: string;
+    help?: string | undefined;
+    required?: boolean | undefined;
+    placeholder?: string | undefined;
+  }
+
+  /** Available after fctry has resolved the project's process, stage and role. */
+  export interface PluginAgentContext {
+    taskId: string;
+    projectId: string;
+    repoPath: string;
+    role: SessionRole;
+    stage: string;
+    options: Readonly<Record<string, string>>;
+  }
+
+  /** Use a managed stdio adapter for ACP or Pi. Commands are argv, never shell text. */
+  export interface PluginAgentAdapter {
+    configure(input: PluginAgentContext): {
+      kind: "acp" | "pi";
+      command: readonly [string, ...string[]];
+    };
+  }
+
+  export interface AgentPermission {
+    requestId: string;
+    title: string;
+    options: { id: string; name: string; kind: string }[];
+  }
+
+  export type RuntimeEvent =
+    | { type: "log"; kind: "message" | "tool" | "error" | "status"; text: string }
+    | { type: "state"; state: "working" | "idle" | "blocked" | "unknown" }
+    | { type: "model"; model?: string | undefined; effort?: string | undefined }
+    | { type: "permission"; permission: AgentPermission }
+    | { type: "resolved"; requestId: string }
+    | { type: "exit"; error: string | null };
+  export type Emit = (event: RuntimeEvent) => void;
+
+  export interface RuntimeCapabilities {
+    resume: boolean;
+    streaming: boolean;
+    steering: boolean;
+    followUp: boolean;
+    approvals: boolean;
+    terminalAttach: boolean;
+    interrupt: boolean;
+    stop: boolean;
+  }
+
+  /** One handle per managed conversation. Never advance the task just because a turn ends. */
+  export interface AgentHandle {
+    sessionId: string | null;
+    capabilities: RuntimeCapabilities;
+    prompt(message: string): Promise<void>;
+    interrupt(): Promise<void>;
+    stop(): Promise<void>;
+    steer?(message: string): Promise<void>;
+    followUp?(message: string): Promise<void>;
+    respond?(requestId: string, optionId: string): Promise<void>;
+  }
+
+  export interface PluginAgentStart extends PluginAgentContext {
+    runId: string;
+    name: string;
+    label: string;
+    cwd: string;
+    home: string;
+    /** Executable and arguments of this fctry installation. */
+    cli: readonly string[];
+    prompt: string;
+    /** A previous conversation only on an explicit compatible resume. */
+    sessionId?: string;
+    /** Aborts an obsolete start. Verify again immediately before submitting a prompt. */
+    signal: AbortSignal;
+    beforePrompt?: () => void;
+    canFollowUp?: () => boolean;
+    onResponder?: (respond: NonNullable<AgentHandle["respond"]>) => void;
+  }
+
+  export interface PluginAgentProvider {
+    start(input: PluginAgentStart, emit: Emit): Promise<AgentHandle>;
+  }
+
+  export type AgentRegistration = PluginAgentProvider | PluginAgentAdapter;
+
   export interface PluginServerApi {
     /** zod v4, to declare command inputs. */
     z: Zod;
     plugin: { id: string; version: string; dir: string };
+    agents: {
+      /** Declare agentRuntime in the manifest, then register once while loading the plugin. */
+      register(provider: AgentRegistration): void;
+      hasOpen(): boolean;
+    };
     log(message: string, detail?: unknown): void;
     guards: { register(id: string, fn: GuardFn): void };
     gate: {

@@ -10,16 +10,21 @@ import {
   passingProof,
   percentile,
   ratio,
+  resolveAgents,
   reviewInputSchema,
+  runtimeFor,
   stageOf,
 } from "@fctry/core";
 import type {
   AgentRun,
   Area,
   AttentionRow,
+  AvailableAction,
   Board,
   Card,
+  Config,
   Dashboard,
+  Decision,
   DetailTab,
   GateRun,
   GateSummary,
@@ -37,6 +42,8 @@ import type { Engine, TaskEventFacts } from "../../types.ts";
 import { availableActions, boardActions, enabledManifests } from "./actions.ts";
 import type { LoadedManifest } from "./actions.ts";
 import { nextFor } from "./brief.ts";
+import { herdrFor } from "../herdr/provider.ts";
+import { hostOf } from "../plugins/index.ts";
 import { readConfig } from "./config.ts";
 import { diffCounts } from "./diff.ts";
 
@@ -162,17 +169,43 @@ class ViewContext {
   readonly engine: Engine;
   readonly manifests: readonly LoadedManifest[];
   readonly herdrEnabled: boolean;
+  readonly #agentConfig: Config | null;
 
-  constructor(engine: Engine, manifests: readonly LoadedManifest[], herdrEnabled: boolean) {
+  constructor(engine: Engine, manifests: readonly LoadedManifest[], agentConfig: Config | null) {
     this.engine = engine;
     this.manifests = manifests;
-    this.herdrEnabled = herdrEnabled;
+    this.herdrEnabled = herdrFor(engine) !== null;
+    this.#agentConfig = agentConfig;
     for (const project of engine.store.projects.list()) this.#projects.set(project.id, project);
   }
 
   static async create(engine: Engine): Promise<ViewContext> {
-    const config = await readConfig(engine.home);
-    return new ViewContext(engine, await enabledManifests(engine), config.herdr.enabled);
+    const manifests = await enabledManifests(engine);
+    const offersStarts = manifests.some(({ manifest }) =>
+      manifest.actions?.some((action) => action.via === "agent"),
+    );
+    return new ViewContext(engine, manifests, offersStarts ? await readConfig(engine.home) : null);
+  }
+
+  actionAgent(task: Task): AvailableAction["agent"] {
+    if (!this.#agentConfig || task.status !== "active") return;
+    const stage = agentStage(this.process(task), task);
+    if (!stage) return;
+    const role = stage.role ?? "worker";
+    const active = this.run(task);
+    if (active?.role === role && active.state !== "idle") return;
+    const settings = this.project(task.project_id).settings;
+    const agents = resolveAgents(this.#agentConfig.agents, settings.agents, task.process_id);
+    const runtimes = hostOf(this.engine).activeRuntimes(task.project_id);
+    const choice = runtimeFor(agents, role, this.#agentConfig.herdr.enabled, runtimes);
+    if (!choice) return;
+    const provider = runtimes.find((entry) => entry.id === choice.kind);
+    return {
+      projectId: task.project_id,
+      role,
+      runtime: choice.kind,
+      ...(provider && { providerName: provider.name }),
+    };
   }
 
   project(id: string): Project {
@@ -290,7 +323,11 @@ interface Attention extends TaskAttention {
  * pull request whose CI fails. Null when nothing waits for the human. `Needs you`, the cards and
  * the task detail all read it.
  */
-function attentionOf(view: ViewContext, task: Task): Attention | null {
+function attentionOf(
+  view: ViewContext,
+  task: Task,
+  decisions?: readonly Decision[],
+): Attention | null {
   if (task.status === "done" || task.status === "cancelled") return null;
   const process = view.process(task);
   const facts = view.facts(task);
@@ -326,22 +363,27 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
   if (task.agent?.state === "blocked") {
     const run = view.run(task);
     const request = run?.permissions[0];
+    const question = run?.t3?.question?.questions[0];
     const reason = request
       ? `Approval requested: ${request.title.trim() || "Review the agent’s request"}`
-      : run?.capabilities.terminalAttach
-        ? "The agent needs input in its terminal"
-        : "Agent is waiting for input";
+      : question
+        ? `T3 Code asks: ${question.question.trim() || question.header}`
+        : run?.t3?.approval
+          ? "Approval requested in T3 Code"
+          : run?.capabilities.terminalAttach
+            ? "The agent needs input in its terminal"
+            : "Agent is waiting for input";
     return {
       source: "blocked",
       reason,
       since: facts.lastEventAt,
-      action: request ? "answer" : "open",
+      action: request || question ? "answer" : "open",
       tab: tabOf(process, []),
     };
   }
-  const open = view.engine.store.decisions
-    .listByTask(task.id)
-    .filter((decision) => decision.answer === null);
+  const open = (decisions ?? view.engine.store.decisions.listByTask(task.id)).filter(
+    (decision) => decision.answer === null,
+  );
   const oldest = open.at(-1);
   if (oldest !== undefined) {
     return {
@@ -352,7 +394,8 @@ function attentionOf(view: ViewContext, task: Task): Attention | null {
           : `${String(open.length)} questions wait for your answer`,
       since: oldest.createdAt,
       action: "open",
-      tab: tabOf(process, ["decisions"]),
+      // Any task with a question has a Decisions tab, independent of the process's defaults.
+      tab: "decisions",
     };
   }
   const stage = view.stage(task);
@@ -582,7 +625,14 @@ async function cardOf(view: ViewContext, task: Task): Promise<Card> {
             author: reviewInput.data.pr.author,
           }
         : null,
-    actions: availableActions(view.manifests, task, "card", view.herdrEnabled, engine.commands),
+    actions: availableActions(
+      view.manifests,
+      task,
+      "card",
+      view.herdrEnabled,
+      engine.commands,
+      view.actionAgent(task),
+    ),
     attention:
       attention === null
         ? null
@@ -797,11 +847,21 @@ function humanNext(
   if (task.agent?.runId !== undefined) {
     if (task.agent.run?.phase === "starting") return "Agent starting.";
     if (task.agent.run?.phase === "pausing") return "Agent writing a handover.";
-    if (task.agent.state === "idle") return "Agent idle. Send a prompt in Agents.";
-    if (task.agent.state === "unknown") return "Agent status unknown. Check the terminal.";
+    if (task.agent.state === "idle") return "Agent idle. Send a message to continue.";
+    if (task.agent.state === "unknown")
+      return task.agent.run?.runtime === "t3"
+        ? "Checking the connection to T3 Code. Open Agents for details."
+        : "Agent status unknown. Check the terminal.";
     if (stage.driver === "human") return "Agent working.";
   }
   if (stage.driver === "human") {
+    if (
+      task.stage === "ready" &&
+      task.process_id === "core/build" &&
+      task.input?.manualStart === true &&
+      !task.started_at
+    )
+      return "Automatic start is off for this task. Start the agent when the spec is ready.";
     return AWAITING_REASONS[stage.card] ?? `Waiting for you in ${stage.title}`;
   }
   if (stage.driver === "system") {
@@ -831,7 +891,8 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
   view.loadFacts([task]);
   const role = stageOf(process, task.stage)?.role ?? "worker";
   const gate = engine.store.gateRuns.latest(task.id);
-  const found = attentionOf(view, task);
+  const decisions = engine.store.decisions.listByTask(task.id);
+  const found = attentionOf(view, task, decisions);
   const attention =
     found === null ? null : { source: found.source, reason: found.reason, tab: found.tab };
   const parent = task.parent_task_id === null ? null : engine.store.tasks.get(task.parent_task_id);
@@ -843,6 +904,7 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     sessions: engine.store.sessions.listByTask(task.id),
     handovers: engine.store.handovers.listByTask(task.id),
     feedback: engine.store.feedback.listByTask(task.id),
+    ...(decisions.length > 0 ? { hasDecisions: true } : {}),
     events: engine.store.events.pageByTask(task.id, TASK_GET_EVENTS),
     eventCount: engine.store.events.countByTask(task.id),
     gate,
@@ -852,7 +914,14 @@ export async function taskDetail(engine: Engine, id: string): Promise<TaskDetail
     agentAttached: agentAttached(engine, task, stageOf(process, task.stage)),
     next: nextFor(engine, loaded, role, false),
     humanNext: humanNext(engine, loaded, gate, view.stale(task), attention),
-    actions: availableActions(view.manifests, task, "detail", view.herdrEnabled, engine.commands),
+    actions: availableActions(
+      view.manifests,
+      task,
+      "detail",
+      view.herdrEnabled,
+      engine.commands,
+      view.actionAgent(task),
+    ),
     parent:
       parent === null ? null : { id: parent.id, title: parent.title, area: areaOf(parent.kind) },
     children: engine.store.tasks

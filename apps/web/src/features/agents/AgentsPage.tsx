@@ -21,15 +21,19 @@ import {
   Textarea,
   TextButton,
   buttonClassName,
+  textButtonClassName,
   type KvItem,
 } from "../../components/index.ts";
 import { Modal } from "../../lib/Modal.tsx";
+import { withProject } from "../../lib/project.ts";
 import { AppLink, taskHref } from "../cards/link.tsx";
 import { useNow } from "../cards/useNow.ts";
 import { ageOf, dateTime } from "../detail/format.ts";
 import { SteeringDialog, SteeringPrompt } from "../launch/SteeringPrompt.tsx";
+import { usePluginRuntimes } from "../plugin-ui/context.tsx";
 import { ActionError, AdminPage, errorMessage } from "../settings/AdminLayout.tsx";
 import { AgentMark } from "./AgentMark.tsx";
+import { T3Questions } from "./T3Questions.tsx";
 import {
   ACTIVITY_WORDS,
   accessOf,
@@ -48,6 +52,7 @@ import {
   runActivity,
   runtimeName,
   startableTasks,
+  threadHref,
   type MessageKind,
   type RunCommand,
   type RunControls,
@@ -146,7 +151,7 @@ export function AgentsPage({
               area={areaOfKind(task?.kind)}
               controls={controlsOf(selected, accessOf(runs, selected, task))}
               task={task}
-              tasksState={tasks !== undefined ? "read" : tasksError === null ? "reading" : "failed"}
+              tasksState={tasksError !== null ? "failed" : tasks !== undefined ? "read" : "reading"}
               logs={logs}
               logsError={logsError}
               onCommand={(command) => onCommand(selected, command)}
@@ -278,6 +283,7 @@ function RunList({
   onSelect: (runId: string) => void;
 }) {
   const now = useNow();
+  const runtimes = usePluginRuntimes();
   return (
     <section className={styles.roster} aria-label="Agent runs">
       {groupRuns(runs).map(({ group, title, runs: members }) => (
@@ -307,7 +313,7 @@ function RunList({
                   </span>
                   <span className={styles.runMeta}>
                     <span className={styles.runState}>{ACTIVITY_WORDS[runActivity(run)]}</span>
-                    <span>{roleLine(run)}</span>
+                    <span>{roleLine(run, runtimes)}</span>
                     <ModelInfo run={run} compact />
                     <span>
                       {run.endedAt === null
@@ -403,10 +409,12 @@ const DONE: Readonly<Record<RunCommand["kind"], string>> = {
   interrupt: "Turn interrupted.",
   pause: "Pause requested. The agent writes its handover, then the task pauses.",
   stop: "Agent stopped. The task keeps its stage.",
+  detach: "Detached locally. Check the original thread in T3 Code.",
   resume: "Agent resumed.",
   continue: "Task continued.",
   focus: "Terminal shown in herdr.",
   respond: "Answer sent.",
+  answer: "Reply sent to T3 Code.",
 };
 
 /** Whether the active and paused tasks, which decide the controls, are read. */
@@ -417,6 +425,8 @@ type Origin = "controls" | "approvals" | "composer" | "stop";
 
 interface Feedback {
   origin: Origin;
+  /** T3 may replace the request before the previous submission returns. */
+  requestId?: string;
   /** The success sentence, or the daemon's reason for a refusal. */
   text: string;
   failed: boolean;
@@ -429,7 +439,7 @@ function launchApproval(runs: readonly AgentRun[], taskId: string, role: TaskSum
       entry.taskId === taskId &&
       entry.role === role &&
       isLive(entry) &&
-      entry.permissions.length > 0,
+      (entry.permissions.length > 0 || (entry.runtime === "t3" && needsYou(entry))),
   );
 }
 
@@ -460,10 +470,11 @@ function RunConsole({
   onCommand: (command: RunCommand) => Promise<unknown>;
 }) {
   const [pending, setPending] = useState<RunCommand["kind"] | null>(null);
+  const runtimes = usePluginRuntimes(run.projectId);
   const [answering, setAnswering] = useState(false);
   const busy = pending !== null || answering;
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [stopping, setStopping] = useState(false);
+  const [stopping, setStopping] = useState<"stop" | "detach" | null>(null);
   const [resuming, setResuming] = useState<Extract<RunCommand, { kind: "resume" }> | null>(null);
   // The draft lives with the run's console, so it outlasts a composer that closes while the agent
   // works and comes back when it is idle again.
@@ -478,26 +489,29 @@ function RunConsole({
 
   /** A prompt may be awaiting a permission answer. Don't lock that answer behind the prompt. */
   async function execute(command: RunCommand, origin: Origin): Promise<boolean> {
-    if (command.kind === "respond") setAnswering(true);
+    const replying = command.kind === "respond" || command.kind === "answer";
+    const request = command.kind === "answer" ? { requestId: command.requestId } : {};
+    if (replying) setAnswering(true);
     else setPending(command.kind);
     setFeedback(null);
     try {
       await onCommand(command);
-      setFeedback({ origin, text: DONE[command.kind], failed: false });
+      setFeedback({ origin, text: DONE[command.kind], failed: false, ...request });
       return true;
     } catch (error) {
-      setFeedback({ origin, text: errorMessage(error), failed: true });
+      setFeedback({ origin, text: errorMessage(error), failed: true, ...request });
       return false;
     } finally {
-      if (command.kind === "respond") setAnswering(false);
+      if (replying) setAnswering(false);
       else setPending(null);
     }
   }
 
   function stop() {
-    void execute({ kind: "stop" }, "stop").then((done) => {
+    if (!stopping || !confirmingStop) return;
+    void execute({ kind: stopping }, "stop").then((done) => {
       if (!done) return;
-      setStopping(false);
+      setStopping(null);
       // The Stop agent button that opened the dialog is gone with the live run: keep the reader
       // in the console instead of on the body.
       requestAnimationFrame(() => {
@@ -510,15 +524,23 @@ function RunConsole({
   // A message typed for a run that ended stays readable instead of vanishing with the composer.
   const stranded = !live && draft.trim() !== "";
   const composing = controls.messages.length > 0 || stranded;
-  const approving = run.permissions.length > 0 && live;
-  const confirmingStop = stopping && controls.stop;
+  const thread = run.runtime === "t3" ? run.t3 : null;
+  const href = thread ? threadHref(thread) : null;
+  const request = controls.answer ? thread?.question : undefined;
+  const reviewInT3 = run.runtime === "t3" && runActivity(run) === "approval";
+  const approving = run.runtime !== "t3" && run.permissions.length > 0 && live;
+  const canDetach = controls.stop && run.state === "unknown" && !!thread;
+  const confirmingStop = stopping === "detach" ? canDetach : stopping === "stop" && controls.stop;
   // A runtime that shows its agent in a terminal and wrote no log here: the terminal is the place.
   const terminalOnly = inTerminal(run) && logs?.length === 0;
   const focusInControls = controls.focus && !terminalOnly;
 
   /** Where the latest answer shows: beside the control that asked, while that is on screen. */
   const at: Origin | null =
-    feedback === null
+    feedback === null ||
+    (feedback.requestId !== undefined &&
+      request !== undefined &&
+      feedback.requestId !== request.requestId)
       ? null
       : feedback.origin === "composer" && !composing
         ? "controls"
@@ -533,9 +555,10 @@ function RunConsole({
   const composerStatus =
     feedback !== null && !feedback.failed && at === "composer" ? feedback.text : "";
   const consoleStatus =
-    feedback !== null && !feedback.failed && at !== "composer" ? feedback.text : "";
+    feedback !== null && !feedback.failed && at !== null && at !== "composer" ? feedback.text : "";
 
   const hasActions =
+    href !== null ||
     controls.interrupt ||
     controls.pause ||
     focusInControls ||
@@ -559,7 +582,7 @@ function RunConsole({
           <p className={styles.consoleState}>
             <AgentMark activity={runActivity(run)} />
             <span>{ACTIVITY_WORDS[runActivity(run)]}</span>
-            <span className={styles.quiet}>{roleLine(run)}</span>
+            <span className={styles.quiet}>{roleLine(run, runtimes)}</span>
             {task ? (
               <span className={styles.quiet}>Task: {task.stageTitle ?? task.stage}</span>
             ) : null}
@@ -569,6 +592,11 @@ function RunConsole({
 
         {hasActions ? (
           <div className={styles.controls} role="group" aria-label="Run controls">
+            {href ? (
+              <a className={textButtonClassName} href={href} target="_blank" rel="noreferrer">
+                Open in T3 Code
+              </a>
+            ) : null}
             {controls.interrupt ? (
               <TextButton
                 disabled={busy}
@@ -619,10 +647,22 @@ function RunConsole({
                     data-danger
                     onClick={() => {
                       setFeedback(null);
-                      setStopping(true);
+                      setStopping("stop");
                     }}
                   >
                     Stop agent
+                  </button>
+                ) : null}
+                {canDetach ? (
+                  <button
+                    type="button"
+                    data-danger
+                    onClick={() => {
+                      setFeedback(null);
+                      setStopping("detach");
+                    }}
+                  >
+                    Detach locally
                   </button>
                 ) : null}
               </ActionMenu>
@@ -639,6 +679,26 @@ function RunConsole({
         {consoleStatus}
       </p>
       <ActionError message={failureAt("controls")} />
+
+      {reviewInT3 ? (
+        <p className={styles.approval}>Review this permission request in T3 Code.</p>
+      ) : null}
+      {request ? (
+        <T3Questions
+          key={JSON.stringify([thread?.threadId, thread?.runId, request])}
+          request={request}
+          sending={answering}
+          stale={logsError !== null || tasksState === "failed"}
+          disabled={
+            pending === "stop" ||
+            pending === "interrupt" ||
+            (feedback?.requestId === request.requestId && !feedback.failed)
+          }
+          onAnswer={(answers) =>
+            void execute({ kind: "answer", requestId: request.requestId, answers }, "controls")
+          }
+        />
+      ) : null}
 
       {approving ? (
         <Approvals
@@ -658,7 +718,16 @@ function RunConsole({
         <LogTape run={run} logs={logs} error={logsError} />
       )}
 
-      {controls.messages.length > 0 ? null : (
+      {controls.messages.length > 0 || request || reviewInT3 ? null : !isLive(run) &&
+        task?.agentRole === run.role &&
+        task.agentRuntime === null &&
+        task.agent?.runId === undefined ? (
+        <p className={styles.note}>
+          To resume this {run.role}, choose a runtime in{" "}
+          <AppLink href={withProject("/settings/agents", run.projectId)}>agent settings</AppLink>.
+          You can also copy the prompt from the task.
+        </p>
+      ) : (
         <p className={styles.note}>{silentReason(run, controls, task, tasksState)}</p>
       )}
       {composing ? (
@@ -679,6 +748,16 @@ function RunConsole({
         <SteeringDialog
           taskId={run.taskId}
           title={run.title}
+          {...(task?.agentRuntime
+            ? {
+                target: {
+                  projectId: run.projectId,
+                  role: run.role,
+                  runtime: task.agentRuntime,
+                  destination: roleLine({ role: run.role, runtime: task.agentRuntime }, runtimes),
+                },
+              }
+            : {})}
           resume
           onClose={() => {
             setResuming(null);
@@ -690,11 +769,19 @@ function RunConsole({
       ) : null}
       {confirmingStop ? (
         <Modal
-          title={`Stop the agent of ${run.taskId}?`}
-          sentence="The runtime ends now, mid-turn if it is working. The task keeps its stage, worktree and branch; resume it here or from its card."
+          title={
+            stopping === "detach"
+              ? `Detach ${run.taskId} locally?`
+              : `Stop the agent of ${run.taskId}?`
+          }
+          sentence={
+            stopping === "detach"
+              ? "fctry will stop tracking this run. The agent may still be working in T3 Code. Check the original thread before starting another agent in this workspace."
+              : "The runtime ends now, mid-turn if it is working. The task keeps its stage, worktree and branch. Resume it here or from its card."
+          }
           cancelFirst
           onClose={() => {
-            setStopping(false);
+            setStopping(null);
           }}
           buttons={
             // Only a click or a key on this very button stops: the form has no submit button, so
@@ -707,11 +794,12 @@ function RunConsole({
                 if (!busy) stop();
               }}
             >
-              Stop agent
+              {stopping === "detach" ? "Detach locally" : "Stop agent"}
             </Button>
           }
         >
           {pending === "stop" ? <p className="t-meta">Stopping the agent.</p> : null}
+          {pending === "detach" ? <p className="t-meta">Detaching locally.</p> : null}
           <ActionError message={failureAt("stop")} />
         </Modal>
       ) : null}
@@ -738,7 +826,9 @@ function silentReason(
       ? "The task is paused with a handover. Resume the agent to go on."
       : "This run has ended. Resume the agent to continue the task.";
   }
-  if (run.state === "blocked")
+  if (run.runtime === "t3" && run.state === "unknown")
+    return "Checking the thread in T3 Code. If it stays offline, check the connection in Settings → Agents or detach locally under More agent actions.";
+  if (run.runtime !== "t3" && run.state === "blocked")
     return run.permissions.length > 0
       ? "The agent waits for your answer above."
       : "The agent needs input. Check its terminal or log.";
@@ -757,6 +847,12 @@ function silentReason(
   if (task.agentRole !== run.role) {
     return `The task’s stage no longer belongs to the ${run.role}. Stop this run, or open the task to see its stage.`;
   }
+  if (run.runtime === "t3" && task.agent?.runId !== run.id)
+    return "This run no longer owns the task. Open the task to find its current agent.";
+  if (run.runtime === "t3" && task.automation_held)
+    return "Automation is on hold. Open the task to continue.";
+  if (run.runtime === "t3" && run.state === "blocked")
+    return "Check the thread in T3 Code to see what the agent needs.";
   if (run.state === "working") {
     return "The agent is working. Its runtime takes no message mid-turn; interrupt the turn to prompt it.";
   }
@@ -1175,6 +1271,7 @@ function startVerb(task: TaskSummary | undefined): string {
  * runs it, as the settings resolve them. A role without a runtime gets the prompt to copy.
  */
 function StartPlan({ task, settingsHref }: { task: TaskSummary; settingsHref: string }) {
+  const runtimes = usePluginRuntimes(task.project_id);
   // The stage as the process names it, else its id.
   const stage = task.stageTitle ?? task.stage;
   if (pausedWithoutAgent(task)) {
@@ -1192,7 +1289,10 @@ function StartPlan({ task, settingsHref }: { task: TaskSummary; settingsHref: st
   if (role != null) items.push({ key: "role", value: roleName(role) });
   if (task.agentRuntime === null) items.push({ key: "runtime", value: "Manual start" });
   else if (task.agentRuntime !== undefined) {
-    items.push({ key: "runtime", value: runtimeName(task.agentRuntime) });
+    items.push({
+      key: "runtime",
+      value: runtimeName(task.agentRuntime, runtimes),
+    });
   }
   return (
     <>

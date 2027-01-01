@@ -1,0 +1,60 @@
+.markdown,
+.fields {
+  position: relative;
+  min-width: 0;
+}
+
+.markdown > button,
+.fields > .switch {
+  position: absolute;
+  top: -0.125rem;
+  right: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 1rem 0 0;
+  border: none;
+}
+
+.fields legend {
+  padding: 0;
+  font-size: var(--fs-card);
+  font-weight: 700;
+}
+
+.fields > .switch {
+  top: -1.5rem;
+}
+
+.fields button {
+  justify-self: start;
+}
+
+.check {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  border-left: 2px solid var(--text);
+  padding-left: 1rem;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(14rem, 2fr);
+  gap: 0.75rem;
+}
+
+.fields input,
+.fields select {
+  max-width: none;
+}
+
+@media (max-width: 34rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

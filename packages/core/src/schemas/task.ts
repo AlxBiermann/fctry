@@ -74,6 +74,8 @@ export type ImproveInput = z.infer<typeof improveInputSchema>;
 export const taskInputSchema = jsonObjectSchema;
 export type TaskInput = z.infer<typeof taskInputSchema>;
 export const INPUT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
+  // Validate this preference while keeping the original, open-ended project context.
+  "core/build": z.object({ manualStart: z.boolean().optional() }),
   "core/review": reviewInputSchema,
   "core/maintain": maintainInputSchema,
   "core/improve": improveInputSchema,

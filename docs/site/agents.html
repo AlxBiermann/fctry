@@ -6,14 +6,14 @@
     <title>Agents: fctry docs</title>
     <meta
       name="description"
-      content="Start and control the agents that work your tasks: choose ACP, Pi or herdr per role, prompt and steer a run, answer its permission requests, pause it with a handover and set automatic starts."
+      content="Start and control the agents that work your tasks: choose a built-in or plugin runtime per role, prompt and steer a run, answer its permission requests, pause it with a handover and set automatic starts."
     />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="fctry" />
     <meta property="og:title" content="Agents: fctry docs" />
     <meta
       property="og:description"
-      content="Start and control the agents that work your tasks: choose ACP, Pi or herdr per role, prompt and steer a run, answer its permission requests, pause it with a handover and set automatic starts."
+      content="Start and control the agents that work your tasks: choose a built-in or plugin runtime per role, prompt and steer a run, answer its permission requests, pause it with a handover and set automatic starts."
     />
     <meta property="og:url" content="https://alxbiermann.github.io/fctry/agents.html" />
     <meta property="og:image" content="https://alxbiermann.github.io/fctry/og-image.png" />
@@ -135,6 +135,13 @@
             Choose a runtime for the worker and reviewer separately. For example, use the Claude
             Code adapter for the worker and Pi for the reviewer. You can also start either by hand.
           </p>
+          <p>
+            ACP and Pi are built in. Under <strong>Settings → Agents → Agent plugins</strong>,
+            select <strong>Review plugin</strong> for T3 Code, herdr or another provider. Read the
+            files and choose <strong>Approve and enable</strong> for each one you want. Assign a
+            role below or override the selection in one project. Enabling a plugin alone starts no
+            tasks. Stop its open runs before choosing <strong>Disable plugin</strong>.
+          </p>
           <div class="table-wrap">
             <table class="dtable">
               <thead>
@@ -165,6 +172,17 @@
                   </td>
                 </tr>
                 <tr>
+                  <td>T3 Code</td>
+                  <td data-label="Program and connection">
+                    A supervised thread on the local T3 Code server, in the task's worktree or
+                    repository.
+                  </td>
+                  <td data-label="Controls in Agents">
+                    Follow the thread, answer questions, steer and queue follow-ups. Approve edits
+                    and commands in T3 Code.
+                  </td>
+                </tr>
+                <tr>
                   <td>herdr</td>
                   <td data-label="Program and connection">
                     Your terminal harness, such as <code>claude</code> or <code>codex</code>, with
@@ -189,7 +207,7 @@
           <h3>How the agent connects</h3>
           <dl class="terms">
             <dt>Runtime</dt>
-            <dd>How fctry starts the agent and talks to its process: ACP, Pi RPC or herdr.</dd>
+            <dd>How fctry starts the agent and communicates with it.</dd>
             <dt>Harness</dt>
             <dd>
               The program that runs the model and its tools. For herdr, the Harness field selects
@@ -209,8 +227,8 @@
             of each run on your machine. Do not put secrets into prompts.
           </p>
           <p>
-            All three runtimes support interrupt, pause and stop. A stage can request a particular
-            model in its brief, but the harness decides which model runs.
+            The controls available in Agents depend on the selected runtime. A stage can request a
+            particular model in its brief, but the harness decides which model runs.
           </p>
         </section>
 
@@ -239,8 +257,15 @@
               <strong>For herdr, connect the harness.</strong>
               <code>fctry setup</code> writes the entry skills and adds the MCP server to supported
               harnesses. In Claude Code this enables <code>/fctry:start B-14</code>. See
-              <a href="first-task.html#agent">Connect your agent</a>. In Settings → General, turn on
-              <strong>Use herdr to launch agents</strong>. ACP and Pi need neither step.
+              <a href="first-task.html#agent">Connect your agent</a>. Choose the client in Settings
+              → General. Turn on <strong>Use herdr for unassigned roles</strong> only to make it the
+              fallback.
+            </li>
+            <li>
+              <strong>For T3 Code, connect the local server.</strong>
+              Open the same repository in both apps. Copy the MCP URL from Sharing &amp; access in
+              T3 Code. Choose Connect T3 Code in Settings → Agents, paste the URL and sign in with
+              Supervised access. Check projects and models before assigning a role.
             </li>
             <li>
               <strong>Start the daemon from that shell.</strong>
@@ -285,8 +310,9 @@
             <li>The project's choice for the role in that process.</li>
             <li>Else the choice for all projects.</li>
             <li>
-              Otherwise, herdr if enabled. If herdr is disabled, both an empty setting and an
-              explicit herdr choice give you a prompt to copy.
+              Otherwise, herdr if its plugin and fallback are enabled. The app offers a prompt to
+              copy when no runtime is available. An inactive assignment stays saved and never falls
+              back to another provider.
             </li>
           </ul>
           <p>
@@ -318,9 +344,9 @@
           <p class="callout">
             <code>--agents</code> replaces the whole entry of <code>core/build</code>, including its
             harnesses and model hints. To change one value, use Settings → Agents, or include the
-            values you keep. <code>kind</code> is <code>acp</code>, <code>pi</code> or
-            <code>herdr</code>; herdr takes no <code>command</code>. See
-            <a href="files.html#agents">Agent settings</a> and
+            values you keep. <code>kind</code> is <code>acp</code>, <code>pi</code>,
+            <code>herdr</code>, <code>t3</code> or <code>plugin/&lt;id&gt;</code>. Only ACP and Pi
+            accept <code>command</code>. See <a href="files.html#agents">Agent settings</a> and
             <a href="files.html#config"><code>config.json</code></a
             >.
           </p>
@@ -579,7 +605,8 @@
             attached does not replace the conversation before it.
           </p>
           <p>
-            After a daemon restart, herdr terminals reconnect by their pane. Headless runs end with
+            After a daemon restart, T3 Code reconnects to the saved thread and herdr reconnects by
+            pane. ACP and Pi runs end with
             <code>Daemon restarted without the agent connection. Resume to continue.</code>
           </p>
         </section>
@@ -716,7 +743,7 @@
               </thead>
               <tbody>
                 <tr>
-                  <td><code>Choose a runtime in Settings → Agents or enable Herdr.</code></td>
+                  <td><code>Choose a runtime in Settings → Agents.</code></td>
                   <td data-label="What to do">
                     The role has no runtime. Choose one, or use the prompt to copy.
                   </td>

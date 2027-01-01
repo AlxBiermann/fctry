@@ -22,6 +22,17 @@ export type KeyPrefix = readonly [CommandName] | readonly [CommandName, Record<s
 /** Read models that show every task: the boards and Home (with the sidebar numbers). */
 const VIEWS: readonly KeyPrefix[] = [["board.get"], ["dashboard.get"]];
 
+/** Activating a plugin can add a runtime, change role choices and enable terminal controls. */
+export const PLUGIN_REFRESH: readonly KeyPrefix[] = [
+  ["plugin.list"],
+  ["skill.list"],
+  ["settings.get"],
+  ["settings.agents"],
+  ["task.list"],
+  ["task.get"],
+  ...VIEWS,
+];
+
 /** Task-scoped reads an event type changes besides `task.get`, the boards and Home. */
 const TASK_TABS: Partial<Record<EventType, readonly CommandName[]>> = {
   "task.stage_changed": ["diff.files", "stats.get", "task.list"],
@@ -85,13 +96,7 @@ export function invalidationKeys(event: FactoryEvent): KeyPrefix[] {
     case "plugin.loaded":
     case "plugin.error":
       // A plugin can patch processes and add actions, so every open task may change.
-      return [
-        ["plugin.list"],
-        ["plugin.get", { id: event.data.pluginId }],
-        ["skill.list"],
-        ["task.get"],
-        ...VIEWS,
-      ];
+      return [...PLUGIN_REFRESH, ["plugin.get", { id: event.data.pluginId }]];
     case "correction.added":
       return [["correction.list"], ["correction.report"]];
     case "error.reported":

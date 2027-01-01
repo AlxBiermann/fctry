@@ -7,6 +7,7 @@ import {
   type Card,
   type SessionRole,
   type StageDriver,
+  type T3Run,
   type TaskAgent,
   type TaskSummary,
 } from "@fctry/core";
@@ -21,13 +22,14 @@ const STREAMING: Partial<Record<AgentRunState, true>> = {
   pausing: true,
 };
 
-export type AgentActivity = AgentRunState | "approval" | "attached" | "detached";
+export type AgentActivity = AgentRunState | "approval" | "question" | "attached" | "detached";
 
 export const ACTIVITY_WORDS: Readonly<Record<AgentActivity, string>> = {
   starting: "Starting",
   working: "Working",
   idle: "Idle",
   approval: "Waiting for approval",
+  question: "Waiting for input",
   blocked: "Blocked",
   pausing: "Writing handover",
   paused: "Paused",
@@ -40,7 +42,10 @@ export const ACTIVITY_WORDS: Readonly<Record<AgentActivity, string>> = {
 
 /** An approval can interrupt startup or a handover, not just a working turn. */
 export function runActivity(run: AgentRun): AgentActivity {
-  return run.permissions.length > 0 && isLive(run) ? "approval" : run.state;
+  if (!isLive(run)) return run.state;
+  if (run.permissions.length > 0 || (run.runtime === "t3" && run.t3?.approval)) return "approval";
+  if (run.runtime === "t3" && run.t3?.question && run.state === "blocked") return "question";
+  return run.state;
 }
 
 /** Only for a task with a run id. The role and runtime alone outlive the run. */
@@ -76,9 +81,17 @@ export function isStreaming(run: AgentRun): boolean {
   return isLive(run) && STREAMING[run.state] === true;
 }
 
+/** A new T3 request can replace another without a change of state or a new log entry. */
+export function shouldRefresh(run: AgentRun): boolean {
+  return (
+    isStreaming(run) ||
+    (run.runtime === "t3" && isLive(run) && (run.state === "blocked" || run.state === "unknown"))
+  );
+}
+
 /** A live run that waits for the human: an approval, or a blocked turn. */
 export function needsYou(run: AgentRun): boolean {
-  return isLive(run) && (run.state === "blocked" || run.permissions.length > 0);
+  return isLive(run) && (run.state === "blocked" || runActivity(run) === "approval");
 }
 
 export type RunGroup = "needs-you" | "working" | "idle" | "unknown" | "recent";
@@ -145,14 +158,38 @@ export function selectRun(runs: readonly AgentRun[], id: string | undefined): Ag
   return runs.find(needsYou) ?? runs.find(isLive) ?? runs[0] ?? null;
 }
 
-const RUNTIME_NAMES: Readonly<Record<AgentRuntimeId, string>> = {
+const RUNTIME_NAMES: Partial<Record<AgentRuntimeId, string>> = {
   herdr: "herdr",
   acp: "ACP",
   pi: "Pi",
+  t3: "T3 Code",
 };
 
-export function runtimeName(runtime: AgentRuntimeId): string {
-  return RUNTIME_NAMES[runtime];
+/** Recheck the stored display link before allowing navigation outside fctry. */
+export function threadHref(thread: T3Run): string | null {
+  const { link, threadId } = thread;
+  if (!link || /[?#@\\\s]/.test(link)) return null;
+  try {
+    const url = new URL(link);
+    const hosted = url.origin === "https://app.t3.codes";
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (!hosted && !(local && /^https?:$/.test(url.protocol))) return null;
+    const path = url.pathname.split("/");
+    if (hosted && (path.length !== 4 || path[1] !== "threads" || !path[2])) return null;
+    return decodeURIComponent(path.at(-1) ?? "") === threadId ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export type RuntimeNames = readonly { id: AgentRuntimeId; name: string }[];
+
+export function runtimeName(runtime: AgentRuntimeId, names?: RuntimeNames): string {
+  const known = RUNTIME_NAMES[runtime] ?? names?.find((entry) => entry.id === runtime)?.name;
+  if (known) return known;
+  // Ended runs outlive their plugins. Keep their labels readable after removal.
+  const words = runtime.slice("plugin/".length).replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** `Worker`, `Reviewer`: a role as a label. */
@@ -161,8 +198,8 @@ export function roleName(role: SessionRole): string {
 }
 
 /** `Worker on ACP`. */
-export function roleLine(run: Pick<AgentRun, "role" | "runtime">): string {
-  return `${roleName(run.role)} on ${runtimeName(run.runtime)}`;
+export function roleLine(run: Pick<AgentRun, "role" | "runtime">, names?: RuntimeNames): string {
+  return `${roleName(run.role)} on ${runtimeName(run.runtime, names)}`;
 }
 
 /**
@@ -170,7 +207,7 @@ export function roleLine(run: Pick<AgentRun, "role" | "runtime">): string {
  * does is read there, not on this page.
  */
 export function inTerminal(run: AgentRun): boolean {
-  return run.capabilities.terminalAttach && !run.capabilities.streaming;
+  return run.runtime === "herdr" && run.capabilities.terminalAttach && !run.capabilities.streaming;
 }
 
 /** What the human can send to a run in its state: nothing, a prompt, or steer and follow-up. */
@@ -183,9 +220,10 @@ export type MessageKind = "prompt" | "steer" | "follow-up";
  */
 export type RunCommand =
   | { kind: MessageKind; message: string }
-  | { kind: "interrupt" | "pause" | "stop" | "focus" }
+  | { kind: "interrupt" | "pause" | "stop" | "detach" | "focus" }
   | { kind: "resume"; pausedStage?: string; steering?: string }
   | { kind: "continue"; pausedStage: string }
+  | { kind: "answer"; requestId: string; answers: Record<string, string | string[]> }
   | { kind: "respond"; requestId: string; optionId: string };
 
 /** The controls a run offers in its state with its runtime's capabilities. */
@@ -199,6 +237,7 @@ export interface RunControls {
   continue: boolean;
   focus: boolean;
   respond: boolean;
+  answer: boolean;
 }
 
 /** What the run's task lets the human do with it beyond stopping and answering it. */
@@ -231,11 +270,20 @@ export function accessOf(
   task: TaskSummary | undefined,
 ): RunAccess {
   if (task === undefined) return { work: false, resume: false, continue: false };
-  const owns = task.agentRole === run.role;
+  const owns =
+    task.id === run.taskId && task.project_id === run.projectId && task.agentRole === run.role;
   const ended = !isLive(run);
   return {
-    work: owns && task.status === "active",
-    resume: owns && ended && task.agent?.runId === undefined && isCurrentConversation(runs, run),
+    work:
+      owns &&
+      task.status === "active" &&
+      (run.runtime !== "t3" || (task.agent?.runId === run.id && !task.automation_held)),
+    resume:
+      owns &&
+      ended &&
+      task.agentRuntime !== null &&
+      task.agent?.runId === undefined &&
+      isCurrentConversation(runs, run),
     continue: ended && pausedWithoutAgent(task),
   };
 }
@@ -249,10 +297,20 @@ export function accessOf(
 export function controlsOf(run: AgentRun, access: RunAccess): RunControls {
   const live = isLive(run);
   const { capabilities: can, state } = run;
+  const t3 = run.runtime === "t3";
   const work = live && access.work;
+  const canPrompt =
+    work &&
+    !(
+      t3 &&
+      (state === "blocked" ||
+        state === "unknown" ||
+        run.t3?.question !== undefined ||
+        run.t3?.approval)
+    );
   const messages: MessageKind[] = [];
-  if (work && (state === "idle" || state === "unknown")) messages.push("prompt");
-  if (work && state === "working") {
+  if (canPrompt && (state === "idle" || state === "unknown")) messages.push("prompt");
+  if (canPrompt && state === "working") {
     if (can.steering) messages.push("steer");
     if (can.followUp) messages.push("follow-up");
   }
@@ -262,12 +320,19 @@ export function controlsOf(run: AgentRun, access: RunAccess): RunControls {
       live &&
       can.interrupt &&
       (state === "starting" || state === "working" || state === "blocked" || state === "unknown"),
-    pause: work && state !== "starting" && state !== "pausing",
+    pause: canPrompt && state !== "starting" && state !== "pausing",
     stop: live && can.stop,
     resume: !live && access.resume,
     continue: !live && access.continue,
-    focus: live && can.terminalAttach,
-    respond: live && can.approvals && run.permissions.length > 0,
+    focus: live && run.runtime === "herdr" && can.terminalAttach,
+    respond: !t3 && live && can.approvals && run.permissions.length > 0,
+    answer:
+      t3 &&
+      work &&
+      state === "blocked" &&
+      run.t3?.question !== undefined &&
+      run.t3.runId !== null &&
+      run.permissions.length === 0,
   };
 }
 

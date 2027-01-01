@@ -37,7 +37,7 @@ import { validatePlugin } from "./validate.ts";
 export const APPROVAL_REQUIRED =
   "This plugin runs code or shell commands, or changes a process. A human approves it on the Plugins page.";
 
-const hosts = new Map<Engine, PluginHost>();
+const hosts = new WeakMap<Engine, PluginHost>();
 
 /** The plugin host of an engine (created on first use). */
 export function hostOf(engine: Engine): PluginHost {
@@ -78,7 +78,9 @@ async function current(host: PluginHost, id: string): Promise<PluginSummary> {
 async function reloadAll(host: PluginHost): Promise<void> {
   await host.discover();
   for (const record of host.inEnableOrder()) {
-    if (!(await host.checkApproval(record.id))) await host.load(record.id);
+    if (await host.checkApproval(record.id)) continue;
+    if (host.loadedManifest(record.id)?.agentRuntime && host.hasAgentRuns(record.id)) continue;
+    await host.load(record.id);
   }
 }
 
@@ -185,8 +187,11 @@ const handlers = [
       const record = host.record(id);
       if (id === CORE_PLUGIN_ID) return host.summary(record);
       const reloaded = await host.checkApproval(id);
+      if (host.loadedManifest(id)?.agentRuntime && host.hasAgentRuns(id))
+        return host.summary(host.record(id));
       const manifest = await readManifest(record.path);
       requireVersion(engine, manifest);
+      if (host.loadedManifest(id)?.agentRuntime) return host.summary(host.record(id));
       if (needsApproval(manifest) && !host.record(id).approved) {
         if (!isHuman(actor)) throw new FctryError("forbidden_actor", APPROVAL_REQUIRED);
         throw new FctryError(
@@ -206,6 +211,7 @@ const handlers = [
     return host.exclusive(async () => {
       const record = host.record(id);
       if (id === CORE_PLUGIN_ID) return host.summary(record);
+      host.requireIdleProvider(id);
       requireVersion(engine, await readManifest(record.path));
       await host.approve(id);
       enableRecord(engine, id);
@@ -221,6 +227,7 @@ const handlers = [
       if (id === CORE_PLUGIN_ID) {
         throw new FctryError("conflict", "The built-in core plugin is always enabled.");
       }
+      host.requireIdleProvider(id);
       engine.store.plugins.update(id, { enabled: false });
       await host.load(id);
       await changed(engine);
@@ -238,7 +245,11 @@ const handlers = [
         return list;
       }
       host.record(id);
-      if (!(await host.checkApproval(id))) await host.load(id);
+      host.requireIdleProvider(id);
+      if (!(await host.checkApproval(id))) {
+        host.requireIdleProvider(id);
+        await host.load(id);
+      }
       await changed(engine);
       return [await host.summary(host.record(id))];
     });
@@ -250,7 +261,16 @@ const handlers = [
       if (id === CORE_PLUGIN_ID) {
         throw new FctryError("conflict", "The built-in core plugin cannot be removed.");
       }
+      host.requireIdleProvider(id);
       host.unload(id);
+      // A connection left by the pre-plugin runtime may never have been migrated.
+      if (
+        id === "t3" &&
+        record.scope === "global" &&
+        record.path === join(dirname(engine.corePluginDir), "t3")
+      ) {
+        rmSync(join(engine.home, "secrets", "t3.connection.json"), { force: true });
+      }
       if (
         id === "sessions" &&
         record.scope === "global" &&
@@ -401,11 +421,9 @@ export const pluginsModule: EngineModule = {
     await host.exclusive(() => reloadAll(host));
     await changed(engine);
   },
-  stop() {
-    for (const [engine, host] of hosts) {
-      host.stop();
-      hosts.delete(engine);
-    }
+  stop(engine) {
+    hosts.get(engine)?.stop();
+    hosts.delete(engine);
   },
   async onEvent(event, engine) {
     const host = hostOf(engine);

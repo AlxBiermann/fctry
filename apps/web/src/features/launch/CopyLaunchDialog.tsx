@@ -5,6 +5,7 @@ import { errorText } from "../../lib/rpc.ts";
 import { Modal } from "../../lib/Modal.tsx";
 import { ActionError, CopyBlock } from "../settings/AdminLayout.tsx";
 import { SteeringPrompt } from "./SteeringPrompt.tsx";
+import type { InactiveRuntime } from "./runtime.ts";
 
 /** What an agent needs to start by hand: the rendered prompt and the directory to run it in. */
 export interface CopyTarget {
@@ -32,6 +33,7 @@ export interface CopyLaunchDialogProps {
   resolve: ResolveCopy;
   /** A runtime could start the agent: this is the copy field of `Copy prompt`, not of a launch. */
   managed?: boolean;
+  inactive?: InactiveRuntime | undefined;
   onClose: () => void;
 }
 
@@ -48,6 +50,7 @@ export function CopyLaunchDialog({
   initialSteering = "",
   resolve,
   managed = false,
+  inactive,
   onClose,
 }: CopyLaunchDialogProps) {
   const [chosen, setChosen] = useState(initial);
@@ -77,7 +80,21 @@ export function CopyLaunchDialog({
     <Modal
       title={`Copy prompt for ${taskId}`}
       wide
-      sentence={managed ? COPY_PROMPT_SENTENCE : COPY_LAUNCH_SENTENCE}
+      sentence={
+        managed ? (
+          COPY_PROMPT_SENTENCE
+        ) : inactive ? (
+          <>
+            The {inactive.name} plugin is inactive. Copy the prompt or{" "}
+            <a href={inactive.href} target="_blank" rel="noopener noreferrer">
+              review the plugin in a new tab
+            </a>
+            .
+          </>
+        ) : (
+          COPY_LAUNCH_SENTENCE
+        )
+      }
       onClose={onClose}
     >
       {launchers.length > 1 && launcher !== undefined ? (

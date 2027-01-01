@@ -1,13 +1,6 @@
 import { execFile } from "node:child_process";
 import { FctryError, zodIssueLines } from "@fctry/core";
-import type { Config } from "@fctry/core";
 import { z } from "zod";
-import { readConfig } from "../tasks/config.ts";
-
-/** Message when the `herdr` binary cannot be started. */
-export const HERDR_NOT_FOUND = "herdr was not found on PATH";
-/** Message when a herdr command runs while the Settings toggle is off. */
-export const HERDR_DISABLED = "herdr is not enabled. Turn it on in Settings.";
 
 const DEFAULT_TIMEOUT_MS = 60_000;
 
@@ -189,11 +182,4 @@ export async function herdrAppVersion(): Promise<ClientVersion> {
   const [app, core] = await Promise.all([versionLine("herdr-app"), versionLine("hc")]);
   if (app === null || core === null) return { available: false, version: null };
   return { available: true, version: `${app || "herdr-app"} with ${core || "hc"}` };
-}
-
-/** The config, refused with `herdr_unavailable` while herdr is not enabled. */
-export async function requireEnabled(home: string): Promise<Config> {
-  const config = await readConfig(home);
-  if (!config.herdr.enabled) throw new FctryError("herdr_unavailable", HERDR_DISABLED);
-  return config;
 }

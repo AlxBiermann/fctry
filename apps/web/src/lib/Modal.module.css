@@ -39,4 +39,22 @@
 
 .wide {
   width: min(44rem, calc(100vw - 2rem));
+  scroll-padding-bottom: 8rem;
+}
+
+.wide .buttons {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding: 0.75rem 0;
+  margin-bottom: -0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 34rem) {
+  .wide .form {
+    gap: 0.875rem;
+    padding: 1rem;
+  }
 }

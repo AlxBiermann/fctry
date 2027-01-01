@@ -4,7 +4,7 @@ import { FctryError, skillUri } from "@fctry/core";
 import type { SettingsView, SkillEntry } from "@fctry/core";
 import { skillsRoot } from "../../engine.ts";
 import type { Handler } from "../../types.ts";
-import { herdrAppVersion, herdrVersion } from "../herdr/connector.ts";
+import { herdrFor } from "../herdr/provider.ts";
 import { checkAgentsPatch } from "./agents.ts";
 import { readConfig, writeConfig } from "./config.ts";
 import { handle } from "./handle.ts";
@@ -85,10 +85,12 @@ export const skillHandlers: [string, Handler][] = [
   })),
   handle("settings.get", async (_input, { engine }): Promise<SettingsView> => {
     const root = skillsRoot(engine.home);
+    const provider = herdrFor(engine);
+    const unavailable = { available: false, version: null };
     const [config, herdr, herdrApp] = await Promise.all([
       readConfig(engine.home),
-      herdrVersion(),
-      herdrAppVersion(),
+      provider?.client("herdr").version() ?? unavailable,
+      provider?.client("herdr-app").version() ?? unavailable,
     ]);
     return {
       config,
@@ -96,12 +98,14 @@ export const skillHandlers: [string, Handler][] = [
       version: engine.version,
       skillsRoot: root,
       entrySkillsDir: join(root, "core"),
+      herdrPlugin: provider !== null,
       herdr,
       herdrApp,
     };
   }),
   handle("settings.set", async (patch, { engine }) => {
-    if (patch.agents !== undefined) checkAgentsPatch(engine, "", patch.agents);
+    if (patch.agents !== undefined)
+      checkAgentsPatch(engine, "", patch.agents, (await readConfig(engine.home)).agents);
     const config = await writeConfig(engine.home, patch);
     engine.processes.defaultReviewRounds = config.reviewRounds;
     return config;

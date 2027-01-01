@@ -147,37 +147,41 @@ describe("HomeView", () => {
     expect(screen.queryByRole("heading", { name: "In flight" })).toBeNull();
   });
 
-  it("lists the first steps with their pages on an empty installation", () => {
+  it("offers a project first, without making agent setup a prerequisite", () => {
     render(<HomeView dashboard={EMPTY_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
-    const steps = within(screen.getByRole("region", { name: "Get started" })).getAllByRole(
-      "listitem",
+    expect(screen.getByRole("link", { name: "Add a project" }).getAttribute("href")).toBe(
+      "/projects",
     );
-    expect(steps.map((step) => step.querySelector("p")?.textContent)).toEqual([
-      "Add a project",
-      "Set up a gate",
-      "Connect an agent",
-      "Create a task",
-    ]);
-    expect(steps.map((step) => within(step).getByRole("link").getAttribute("href"))).toEqual([
-      "/projects",
-      "/projects",
-      "/settings",
-      "/build",
-    ]);
+    expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+    const guide = screen.getByRole("region", { name: "Get started" });
+    expect(guide.textContent).toContain("save a task with just a title");
+    expect(within(guide).getByRole("link", { name: "agents" }).getAttribute("href")).toBe(
+      "/settings/agents",
+    );
   });
 
-  it("marks the project step done once a project exists, and hides the steps once a task does", () => {
-    render(<HomeView dashboard={NO_TASK_DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
-    const [first] = within(screen.getByRole("region", { name: "Get started" })).getAllByRole(
-      "listitem",
+  it("keeps the selected project for the first task and optional setup", () => {
+    render(
+      <HomeView
+        dashboard={{ ...NO_TASK_DASHBOARD_FIXTURE, projectId: "aletha" }}
+        now={FIXTURE_NOW}
+      />,
     );
-    if (first === undefined) throw new Error("no step");
-    expect(first.textContent).toContain("Done.");
-    expect(within(first).queryByRole("link")).toBeNull();
+    expect(screen.getByRole("link", { name: "New task" }).getAttribute("href")).toBe(
+      "/?new=1&project=aletha",
+    );
+    const guide = screen.getByRole("region", { name: "Get started" });
+    expect(guide.textContent).toContain("plan an idea, fix a bug or build from a spec");
+    expect(within(guide).getByRole("link", { name: "project gate" }).getAttribute("href")).toBe(
+      "/projects?project=aletha",
+    );
     expect(screen.getByRole("heading", { name: "In flight" })).toBeTruthy();
-    cleanup();
+  });
+
+  it("keeps New task on a busy dashboard without the starter guide", () => {
     render(<HomeView dashboard={DASHBOARD_FIXTURE} now={FIXTURE_NOW} />);
     expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
+    expect(screen.getByRole("link", { name: "New task" }).getAttribute("href")).toBe("/?new=1");
   });
 
   it("truncates a long project name in the in-flight table, keeping it as the tooltip", () => {

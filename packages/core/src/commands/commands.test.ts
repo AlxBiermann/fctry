@@ -17,7 +17,8 @@ plugin.list plugin.get plugin.add plugin.scaffold plugin.validate plugin.enable 
 skill.list skill.read
 correction.add correction.list correction.classify correction.report correction.rule error.report error.list* error.resolve*
 dashboard.get* board.get* stats.get
-agent.list* agent.inspect* agent.start* agent.prompt* agent.steer* agent.follow-up* agent.respond* agent.interrupt* agent.pause* agent.resume* agent.stop*
+agent.list* agent.inspect* agent.start* agent.prompt* agent.steer* agent.follow-up* agent.respond* agent.answer* agent.interrupt* agent.pause* agent.resume* agent.detach* agent.stop*
+t3.status* t3.check* t3.connect* t3.disconnect*
 herdr.status* herdr.launch* herdr.focus*
 settings.get* settings.set* settings.agents*
 release.status*
@@ -58,7 +59,13 @@ describe("command definitions", () => {
       "settings.set",
       "agent.start",
       "agent.respond",
+      "agent.answer",
+      "t3.status",
+      "t3.check",
+      "t3.connect",
+      "t3.disconnect",
       "agent.stop",
+      "agent.detach",
     ] as const) {
       expect([name, definitions[name].human]).toEqual([name, true]);
     }

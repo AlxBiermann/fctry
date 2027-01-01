@@ -1,6 +1,11 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { errorRecordSchema, gateConfigViewSchema, projectSummarySchema } from "@fctry/core";
+import {
+  definitions,
+  errorRecordSchema,
+  gateConfigViewSchema,
+  projectSummarySchema,
+} from "@fctry/core";
 import { z } from "zod";
 import { foreignMessage, lookupDaemon, notRunningMessage } from "./daemon.ts";
 import { HARNESSES, detectHarnesses, harnessSetup } from "./harnesses.ts";
@@ -115,9 +120,32 @@ async function pluginLines(url: string): Promise<Line[]> {
       });
     }
   }
-  if (lines.length > 0) return lines;
-  const enabled = plugins.filter((plugin) => plugin.state === "enabled").length;
-  return [{ state: "ok", text: `plugins: ${String(enabled)} enabled, none with problems` }];
+  if (lines.length === 0) {
+    const enabled = plugins.filter((plugin) => plugin.state === "enabled").length;
+    lines.push({ state: "ok", text: `plugins: ${String(enabled)} enabled, none with problems` });
+  }
+  // Check only the chosen client, through the enabled plugin and the daemon's PATH.
+  if (plugins.some((plugin) => plugin.id === "herdr" && plugin.state === "enabled")) {
+    const { enabled, client, available, version } = definitions["herdr.status"].output.parse(
+      await callRpc(url, "herdr.status", {}, READER),
+    );
+    if (enabled) {
+      lines.push(
+        available
+          ? {
+              state: "ok",
+              text: version?.startsWith(client)
+                ? version
+                : [client, version].filter(Boolean).join(" "),
+            }
+          : {
+              state: "info",
+              text: `Check ${client === "herdr-app" ? "herdr-app and hc" : "herdr"} on the daemon's PATH or choose another client in Settings.`,
+            },
+      );
+    }
+  }
+  return lines;
 }
 
 async function errorLine(url: string): Promise<Line> {
@@ -195,24 +223,6 @@ export async function doctor(env: Env): Promise<{ text: string; ok: boolean }> {
           state: "ok",
           text: `daemon ${daemon.url} (version ${daemon.health.version}, pid ${String(daemon.health.pid)})`,
         },
-  );
-  const herdr = await versionOf("herdr", env);
-  lines.push(
-    herdr === null
-      ? {
-          state: "info",
-          text: "herdr was not found on PATH (optional). Install it to launch agents from the board.",
-        }
-      : { state: "ok", text: `herdr ${herdr.replace(/^herdr\s+/i, "")}` },
-  );
-  const [app, core] = await Promise.all([versionOf("herdr-app", env), versionOf("hc", env)]);
-  lines.push(
-    app === null || core === null
-      ? {
-          state: "info",
-          text: "herdr-app or hc was not found on PATH (optional). Install both to launch agents in herdr-app.",
-        }
-      : { state: "ok", text: `${app || "herdr-app"} with ${core || "hc"}` },
   );
   const port = daemon === null ? await daemonPort(env) : Number(new URL(daemon.url).port);
   lines.push(...(await harnessLines(mcpUrl(port), env)));

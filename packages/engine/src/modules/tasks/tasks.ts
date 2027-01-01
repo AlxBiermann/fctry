@@ -35,6 +35,7 @@ import {
   updateFields,
 } from "../../flow.ts";
 import type { Engine, Handler, TaskPatch } from "../../types.ts";
+import { hostOf } from "../plugins/index.ts";
 import { readConfig } from "./config.ts";
 import { handle } from "./handle.ts";
 import { taskDetail } from "./views.ts";
@@ -140,7 +141,13 @@ function summaries(engine: Engine, tasks: Task[], config: Config): TaskSummary[]
       agentRuntime:
         entry &&
         agentRole &&
-        (runtimeFor(entry.agents, agentRole, config.herdr.enabled)?.kind ?? null),
+        (runtimeFor(
+          entry.agents,
+          agentRole,
+          config.herdr.enabled,
+          hostOf(engine).activeRuntimes(task.project_id),
+        )?.kind ??
+          null),
     });
   });
 }

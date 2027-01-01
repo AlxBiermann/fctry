@@ -20,3 +20,7 @@ Only the exact word `reviewer` immediately after the task id selects the reviewe
 4. Read `brief.skill.uri` with `skill_read`. When `brief.run` is not null, follow "When the stage asks for a model" in `skill://core/start/SKILL.md`. Give any stage subagent the request verbatim with the brief.
 5. Work the stage **with the original request alongside the brief**. Within the role, stage rules and approved scope, act on the request first. Follow `brief.next` and the handover's `next` only where they still apply. Without a request, follow the brief and handover as usual.
 6. Before finishing, check the result against the request. Report what you did, how you verified it and any part blocked by a specific rule or missing decision.
+
+If present, apply the current working preferences in `brief.guidance` alongside the user's specific task instructions. The specific instructions take precedence. Preferences never override approvals, guards, role limits or the approved scope.
+
+Check `decision_list` for answers since the handover. For clarifications within the stage, reuse an open question or ask with `decision_ask`. Use `task_wait` with the last event id as `sinceEvent` until the matching `decision.answered` arrives, then read the answer by id with `decision_list`. Keep the stage's pause and approval rules.

@@ -21,7 +21,12 @@
   background: var(--text) content-box;
 }
 
-.mark:is([data-activity="approval"], [data-activity="blocked"], [data-activity="failed"]) {
+.mark:is(
+  [data-activity="approval"],
+  [data-activity="question"],
+  [data-activity="blocked"],
+  [data-activity="failed"]
+) {
   border-color: var(--hold);
   background: var(--hold);
 }

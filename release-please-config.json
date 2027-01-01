@@ -73,6 +73,16 @@
         },
         {
           "type": "json",
+          "path": "plugins/herdr/fctry-plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "plugins/t3/fctry-plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
           "path": "packages/plugin-sdk/package.json",
           "jsonpath": "$.version"
         },

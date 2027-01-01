@@ -16,6 +16,7 @@ import {
   Textarea,
 } from "../../components/index.ts";
 import { RpcError } from "../../lib/rpc.ts";
+import { SpecInput, specText, type SpecDraft } from "../../lib/SpecInput.tsx";
 import { ActionError, errorMessage } from "../settings/AdminLayout.tsx";
 import { dateTime } from "./format.ts";
 import { criterionStatuses } from "./proofs.ts";
@@ -59,7 +60,8 @@ function SpecEditor({
   onSave: SaveSpec;
   onClose: () => void;
 }) {
-  const [markdown, setMarkdown] = useState(spec.markdown ?? "");
+  const [draft, setDraft] = useState<SpecDraft>(spec.markdown ?? "");
+  const markdown = specText(draft);
   const [base, setBase] = useState(spec.hash);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -101,7 +103,7 @@ function SpecEditor({
 
   function loadNewer() {
     setMine(markdown);
-    setMarkdown(spec.markdown ?? "");
+    setDraft(spec.markdown ?? "");
     setBase(spec.hash);
     setConflict(false);
   }
@@ -122,24 +124,13 @@ function SpecEditor({
           </div>
         </div>
       ) : null}
-      <Field
-        label="Spec"
-        hint="Sections in order: Goal, Scope, Proof criteria; then Decisions and Glossary if needed."
-      >
-        {(control) => (
-          <Textarea
-            {...control}
-            machine
-            rows={22}
-            autoFocus
-            readOnly={saving}
-            value={markdown}
-            onChange={(event) => {
-              setMarkdown(event.target.value);
-            }}
-          />
-        )}
-      </Field>
+      <SpecInput
+        editor
+        draft={draft}
+        onChange={setDraft}
+        disabled={saving}
+        frozen={spec.frozenHash !== null}
+      />
       {spec.frozenHash === null ? null : (
         <Field
           label="Why the proof criteria change"

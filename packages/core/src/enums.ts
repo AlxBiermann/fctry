@@ -176,14 +176,14 @@ export const pluginStateSchema = z.enum(PLUGIN_STATES, {
 });
 
 /** What `plugin.scaffold --with` adds to the skeleton. */
-export const SCAFFOLD_PARTS = ["skill", "process", "server", "ui"] as const;
+export const SCAFFOLD_PARTS = ["skill", "process", "server", "ui", "agent"] as const;
 export type ScaffoldPart = (typeof SCAFFOLD_PARTS)[number];
 export const scaffoldPartSchema = z.enum(SCAFFOLD_PARTS, {
   error: `must be one of ${SCAFFOLD_PARTS.join(", ")}`,
 });
 
 /** `command` calls a command the plugin's `server.mjs` registered instead of a shell. */
-export const ACTION_VIAS = ["daemon", "herdr", "command"] as const;
+export const ACTION_VIAS = ["daemon", "herdr", "command", "agent"] as const;
 export type ActionVia = (typeof ACTION_VIAS)[number];
 export const actionViaSchema = z.enum(ACTION_VIAS, {
   error: `must be one of ${ACTION_VIAS.join(", ")}`,

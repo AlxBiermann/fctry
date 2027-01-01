@@ -437,7 +437,8 @@ function ProjectRow({
               />
               <h4 className={styles.subhead}>Settings</h4>
               <p className="t-meta">
-                Set a runtime for each role in Agent settings. The harness below starts in herdr.
+                Set a runtime for each role in Agent settings. The herdr plugin uses the harness
+                below.
               </p>
               <div className={styles.fields}>
                 <HarnessField
@@ -668,7 +669,7 @@ function HarnessField({
     <form className={styles.harness} noValidate onSubmit={save}>
       <Field
         label="Harness"
-        hint="The agent fctry starts, with its arguments: codex --model o3. The herdr client starts only the agents it knows; herdr-app runs any program."
+        hint="Used for roles assigned to herdr. Enter an agent and its arguments, such as codex --model o3. The herdr terminal supports known agents. The desktop app can run any program."
       >
         {(control) => (
           <Input

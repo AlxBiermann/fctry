@@ -3,27 +3,38 @@ import type { EngineModule } from "../../types.ts";
 import { managerOf } from "../agents/manager.ts";
 import { readConfig } from "../tasks/config.ts";
 import { handle } from "../tasks/handle.ts";
-import { clientFor } from "./client.ts";
-import { requireEnabled } from "./connector.ts";
+import { herdrFor, requireHerdr, rethrow } from "./provider.ts";
 
 export { runHerdrAction, ACTION_FAILED_OPEN } from "./actions.ts";
-export type { HerdrActionResult } from "./client.ts";
+export { herdrFor, requireHerdr } from "./provider.ts";
+export type {
+  ActionRun,
+  HerdrActionResult,
+  HerdrClient,
+  HerdrProvider,
+  LiveAgent,
+} from "../../../../../plugins/herdr/plugin.ts";
 
 /** Terminal-specific commands; all launches share the same run and slot ownership. */
 export const herdrModule: EngineModule = {
   name: "herdr",
   handlers: Object.fromEntries([
     handle("herdr.status", async ({}, { engine }) => {
-      const config = await readConfig(engine.home);
-      const version = await clientFor(config).version();
-      return { ...version, enabled: config.herdr.enabled, client: config.herdr.client };
+      const { client } = (await readConfig(engine.home)).herdr;
+      const provider = herdrFor(engine);
+      if (!provider) return { available: false, version: null, enabled: false, client };
+      const version = await provider.client(client).version().catch(rethrow);
+      return { ...version, enabled: true, client };
     }),
     handle("herdr.launch", async ({ id, launcher }, { engine }) => {
-      const config = await requireEnabled(engine.home);
-      const result = await managerOf(engine).launch(config, id, {
-        launcher: launcher ?? "start",
-        herdr: true,
-      });
+      const config = await readConfig(engine.home);
+      requireHerdr(engine);
+      const result = await managerOf(engine)
+        .launch(config, id, {
+          launcher: launcher ?? "start",
+          herdr: true,
+        })
+        .catch(rethrow);
       if (!result?.terminal) throw new FctryError("conflict", `No terminal for ${id}.`);
       const {
         name,
@@ -34,7 +45,8 @@ export const herdrModule: EngineModule = {
       return { name, workspace, pane, prompt, reused };
     }),
     handle("herdr.focus", async ({ id, runId }, { engine }) => {
-      const config = await requireEnabled(engine.home);
+      const config = await readConfig(engine.home);
+      const client = requireHerdr(engine).client(config.herdr.client);
       const task = engine.store.tasks.get(id);
       if (task === null) throw new FctryError("not_found", `Task ${id} not found`);
       let agent = task.agent;
@@ -54,7 +66,7 @@ export const herdrModule: EngineModule = {
           herdrPane: terminal.pane,
         };
       }
-      const workspace = agent === null ? null : await clientFor(config).focus(agent);
+      const workspace = agent === null ? null : await client.focus(agent).catch(rethrow);
       if (workspace === null) {
         throw new FctryError("not_found", `Task ${id} has no agent in herdr. Launch one first.`);
       }

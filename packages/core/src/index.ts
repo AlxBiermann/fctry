@@ -22,6 +22,7 @@ export * from "./schemas/views.ts";
 export * from "./release.ts";
 export * from "./commands/index.ts";
 export * from "./plugin-api.ts";
+export * from "./agent-provider.ts";
 export * from "./spec.ts";
 export * from "./guards.ts";
 export * from "./process.ts";

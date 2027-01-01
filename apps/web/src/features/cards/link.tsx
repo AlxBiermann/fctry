@@ -1,4 +1,4 @@
-import type { Card } from "@fctry/core";
+import type { Card, TaskAgent } from "@fctry/core";
 import { createContext, use, type MouseEvent, type ReactNode } from "react";
 import { withProject } from "../../lib/project.ts";
 
@@ -14,7 +14,7 @@ export function cardActivityLink(card: Card, area: string) {
     return {
       href: runHref(agent.runId, card.projectId),
       destination: "Agents",
-      action: runAction(agent.run?.approval),
+      action: runAction(agent),
     };
   }
   const href = taskHref(area, card.id);
@@ -23,8 +23,12 @@ export function cardActivityLink(card: Card, area: string) {
     : { href, destination: "Task", action: "Open task" };
 }
 
-export function runAction(approval: boolean | undefined): string {
-  return approval ? "Answer in Agents" : "Open in Agents";
+export function runAction(agent: TaskAgent | Card["agent"] | undefined): string {
+  // T3 command and edit approvals are visible in Agents, but only T3 Code can accept them.
+  if (agent?.run?.runtime === "t3") {
+    return agent.state === "blocked" && !agent.run.approval ? "Answer in Agents" : "Open in Agents";
+  }
+  return agent?.run?.approval ? "Answer in Agents" : "Open in Agents";
 }
 
 /** Client-side navigation to an app path; the route layer provides it, plain links work without. */

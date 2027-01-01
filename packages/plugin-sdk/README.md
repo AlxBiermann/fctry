@@ -12,7 +12,16 @@ errors, approval, testing, troubleshooting and complete examples) is one guide:
   `skill://core/create-plugin/guide.md`;
 - on the web: <https://alxbiermann.github.io/fctry/create-plugin.md>.
 
-Where the types come from:
+## Agent plugins
+
+Run `fctry plugin scaffold lab --with agent` to generate a Pi preset with a model field.
+Declare `agentRuntime` and use `fctry.agents.register` once. A `PluginAgentAdapter` supplies
+an ACP or Pi argument array. A `PluginAgentProvider` implements its own transport and
+returns an `AgentHandle` for each run. A task button can use `via: "agent"` to launch a
+prompt with the role's selected runtime. See [launchers](../../plugins/core/skills/create-plugin/guide.md#55-launchers)
+and [agent runtimes](../../plugins/core/skills/create-plugin/guide.md#812-agent-runtimes).
+
+## Where the types come from
 
 - `fctry plugin scaffold <id> --with server` copies `plugin-sdk.d.ts` into the plugin as
   `fctry-plugin-sdk.d.ts` beside a `jsconfig.json`; `npx -p typescript tsc -p jsconfig.json`

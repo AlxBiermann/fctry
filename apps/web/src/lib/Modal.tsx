@@ -11,6 +11,8 @@ export interface ModalProps {
   onClose: () => void;
   /** The primary button(s); `Close` follows them. */
   buttons?: ReactNode;
+  /** A submitted action still owns the draft. Block dismissal and repeat submissions. */
+  busy?: boolean;
   wide?: boolean;
   /**
    * A confirmation of something that cannot be undone: the dismiss button reads `Cancel` and takes
@@ -27,6 +29,7 @@ export function Modal({
   onSubmit,
   onClose,
   buttons,
+  busy = false,
   wide,
   cancelFirst = false,
   children,
@@ -45,7 +48,7 @@ export function Modal({
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    onSubmit?.();
+    if (!busy) onSubmit?.();
   }
 
   return (
@@ -54,6 +57,9 @@ export function Modal({
       className={cx(styles.dialog, wide === true && styles.wide)}
       aria-labelledby={titleId}
       aria-describedby={sentenceId}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+      }}
       onClose={onClose}
     >
       <form className={styles.form} onSubmit={submit} noValidate>
@@ -68,6 +74,7 @@ export function Modal({
           {buttons}
           <TextButton
             data-dismiss=""
+            disabled={busy}
             onClick={() => {
               ref.current?.close();
             }}

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AppLink } from "../features/cards/index.ts";
 import { PluginDetailPage, type PluginAction } from "../features/plugins/PluginDetailPage.tsx";
 import { useAction } from "../lib/action.ts";
+import { PLUGIN_REFRESH } from "../lib/events.ts";
 import { Loaded } from "../lib/Loaded.tsx";
 import { rpc, rpcQuery } from "../lib/rpc.ts";
 import { pageTitle, useDocumentTitle } from "../lib/title.ts";
@@ -32,17 +33,9 @@ function PluginRoute() {
   const plugin = useQuery(rpcQuery("plugin.get", { id }));
   useDocumentTitle(plugin.data?.name);
   // Enabling or disabling a plugin can change processes, cards and skills everywhere.
-  const action = useAction([
-    ["plugin.get", { id }],
-    ["plugin.list"],
-    ["plugin.settings"],
-    ["skill.list"],
-    ["board.get"],
-    ["dashboard.get"],
-    ["task.get"],
-  ]);
+  const action = useAction([["plugin.get", { id }], ...PLUGIN_REFRESH, ["plugin.settings"]]);
   // Not `plugin.get` of this plugin: after its removal it is gone, and the page leaves.
-  const removal = useAction([["plugin.list"], ["skill.list"], ["board.get"], ["dashboard.get"]]);
+  const removal = useAction(PLUGIN_REFRESH);
   return (
     <Loaded query={plugin}>
       {(data) => (

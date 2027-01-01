@@ -61,6 +61,7 @@
   z-index: 1;
   top: var(--topbar);
   display: flex;
+  flex-wrap: wrap;
   gap: 1rem;
   align-items: baseline;
   justify-content: space-between;
@@ -70,7 +71,7 @@
 
 .toggle {
   display: flex;
-  flex: 1;
+  flex: 1 1 8rem;
   gap: 0.625rem;
   align-items: baseline;
   min-width: 0;
@@ -145,6 +146,20 @@
 }
 
 @media (max-width: 899.98px) {
+  .caption {
+    gap: 0.25rem 1rem;
+    padding: 0 0.75rem 0.5rem;
+  }
+
+  .toggle {
+    flex-basis: 100%;
+    padding: 0.5rem 0 0.25rem;
+  }
+
+  .switch {
+    min-height: 1.75rem;
+  }
+
   .columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;

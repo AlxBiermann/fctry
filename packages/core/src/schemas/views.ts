@@ -13,6 +13,7 @@ import {
   taskStatusSchema,
 } from "../enums.ts";
 import { factoryEventSchema } from "../events.ts";
+import { agentDestinationSchema } from "./agent-run.ts";
 import { nonNegativeIntSchema, ratioSchema, timestampSchema } from "./common.ts";
 import { gateRunSchema } from "./gate.ts";
 import { processSchema } from "./process.ts";
@@ -30,6 +31,12 @@ export const availableActionSchema = z.strictObject({
   title: z.string(),
   via: actionViaSchema,
   confirm: z.boolean(),
+  agent: agentDestinationSchema
+    .extend({
+      projectId: z.string(),
+      providerName: z.string().optional(),
+    })
+    .optional(),
 });
 export type AvailableAction = z.infer<typeof availableActionSchema>;
 
@@ -357,6 +364,8 @@ export const taskDetailSchema = taskSchema.extend({
   /** Newest first. */
   handovers: z.array(handoverSchema),
   feedback: z.array(feedbackSchema),
+  /** Show Decisions for this task, even when its process doesn't normally include the tab. */
+  hasDecisions: z.literal(true).optional(),
   /** The newest events of the task (at most 30), newest first; `task.events` pages older ones. */
   events: z.array(factoryEventSchema),
   /** Every event of the task, counted. */

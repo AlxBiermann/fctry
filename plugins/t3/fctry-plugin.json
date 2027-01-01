@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "t3",
+  "name": "T3 Code",
+  "version": "0.2.16",
+  "description": "Start supervised threads and answer questions in fctry. Approve commands and edits in T3 Code.",
+  "server": "server.mjs",
+  "agentRuntime": {}
+}

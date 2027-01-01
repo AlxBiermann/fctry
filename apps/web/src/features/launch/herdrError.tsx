@@ -12,7 +12,11 @@ export async function viaHerdr<T>(call: () => Promise<T>): Promise<T> {
   try {
     return await call();
   } catch (error) {
-    if (error instanceof RpcError && error.code === "herdr_unavailable") {
+    if (
+      error instanceof RpcError &&
+      error.code === "herdr_unavailable" &&
+      !error.message.startsWith("Enable the herdr plugin")
+    ) {
       throw new Error(`${HERDR_UNREACHABLE}\n${error.message}`, { cause: error });
     }
     throw error;

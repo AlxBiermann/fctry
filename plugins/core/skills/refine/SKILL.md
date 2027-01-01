@@ -10,16 +10,17 @@ You hold the brief of a refine task in `grilling`. The task has no worktree; the
 ## 1. Prepare
 
 1. Read the ticket (`brief.task.ticket`) and, when present, the current spec (`brief.task.spec`).
-2. Call `decision_list` with `id`. Include answers the user supplied with start or continue: record new ones as in section 3, clarify conflicts and ask only about unresolved points. Do not ask for settled answers again.
+2. Call `decision_list` with `id` on every start or resume. Recover open questions by their decision ids (`answer: null`). Check the user's instructions and any handover against this list. Reuse open questions and never ask for settled answers again.
 3. Read the code the ticket touches, `GLOSSARY.md` and `docs/adr/` in the repository, so you ask only what the code cannot answer.
 
-## 2. Interview, one question at a time
+## 2. Interview
 
-- Before asking, check whether the codebase answers it. When it does, do not ask: record the answer with the file that shows it as `ref`.
-- Ask through fctry, so the question reaches the human wherever they are: call `decision_ask` with `id`, `question` and `recommended` (your recommended answer and one sentence why, so the human can accept it as it is). One question per call; ask the next one only after this one is answered. The task shows up under Needs you until it is.
-- Wait for the answer: call `task_wait` with `id`, `sinceEvent` (the id of the last event you saw, 0 the first time) and `timeoutMs` (at most 50000), again and again until it returns a `decision.answered` event. Then call `decision_list` with `id` and read the `answer` of your question. Never answer on the human's behalf.
-- When the human answers in your chat instead, take that answer and record it with `decision_add` as step 3 says.
-- Ask follow-up questions until no question is left that changes what gets built or how it is proven.
+- Ask only what changes the work or its proof. If the code answers a new question, record the answer with the file as `ref`. Record new decisions supplied in chat, at start or on resume as in section 3.
+- By default, ask one question at a time. When `brief.task.input.interview` is `"batch"`, ask a small group of independent questions together. If one answer could change another question, wait for that answer first. Without an input, use the default.
+- For each question, call `decision_ask` once with `id`, `question` and `recommended` (your recommended answer and one sentence why). Keep the returned decision id. Finish any open group before asking more. The human can answer in any order in Decisions.
+- If chat answers an **open** question, identify it by id and ask the human to confirm that answer in the task's Decisions tab. Only a human can close it. Do not create a duplicate with `decision_add`, infer acceptance or answer on the human's behalf.
+- Read `decision_list` again, matching answers by decision id. While questions remain open, call `task_wait` with `id`, `sinceEvent` (the last event id seen, initially 0) and `timeoutMs` (at most 50000). Advance the cursor to the highest id returned, keeping it unchanged on timeout. Recheck `decision_list` after each wait. A single `decision.answered` event need not resolve the whole group.
+- Check for conflicts and follow-up questions once all answers are in. Write the spec only when no question remains open.
 
 ## 3. Record every resolved answer at once
 

@@ -36,16 +36,13 @@ async function gateChecks(project: Loaded["project"]): Promise<Brief["checks"]> 
 }
 
 /**
- * The model hints of the task's stage for an agent stage, or null. A broken `config.json` is
- * reported by `settings.get`; the brief then has only the project's hints.
+ * The effective working preferences and model hints. If the workspace config is unreadable,
+ * the project's own settings still apply.
  */
-async function stageRun(engine: Engine, loaded: Loaded): Promise<Brief["run"]> {
+async function processAgents(engine: Engine, loaded: Loaded) {
   const { task, project } = loaded;
   const defaults = (await readConfig(engine.home).catch(() => null))?.agents ?? {};
-  const hints = resolveAgents(defaults, project.settings.agents, task.process_id).stages[
-    task.stage
-  ];
-  return hints === undefined || Object.keys(hints).length === 0 ? null : hints;
+  return resolveAgents(defaults, project.settings.agents, task.process_id);
 }
 
 /** Whether findings of this process are fixed by the worker: a review stage that can send back. */
@@ -179,7 +176,8 @@ export async function buildBrief(
   const gate = engine.store.gateRuns.latest(task.id);
   const feedback = briefFeedback(engine, loaded);
   const notes = await briefNotes(engine, loaded, role);
-  const run = skill === null ? null : await stageRun(engine, loaded);
+  const { guidance, stages } = await processAgents(engine, loaded);
+  const hints = skill === null ? undefined : stages[task.stage];
   const { limits } = process;
   return {
     task: {
@@ -205,7 +203,8 @@ export async function buildBrief(
     role,
     sessionId,
     skill: skill === null ? null : { uri: skillUri(skill.pluginId, skill.id), name: skill.id },
-    run,
+    run: hints === undefined || Object.keys(hints).length === 0 ? null : hints,
+    ...(guidance === undefined ? {} : { guidance }),
     handover,
     feedback,
     notes,

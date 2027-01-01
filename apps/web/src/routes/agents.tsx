@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { AgentsPage } from "../features/agents/AgentsPage.tsx";
-import { isStreaming, selectRun, type RunCommand } from "../features/agents/runs.ts";
+import { isLive, selectRun, shouldRefresh, type RunCommand } from "../features/agents/runs.ts";
 import { useLaunch, viaHerdr } from "../features/launch/index.ts";
 import { useAction } from "../lib/action.ts";
 import { Loaded } from "../lib/Loaded.tsx";
@@ -46,6 +46,12 @@ function send(run: AgentRun, command: RunCommand): Promise<AgentRun | null> {
         return rpc("agent.steer", { ...target, message: command.message });
       case "follow-up":
         return rpc("agent.follow-up", { ...target, message: command.message });
+      case "answer":
+        return rpc("agent.answer", {
+          ...target,
+          requestId: command.requestId,
+          answers: command.answers,
+        });
       case "respond":
         return rpc("agent.respond", {
           ...target,
@@ -58,6 +64,8 @@ function send(run: AgentRun, command: RunCommand): Promise<AgentRun | null> {
         return rpc("agent.pause", target);
       case "stop":
         return rpc("agent.stop", target);
+      case "detach":
+        return rpc("agent.detach", target);
       case "resume":
         return rpc("agent.resume", {
           ...target,
@@ -88,10 +96,10 @@ function AgentsRoute() {
   const inspect = useQuery({
     ...rpcQuery("agent.inspect", { id: current?.taskId ?? "", runId: current?.id ?? "" }),
     enabled: current !== null,
-    // Only a run whose agent is writing is read again; an idle or ended one waits for events.
+    // T3 may ask its next question while the run still shows as blocked.
     refetchInterval: (query) => {
       const run = query.state.data?.run ?? current;
-      return run !== null && isStreaming(run) ? STREAM_MS : false;
+      return run !== null && shouldRefresh(run) ? STREAM_MS : false;
     },
   });
   const action = useAction([
@@ -124,7 +132,7 @@ function AgentsRoute() {
 
   // The inspected run is fresher than the list; an answer for another run is never shown.
   const detail = current !== null && inspect.data?.run.id === current.id ? inspect.data : undefined;
-  const selected = detail?.run ?? current;
+  const selected = current !== null && !isLive(current) ? current : (detail?.run ?? current);
   const tasks: TaskSummary[] | undefined =
     active.data === undefined || paused.data === undefined
       ? undefined
@@ -148,12 +156,16 @@ function AgentsRoute() {
             selected={selected}
             missing={missing}
             logs={detail?.logs}
-            logsError={inspect.isError && detail === undefined ? errorText(inspect.error) : null}
+            logsError={
+              inspect.isError && (detail === undefined || selected?.runtime === "t3")
+                ? errorText(inspect.error)
+                : null
+            }
             tasks={tasks}
             tasksError={tasksError}
             scope={scope}
             settingsHref={withProject("/settings/agents", project ?? null)}
-            newTaskHref={withProject("/build?new=1", project ?? null)}
+            newTaskHref={withProject("/?new=1", project ?? null)}
             onSelect={open}
             onCommand={async (run, command) => {
               const asked = view;

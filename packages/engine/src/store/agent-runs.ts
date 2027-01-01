@@ -25,6 +25,7 @@ export function createAgentRunRepo(sql: Statements): AgentRunRepo {
       identity: "text",
       factorySessionId: "text",
       externalSessionId: "text",
+      t3: ["t3_json", "json"],
       state: "text",
       startedAt: "text",
       attachedAt: "text",

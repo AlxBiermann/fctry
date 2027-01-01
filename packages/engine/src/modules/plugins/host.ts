@@ -34,10 +34,15 @@ import {
   pluginApprovedVersionKey,
   pluginEnabledSeqKey,
   pluginManifestSchema,
+  pluginRuntimeId,
+  runtimePluginId,
   qualifiedId,
   zodIssueLines,
 } from "@fctry/core";
 import type {
+  AgentRegistration,
+  AgentRuntimeId,
+  AgentRuntimeInfo,
   EventSubscription,
   FactoryEvent,
   PluginHook,
@@ -71,6 +76,17 @@ import {
 } from "./files.ts";
 import type { PluginSnapshot } from "./files.ts";
 import { PluginStateFiles } from "./state.ts";
+
+function runtimeInfo(manifest: PluginManifest, enabled: boolean): AgentRuntimeInfo {
+  return {
+    id: pluginRuntimeId(manifest.id),
+    pluginId: manifest.id,
+    name: manifest.name,
+    description: manifest.description ?? null,
+    enabled,
+    fields: enabled ? (manifest.agentRuntime?.fields ?? []) : [],
+  };
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof FctryError && error.reasons !== undefined && error.reasons.length > 0) {
@@ -125,6 +141,8 @@ interface Loaded {
   phase: "active" | "disposing" | "unloaded";
   /** The plugin's `onUnload` functions. */
   disposers: (() => void | Promise<void>)[];
+  /** Private to this load, published with the whole server module or discarded with it. */
+  provider?: AgentRegistration;
 }
 
 /** The sentence for a plugin approved before fctry hashed every file of it. */
@@ -231,6 +249,8 @@ const nativeImport = new Script("(url) => import(url)", {
  */
 export class PluginHost {
   private readonly loaded = new Map<string, Loaded>();
+  /** File changes can revoke a running provider even when normal disable/reload is blocked. */
+  onProviderUnload: ((runtime: AgentRuntimeId) => Promise<void>) | undefined;
   /** Listener and hook runs not yet finished. */
   private readonly runs = new Set<Promise<void>>();
   private readonly hookChildren = new Set<ChildProcess>();
@@ -313,6 +333,64 @@ export class PluginHost {
   /** The manifest a loaded plugin was approved with; null when it is not loaded. */
   loadedManifest(id: string): PluginManifest | null {
     return this.loaded.get(id)?.manifest ?? null;
+  }
+
+  /** Bind a resumed session to the approved code, even when its version did not change. */
+  loadedApproval(id: string): string | undefined {
+    return this.loaded.get(id)?.approval;
+  }
+
+  /** Only the approved, successfully loaded instance in the requested project's scope. */
+  agentProvider(runtime: AgentRuntimeId, projectId: string): AgentRegistration | null {
+    const id = runtimePluginId(runtime);
+    const loaded = id && this.loaded.get(id);
+    if (!loaded || loaded.phase !== "active" || !loaded.provider) return null;
+    if (loaded.projectId !== null && loaded.projectId !== projectId) return null;
+    return loaded.provider;
+  }
+
+  hasAgentRuns(id: string): boolean {
+    const runtime = pluginRuntimeId(id);
+    return this.engine.store.agentRuns.open().some((run) => run.runtime === runtime);
+  }
+
+  /** An ordinary lifecycle operation must never orphan a conversation or an in-flight start. */
+  requireIdleProvider(id: string): void {
+    if (this.loaded.get(id)?.provider && this.hasAgentRuns(id))
+      throw new FctryError(
+        "conflict",
+        `Stop the open agent runs for ${id} in Agents before changing this plugin.`,
+      );
+  }
+
+  /** Used synchronously for dispatch. No filesystem reads and no disabled configuration. */
+  activeRuntimes(projectId: string): AgentRuntimeInfo[] {
+    const entries: AgentRuntimeInfo[] = [];
+    for (const { manifest, provider, projectId: scope, phase } of this.loaded.values()) {
+      if (!provider || phase !== "active" || (scope !== null && scope !== projectId)) continue;
+      entries.push(runtimeInfo(manifest, true));
+    }
+    return entries;
+  }
+
+  /** Settings advertises inactive providers too, without importing their servers. */
+  async agentCatalog(projectId: string): Promise<AgentRuntimeInfo[]> {
+    const active = this.activeRuntimes(projectId);
+    const result = await Promise.all(
+      this.engine.store.plugins.list().map(async (record) => {
+        if (
+          record.id === CORE_PLUGIN_ID ||
+          (record.projectId !== null && record.projectId !== projectId)
+        )
+          return null;
+        const current = active.find((entry) => entry.pluginId === record.id);
+        if (current) return current;
+        const manifest = await this.manifestOf(record);
+        if (!manifest?.agentRuntime || manifest.id !== record.id) return null;
+        return runtimeInfo(manifest, false);
+      }),
+    );
+    return result.filter((entry) => entry !== null);
   }
 
   /** The projects a plugin serves: its own project, or every project for a global plugin. */
@@ -490,6 +568,7 @@ export class PluginHost {
     const record = this.record(id);
     const { approval } = await snapshotPlugin(record.path);
     const installed = await this.installedVersion();
+    this.requireIdleProvider(id);
     this.engine.store.transaction(() => {
       this.pinApproval(id, approval, installed);
       this.engine.store.plugins.update(id, { approved: true });
@@ -584,6 +663,15 @@ export class PluginHost {
   /** Drops every registration of a plugin. */
   unload(id: string): void {
     const loaded = this.loaded.get(id);
+    if (loaded?.provider && this.onProviderUnload && this.hasAgentRuns(id)) {
+      // Invalidate dispatch and callbacks now, before releasing the plugin's resources.
+      loaded.phase = "disposing";
+      this.track(
+        this.onProviderUnload(pluginRuntimeId(id)).catch((error: unknown) => {
+          recordError(this.engine, pluginActor(id), error);
+        }),
+      );
+    }
     if (loaded !== undefined) this.dispose(loaded);
     this.loaded.delete(id);
     this.engine.processes.removePlugin(id);
@@ -615,6 +703,13 @@ export class PluginHost {
       manifest = parseManifest(record.path, snapshot);
       if (manifest.id !== id) {
         throw new Error(`${PLUGIN_MANIFEST_FILE} has id ${manifest.id}, but the plugin is ${id}`);
+      }
+      if (
+        manifest.agentRuntime &&
+        (id === "herdr" || id === "t3") &&
+        (record.scope !== "global" || record.path !== join(dirname(this.engine.corePluginDir), id))
+      ) {
+        throw new Error(`The ${id} agent runtime is reserved for the plugin shipped with fctry.`);
       }
     } catch (error) {
       return this.fail(id, error);
@@ -683,6 +778,10 @@ export class PluginHost {
           snapshot,
           `http://127.0.0.1:${String(port)}`,
         );
+        if (manifest.agentRuntime && !loaded.provider)
+          throw new Error(
+            "server.mjs must register the agent runtime with fctry.agents.register().",
+          );
       }
       if (manifest.patches !== undefined && manifest.patches.length > 0) {
         this.engine.processes.setPatches(id, manifest.patches, projectScope);
@@ -811,6 +910,24 @@ export class PluginHost {
     return {
       z: zodV4,
       plugin: { id, version: manifest.version, dir: record.path },
+      agents: {
+        register(provider) {
+          live();
+          if (!manifest.agentRuntime)
+            throw new Error("Declare agentRuntime in fctry-plugin.json first.");
+          if (loaded.provider) throw new Error("This plugin already registered its agent runtime.");
+          const direct = typeof (provider as { start?: unknown } | null)?.start === "function";
+          const adapter =
+            typeof (provider as { configure?: unknown } | null)?.configure === "function";
+          if (direct === adapter)
+            throw new Error("Provide either start(input, emit) or configure(context).");
+          loaded.provider = provider;
+        },
+        hasOpen: () => {
+          live();
+          return this.hasAgentRuns(id);
+        },
+      },
       log(message, detail) {
         if (detail === undefined) console.log(`fctry plugin ${id}: ${message}`);
         else console.log(`fctry plugin ${id}: ${message}`, detail);

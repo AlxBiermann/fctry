@@ -75,6 +75,46 @@
   color: var(--sign);
 }
 
+/* A non-copying shortcut over the gutter. The line number stays visible to its right. */
+.comment {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  order: -3;
+  flex: none;
+  width: 1.25rem;
+  margin-right: -1.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--machine-text);
+  font: inherit;
+  cursor: pointer;
+  user-select: none;
+}
+
+.comment::before {
+  content: "+";
+  opacity: 0;
+}
+
+.line:hover .comment::before,
+.comment:focus-visible::before {
+  opacity: 1;
+}
+
+.comment:hover {
+  background: var(--machine-text);
+  color: var(--machine-bg);
+}
+
+@media (hover: none) {
+  .comment::before {
+    opacity: 1;
+  }
+}
+
 .line[data-k="hunk"] {
   --ground: var(--machine-bar);
 }

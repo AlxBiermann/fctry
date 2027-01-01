@@ -1,0 +1,30 @@
+.connection {
+  scroll-margin-top: calc(var(--topbar) + 1.5rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-width: 40rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+}
+
+.result {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface-2);
+  border-left: 2px solid var(--text);
+  font-size: var(--fs-card);
+}

@@ -15,7 +15,7 @@ export const Route = createFileRoute("/plugins/")({
 function PluginsRoute() {
   const plugins = useQuery(rpcQuery("plugin.list", {}));
   const projects = useQuery(rpcQuery("project.list", {}));
-  const action = useAction([["plugin.list"]]);
+  const action = useAction([["plugin.list"], ["settings.agents"]]);
   return (
     <Loaded query={plugins}>
       {(data) => (

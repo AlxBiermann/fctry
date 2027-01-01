@@ -4,8 +4,10 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { useCallback, useEffect, useState } from "react";
 import {
   callsOf,
+  detailTabs,
   promptOf,
   selectedTab,
+  TaskAgentActions,
   TaskDetail,
   type DetailAction,
   type DetailCall,
@@ -88,11 +90,14 @@ function Detail({ task, area, action }: DetailProps) {
   const id = task.id;
   const { plugins } = usePlugins();
   const tabRenderers = tabRenderersFor(task, plugins);
-  const tabs = [...(task.process.detailTabs as readonly string[]), ...Object.keys(tabRenderers)];
+  const tabs = detailTabs(task, tabRenderers).map((tab) => tab.id);
   // The tab that shows why the task needs the human is chosen once, when the page opens: answering
   // the reason clears it, and the page must not switch tabs under the human then.
   const [opened] = useState(() => selectedTab(task, tabs, undefined));
-  const tab = requested !== undefined && tabs.includes(requested) ? requested : opened;
+  const tab =
+    requested !== undefined && tabs.includes(requested)
+      ? requested
+      : selectedTab(task, tabs, opened);
   const agent = useLaunch();
   const controls = useLaunchControls();
   const [runId, setRunId] = useState<string | null>(null);
@@ -285,7 +290,7 @@ function Detail({ task, area, action }: DetailProps) {
                 {agent.status ?? controls.status}
               </span>
             )}
-            {controls.detail(task, offerAgent)}
+            <TaskAgentActions task={task}>{controls.detail(task, offerAgent)}</TaskAgentActions>
           </>
         }
         pending={action.pending || specSave.pending || agent.pending || controls.pending}

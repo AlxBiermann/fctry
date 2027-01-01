@@ -12,8 +12,8 @@ Keep the user's full request, including constraints passed by the plugins skill.
 choosing the scaffold parts and writing the plugin. Check the result against that request as
 well as the guide; a valid scaffold alone does not deliver the requested behaviour.
 
-1. Scaffold: `plugin_scaffold` with `id` and `with` (any of `process`, `server`, `ui`), or
-   `fctry plugin scaffold <id> --with server`. For an existing plugin, `plugin_get` with `id`
+1. Scaffold: `plugin_scaffold` with `id` and `with` (any of `process`, `server`, `ui`, `agent`), or
+   `fctry plugin scaffold <id> --with server`. For a runtime, use `--with agent` and section 8.12. For an existing plugin, `plugin_get` with `id`
    gives its `path`.
 2. Read the whole guide: `skill_read` with `uri: "skill://core/create-plugin/guide.md"`. It
    matches the installed fctry; the version of the main branch is at

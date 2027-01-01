@@ -5,10 +5,12 @@ import { useAction } from "../../lib/action.ts";
 import type { KeyPrefix } from "../../lib/events.ts";
 import { Modal } from "../../lib/Modal.tsx";
 import { rpc } from "../../lib/rpc.ts";
+import { roleLine } from "../agents/runs.ts";
 import { viaHerdr } from "./herdrError.tsx";
+import { SteeringDialog } from "./SteeringPrompt.tsx";
 
 /** What a click on a plugin action names: the plugin, the action and how to ask. */
-export type ActionRef = Pick<AvailableAction, "plugin" | "id" | "title" | "confirm">;
+export type ActionRef = AvailableAction;
 
 /**
  * The outcome of a finished action as one sentence: the daemon's message (`The command failed.
@@ -23,9 +25,10 @@ export function actionOutcome(
   if (result.exitCode !== null && result.exitCode !== 0) {
     return { text: `${title} failed with exit code ${String(result.exitCode)}.`, failed: true };
   }
-  if (result.via === "command" && result.lines.length > 0) {
+  if ((result.via === "command" || result.via === "agent") && result.lines.length > 0) {
     return { text: result.lines.join(" "), failed: false };
   }
+  if (result.via === "agent") return { text: "Agent started.", failed: false };
   return {
     text: `${title} finished with exit code ${String(result.exitCode ?? 0)}.`,
     failed: false,
@@ -52,10 +55,11 @@ export interface PluginActions {
 /** Plugin actions run by the human at the UI through `plugin.action`. */
 export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
   const action = useAction(refresh);
+  const launch = useAction(refresh);
   const [asking, setAsking] = useState<{ target: ActionTarget; action: ActionRef } | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  function run(target: ActionTarget, ref: ActionRef) {
+  async function perform(target: ActionTarget, ref: ActionRef, steering?: string) {
     setStatus(null);
     const where =
       "task" in target
@@ -63,19 +67,23 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
         : target.project === null
           ? {}
           : { project: target.project };
-    action.run(async () => {
-      const result = await viaHerdr(() =>
-        rpc("plugin.action", { plugin: ref.plugin, action: ref.id, ...where }),
-      );
-      const outcome = actionOutcome(ref.title, result);
-      if (outcome.failed) throw new Error(outcome.text);
-      setStatus(outcome.text);
-    });
+    const result = await viaHerdr(() =>
+      rpc("plugin.action", {
+        plugin: ref.plugin,
+        action: ref.id,
+        ...where,
+        ...(steering && { steering }),
+        ...(ref.agent && { expectedAgent: { role: ref.agent.role, runtime: ref.agent.runtime } }),
+      }),
+    );
+    const outcome = actionOutcome(ref.title, result);
+    if (outcome.failed) throw new Error(outcome.text);
+    setStatus(outcome.text);
   }
 
   function ask(target: ActionTarget, ref: ActionRef) {
-    if (ref.confirm) setAsking({ target, action: ref });
-    else run(target, ref);
+    if (ref.confirm || ref.via === "agent") setAsking({ target, action: ref });
+    else action.run(() => perform(target, ref));
   }
 
   const on =
@@ -86,8 +94,35 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
         : asking.target.project === null
           ? " for every project"
           : ` for ${asking.target.project}`;
+  const agent = asking?.action.agent;
   const dialog =
-    asking === null ? null : (
+    asking === null ? null : asking.action.via === "agent" && "task" in asking.target ? (
+      <SteeringDialog
+        taskId={asking.target.task}
+        actionTitle={asking.action.title}
+        title={
+          agent
+            ? `Start with the prompt from the ${asking.action.plugin} plugin.`
+            : `The ${asking.action.plugin} plugin will start an agent${on} using the runtime configured for its role.`
+        }
+        {...(agent && {
+          target: {
+            ...agent,
+            destination: roleLine(
+              agent,
+              agent.providerName ? [{ id: agent.runtime, name: agent.providerName }] : undefined,
+            ),
+          },
+        })}
+        resume={false}
+        onSubmit={(steering) =>
+          launch.runAsync(() => perform(asking.target, asking.action, steering))
+        }
+        onClose={() => {
+          setAsking(null);
+        }}
+      />
+    ) : (
       <Modal
         title={
           "task" in asking.target
@@ -97,7 +132,7 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
         sentence={`This runs the ${asking.action.title} command of the ${asking.action.plugin} plugin${on}.`}
         onSubmit={() => {
           setAsking(null);
-          run(asking.target, asking.action);
+          action.run(() => perform(asking.target, asking.action));
         }}
         onClose={() => {
           setAsking(null);
@@ -119,7 +154,7 @@ export function usePluginActions(refresh: readonly KeyPrefix[]): PluginActions {
     requestBoard: (project, ref) => {
       ask({ project }, ref);
     },
-    pending: action.pending,
+    pending: action.pending || launch.pending,
     error: action.error,
     status: action.error === null ? status : null,
     dialog,

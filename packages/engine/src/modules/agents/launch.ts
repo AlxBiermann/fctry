@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { basename } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, resolve } from "node:path";
 import {
   CORE_PLUGIN_ID,
   DEFAULT_LAUNCHERS,
@@ -10,12 +11,22 @@ import {
   resolveAgents,
   runtimeCommand,
   runtimeFor,
+  runtimePluginId,
 } from "@fctry/core";
-import type { AgentRuntimeId, Config, Launcher, Project, SessionRole, Task } from "@fctry/core";
+import type {
+  AgentRuntimeId,
+  Config,
+  Launcher,
+  Project,
+  RuntimeChoice,
+  SessionRole,
+  Task,
+} from "@fctry/core";
 import type { Loaded } from "../../flow.ts";
 import { readManifest } from "../../process-loader.ts";
 import type { Engine } from "../../types.ts";
 import { hostOf } from "../plugins/index.ts";
+import { configureAdapter, pluginOptions, t3Provider } from "./providers.ts";
 
 /**
  * The launchers of `config.json`, then those of the core plugin and the loaded plugins of the
@@ -91,9 +102,13 @@ function launchOptions(command: readonly string[], program: string) {
 }
 
 export function resolveLaunch(
+  engine: Engine,
   config: Config,
   { task, project, process }: Loaded,
-  forceHerdr = false,
+  {
+    forceHerdr = false,
+    automatic = false,
+  }: { forceHerdr?: boolean | undefined; automatic?: boolean } = {},
 ) {
   const stage = agentStage(process, task);
   if (stage === null) {
@@ -101,17 +116,77 @@ export function resolveLaunch(
   }
   const role = stage.role ?? "worker";
   const agents = resolveAgents(config.agents, project.settings.agents, task.process_id);
-  const choice = forceHerdr
-    ? { kind: "herdr" as const }
-    : runtimeFor(agents, role, config.herdr.enabled);
-  if (choice === null) return null;
+  const host = hostOf(engine);
+  const choice: RuntimeChoice | null = forceHerdr
+    ? { kind: "herdr" }
+    : runtimeFor(agents, role, config.herdr.enabled, host.activeRuntimes(project.id));
+  if (choice === null) {
+    const saved = agents.runtime[role];
+    if (saved && !automatic) {
+      const plugin = runtimePluginId(saved.kind);
+      throw new FctryError(
+        "conflict",
+        `Enable the ${plugin === "t3" ? "T3 Code" : (plugin ?? saved.kind)} plugin in Plugins.`,
+      );
+    }
+    return null;
+  }
   const runtime = choice.kind;
+  const pluginId = runtimePluginId(runtime);
+  const registration = host.agentProvider(runtime, project.id);
+  const context = {
+    taskId: task.id,
+    projectId: project.id,
+    repoPath: project.repoPath,
+    role,
+    stage: stage.id,
+  };
+  if (pluginId && !registration)
+    throw new FctryError("conflict", `Enable the ${pluginId} plugin in Plugins.`);
   return {
     role,
     stageId: stage.id,
     runtime,
+    registration,
+    context,
     name: nameOf(task.id, role, runtime),
+    verify() {
+      if (registration && registration !== host.agentProvider(runtime, project.id))
+        throw new FctryError("conflict", "The agent plugin changed during launch. Try again.");
+    },
     commandFor(launcher: Launcher) {
+      if (runtime === "t3") {
+        const { instanceId, model } = choice.modelSelection ?? {};
+        const t3 = t3Provider(engine);
+        if (!t3) throw new FctryError("conflict", "Enable the T3 Code plugin in Plugins.");
+        const endpoint = t3.endpoint();
+        return {
+          command: ["t3"] as const,
+          options: { endpoint, ...choice.modelSelection } as Readonly<Record<string, string>>,
+          adapter: null,
+          identity: createHash("sha256")
+            .update(JSON.stringify([runtime, endpoint, instanceId, model]))
+            .digest("hex"),
+          harness: "t3",
+          launch: { stage: stage.id, ...(model && { model }) },
+        };
+      }
+      if (registration && pluginId && runtime !== "herdr") {
+        const options = pluginOptions(engine, project.id, choice);
+        const adapter = configureAdapter(registration, { ...context, options });
+        const command = adapter?.command ?? ([pluginId] as const);
+        const identity = createHash("sha256")
+          .update(JSON.stringify([runtime, host.loadedApproval(pluginId), options, adapter]))
+          .digest("hex");
+        return {
+          command,
+          options,
+          adapter,
+          identity,
+          harness: pluginId,
+          launch: { stage: stage.id, ...(adapter && launchOptions(command, basename(command[0]))) },
+        };
+      }
       const harness = harnessArgv(launcher.harness ?? agents.harness[role] ?? project.harness);
       const adapter = runtimeCommand(choice);
       const command = adapter === null ? harness : harnessArgv(adapter);
@@ -134,9 +209,20 @@ export function resolveLaunch(
         ...agents.stages[stage.id]?.[label],
         ...launchOptions(command, program),
       };
-      return { command, identity, harness: label, launch };
+      const options: Readonly<Record<string, string>> =
+        runtime === "herdr" ? { client: config.herdr.client } : {};
+      return { command, identity, harness: label, launch, options, adapter: null };
     },
   };
+}
+
+/** Give external providers a usable CLI in both a checkout and a packaged install. */
+export function cliCommand(engine: Engine): readonly string[] {
+  const root = resolve(engine.corePluginDir, "../..");
+  const entry = [resolve(root, "bin/fctry.mjs"), resolve(root, "packages/cli/src/bin.ts")].find(
+    (path) => existsSync(path),
+  );
+  return entry ? [process.execPath, entry] : ["fctry"];
 }
 
 /** Headless clients need not implement interactive slash commands or have entry skills installed. */

@@ -4,6 +4,7 @@ import { ActionMenu, TextButton } from "../../components/index.ts";
 import type { CopyText } from "../settings/AdminLayout.tsx";
 import { CopyLaunchDialog, type ResolveCopy } from "./CopyLaunchDialog.tsx";
 import { SteeringPrompt } from "./SteeringPrompt.tsx";
+import type { InactiveRuntime } from "./runtime.ts";
 import styles from "./LaunchControl.module.css";
 
 export interface LaunchControlProps {
@@ -12,6 +13,8 @@ export interface LaunchControlProps {
   launchers: readonly Launcher[];
   /** The role has a runtime (herdr or headless): launchers start agents; else the copy field. */
   managed: boolean;
+  inactive?: InactiveRuntime | undefined;
+  destination?: string | undefined;
   /** The launcher the copy field opens with. */
   preferred: string;
   /** Renders a launcher for the copy field and `Copy prompt`; must keep its identity. */
@@ -42,6 +45,7 @@ export function LaunchControl(props: LaunchControlProps) {
         initialSteering={steering}
         resolve={props.resolveCopy}
         managed={managed}
+        inactive={props.inactive}
         onClose={() => {
           setCopying(null);
         }}
@@ -94,6 +98,7 @@ export function LaunchControl(props: LaunchControlProps) {
         {(close) => (
           <ul role="list" className={styles.list} aria-label={`Launchers for ${taskId}`}>
             <li className={styles.steering}>
+              {props.destination ? <p className={styles.destination}>{props.destination}</p> : null}
               <SteeringPrompt
                 value={steering}
                 onChange={(value) => {

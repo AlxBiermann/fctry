@@ -107,6 +107,7 @@
           <li><a href="#correction">Corrections and errors</a></li>
           <li><a href="#views">Views</a></li>
           <li><a href="#agent">Agents</a></li>
+          <li><a href="#t3">T3 Code</a></li>
           <li><a href="#herdr">herdr</a></li>
           <li><a href="#settings">Settings</a></li>
         </ol>
@@ -211,13 +212,14 @@
           <p>
             <code>fctry doctor</code> prints one line per check: <code>✔</code> passed,
             <code>✖</code> failed, <code>-</code> worth a look. A line with <code>✖</code> or
-            <code>-</code> ends with the next step. Besides Node, git, the daemon and herdr, it
-            checks each agent harness it finds: are the fctry entry skills there, is the fctry MCP
-            server registered, and does its URL match the port the daemon serves (after
+            <code>-</code> ends with the next step. Besides Node, git and the daemon, it checks each
+            agent harness it finds: are the fctry entry skills there, is the fctry MCP server
+            registered, and does its URL match the port the daemon serves (after
             <code>fctry up --port</code>, run <code>fctry setup</code> again). With the daemon
-            running it also lists plugins that failed to load or wait for approval, the open errors,
-            and the gate of each project, or says that there is no project yet. It exits 1 when a
-            check fails. It does not check the programs of the ACP and Pi runtimes; see
+            running it also checks the selected client of the active herdr plugin and lists plugins
+            that failed to load or wait for approval, open errors, and the gate of each project, or
+            says that there is no project yet. It exits 1 when a check fails. It does not check the
+            programs of the ACP and Pi runtimes; see
             <a href="agents.html#troubleshooting">Agents</a>.
           </p>
           <pre class="term-block"><code><span class="prompt">$ </span>fctry up --no-open
@@ -226,11 +228,10 @@
 <span class="out">✔ node 24.23.0
 ✔ git version 2.54.0 (Apple Git-157)
 ✔ daemon http://127.0.0.1:4780 (version 0.1.0, pid 31554)
-✔ herdr 0.9.3
-✔ herdr-app 0.1.20 with hc 0.1.23
 ✔ Codex: entry skills and the MCP server http://127.0.0.1:4780/mcp
 ✖ Cursor: the MCP server points to http://127.0.0.1:4790/mcp, the daemon serves http://127.0.0.1:4780/mcp. Run "fctry setup --harness cursor".
 - plugin github waits for approval. Check its files on the Plugins page, then approve it there or with "fctry plugin approve github".
+✔ herdr 0.9.3
 ✔ no open errors
 - No project yet. Add a repository: "fctry project add &lt;path&gt;".</span></code></pre>
         </section>
@@ -1047,8 +1048,10 @@ A person takes it by running the same command in their own terminal, or on the t
                 <tr>
                   <td><code>fctry plugin scaffold &lt;id&gt;</code></td>
                   <td data-label="What it does">
-                    Write a working plugin skeleton (manifest and one skill, plus a process,
-                    server.mjs or ui.mjs per with).
+                    Write a working plugin skeleton. Repeat <code>--with</code> for a process,
+                    server, UI or agent runtime. Try
+                    <code>fctry plugin scaffold lab --with agent</code>
+                    for a Pi preset with a model field.
                   </td>
                   <td data-label="For agents">yes</td>
                   <td data-label="Humans only">no</td>
@@ -1098,7 +1101,8 @@ A person takes it by running the same command in their own terminal, or on the t
                     <code>fctry plugin action &lt;plugin&gt; &lt;action&gt; &lt;task&gt;</code>
                   </td>
                   <td data-label="What it does">
-                    Run a plugin action on a task. Actions run only for a human caller.
+                    Run a plugin action on a task. A human can add instructions for one
+                    <code>via: "agent"</code> launch with <code>--steering</code>.
                   </td>
                   <td data-label="For agents">no</td>
                   <td data-label="Humans only">yes</td>
@@ -1323,12 +1327,14 @@ A person takes it by running the same command in their own terminal, or on the t
           <h2 id="agent-title">Agents</h2>
           <p>
             Human controls for the agent runs fctry starts in the runtime chosen in Settings,
-            Agents. A run is one process of a runtime; it is not a task session, and stopping it
-            changes neither the task's stage nor its status.
+            Agents. A run can use a process, a terminal or a supervised thread. Stopping it leaves
+            the task's stage and status unchanged.
             <a href="agents.html#controls">Agents</a> explains each control. Start with
             <code>fctry agent start B-14</code>. The process picks the role. Use
-            <code>--launcher</code> for a particular launcher. <code>fctry agent list</code> lists
-            live and recent runs; add <code>--project</code> or <code>--id</code> to narrow it down.
+            <code>--launcher</code> for a particular launcher, including
+            <code>&lt;plugin&gt;/&lt;launcher&gt;</code>. Add instructions for one run with
+            <code>--steering</code>. <code>fctry agent list</code> lists live and recent runs; add
+            <code>--project</code> or <code>--id</code> to narrow it down.
             <code>fctry agent inspect B-14</code> shows the latest output and pending permissions.
             Use <code>--run-id</code> to address a specific run instead of the current role.
           </p>
@@ -1337,10 +1343,11 @@ fctry agent steer B-12 "Cap retries at 10 seconds"
 fctry agent follow-up B-14 "Run the integration tests"
 fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-id&gt;</code></pre>
           <p>
-            Prompt an idle agent. Pi and ACP accept follow-ups for after the current turn. Pi also
-            accepts steering during a turn. Use the exact request, option and run ids from inspect
-            to answer a permission request. <code>fctry agent interrupt B-14</code> interrupts the
-            current turn; <code>fctry agent stop B-14</code> ends the run without pausing the task.
+            Prompt an idle agent. Pi, ACP and T3 Code accept follow-ups for after the current turn.
+            Pi and T3 Code also accept steering during a turn. Use the exact request, option and run
+            ids from inspect to answer a permission request.
+            <code>fctry agent interrupt B-14</code> interrupts the current turn;
+            <code>fctry agent stop B-14</code> ends the run without pausing the task.
             <code>fctry agent pause B-14</code> requests a handover first.
             <code>fctry agent resume B-14</code> loads the previous conversation when supported,
             otherwise it starts a new one with the task's continuation instructions. If the task
@@ -1436,6 +1443,29 @@ fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-i
                   <td data-label="Humans only">yes</td>
                 </tr>
                 <tr>
+                  <td>
+                    <code
+                      >fctry agent answer &lt;id&gt; &lt;run-id&gt; &lt;request-id&gt; --answers
+                      &lt;json&gt;</code
+                    >
+                  </td>
+                  <td data-label="What it does">
+                    Answer a T3 Code question with the exact IDs from <code>agent inspect</code>.
+                    Key the JSON object by question ID. Use a string or a list of selections.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
+                  <td><code>fctry agent detach &lt;id&gt; &lt;run-id&gt;</code></td>
+                  <td data-label="What it does">
+                    Release the local record of an unreachable T3 Code run. Its thread may still be
+                    running.
+                  </td>
+                  <td data-label="For agents">no</td>
+                  <td data-label="Humans only">yes</td>
+                </tr>
+                <tr>
                   <td><code>fctry agent stop &lt;id&gt;</code></td>
                   <td data-label="What it does">
                     Stop the agent without changing task status or creating a handover.
@@ -1448,11 +1478,24 @@ fctry agent respond B-14 &lt;request-id&gt; &lt;option-id&gt; --run-id &lt;run-i
           </div>
         </section>
 
+        <section class="dsec" id="t3" aria-labelledby="t3-title">
+          <h2 id="t3-title">T3 Code</h2>
+          <p>
+            After approving the T3 Code plugin, connect the local MCP server with
+            <code>fctry t3 connect &lt;url&gt;</code>. Open the sign-in link on this machine and
+            choose Supervised. Use <code>fctry t3 status</code> for the local sign-in state or
+            <code>fctry t3 check</code> to match project folders and list models without starting
+            work. Assign T3 Code to a role in <a href="agents.html#configure">Settings → Agents</a>.
+            Commands and edits require approval in T3 Code. Finish open runs before removing the
+            login with <code>fctry t3 disconnect</code>. These commands require a human.
+          </p>
+        </section>
+
         <section class="dsec" id="herdr" aria-labelledby="herdr-title">
           <h2 id="herdr-title">herdr</h2>
           <p>
-            herdr is optional: it launches and watches agents in terminal workspaces. It is one of
-            the runtimes <code>fctry agent</code> controls, see
+            Enable the herdr plugin in Settings → Agents to launch and watch agents in terminal
+            workspaces. It is one of the runtimes <code>fctry agent</code> controls, see
             <a href="agents.html#runtimes">Agents</a>; <a href="files.html#herdr">herdr</a>
             describes the setup.
           </p>

@@ -1,6 +1,7 @@
 import {
   DEFAULT_RUNTIME_COMMANDS,
   HERDR_AGENT_KINDS,
+  MAX_AGENT_GUIDANCE,
   MAX_AGENT_RETRIES,
   MAX_CONCURRENT_AGENTS,
   SCHEDULER_DEFAULTS,
@@ -8,8 +9,10 @@ import {
   agentRuntimeIdSchema,
   processAgentsSchema,
   runtimeCommand,
+  runtimePluginId,
   schedulerPatchSchema,
   type AgentRuntimeId,
+  type AgentRuntimeInfo,
   type AgentsView,
   type ModelHint,
   type ProcessAgents,
@@ -22,12 +25,16 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import {
   Button,
   cx,
+  Disclosure,
   Field,
   Input,
   Select,
   TextButton,
+  Textarea,
   textButtonClassName,
 } from "../../components/index.ts";
+import { runtimeName } from "../agents/runs.ts";
+import { AppLink } from "../cards/link.tsx";
 import { ActionError, AdminPage, AdminSection, Checkbox, errorMessage } from "./AdminLayout.tsx";
 import styles from "./AgentsPage.module.css";
 
@@ -37,18 +44,70 @@ export const EFFORT_SUGGESTIONS = ["minimal", "low", "medium", "high", "xhigh", 
 const ROLE_TITLES: Record<SessionRole, string> = { worker: "Worker", reviewer: "Reviewer" };
 
 /** The runtimes in the words of the choice: where the agent runs. */
-const RUNTIME_TITLES: Record<AgentRuntimeId, string> = {
+const RUNTIME_TITLES: Partial<Record<AgentRuntimeId, string>> = {
   herdr: "herdr terminal",
   acp: "ACP agent, headless",
   pi: "Pi in RPC mode, headless",
+  t3: "T3 Code",
 };
 
 /** The runtimes in a process's summary line, where "headless" goes without saying. */
-const RUNTIME_SHORT: Record<AgentRuntimeId, string> = {
+const RUNTIME_SHORT = {
   herdr: "herdr terminal",
   acp: "ACP agent",
   pi: "Pi in RPC mode",
+  t3: "T3 Code",
 };
+
+type Catalog = AgentsView["runtimes"];
+
+function isInactive(kind: AgentRuntimeId, runtimes: Catalog) {
+  return (
+    runtimes !== undefined &&
+    runtimePluginId(kind) !== null &&
+    !runtimes.some((entry) => entry.id === kind && entry.enabled)
+  );
+}
+
+function pluginHref(pluginId: string) {
+  return `/plugins/${encodeURIComponent(pluginId)}`;
+}
+
+function AgentPlugins({ runtimes }: { runtimes: AgentRuntimeInfo[] }) {
+  return (
+    <AdminSection
+      title="Agent plugins"
+      note="Enable the plugins you want, then choose a runtime for each role below. ACP and Pi are built in."
+    >
+      {runtimes.length === 0 ? (
+        <p className="t-meta">
+          No agent plugins here. <AppLink href="/plugins">Browse plugins</AppLink>
+        </p>
+      ) : (
+        <ul className={styles.providers} role="list">
+          {runtimes.map(({ id, pluginId, name, description, enabled }) => (
+            <li className={styles.provider} key={id}>
+              <div className={styles.providerLabel}>
+                <strong>{name}</strong>
+                <span className="t-meta">{enabled ? "Active" : "Inactive"}</span>
+              </div>
+              {description && <span className={styles.providerSummary}>{description}</span>}
+              <div className={styles.providerActions}>
+                {id === "herdr" && enabled ? (
+                  <AppLink href="/settings#herdr">Client and defaults</AppLink>
+                ) : null}
+                <AppLink href={pluginHref(pluginId)}>
+                  {enabled ? "Manage" : "Review"} <span className="visually-hidden">{name} </span>
+                  plugin
+                </AppLink>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </AdminSection>
+  );
+}
 
 /** The key of the limits among the parts of the page with unsaved changes; no process ref. */
 const LIMITS = "limits";
@@ -72,6 +131,7 @@ export interface AgentsPageProps {
   onShowAll?: () => void;
   /** Links to the other pages of Settings. */
   nav?: ReactNode;
+  t3Connection?: ReactNode;
   /** `config.herdr.enabled`: a role without a runtime runs in herdr, else its prompt is copied. */
   herdrEnabled?: boolean;
   /** `config.scheduler`; without it the page leaves the limits out. */
@@ -93,6 +153,7 @@ export function AgentsPage({
   onSave,
   onShowAll,
   nav,
+  t3Connection,
   herdrEnabled = false,
   scheduler,
   onSchedulerSave,
@@ -155,23 +216,11 @@ export function AgentsPage({
         )
       }
     >
-      <p className={styles.lead}>
-        Choose where each role runs. ACP and Pi use a command. A herdr terminal uses the launcher’s
-        harness, falling back to the role’s and then the project’s. Without an enabled runtime,
-        Start agent shows a prompt to copy. Model choices are requests in the agent’s brief.
-      </p>
-      {scheduler === undefined ? null : (
-        <div ref={limits} className={styles.anchor}>
-          <LimitsSection
-            scheduler={scheduler}
-            onSave={project === null ? onSchedulerSave : undefined}
-            markDirty={markDirty}
-          />
-        </div>
-      )}
+      {view.runtimes ? <AgentPlugins runtimes={view.runtimes} /> : null}
+      {isInactive("t3", view.runtimes) ? null : t3Connection}
       <AdminSection
         title="Processes"
-        note="Where each role’s agent runs. Edit a process to change its runtimes and models."
+        note="Set working preferences for each process and choose where its workers and reviewers run."
       >
         <ul role="list" className={styles.processes}>
           {view.processes.map((process) => (
@@ -181,7 +230,8 @@ export function AgentsPage({
               saved={(project === null ? view.defaults : view.overrides)?.[process.ref] ?? null}
               inherited={project === null ? null : (view.defaults[process.ref] ?? {})}
               projectHarness={project?.harness ?? null}
-              herdrEnabled={herdrEnabled}
+              herdrEnabled={herdrEnabled && !isInactive("herdr", view.runtimes)}
+              runtimes={view.runtimes}
               open={open.has(process.ref)}
               onOpenChange={(value) => {
                 setProcessOpen(process.ref, value);
@@ -196,6 +246,15 @@ export function AgentsPage({
           ))}
         </ul>
       </AdminSection>
+      {scheduler === undefined ? null : (
+        <div ref={limits} className={styles.anchor}>
+          <LimitsSection
+            scheduler={scheduler}
+            onSave={project === null ? onSchedulerSave : undefined}
+            markDirty={markDirty}
+          />
+        </div>
+      )}
       {pending.length === 0 ? null : (
         <aside className={styles.pending} aria-label="Unsaved changes">
           <p className={styles.pendingText}>
@@ -241,21 +300,55 @@ interface RuntimeDraft {
   kind: AgentRuntimeId | "";
   /** Kept while herdr is chosen, so switching back to a headless runtime restores it. */
   command: string;
+  instanceId: string;
+  model: string;
+  /** Separate drafts prevent options from crossing plugin boundaries when switching. */
+  options: Record<string, Record<string, string>>;
 }
 
 interface Draft {
+  guidance: string;
   harness: Record<SessionRole, string>;
   runtime: Record<SessionRole, RuntimeDraft>;
   stages: Record<string, HintDraft[]>;
 }
 
 function toRuntimeDraft(choice: RuntimeChoice | undefined): RuntimeDraft {
-  return { kind: choice?.kind ?? "", command: choice?.command ?? "" };
+  return {
+    kind: choice?.kind ?? "",
+    command: choice?.command ?? "",
+    instanceId: choice?.modelSelection?.instanceId ?? "",
+    model: choice?.modelSelection?.model ?? "",
+    options: choice?.options ? { [choice.kind]: choice.options } : {},
+  };
 }
 
-/** What a role's runtime draft saves: no choice, or the runtime with a headless command. */
+/** A plugin update can retire options. Keep them visible until the user removes them. */
+function retiredOptions(draft: RuntimeDraft, plugin: AgentRuntimeInfo | undefined): string[] {
+  if (!plugin?.enabled || draft.kind !== plugin.id) return [];
+  return Object.keys(draft.options[draft.kind] ?? {}).filter(
+    (key) => !plugin.fields.some((field) => field.key === key),
+  );
+}
+
+/** Serialize only the selected runtime, leaving other providers' drafts in the editor. */
 function toChoice(draft: RuntimeDraft): RuntimeChoice | null {
   if (draft.kind === "") return null;
+  if (draft.kind === "t3") {
+    const instanceId = draft.instanceId.trim();
+    const model = draft.model.trim();
+    return instanceId || model
+      ? { kind: "t3", modelSelection: { instanceId, model } }
+      : { kind: "t3" };
+  }
+  if (draft.kind.startsWith("plugin/")) {
+    const options = Object.fromEntries(
+      Object.entries(draft.options[draft.kind] ?? {}).flatMap(([key, value]) =>
+        value.trim() ? [[key, value.trim()]] : [],
+      ),
+    );
+    return Object.keys(options).length ? { kind: draft.kind, options } : { kind: draft.kind };
+  }
   const command = draft.command.trim();
   return draft.kind === "herdr" || command === ""
     ? { kind: draft.kind }
@@ -274,6 +367,7 @@ function toDraft(entry: ProcessAgents | null, agentStages: readonly StageView[])
     }));
   }
   return {
+    guidance: entry?.guidance ?? "",
     harness: {
       worker: entry?.harness?.worker ?? "",
       reviewer: entry?.harness?.reviewer ?? "",
@@ -289,6 +383,7 @@ function toDraft(entry: ProcessAgents | null, agentStages: readonly StageView[])
 /** What the draft saves, without row keys, for comparing two drafts. */
 function canonical(draft: Draft): string {
   return JSON.stringify({
+    guidance: draft.guidance.trim(),
     harness: SESSION_ROLES.map((role) => draft.harness[role].trim()),
     runtime: SESSION_ROLES.map((role) => toChoice(draft.runtime[role])),
     stages: Object.entries(draft.stages).map(([stage, rows]) => [
@@ -302,13 +397,51 @@ function canonical(draft: Draft): string {
 function parseDraft(
   draft: Draft,
   stageTitle: (id: string) => string,
+  runtimes: Catalog,
+  saved: ProcessAgents | null,
 ): { entry: ProcessAgents | null } | { problems: string[] } {
   const problems: string[] = [];
   const entry: ProcessAgents = {};
+  const guidance = draft.guidance.trim();
+  if (guidance) entry.guidance = guidance;
   for (const role of SESSION_ROLES) {
     const harness = draft.harness[role].trim();
     if (harness !== "") entry.harness = { ...entry.harness, [role]: harness };
-    const choice = toChoice(draft.runtime[role]);
+    let choice = toChoice(draft.runtime[role]);
+    if (choice && runtimes) {
+      const { kind } = choice;
+      const provider = runtimes.find((entry) => entry.id === kind);
+      if (isInactive(kind, runtimes)) {
+        const previous = saved?.runtime?.[role];
+        if (
+          previous &&
+          JSON.stringify(toChoice(toRuntimeDraft(previous))) === JSON.stringify(choice)
+        )
+          choice = previous;
+        else
+          problems.push(
+            `The ${role} plugin is inactive. Enable it, discard changes or choose another runtime.`,
+          );
+      }
+      if (provider?.enabled) {
+        if (retiredOptions(draft.runtime[role], provider).length)
+          problems.push(
+            `For the ${role}, remove the options that ${provider.name} no longer uses.`,
+          );
+        for (const field of provider.fields) {
+          if (field.required && !choice.options?.[field.key]) {
+            problems.push(`For the ${role}, fill in “${field.label}” for ${provider.name}.`);
+          }
+        }
+      }
+    }
+    if (
+      choice?.modelSelection &&
+      (!choice.modelSelection.instanceId || !choice.modelSelection.model)
+    )
+      problems.push(
+        `For the ${role}, enter both the T3 Code provider ID and model or leave both empty.`,
+      );
     if (choice !== null) entry.runtime = { ...entry.runtime, [role]: choice };
   }
   for (const [stage, rows] of Object.entries(draft.stages)) {
@@ -334,8 +467,12 @@ function parseDraft(
     return {
       problems: parsed.error.issues.map((issue) => {
         const [group, key, program] = issue.path.map(String);
+        if (group === "guidance") return `Working preferences: ${issue.message}.`;
         if (group === "harness") {
           return `${ROLE_TITLES[key as SessionRole]} harness: ${issue.message}.`;
+        }
+        if (group === "runtime" && program === "options") {
+          return `${ROLE_TITLES[key as SessionRole]} plugin settings: ${issue.message}.`;
         }
         if (group === "runtime") {
           return `${ROLE_TITLES[key as SessionRole]} command: ${issue.message}.`;
@@ -365,21 +502,41 @@ function summarize(
   inherited: ProcessAgents | null,
   projectHarness: string | null,
   herdrEnabled: boolean,
+  runtimes: Catalog,
 ): RoleSummary {
   const own = toChoice(draft.runtime[role]);
   const fromAll = inherited?.runtime?.[role] ?? null;
   const choice = own ?? fromAll;
   const source = own !== null ? null : fromAll !== null ? "from all projects" : "default";
+  if (choice && (isInactive(choice.kind, runtimes) || choice.kind.startsWith("plugin/"))) {
+    return {
+      runtime: runtimeName(choice.kind, runtimes),
+      source,
+      detail: null,
+      detailNote: isInactive(choice.kind, runtimes) ? "Plugin inactive. Copy the prompt." : null,
+    };
+  }
+  if (choice?.kind === "t3") {
+    const selection = choice.modelSelection;
+    return {
+      runtime: RUNTIME_SHORT.t3,
+      source,
+      detail: selection
+        ? [selection.instanceId, selection.model].filter(Boolean).join(" / ")
+        : null,
+      detailNote: selection ? "supervised" : "supervised, project default",
+    };
+  }
   const command = choice === null ? null : runtimeCommand(choice);
   if (choice !== null && command !== null) {
     return {
-      runtime: RUNTIME_SHORT[choice.kind],
+      runtime: choice.kind === "pi" ? RUNTIME_SHORT.pi : RUNTIME_SHORT.acp,
       source,
       detail: command,
       detailNote: choice.command === undefined ? "default command" : null,
     };
   }
-  if (!herdrEnabled) {
+  if (!herdrEnabled && !(runtimes && choice?.kind === "herdr")) {
     return {
       runtime: "Copy the prompt",
       source: choice === null ? source : "herdr is off",
@@ -416,6 +573,7 @@ function ProcessEditor({
   inherited,
   projectHarness,
   herdrEnabled,
+  runtimes,
   open,
   onOpenChange,
   toggleRef,
@@ -430,6 +588,7 @@ function ProcessEditor({
   /** The project's harness, which an empty role field falls back to; null for all projects. */
   projectHarness: string | null;
   herdrEnabled: boolean;
+  runtimes: Catalog;
   /** The editor shows; folded, only the summary does and the draft is kept. */
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -457,6 +616,8 @@ function ProcessEditor({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const dirty = canonical(draft) !== server;
+  const guidance = draft.guidance.trim();
+  const effectiveGuidance = guidance === "" ? inherited?.guidance : guidance;
   const stageTitle = (id: string) => process.stages.find((stage) => stage.id === id)?.title ?? id;
 
   useEffect(() => {
@@ -477,7 +638,7 @@ function ProcessEditor({
   }
 
   function save() {
-    const result = parseDraft(draft, stageTitle);
+    const result = parseDraft(draft, stageTitle, runtimes, saved);
     if ("problems" in result) {
       setProblems(result.problems);
       return;
@@ -513,7 +674,14 @@ function ProcessEditor({
             <>
               <dl className={styles.summary}>
                 {roles.map((role) => {
-                  const summary = summarize(role, draft, inherited, projectHarness, herdrEnabled);
+                  const summary = summarize(
+                    role,
+                    draft,
+                    inherited,
+                    projectHarness,
+                    herdrEnabled,
+                    runtimes,
+                  );
                   return (
                     <div key={role} className={styles.summaryRow}>
                       <dt>{ROLE_TITLES[role]}</dt>
@@ -540,6 +708,15 @@ function ProcessEditor({
                     </div>
                   );
                 })}
+                {!open && effectiveGuidance ? (
+                  <div className={styles.summaryRow}>
+                    <dt>Preferences</dt>
+                    <dd>
+                      <span className={styles.guidanceSummary}>{effectiveGuidance}</span>
+                      {guidance === "" ? <span className="t-meta">from all projects</span> : null}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
               <div className={styles.processActions}>
                 <button
@@ -563,6 +740,45 @@ function ProcessEditor({
 
         {roles.length === 0 ? null : (
           <div id={bodyId} className={styles.body} hidden={!open}>
+            <Field
+              label="Working preferences"
+              hint={
+                <>
+                  {inherited === null
+                    ? "Agents receive this when they start or resume work. Each project can set its own preferences."
+                    : "These preferences replace the default for this project. Clear the field to inherit it again."}{" "}
+                  Task scope and approvals still apply.{" "}
+                  <span className={styles.guidanceCount}>
+                    {draft.guidance.length} / {MAX_AGENT_GUIDANCE} characters
+                  </span>
+                  {open && inherited?.guidance ? (
+                    <span className={styles.defaultGuidance}>
+                      <strong>
+                        {guidance
+                          ? "Default for all projects"
+                          : "Using the default for all projects"}
+                      </strong>
+                      <span>{inherited.guidance}</span>
+                    </span>
+                  ) : null}
+                </>
+              }
+            >
+              {(control) => (
+                <Textarea
+                  {...control}
+                  className={styles.guidance}
+                  rows={3}
+                  maxLength={MAX_AGENT_GUIDANCE}
+                  placeholder="Show two options and ask in German before changing a public API."
+                  value={draft.guidance}
+                  onChange={(event) => {
+                    setDraft({ ...draft, guidance: event.target.value });
+                    setStatus("");
+                  }}
+                />
+              )}
+            </Field>
             <div className={styles.roles}>
               {roles.map((role) => (
                 <RoleEditor
@@ -573,6 +789,7 @@ function ProcessEditor({
                   inherited={inherited}
                   projectHarness={projectHarness}
                   herdrEnabled={herdrEnabled}
+                  runtimes={runtimes}
                   onHarnessChange={(harness) => {
                     setDraft({ ...draft, harness: { ...draft.harness, [role]: harness } });
                     setStatus("");
@@ -823,6 +1040,7 @@ function RoleEditor({
   inherited,
   projectHarness,
   herdrEnabled,
+  runtimes,
   onHarnessChange,
   onRuntimeChange,
 }: {
@@ -833,6 +1051,7 @@ function RoleEditor({
   inherited: ProcessAgents | null;
   projectHarness: string | null;
   herdrEnabled: boolean;
+  runtimes: Catalog;
   onHarnessChange: (harness: string) => void;
   onRuntimeChange: (runtime: RuntimeDraft) => void;
 }) {
@@ -840,7 +1059,9 @@ function RoleEditor({
   const fromAll = inherited?.runtime?.[role] ?? null;
   // An empty choice takes the one for all projects, else herdr or copying the prompt.
   const kind = runtime.kind === "" ? (fromAll?.kind ?? null) : runtime.kind;
-  const harnessUsed = kind === null || kind === "herdr";
+  const harnessUsed = runtimes
+    ? !isInactive("herdr", runtimes) && (kind === "herdr" || (kind === null && herdrEnabled))
+    : kind === null || kind === "herdr";
   return (
     <div className={styles.role}>
       <RoleRuntime
@@ -849,6 +1070,7 @@ function RoleEditor({
         inherited={fromAll}
         forProject={inherited !== null}
         herdrEnabled={herdrEnabled}
+        runtimes={runtimes}
         onChange={onRuntimeChange}
       />
       {harnessUsed ? (
@@ -945,6 +1167,7 @@ function RoleRuntime({
   inherited,
   forProject,
   herdrEnabled,
+  runtimes,
   onChange,
 }: {
   role: SessionRole;
@@ -953,6 +1176,7 @@ function RoleRuntime({
   inherited: RuntimeChoice | null;
   forProject: boolean;
   herdrEnabled: boolean;
+  runtimes: Catalog;
   onChange: (draft: RuntimeDraft) => void;
 }) {
   const title = ROLE_TITLES[role];
@@ -961,16 +1185,44 @@ function RoleRuntime({
   const command = runtimeCommand(runs);
   // An empty choice takes the one for all projects, else herdr while it is on, else copying.
   const fallback = inherited?.kind ?? (herdrEnabled ? "herdr" : null);
-  // herdr stays a choice while it is off; the option says what Start does then.
-  const titleOf = (kind: AgentRuntimeId) =>
-    kind === "herdr" && !herdrEnabled
-      ? `${RUNTIME_TITLES.herdr} (off, copies the prompt)`
-      : RUNTIME_TITLES[kind];
+  const choices: AgentRuntimeId[] = runtimes
+    ? ["acp", "pi", ...runtimes.filter((entry) => entry.enabled).map((entry) => entry.id)]
+    : ["herdr", "acp", "pi", "t3"];
+  if (draft.kind && !choices.includes(draft.kind)) choices.push(draft.kind);
+  const titleOf = (kind: AgentRuntimeId) => {
+    const name = RUNTIME_TITLES[kind] ?? runtimeName(kind, runtimes);
+    if (isInactive(kind, runtimes)) return `${name} (plugin inactive)`;
+    return !runtimes && kind === "herdr" && !herdrEnabled
+      ? `${name} (off, copies the prompt)`
+      : name;
+  };
   const empty = `${forProject ? "As for all projects" : "Default"}: ${
     fallback === null ? "copy the prompt" : titleOf(fallback)
   }`;
+  const plugin = runtimes?.find((entry) => entry.id === runs.kind);
+  const retired = retiredOptions(draft, plugin);
+  const inactive = chosen && isInactive(chosen.kind, runtimes);
   let hint: ReactNode;
-  if (command !== null) {
+  if (inactive) {
+    hint = (
+      <>
+        This runtime is inactive. Start agent shows a prompt to copy.{" "}
+        <AppLink href={plugin ? pluginHref(plugin.pluginId) : "/plugins"}>
+          {plugin ? `Review ${plugin.name} plugin` : "Browse plugins"}
+        </AppLink>
+      </>
+    );
+  } else if (runs.kind === "t3") {
+    hint =
+      draft.kind === "" ? (
+        "Inherits the T3 Code setup for all projects."
+      ) : (
+        <>
+          Starts a supervised thread in the task’s workspace.{" "}
+          <a href="#t3-connection">Check the connection</a>
+        </>
+      );
+  } else if (command !== null) {
     hint =
       draft.kind === "" ? (
         inherited?.command === undefined ? (
@@ -985,8 +1237,17 @@ function RoleRuntime({
       ) : (
         "Follow output and answer requests on the Agents page."
       );
-  } else if (herdrEnabled) {
+  } else if (plugin && runs.kind.startsWith("plugin/")) {
+    hint =
+      draft.kind === ""
+        ? `Inherits the ${plugin.name} setup for all projects.`
+        : plugin.fields.length > 0
+          ? "Role settings are saved as plain text. Keep credentials in the plugin’s secret settings."
+          : "Follow output and answer requests on the Agents page.";
+  } else if (herdrEnabled || (runtimes && chosen?.kind === "herdr")) {
     hint = "Starts the harness in a herdr terminal you can focus.";
+  } else if (runtimes) {
+    hint = "Start agent shows the prompt and working directory to copy.";
   } else if (chosen === null) {
     hint = "While herdr is off, Start agent shows the prompt and working directory to copy.";
   } else {
@@ -1006,14 +1267,106 @@ function RoleRuntime({
             }}
           >
             <option value="">{empty}</option>
-            {agentRuntimeIdSchema.options.map((kind) => (
-              <option key={kind} value={kind}>
+            {choices.map((kind) => (
+              <option key={kind} value={kind} disabled={isInactive(kind, runtimes)}>
                 {titleOf(kind)}
               </option>
             ))}
           </Select>
         )}
       </Field>
+      {retired.length ? (
+        <p className="t-meta">
+          {plugin?.name} no longer uses <span className="mono">{retired.join(", ")}</span>.{" "}
+          <TextButton
+            onClick={() => {
+              const values = Object.fromEntries(
+                Object.entries(draft.options[draft.kind] ?? {}).filter(
+                  ([key]) => !retired.includes(key),
+                ),
+              );
+              onChange({ ...draft, options: { ...draft.options, [draft.kind]: values } });
+            }}
+          >
+            Remove unused options
+          </TextButton>
+        </p>
+      ) : null}
+      {plugin?.enabled && draft.kind.startsWith("plugin/")
+        ? plugin.fields.map((field) => (
+            <Field
+              key={field.key}
+              label={`${title} ${field.label}`}
+              hint={[field.required ? "Required." : "Optional.", field.help]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {(control) => (
+                <Input
+                  {...control}
+                  placeholder={field.placeholder}
+                  required={field.required}
+                  maxLength={2000}
+                  autoComplete="off"
+                  value={draft.options[draft.kind]?.[field.key] ?? ""}
+                  onChange={(event) => {
+                    const values = {
+                      ...draft.options[draft.kind],
+                      [field.key]: event.currentTarget.value,
+                    };
+                    onChange({ ...draft, options: { ...draft.options, [draft.kind]: values } });
+                  }}
+                />
+              )}
+            </Field>
+          ))
+        : null}
+      {draft.kind === "t3" && !inactive ? (
+        <Disclosure
+          summary={
+            draft.instanceId.trim() || draft.model.trim()
+              ? "Edit provider and model"
+              : "Choose a provider and model"
+          }
+        >
+          <div className={styles.modelChoice}>
+            <p className="t-meta">
+              Leave both empty to use the T3 Code project default.{" "}
+              <a href="#t3-connection">Check projects and models</a> for suggestions.
+            </p>
+            <Field label={`${title} provider ID`}>
+              {(control) => (
+                <Input
+                  {...control}
+                  machine
+                  list="fctry-t3-providers"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft.instanceId}
+                  onChange={(event) => {
+                    onChange({ ...draft, instanceId: event.currentTarget.value });
+                  }}
+                />
+              )}
+            </Field>
+            <Field label={`${title} model`}>
+              {(control) => (
+                <Input
+                  {...control}
+                  machine
+                  list={`fctry-t3-models-${encodeURIComponent(draft.instanceId.trim())}`}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={draft.model}
+                  onChange={(event) => {
+                    onChange({ ...draft, model: event.currentTarget.value });
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        </Disclosure>
+      ) : null}
       {headless === null ? null : (
         <Field
           label={`${title} command`}
@@ -1209,7 +1562,7 @@ function LimitsEditor({
         </Field>
         <Field
           label="Retries after a failure"
-          hint={`How often fctry tries again when an automatic start fails, 0 to ${String(MAX_AGENT_RETRIES)}. Interrupted work is not replayed.`}
+          hint={`How often fctry retries a local start, 0 to ${String(MAX_AGENT_RETRIES)}. T3 Code launches and interrupted work are never replayed.`}
           {...(errors.maxRetries === undefined ? {} : { error: errors.maxRetries })}
         >
           {(control) => (

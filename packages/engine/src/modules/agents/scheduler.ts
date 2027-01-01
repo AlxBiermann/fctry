@@ -145,6 +145,7 @@ export class Scheduler {
       if (
         task.stage !== "ready" ||
         process.stages[0]?.id !== task.stage ||
+        (task.process_id === "core/build" && task.input?.manualStart === true) ||
         task.started_at !== null
       )
         return;
@@ -176,13 +177,15 @@ export class Scheduler {
         this.cancel(id);
         continue;
       }
+      let remote = false;
       const failed = (error: unknown) => {
         if (error instanceof SlotsFull || this.#queue.get(id) !== job) return;
         const retryable =
           !(error instanceof FctryError) ||
           error.code === "herdr_unavailable" ||
           error.code === "conflict";
-        if (retryable && job.failures < config.scheduler.maxRetries) {
+        // A lost T3 reply can hide a successful launch. Only the original session can reconcile it.
+        if (!remote && retryable && job.failures < config.scheduler.maxRetries) {
           job.failures++;
           job.due = Date.now() + 5000 * 2 ** (job.failures - 1);
         } else {
@@ -201,7 +204,8 @@ export class Scheduler {
           this.cancel(id);
           continue;
         }
-        const plan = resolveLaunch(config, loaded);
+        const plan = resolveLaunch(engine, config, loaded, { automatic: true });
+        remote = plan?.runtime === "t3" || !!plan?.runtime.startsWith("plugin/");
         if (plan?.role !== job.role) {
           this.cancel(id);
           continue;

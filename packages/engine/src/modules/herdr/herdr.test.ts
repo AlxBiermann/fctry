@@ -1,17 +1,15 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FctryError } from "@fctry/core";
-import type { Task } from "@fctry/core";
+import type { PluginAgentStart, Task } from "@fctry/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { settled } from "../../engine.ts";
 import { agentsModule, pollAgents } from "../agents/index.ts";
-import { herdrRuntime } from "../agents/runtimes/herdr.ts";
+import { pluginsModule } from "../plugins/index.ts";
 import { tasksModule } from "../tasks/index.ts";
 import { SPEC, fixture } from "../tasks/test-helpers.ts";
 import type { Fixture } from "../tasks/test-helpers.ts";
-import { HERDR_DISABLED, HERDR_NOT_FOUND } from "./connector.ts";
-import { herdrModule, runHerdrAction } from "./index.ts";
-import { tuiClient } from "./tui.ts";
+import { herdrModule, requireHerdr, runHerdrAction, type HerdrClient } from "./index.ts";
 
 /** A canned herdr answer: `result` printed as `{id, result}` on stdout, or `error` on stderr with exit 1. */
 type Canned = { result: unknown } | { error: { code: string; message: string } } | { hang: true };
@@ -55,6 +53,7 @@ function agentInfo(name: string, status: string): Canned {
 }
 
 let f: Fixture;
+let tuiClient: HerdrClient;
 let fakeDir: string;
 const savedPath = process.env.PATH;
 
@@ -93,7 +92,7 @@ function agentEvents(taskId: string) {
 }
 
 beforeEach(async () => {
-  f = await fixture([tasksModule, herdrModule, agentsModule]);
+  f = await fixture([tasksModule, pluginsModule, herdrModule, agentsModule]);
   fakeDir = join(f.root, "fake-herdr");
   mkdirSync(fakeDir);
   writeFileSync(join(fakeDir, "fake.mjs"), FAKE);
@@ -107,6 +106,8 @@ beforeEach(async () => {
   process.env.FAKE_HERDR_DIR = fakeDir;
   process.env.PATH = `${fakeDir}:${savedPath ?? ""}`;
   setConfig(true);
+  await f.call("plugin.approve", { id: "herdr" });
+  tuiClient = requireHerdr(f.engine).client("herdr");
 });
 
 afterEach(async () => {
@@ -119,11 +120,13 @@ describe("herdr.launch", () => {
     respond({ "agent get fctry-b1-w": { hang: true } });
     const recovering = await fixture([
       tasksModule,
+      pluginsModule,
       herdrModule,
       {
         name: "prior-terminal",
         handlers: {},
         async start(engine) {
+          await engine.invoke("plugin.approve", { id: "herdr" }, "cli");
           writeFileSync(
             join(engine.home, "config.json"),
             JSON.stringify({ herdr: { enabled: true } }),
@@ -382,16 +385,60 @@ describe("herdr.launch", () => {
     });
     process.env.PATH = join(f.root, "empty");
     const error = await f.call("herdr.focus", { id: task.id }).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: "herdr_unavailable", message: HERDR_NOT_FOUND });
+    expect(error).toMatchObject({
+      code: "herdr_unavailable",
+      message: "herdr was not found on PATH",
+    });
   });
 
-  it("launches nothing while herdr is disabled", async () => {
-    const task = await buildTask();
-    setConfig(false);
-    respond({ "agent get": NOT_FOUND, "workspace create": CREATED });
-    const error = await f.call("herdr.launch", { id: task.id }).catch((e: unknown) => e);
-    expect(error).toMatchObject({ code: "herdr_unavailable", message: HERDR_DISABLED });
+  it("never invokes a client after the plugin is disabled, even with the legacy default on", async () => {
+    const { id } = await buildTask();
+    await f.call("plugin.disable", { id: "herdr" });
+    const denied = { code: "herdr_unavailable", message: "Enable the herdr plugin in Plugins." };
+    await expect(f.call("herdr.launch", { id })).rejects.toMatchObject(denied);
+    await expect(f.call("herdr.focus", { id })).rejects.toMatchObject(denied);
+    await expect(
+      runHerdrAction(f.engine, { taskId: id, cwd: f.repo, command: "true" }),
+    ).rejects.toMatchObject(denied);
+    await expect(f.call("agent.start", { id })).rejects.toMatchObject({ code: "conflict" });
+    expect(await f.call("herdr.status", {})).toEqual({
+      enabled: false,
+      available: false,
+      client: "herdr",
+      version: null,
+    });
+    expect(await f.call("settings.get", {})).toMatchObject({
+      config: { herdr: { enabled: true } },
+      herdrPlugin: false,
+      herdr: { available: false },
+      herdrApp: { available: false },
+    });
+    expect(f.engine.store.tasks.get(id)?.worktree_path).toBeNull();
+    expect(f.engine.store.agentRuns.latest(id)).toBeNull();
     expect(calls()).toEqual([]);
+    await f.call("plugin.enable", { id: "herdr" });
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
+    expect(await f.call("agent.start", { id })).toMatchObject({ runtime: "herdr" });
+  });
+
+  it("supports choosing herdr for just one role without making it the default", async () => {
+    const { id } = await buildTask();
+    setConfig(false);
+    await expect(f.call("agent.start", { id })).rejects.toMatchObject({ code: "conflict" });
+    expect(calls()).toEqual([]);
+    await f.call("settings.set", {
+      agents: { "core/build": { runtime: { worker: { kind: "herdr" } } } },
+    });
+    await f.call("plugin.disable", { id: "herdr" });
+    await expect(f.call("agent.start", { id })).rejects.toMatchObject({
+      code: "conflict",
+      message: "Enable the herdr plugin in Plugins.",
+    });
+    expect(calls()).toEqual([]);
+    await f.call("plugin.enable", { id: "herdr" });
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
+    expect(await f.call("agent.start", { id })).toMatchObject({ runtime: "herdr" });
+    expect(calls()).toContainEqual(["agent", "prompt", "fctry-b1-w", "/fctry:start B-1"]);
   });
 
   it("refuses a launcher prompt with a placeholder that has no value", async () => {
@@ -413,6 +460,49 @@ describe("herdr.launch", () => {
 });
 
 describe("managed terminals", () => {
+  it("drops a terminal discovered after its plugin was disabled during lookup", async () => {
+    const { id } = await buildTask();
+    const lookup = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
+    const spy = vi.spyOn(tuiClient, "agent").mockImplementationOnce(async () => {
+      lookup.resolve(undefined);
+      await release.promise;
+      return { workspace: "w9", pane: "p9", state: "working" };
+    });
+    try {
+      const launching = f.call("herdr.launch", { id });
+      await Promise.race([lookup.promise, launching]);
+      await f.call("plugin.disable", { id: "herdr" });
+      release.resolve(undefined);
+      await expect(launching).rejects.toMatchObject({ code: "conflict" });
+      expect(f.engine.store.agentRuns.latest(id)).toBeNull();
+      expect(calls()).toEqual([]);
+    } finally {
+      release.resolve(undefined);
+      spy.mockRestore();
+    }
+  });
+
+  it("keeps a live terminal reachable until its run is stopped", async () => {
+    const { id } = await buildTask();
+    respond({
+      "agent get": agentInfo("fctry-b1-w", "working"),
+      "agent prompt": { result: {} },
+      "pane close": { result: {} },
+    });
+    const { id: runId } = await f.call<{ id: string }>("agent.start", { id });
+    for (const command of ["plugin.disable", "plugin.remove", "plugin.reload"]) {
+      await expect(f.call(command, { id: "herdr" })).rejects.toMatchObject({
+        code: "conflict",
+        message: expect.stringContaining("Stop the open agent runs") as unknown,
+      });
+    }
+    expect(requireHerdr(f.engine).client("herdr")).toBe(tuiClient);
+    await f.call("agent.stop", { id, runId });
+    expect(calls()).toContainEqual(["pane", "close", "p9"]);
+    expect(await f.call("plugin.disable", { id: "herdr" })).toMatchObject({ state: "disabled" });
+  });
+
   it("keeps steering separate from launcher placeholders and the reviewer role", async () => {
     const { id } = await buildTask();
     respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
@@ -464,8 +554,15 @@ describe("managed terminals", () => {
 });
 
 describe("cancelled starts", () => {
-  function start(signal: AbortSignal, beforePrompt?: () => void) {
+  function start(signal: AbortSignal, beforePrompt?: () => void): PluginAgentStart {
     return {
+      cli: ["fctry"],
+      projectId: "demo",
+      repoPath: f.repo,
+      runId: "run",
+      stage: "building",
+      role: "worker",
+      options: { client: "herdr" },
       name: "fctry-b1-w",
       command: ["claude"] as const,
       cwd: f.repo,
@@ -490,9 +587,13 @@ describe("cancelled starts", () => {
       "workspace close": { result: {} },
     });
     const launching = f.call("herdr.launch", { id }).catch((e: unknown) => e);
-    await vi.waitFor(() => {
-      expect(calls().some((args) => args[1] === "start")).toBe(true);
-    });
+    // Worktree preparation and three real CLI processes precede the cancellation point.
+    await vi.waitFor(
+      () => {
+        expect(calls().some((args) => args[1] === "start")).toBe(true);
+      },
+      { timeout: 10_000 },
+    );
     await f.call("agent.stop", { id });
     expect(await launching).toMatchObject({ code: "conflict" });
     expect(calls().slice(2)).toEqual([
@@ -534,11 +635,14 @@ describe("cancelled starts", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      herdrRuntime(tuiClient, live).start(start(controller.signal), () => undefined),
+      requireHerdr(f.engine).start(
+        { ...start(controller.signal), terminal: live },
+        () => undefined,
+      ),
     ).rejects.toMatchObject({ name: "AbortError" });
     await expect(
-      herdrRuntime(tuiClient, live).start(
-        start(new AbortController().signal, stale),
+      requireHerdr(f.engine).start(
+        { ...start(new AbortController().signal, stale), terminal: live },
         () => undefined,
       ),
     ).rejects.toMatchObject({ code: "conflict" });
@@ -557,9 +661,12 @@ describe("herdr.focus and herdr.status", () => {
     expect(calls()).toEqual([["workspace", "focus", "w4"]]);
   });
 
-  it("reports whether herdr is enabled", async () => {
+  it("keeps explicit herdr requests available when herdr is not the default", async () => {
+    const { id } = await buildTask();
     setConfig(false);
-    expect(await f.call("herdr.status", {})).toMatchObject({ enabled: false });
+    expect(await f.call("herdr.status", {})).toMatchObject({ enabled: true });
+    respond({ "agent get": agentInfo("fctry-b1-w", "idle"), "agent prompt": { result: {} } });
+    expect(await f.call("herdr.launch", { id })).toMatchObject({ pane: "p9" });
   });
 });
 
@@ -613,9 +720,12 @@ describe("auto-launch", () => {
     });
     f.moveTo(task.id, "reviewing");
     await settled(f.engine);
-    await vi.waitFor(() => {
-      expect(f.engine.store.agentRuns.latest(task.id, "reviewer")?.state).toBe("working");
-    });
+    await vi.waitFor(
+      () => {
+        expect(f.engine.store.agentRuns.latest(task.id, "reviewer")?.state).toBe("working");
+      },
+      { timeout: 10_000 },
+    );
     const worktree = join(`${f.repo}-worktrees`, "B-1");
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-r"],
@@ -641,9 +751,12 @@ describe("auto-launch", () => {
     });
     f.moveTo(task.id, "building");
     await settled(f.engine);
-    await vi.waitFor(() => {
-      expect(f.engine.store.agentRuns.latest(task.id, "worker")?.state).toBe("working");
-    });
+    await vi.waitFor(
+      () => {
+        expect(f.engine.store.agentRuns.latest(task.id, "worker")?.state).toBe("working");
+      },
+      { timeout: 10_000 },
+    );
     expect(calls()).toEqual([
       ["agent", "get", "fctry-b1-w"],
       ["agent", "prompt", "fctry-b1-w", "/fctry:continue B-1"],

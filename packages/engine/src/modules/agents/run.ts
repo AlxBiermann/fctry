@@ -28,6 +28,14 @@ function cardState(run: AgentRun): AgentState | null {
   }
 }
 
+function changedRequest(previous: AgentRun, next: AgentRun) {
+  return (
+    previous.t3?.question?.requestId !== next.t3?.question?.requestId ||
+    !!previous.t3?.approval !== !!next.t3?.approval ||
+    previous.t3?.threadId !== next.t3?.threadId
+  );
+}
+
 /** A live run owns its callbacks until it ends, even if a different role takes the task. */
 export class Execution {
   readonly engine: Engine;
@@ -75,7 +83,8 @@ export class Execution {
     const from = active ? (old?.state ?? null) : cardState(previous);
     if (active) {
       const terminal = this.handle?.terminal;
-      const approval = this.run.permissions.length > 0;
+      const approval =
+        this.run.permissions.length > 0 || (next === "blocked" && !!this.run.t3?.approval);
       const phase =
         next === "working" && (this.run.state === "starting" || this.run.state === "pausing")
           ? this.run.state
@@ -111,7 +120,8 @@ export class Execution {
     if (
       from === next &&
       previous.state === this.run.state &&
-      previous.permissions.length === this.run.permissions.length
+      previous.permissions.length === this.run.permissions.length &&
+      !changedRequest(previous, this.run)
     )
       return;
     // Adopting a pre-upgrade terminal with an unchanged state is not a transition.
@@ -130,7 +140,12 @@ export class Execution {
     this.engine.store.transaction(() => {
       const previous = this.run;
       this.run = this.engine.store.agentRuns.update(previous.id, { ...patch, lastSeenAt: now() });
-      if (take || previous.state !== this.run.state || patch.permissions !== undefined)
+      if (
+        take ||
+        previous.state !== this.run.state ||
+        patch.permissions !== undefined ||
+        changedRequest(previous, this.run)
+      )
         this.#project(previous, take);
     });
   }
@@ -205,10 +220,57 @@ export class Execution {
         error === null ? "status" : "error",
         error ?? (state === "paused" ? "Handover saved." : "Run stopped."),
       );
-      this.update({ state, error, endedAt: now(), permissions: [] });
+      this.update({
+        state,
+        error,
+        endedAt: now(),
+        permissions: [],
+        ...(this.run.t3 && { t3: { ...this.run.t3, question: undefined, approval: false } }),
+      });
     });
     this.startupResponder = undefined;
     this.#onEnd();
+  }
+
+  /** A changed plugin loses access to this run immediately. Only durable bindings can reconnect. */
+  async releaseProvider() {
+    if (this.run.endedAt !== null) return;
+    const handle = this.handle;
+    this.handle = null;
+    this.startupResponder = undefined;
+    if (this.run.t3 || (this.run.runtime === "herdr" && this.run.attachedAt)) {
+      this.#waitingForIdle = false;
+      this.update({
+        state: "unknown",
+        permissions: [],
+        ...(this.run.t3 && { t3: { ...this.run.t3, question: undefined, approval: false } }),
+      });
+      await handle?.disconnect?.();
+      return;
+    }
+    this.abort.abort();
+    this.finish("failed", "The agent plugin changed. Review it in Plugins before starting again.");
+    await handle?.stop();
+  }
+
+  /** Release only our local reservation. An unreachable server cannot confirm an interrupt. */
+  async detach() {
+    if (
+      this.#stopping ||
+      this.run.runtime !== "t3" ||
+      !this.run.t3 ||
+      this.run.endedAt !== null ||
+      this.run.state !== "unknown"
+    ) {
+      throw new FctryError("conflict", "Only an unreachable T3 Code run can be detached locally.");
+    }
+    // Recovery may still be attaching the client. A late result must not reattach this run.
+    this.abort.abort();
+    this.finish(
+      "stopped",
+      "Detached locally. The thread may still be running in T3 Code. Check it before starting other work.",
+    );
+    await this.handle?.disconnect?.();
   }
 
   async stop(state: "paused" | "stopped" = "stopped") {
@@ -216,6 +278,9 @@ export class Execution {
     if (this.#stopping !== null) return this.#stopping;
     if (this.handle === null && this.run.runtime === "herdr" && this.run.state !== "starting") {
       throw new FctryError("conflict", "Reconnect to Herdr to stop the original terminal.");
+    }
+    if (this.handle === null && this.run.runtime === "t3" && this.run.t3) {
+      throw new FctryError("conflict", "Reconnect to T3 Code to stop the original thread.");
     }
     this.#stopping = (async () => {
       if (this.handle === null) this.abort.abort();
@@ -240,7 +305,7 @@ export class Execution {
     const handle = this.liveHandle();
     const previous = this.run.state;
     if (kind === "prompt") {
-      if (previous !== "idle" && previous !== "unknown") {
+      if (previous !== "idle" && (previous !== "unknown" || this.run.runtime !== "herdr")) {
         throw new FctryError("conflict", "Wait for an idle agent or steer the running turn.");
       }
       this.update({ state: "working", error: null }, true);
@@ -285,9 +350,32 @@ export class Execution {
     this.log("status", `Permission ${requestId}: ${optionId}`);
   }
 
+  async answer(requestId: string, answers: Record<string, string | string[]>) {
+    const handle = this.liveHandle();
+    if (
+      this.run.state !== "blocked" ||
+      this.run.t3?.question?.requestId !== requestId ||
+      !handle.answer
+    ) {
+      throw new FctryError("conflict", "This question is no longer waiting for an answer.");
+    }
+    try {
+      await handle.answer(requestId, answers);
+    } catch (error) {
+      throw new FctryError("conflict", messageOf(error));
+    }
+    this.log("status", "Answer sent to T3 Code.");
+  }
+
   async pause() {
     const handle = this.liveHandle();
     const previous = this.run.state;
+    if (this.run.runtime === "t3" && (previous === "blocked" || previous === "unknown")) {
+      throw new FctryError(
+        "conflict",
+        "Check the pending request or connection in T3 Code before requesting a handover.",
+      );
+    }
     if (previous === "pausing") throw new FctryError("conflict", "A handover is already pending.");
     this.#pauseRequestedAt = Date.now();
     this.update({ state: "pausing", error: null });
@@ -320,6 +408,10 @@ export class Execution {
   }
 
   #state(state: AgentRunState) {
+    if (this.run.runtime === "t3" && (state === "blocked" || state === "unknown")) {
+      if (this.run.state !== state) this.update({ state });
+      return;
+    }
     if (this.run.state === "pausing") {
       if (state !== "idle") return;
       if (this.#waitingForIdle) {
@@ -341,6 +433,10 @@ export class Execution {
   receive(event: RuntimeEvent) {
     if (this.run.endedAt !== null || this.#stopping !== null) return;
     switch (event.type) {
+      case "t3":
+        this.flush();
+        this.update({ t3: event.value, externalSessionId: event.value.threadId });
+        break;
       case "exit":
         if (
           this.engine.store.tasks.get(this.run.taskId)?.status === "paused" &&

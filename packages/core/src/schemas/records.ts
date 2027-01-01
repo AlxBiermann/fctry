@@ -3,7 +3,7 @@ import { decisionKindSchema } from "../enums.ts";
 import { nonBlankSchema, positiveIntSchema, timestampSchema } from "./common.ts";
 
 /**
- * A row of `decisions`: a question of a refine interview. A resolved one has its `answer`; an
+ * A row of `decisions` records a question or decision on a task. A resolved one has its `answer`; an
  * open question (`decision.ask`) has `answer: null` and its `recommended` answer until a human
  * answers it with `decision.answer`.
  */
