@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "herdr",
   "name": "herdr",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "Run agents in local herdr or herdr-app terminals. Open a task’s terminal and run approved terminal actions.",
   "server": "server.mjs",
   "agentRuntime": {}

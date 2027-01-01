@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.17](https://github.com/AlxBiermann/fctry/compare/v0.2.16...v0.2.17) (2027-01-01)
+
+
+### Features
+
+* make task workflows configurable and ship T3 Code and herdr as agent plugins ([cd69014](https://github.com/AlxBiermann/fctry/commit/cd690145a1cd1895c922d0106f6494b3860aa1fb))
+
 ## [0.2.16](https://github.com/AlxBiermann/fctry/compare/v0.2.15...v0.2.16) (2026-12-22)
 
 
